@@ -38,6 +38,23 @@ def address(host_header: str | None, saved: str = "") -> str:
     return "ws://<this server's home network address>:8010/ocpp/"
 
 
+async def car_charging(conn: Any) -> bool | None:
+    """Whether the car itself says it is charging (its OVMS report), or None when it has said nothing in the last half
+    hour or the car module is off. The charger's own power reading can be missing, so the car is the second witness."""
+    try:
+        from app.modules.ovms import parse as vparse
+        from app.modules.ovms import store as vstore
+
+        now = datetime.now(UTC)
+        for v in await vstore.vehicles(conn):
+            item = (await vstore.metrics(conn, v)).get("v.c.charging")
+            if item and (now - item[1]).total_seconds() <= 1800:
+                return vparse.truthy(item[0])
+    except Exception:  # noqa: BLE001 - no car module or table: the charger alone decides
+        return None
+    return None
+
+
 @router.get("")
 async def overview(request: Request) -> dict[str, Any]:
     """Every charger World Assistant has heard from, with its state, the last week's restarts, drops and faults, and
@@ -51,6 +68,7 @@ async def overview(request: Request) -> dict[str, Any]:
         sessions = {r[0]: dict(r._mapping) for r in (await conn.execute(text(
             "SELECT DISTINCT ON (charger) charger, transaction_id, started_at, stopped_at, meter_start_wh, last_meter_wh, "
             "meter_stop_wh, last_power_w, reason FROM ocpp_session ORDER BY charger, started_at DESC"))).all()}  # fmt: skip
+        car_says = await car_charging(conn)
     backend = str(st.get("backend") or "builtin")
     out = []
     for r in rows:
@@ -68,7 +86,7 @@ async def overview(request: Request) -> dict[str, Any]:
             done_wh = (r["meter"] or {}).get("energy_wh")
         kwh = ((done_wh - sess["meter_start_wh"]) / 1000) if live and done_wh is not None and sess.get("meter_start_wh") is not None else None
         state = car_state({**{k: r[k] for k in ("status", "error_code", "meter")}, "connected": connected},
-                          str(st.get("mode") or "auto"), kwh)
+                          str(st.get("mode") or "auto"), kwh, car_says)
         out.append({**{k: r[k] for k in ("id", "status", "error_code", "connected", "heartbeat_s")}, "state": state,
                     "connected": connected, "first_seen": r["first_seen"], "last_seen": r["last_seen"],
                     "connected_at": r["connected_at"], "booted_at": r["booted_at"], "boot": r["boot"], "meter": r["meter"],

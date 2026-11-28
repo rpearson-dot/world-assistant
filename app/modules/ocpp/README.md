@@ -12,6 +12,7 @@ How to use it: [docs/ocpp.md](../../../docs/ocpp.md).
 | Reads | the car charger (OCPP 1.6J, on the home network) |
 | Gives | Home Assistant: charger sensors and switch; notifications: charger restarts, faults and drops |
 | **Controls** | the car charger: start and stop charging, Off/On/Auto, availability |
+| Uses when there | [ovms](../ovms/) |
 | Endpoints | `/v1/ocpp`, `/charger`, `/ocpp` |
 | Scheduled jobs | `ocpp_watch`, `ocpp_housekeep` |
 | Assistant tools | `charger` |

@@ -21,9 +21,10 @@ _WHY_READY = {
 }
 
 
-def car_state(c: dict[str, Any], mode: str, kwh_added: float | None) -> dict[str, str]:
-    """{"word", "why", "tone"} for a charger row (status, error_code, connected, meter), the master switch and the
-    energy added this session. tone is good, bad or neutral, for the colour."""
+def car_state(c: dict[str, Any], mode: str, kwh_added: float | None, car_charging: bool | None = None) -> dict[str, str]:
+    """{"word", "why", "tone"} for a charger row (status, error_code, connected, meter), the master switch, the energy
+    added this session and what the car itself reports (True, False, or None when it says nothing recent). tone is good,
+    bad or neutral, for the colour."""
     status = c.get("status")
     power = (c.get("meter") or {}).get("power_w")
     if not c.get("connected"):
@@ -36,7 +37,13 @@ def car_state(c: dict[str, Any], mode: str, kwh_added: float | None) -> dict[str
         if power is not None and power >= MIN_CHARGING_W:
             added = f" · {kwh_added:.2f} kWh added" if kwh_added is not None else ""
             return {"word": CHARGING, "why": f"{power / 1000:.1f} kW{added}", "tone": "good"}
-        return {"word": STARTING, "why": "the charger says charging but the car is not drawing power yet", "tone": "neutral"}
+        if car_charging:  # 28 Nov, 22:20: the car's lights were on and it went from 62% to 63% while the charger sent no power
+            added = f" · {kwh_added:.2f} kWh added" if kwh_added else ""
+            return {"word": CHARGING, "why": f"the car reports it is charging (the charger's power reading is missing){added}",
+                    "tone": "good"}  # fmt: skip
+        if car_charging is False:
+            return {"word": STARTING, "why": "the charger says charging but the car says it is not", "tone": "neutral"}
+        return {"word": STARTING, "why": "the charger says charging; nothing yet confirms the car is taking power", "tone": "neutral"}
     if status == "Finishing" or (status == "SuspendedEV" and (kwh_added or 0) > 0):
         added = f": {kwh_added:.2f} kWh added" if kwh_added else ""
         return {"word": COMPLETE, "why": f"the car has stopped taking charge{added}", "tone": "neutral"}

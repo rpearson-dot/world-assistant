@@ -30,12 +30,21 @@ def test_each_status_reads_as_one_of_the_plain_words(c: dict[str, Any], mode: st
     assert S.car_state(c, mode, kwh)["word"] == word
 
 
-def test_charging_with_no_power_is_not_shown_as_charging() -> None:
+def test_charging_with_no_power_and_no_word_from_the_car_is_starting() -> None:
     """The 28 November screen: the charger said Charging, 0.0 kW, 0.00 kWh, and the car was not charging."""
     for power in (0, 0.0, None, 40):
         out = S.car_state(_c("Charging", power), "auto", 0.0)
         assert out["word"] == S.STARTING and out["tone"] == "neutral"
-        assert "not drawing power" in out["why"]
+        assert "nothing yet confirms" in out["why"]
+
+
+def test_the_car_saying_it_is_charging_beats_a_missing_power_reading() -> None:
+    """28 Nov, 22:20: the car's lights were on and it rose from 62% to 63%, but the charger sent no power."""
+    for power in (None, 0.0):
+        out = S.car_state(_c("Charging", power), "auto", None, car_charging=True)
+        assert out["word"] == S.CHARGING and out["tone"] == "good" and "the car reports it is charging" in out["why"]
+    assert S.car_state(_c("Charging", 0.0), "auto", 0.0, car_charging=False)["word"] == S.STARTING
+    assert S.car_state(_c("Charging", 4600), "auto", 1.0, car_charging=False)["word"] == S.CHARGING  # real power wins
 
 
 def test_ready_to_charge_says_why_it_is_waiting() -> None:
