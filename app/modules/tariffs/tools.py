@@ -27,7 +27,22 @@ async def best_tariff(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     else:
         text = f"The cheapest for your use is {pair}, about £{s['year_pounds']:,} a year"
         text += f", £{s['saving_pounds']:,} less than now." if s.get("saving_pounds") is not None else "."
-    return {"text": text + f" From your readings {r['from']} to {r['to']}, at today's rates.", "data": s}
+    text += f" From your readings {r['from']} to {r['to']}, at today's rates."
+    parts, plain = s.get("parts"), s.get("without_battery")
+    if parts:
+        pounds = lambda v: f"{'+' if v >= 0 else '-'}£{abs(v):,}"
+        text += (f" Where the saving comes from: unit rates {pounds(parts['unit_rates'])}, standing charge "
+                 f"{pounds(parts['standing_charge'])}, export {pounds(parts['export'])}, the battery model "
+                 f"{pounds(parts['battery_model'])}.")
+    if plain and not plain.get("already_best") and s.get("saving_pounds") is not None and plain.get("saving_pounds") is not None:
+        text += f" Without the battery model the saving is £{plain['saving_pounds']:,}" + (
+            f" (on {plain['import_name']})." if plain.get("import_name") != s["import_name"] else ".")
+    elif plain and plain.get("already_best"):
+        text += " Without the battery model you are already on the cheapest."
+    if parts and parts["battery_model"] > 0:
+        text += (" The battery model treats your grid readings as the house's need and lets the battery cover any of it, the"
+                 " car included, which may count your battery's existing shifting twice.")
+    return {"text": text, "data": s}
 
 
 TOOLS: list[Tool] = [
