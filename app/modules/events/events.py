@@ -337,7 +337,7 @@ PAGE = """<!doctype html>
   <label>Word<input id="kw" placeholder="optional" maxlength="80"></label>
   <button id="search" class="primary" type="button">Search</button></div>
   <p id="note" class="dim"></p>
-  <details id="mutebox"><summary class="small">Muted events and words</summary>
+  <details id="mutebox" data-setup><summary class="small">Muted events and words</summary>
     <p class="dim small">Muted events are left out here, on Here, by the assistant, in Home Assistant and in the graph. Mute an
     event with its Mute button; mute a word (a performer, "tribute", "bingo") to leave out every event that mentions it.</p>
     <div class="row"><input id="muteword" placeholder="a word to mute" maxlength="60"><button id="muteadd" type="button">Mute the word</button>

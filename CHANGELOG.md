@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Changed
+
+- **Setup and settings sit at the bottom of each page.** Bus (the tracker setup), Trains (add a board), Events (muted
+  words), Shopping (retailer logins), Bikes (riders, Garmin keys, settings) and Aircon (add or edit units) now put what you
+  use every day first. The parts you set up once are gathered into one folded "Setup and settings" group at the
+  end. It opens by itself when there is nothing yet (no tracker, no boards, no riders, no units), and when a link
+  points at something inside it. Other pages can join by marking a block `data-setup`.
+
 ## [0.71.0] - 2026-11-28
 
 ### Added

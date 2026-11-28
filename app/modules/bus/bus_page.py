@@ -37,7 +37,7 @@ PAGE = """<!doctype html>
   </div>
 </section>
 
-<div class="card" id="setupcard">
+<div class="card" id="setupcard" data-setup>
   <h2>Set up a tracker</h2>
   <div class="form">
     <div class="row"><label style="flex:1 1 120px">Bus route <input id="line" placeholder="e.g. 213, 93, X26" maxlength="20"></label>
@@ -111,7 +111,7 @@ async function load() {
   try {
     const list = await trackers();
     $('view').classList.toggle('hidden', !list.length);
-    if (!list.length) return;
+    if (!list.length) { if (window.waSetup) waSetup(true); return; }
     const base = '/v1/bus/trackers/' + $('tr').value;
     const [live, target, rel, cond, an] = await Promise.all([api('GET', base + '/live'),
       api('GET', base + '/target').catch(() => null), api('GET', base + '/reliability'),

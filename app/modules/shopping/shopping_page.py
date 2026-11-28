@@ -87,7 +87,7 @@ delivered. Both need the retailer's login.</p>
 <p id="lmsg" class="err"></p>
 </div>
 
-<div class="card"><h2>Retailer logins</h2>
+<div class="card" data-setup><h2>Retailer logins</h2>
 <p class="dim" id="smline"></p>
 <div id="logins"></div>
 <p id="gmsg" class="err"></p>

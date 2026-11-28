@@ -46,6 +46,10 @@ BASE_CSS = themes.css() + """
   .chips { display: flex; gap: 6px; flex-wrap: wrap; } .chip { background: var(--chip); border-radius: var(--pill); padding: 2px 6px 2px 12px; font-size: 14px; }
   textarea { width: 100%; font: 13px/1.4 ui-monospace, monospace; min-height: 160px; }
   details > summary { cursor: pointer; font-weight: 600; } .hidden { display: none; }
+  /* "Setup and settings": blocks marked data-setup are gathered into one folded group at the bottom of the page */
+  details.setup { margin: 22px 0 0; border-top: 1px solid var(--line); padding-top: 8px; }
+  details.setup > summary { font-size: 13px; text-transform: var(--h2-case); letter-spacing: var(--h2-track); color: var(--dim); padding: 6px 0; }
+  details.setup[open] > summary { margin-bottom: 10px; }
   /* app shell: a top bar with every page on wide screens; a bottom tab bar and a More sheet on phones */
   .appbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; margin: -16px -16px 12px;
     padding: calc(8px + env(safe-area-inset-top)) 16px 8px; background: var(--bar); color: var(--bar-ink);
@@ -237,6 +241,16 @@ NAV = (
     "if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('/sw.js').catch(()=>{});})()</script>"
 )
 
+SETUP_JS = (
+    "<script>(function(){var m=[].slice.call(document.querySelectorAll('[data-setup]'));if(!m.length)return;"
+    "var g=document.createElement('details');g.id='setup';g.className='setup';"
+    "var s=document.createElement('summary');s.textContent='Setup and settings';g.appendChild(s);"
+    "m.forEach(function(e){g.appendChild(e)});(document.querySelector('main')||document.body).appendChild(g);"
+    "window.waSetup=function(o){g.open=o!==false};"  # a page calls waSetup() when it has nothing yet and setup is the next step
+    "function h(){var x=location.hash.slice(1).replace(/[^\\w-]/g,'');if(x&&g.querySelector('#'+x))g.open=true}"
+    "h();addEventListener('hashchange',h)})()</script>"
+)
+
 HEAD = (
     '<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="' + themes.BRAND + '">'
     '<link rel="icon" href="/static/app/icon-192.png"><link rel="apple-touch-icon" href="/static/app/apple-touch-icon.png">'
@@ -258,4 +272,6 @@ def themed(page: str, here: str, request: HTTPConnection | None = None) -> str:
     page = page.replace('content="width=device-width,initial-scale=1"', 'content="width=device-width, initial-scale=1, viewport-fit=cover"')
     if themes.SERVER != {"theme": themes.DEFAULT, "mode": "auto"}:
         page = page.replace(themes.HEAD_SCRIPT, themes.head_script(themes.SERVER["theme"], themes.SERVER["mode"]), 1)
+    if "data-setup" in page:
+        page = page.replace("</body>", SETUP_JS + "</body>", 1)
     return page.replace("/*BASE_CSS*/", BASE_CSS).replace("<!--NAV-->", nav)
