@@ -38,5 +38,5 @@ RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin wa \
 USER 10001:10001
 EXPOSE 7876
 HEALTHCHECK --interval=60s --timeout=5s --start-period=20s --retries=3 \
-  CMD node -e "const n=require('net');const s=n.connect(7876,'127.0.0.1',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1))"
+  CMD ["node", "-e", "const n=require('net');const s=n.connect(7876,'127.0.0.1',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1))"]
 CMD ["node", "src/server.js"]
