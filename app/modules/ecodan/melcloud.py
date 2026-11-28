@@ -172,3 +172,46 @@ async def read(client: httpx.AsyncClient, email: str, password: str, chosen: Any
     key = await context_key(client, email, password)
     units = [dev for dev in await devices(client, key) if (dev.get("Device") or {}).get("DeviceType") == ATW]
     return [{**heatpump(dev, chosen, names), "raw": dev} for dev in units]
+
+
+# EffectiveFlags per writable field: the values pymelcloud and Home Assistant's melcloud integration send.
+FLAGS = {"Power": 0x1, "ForcedHotWaterMode": 0x10000, "SetTankWaterTemperature": 0x1000000000020,
+         "SetTemperatureZone1": 0x200000080, "SetTemperatureZone2": 0x800000200,
+         "SetHeatFlowTemperatureZone1": 0x1000000000000, "SetHeatFlowTemperatureZone2": 0x1000000000000,
+         "OperationModeZone1": 0x08, "OperationModeZone2": 0x10}  # fmt: skip
+
+
+def write_body(state: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
+    """The SetAtw body: the unit's own current state with the changes made and their flags set. Pure. A field
+    that is not in FLAGS is refused: only writes with a known flag are ever sent."""
+    unknown = [k for k in changes if k not in FLAGS]
+    if unknown:
+        raise MelcloudError(f"not a field World Assistant knows how to write: {', '.join(unknown)}")
+    body = dict(state)
+    flags = 0
+    for k, v in changes.items():
+        body[k] = v
+        flags |= FLAGS[k]
+    body["EffectiveFlags"] = flags
+    body["HasPendingCommand"] = True
+    return body
+
+
+async def write(client: httpx.AsyncClient, email: str, password: str, device_id: Any, building_id: Any,
+                changes: dict[str, Any]) -> dict[str, Any]:
+    """Change fields on one Ecodan: read its state (Device/Get), apply the changes with their flags, post to SetAtw.
+    Two MELCloud calls, so the caller sends at most one write per cycle. Written from the interface pymelcloud uses;
+    not yet seen against a live unit, so the caller shadows first and re-reads after."""
+    key = await context_key(client, email, password)
+    h = {"X-MitsContextKey": key}
+    got = await client.get(f"{BASE}/Device/Get", params={"id": device_id, "buildingID": building_id}, headers=h, timeout=25)
+    if got.status_code == 401:
+        _key["value"] = ""
+        raise MelcloudError("MELCloud session expired")
+    if got.status_code >= 400:
+        raise MelcloudError(f"MELCloud device read failed (HTTP {got.status_code})")
+    body = write_body(got.json(), changes)
+    r = await client.post(f"{BASE}/Device/SetAtw", json=body, headers=h, timeout=25)
+    if r.status_code >= 400:
+        raise MelcloudError(f"MELCloud write failed (HTTP {r.status_code})")
+    return {k: r.json().get(k) for k in ("ForcedHotWaterMode", "SetTankWaterTemperature", "HasPendingCommand", "Power")}

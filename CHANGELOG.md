@@ -4,6 +4,74 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.79.0] - 2026-11-29
+
+Also includes 0.78.0, 0.78.1 and 0.78.2 below, which were not released separately.
+
+### Added
+
+- **Flexible loads: one plan for the car, the house battery, the hot water and the air conditioners.** A new core
+  module (`app/loads.py`) shares the power available between the loads that can be moved in time, by weight with
+  floors, inside two limits you set: the inverter (5 kW) and the mains fuse with a margin (100 A at 80%). Weights, the
+  car's cold-weather priority (it matters more below about 10 °C and tapers from 70% to the 80% target) and the other
+  thresholds are settings on the Planner page. The plan runs in shadow: it is recorded with each planner decision and
+  shown on a new "Sharing power between loads" card, and nothing is controlled by it yet. A module offers loads at the
+  new `planner.loads` extension point.
+- **Hot-water control for the Ecodan (Energy → Heat pump), shadow first.** It decides every ten minutes whether to boost
+  the hot water on spare solar or in a cheap window, using the planner's share for the hot water, a comfort floor,
+  minimum on and off times (no cycling) and quiet hours, and records each decision with its reason (`ecodan_decision`).
+  Nothing is sent to MELCloud until the mode is switched to Act and the behaviour is ticked; then it is written with
+  the flags pymelcloud uses, at most once per decision. Space heating is never changed (the Nest drives it). The
+  MELCloud room temperature is now labelled as the office sensor.
+- **Air conditioners as loads, with quiet hours per unit.** Each unit has planning settings (a comfort floor, quiet
+  hours, pre-heat, pre-cool, its draw, and "run quietly below the floor") on the Air conditioning page, or inherits them
+  from a named group; a unit's own value beats its group's. During quiet hours the plan never starts or changes a unit,
+  except a unit that is the only heat on its floor, when its room is about to drop below the comfort floor and you
+  allow it. Shadow only.
+- **Tariff verdict (`/v1/tariffs/verdict`, `tariff_verdict` tool).** Whether the recommended tariff still saves money when
+  the car, a share of the heat pump (hot water) and the battery are re-planned for each tariff by the same rules, so a
+  tariff the house already fits is not favoured. The saving is split into rates alone, the car and hot water moved, and
+  the battery, with the exit fee and a plain reason. Needs a week of energy-flow data.
+
+- **Air conditioning → Home Assistant: says what it is doing.** The units were already sent to Home Assistant over MQTT as
+  `climate.wa_aircon_<unit>`, but a failure was only logged quietly. The Air conditioning page now has a Home Assistant
+  box: whether an MQTT broker is set up, the last result (or why it failed), the entity ids to look for, and a button to
+  send the units now.
+
+- **Whole-house temperature, and pre-heat in shadow (Energy → Heat pump).** The air conditioners' room sensors are combined
+  into one house temperature, each counted less while its unit is running (it senses its own air), with stale, missing or
+  odd readings left out and one room never taken for the house. Home Assistant temperature sensors you tag (one per line,
+  with a weight) join in. The heat pump's control now records a pre-heat decision (bank heat in a cheap or solar window while
+  the house is below its target plus a half-degree tolerance); it does not write to the heat pump yet.
+- **Inverter (Sunsynk / Deye) module, Energy → Inverter.** Reads solar, grid, battery and house-load power and today's energy
+  from the Sunsynk (or Inteless) cloud every five minutes, keeps them, sends them to Home Assistant as sensors, and has a
+  `solar_battery` assistant tool. It reads the inverter's six charge/discharge windows and checks them against the tariff
+  plan. Changing a window is **shadow by default** (checked and recorded, never sent); in Act mode it reads the inverter,
+  writes the whole timer, reads it back to confirm, allows one change per ten minutes, and keeps every attempt. Keys:
+  `sunsynk_email`, `sunsynk_password`; set the serial number on the page. Written from the cloud's documented behaviour,
+  not copied from the community integrations. Not tested against a live account.
+- **ADR 0010:** World Assistant now controls the devices its planner shares power between, shadow first, and Home Assistant
+  is the main interface (supersedes the "WA reports, HA acts" part of ADR 0008).
+
+### Changed
+
+- The car counts as cold below **6 °C** (was 10 °C), still a setting on the Planner page.
+- The tariffs module now uses the energy flow module (`energy.hours` extension point) for the hourly use by target.
+
+## [0.78.2] - 2026-11-28
+
+### Fixed
+
+- **The charger's power and session energy never updated over ocpp2mqtt.** The Sync EV sends no meter readings unless
+  asked (the built-in server already asks while it charges), and the ocpp2mqtt route did not, so the page showed 0 kW,
+  0.00 kWh and an unchanged meter while the car charged. While the charger is Charging, World Assistant now asks for a
+  meter reading every `meter_every_s` seconds (default 60). The routine requests and their "Accepted" answers are not
+  written to the log.
+
+### Changed
+
+- **The "What happened" log on the charger page folds away** like Settings and tools.
+
 ## [0.78.1] - 2026-11-28
 
 ### Fixed

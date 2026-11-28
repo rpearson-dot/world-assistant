@@ -45,7 +45,31 @@ async def best_tariff(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     return {"text": text, "data": s}
 
 
+async def tariff_verdict(request: Request, args: dict[str, Any]) -> dict[str, Any]:
+    from fastapi import HTTPException
+
+    from app.modules.tariffs.api import verdict
+
+    try:
+        v = await verdict(request, days=90)
+    except HTTPException as exc:
+        return {"text": str(exc.detail), "data": None}
+    pounds = lambda n: f"£{abs(n):,}"
+    sv = v["saving"]
+    text = (f"Moving to {v['new']['name']} from {v['now']['name']}, with the car, hot water and battery re-planned for each tariff "
+            f"over {v['days']} days: {'saves' if sv['with_battery'] > 0 else 'costs'} {pounds(sv['with_battery'])} a year "
+            f"({pounds(sv['as_used'])} as used, {pounds(sv['car_and_water'])} moving only the car and hot water, "
+            f"{pounds(sv['battery_only'])} with only the battery). {v['why']}")
+    if v["new"]["exit_fee_pounds"]:
+        text += f" Leaving costs {pounds(v['new']['exit_fee_pounds'])}."
+    return {"text": text + " " + v["note"], "data": v}
+
+
 TOOLS: list[Tool] = [
+    Tool("tariff_verdict", "Whether the recommended electricity tariff really saves money once the car, hot water and battery are "
+         "re-planned to suit each tariff, and where the saving comes from.", {"type": "object", "properties": _props()}, tariff_verdict,
+         title="Tariff verdict", summary="Does moving to the recommended tariff hold up when use is re-planned for it?",
+         phrases=("is the tariff recommendation right", "would one cheap window beat three"), kind="query"),
     Tool("best_tariff", "Which electricity tariff (import and export) would cost least for this house's real use, at today's "
          "rates, and the saving against the current one.", {"type": "object", "properties": _props()}, best_tariff,
          title="Best tariff", summary="Which electricity tariff would cost least for this house's real use, and the saving.",

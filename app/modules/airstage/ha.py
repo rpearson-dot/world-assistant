@@ -63,11 +63,33 @@ async def retract(engine: Any, uid: str) -> None:
         log.info("airstage: could not retract %s", uid, exc_info=True)
 
 
-async def publish(engine: Any, units: list[dict[str, str]], states: dict[str, dict[str, Any]]) -> None:
+STATUS_KEY = "airstage.ha"
+
+
+async def _status(engine: Any, **fields: Any) -> None:
+    from datetime import UTC, datetime
+
+    from sqlalchemy import text
+
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text(
+                "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
+                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"),
+                {"k": STATUS_KEY, "v": json.dumps({"at": datetime.now(UTC).isoformat(), **fields})})  # fmt: skip
+    except Exception:
+        log.info("airstage: could not record the Home Assistant status", exc_info=True)
+
+
+async def publish(engine: Any, units: list[dict[str, str]], states: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Publish each unit's discovery and state, and keep what happened so the page can say why Home Assistant has (or has
+    not got) the units. Returns the status."""
     try:
         conf, _ = await load(engine)
         if not conf.active:
-            return
+            st = {"ok": False, "error": "no MQTT broker is set up (Settings → MQTT), so nothing is sent to Home Assistant", "units": len(units)}
+            await _status(engine, **st)
+            return st
         msgs = []
         for u in units:
             msgs.append(discovery(u))
@@ -76,8 +98,12 @@ async def publish(engine: Any, units: list[dict[str, str]], states: dict[str, di
             if s:
                 msgs.append((_t(u["id"], "state"), json.dumps(payload(s)), True))
         await mqtt_publish(msgs, conf)
-    except Exception:
-        log.info("airstage: could not publish", exc_info=True)
+        st = {"ok": True, "units": len(units), "broker": conf.host, "entities": [f"climate.wa_aircon_{u['id']}" for u in units]}
+    except Exception as exc:  # noqa: BLE001 - the poll goes on; the failure is kept and shown
+        log.warning("airstage: could not publish to Home Assistant: %s", exc)
+        st = {"ok": False, "error": f"could not reach the MQTT broker: {type(exc).__name__}: {exc}"[:200], "units": len(units)}
+    await _status(engine, **st)
+    return st
 
 
 def command(what: str, value: str) -> dict[str, Any]:

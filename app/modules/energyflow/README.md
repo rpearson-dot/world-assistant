@@ -12,7 +12,7 @@ Pick the Home Assistant energy statistics on the page; nothing is read until you
 | Endpoints | `/v1/energyflow`, `/energyflow` |
 | Scheduled jobs | `energyflow_sync` |
 | Assistant tools | `energy_flow` |
-| Plugs into | `assistant.tools` |
+| Plugs into | `assistant.tools`, `energy.hours` |
 
 ## Files
 

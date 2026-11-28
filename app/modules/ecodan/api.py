@@ -79,6 +79,85 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     return st
 
 
+class ControlIn(BaseModel):
+    mode: str = "shadow"
+    behaviours: dict[str, bool] = {}
+    pv_tank_c: float = 54.0
+    cheap_tank_c: float = 50.0
+    min_tank_c: float = 40.0
+    draw_kw: float = 3.0
+    min_on_min: int = 20
+    min_off_min: int = 20
+    quiet: list[dict[str, Any]] = []
+    house_target_c: float = 20.0
+    preheat_tolerance_c: float = 1.0
+    house_sensors: list[dict[str, Any]] = []
+    running_weight: float = 0.4
+    stale_min: int = 45
+    outlier_c: float = 4.0
+    min_sensors: int = 2
+
+
+@router.get("/house")
+async def house(request: Request) -> dict[str, Any]:
+    """The whole-house temperature: the air conditioners' room sensors (counted less while a unit runs) and the Home
+    Assistant sensors you tag, with each reading's weight and anything left out."""
+    from app.modules.ecodan import control
+
+    async with request.app.state.engine.connect() as conn:
+        st = await control.settings(conn)
+    return await control.house_temp(request.app.state.engine, st)
+
+
+@router.get("/control")
+async def get_control(request: Request) -> dict[str, Any]:
+    """Hot-water control settings: shadow or act, which behaviours are on, targets, quiet hours."""
+    from app.modules.ecodan import control
+
+    async with request.app.state.engine.connect() as conn:
+        return await control.settings(conn)
+
+
+@router.put("/control")
+async def put_control(request: Request, body: ControlIn) -> dict[str, Any]:
+    from app.modules.ecodan import control
+
+    if body.mode not in ("shadow", "act"):
+        raise HTTPException(422, "mode is shadow or act")
+    if not 30 <= body.min_tank_c <= body.cheap_tank_c <= body.pv_tank_c <= 60:
+        raise HTTPException(422, "tank temperatures must satisfy 30 <= minimum <= cheap <= solar <= 60")
+    if not 0.5 <= body.draw_kw <= 8 or not 0 <= body.min_on_min <= 240 or not 0 <= body.min_off_min <= 240:
+        raise HTTPException(422, "draw_kw 0.5-8 and the minimum on/off times 0-240 minutes")
+    if body.preheat_tolerance_c < 0 or round(body.preheat_tolerance_c * 2) != body.preheat_tolerance_c * 2 or body.preheat_tolerance_c > 4:
+        raise HTTPException(422, "the pre-heat tolerance is 0 to 4 °C in half-degree steps")
+    if not 10 <= body.house_target_c <= 26 or not 0.1 <= body.running_weight <= 1 or not 1 <= body.min_sensors <= 12:
+        raise HTTPException(422, "target 10-26 °C, running weight 0.1-1, minimum sensors 1-12")
+    sensors = []
+    for x in body.house_sensors[:12]:
+        ent = str(x.get("entity") or "").strip()
+        if ent and not ent.startswith("sensor."):
+            raise HTTPException(422, f"{ent}: a Home Assistant temperature sensor is sensor.something")
+        if ent:
+            sensors.append({"entity": ent, "name": str(x.get("name") or "")[:40], "weight": max(0.5, min(2.0, float(x.get("weight") or 1.0)))})
+    body.house_sensors = sensors
+    st = {**body.model_dump(), "behaviours": {k: bool(body.behaviours.get(k)) for k in control.DEFAULTS["behaviours"]}}
+    async with request.app.state.engine.begin() as conn:
+        await conn.execute(text(
+            "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
+            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"k": control.CONTROL_KEY, "v": json.dumps(st)})  # fmt: skip
+    return st
+
+
+@router.get("/decisions")
+async def decisions(request: Request, limit: int = 50) -> dict[str, Any]:
+    """What World Assistant decided for the hot water, and what it did about it (shadow: nothing sent)."""
+    async with request.app.state.engine.connect() as conn:
+        rows = (await conn.execute(text(
+            "SELECT at, device, behaviour, intent, reason, tank_c, target_c, mode, acted FROM ecodan_decision "
+            "ORDER BY at DESC LIMIT :n"), {"n": max(1, min(limit, 500))})).mappings().all()  # fmt: skip
+    return {"decisions": [dict(r) for r in rows]}
+
+
 @router.get("/capabilities")
 async def capabilities(request: Request) -> dict[str, Any]:
     """What each unit reports: its own record (account and house details blanked), which fields it has, the zones it
@@ -224,3 +303,10 @@ async def ha_publish(engine: Any, units: list[dict[str, Any]]) -> None:
 async def ecodan_sync(ctx: dict[str, Any]) -> Any:
     """Every ten minutes (MELCloud throttles): read the heat pump and keep it."""
     return await tracked(ctx["engine"], "ecodan_sync", lambda: sync(ctx["engine"]))
+
+
+async def ecodan_control(ctx: dict[str, Any]) -> Any:
+    """Every ten minutes, a few minutes after the poll: decide the hot water (shadow unless switched on)."""
+    from app.modules.ecodan import control
+
+    return await tracked(ctx["engine"], "ecodan_control", lambda: control.step(ctx["engine"]))

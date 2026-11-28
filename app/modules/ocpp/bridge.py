@@ -51,6 +51,12 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+def meter_due(status: str | None, connected: bool, last: float | None, now: float, every: int) -> bool:
+    """Whether to ask the charger for a meter reading now: it is charging and has not been asked within `every` seconds
+    (at least 15). The Sync EV never sends meter values unprompted, so without this the page shows 0 kW and no energy."""
+    return bool(connected and status == "Charging" and (last is None or now - last >= max(15, every)))
+
+
 class Bridge:
     """Subscribes to ocpp2mqtt's state topics and records them; one api process at a time (a Redis lease)."""
 
@@ -62,6 +68,8 @@ class Bridge:
         self.status: dict[str, str] = {}   # station -> last status, to spot transitions and sessions
         self.boot: dict[str, dict[str, Any]] = {}  # station -> accumulated vendor/model/firmware
         self.booted: set[str] = set()
+        self.asked: dict[str, float] = {}  # station -> when a meter reading was last asked for (monotonic seconds)
+        self.quiet_until: dict[str, float] = {}  # station -> until when an "Accepted" answer is not worth logging
 
     async def start(self, app: Any) -> None:
         self.engine, self.redis = app.state.engine, app.state.redis
@@ -112,8 +120,27 @@ class Bridge:
                 log.info("ocpp-mqtt: listener reconnecting", exc_info=True)
                 await asyncio.sleep(15)
 
+    async def _poll_meter(self) -> None:
+        """While a charger is charging, ask it for meter readings every `meter_every_s` seconds (TriggerMessage
+        MeterValues, as the built-in server does); the answers arrive as the usual state topics."""
+        while True:
+            await asyncio.sleep(10)
+            with contextlib.suppress(Exception):
+                st = await self._settings()
+                async with self.engine.connect() as conn:
+                    rows = await store.chargers(conn)
+                now = asyncio.get_running_loop().time()
+                for r in rows:
+                    cid = r["id"]
+                    if meter_due(r["status"], bool(r["connected"]), self.asked.get(cid), now, int(st.get("meter_every_s") or 60)):
+                        self.asked[cid] = now
+                        self.quiet_until[cid] = now + 15
+                        await publish_command(self.engine, cid, "trigger_message",
+                                              {"requested_message": "MeterValues", "connector_id": 1}, quiet=True)
+
     async def _listen(self, conf: Any, base: str) -> None:
         keep = asyncio.create_task(self._renew())
+        poll = asyncio.create_task(self._poll_meter())
         try:
             async with client(conf, timeout=15) as c:
                 await c.subscribe(f"{base}/+/state/#", qos=0)
@@ -123,6 +150,7 @@ class Bridge:
                         await self._message(base, str(msg.topic), msg.payload)
         finally:
             keep.cancel()
+            poll.cancel()
 
     async def _renew(self) -> None:
         while True:
@@ -140,6 +168,8 @@ class Bridge:
         name = "/".join(parts[len(prefix) + 2 :])
         value = payload.decode(errors="replace") if isinstance(payload, (bytes, bytearray)) else str(payload)
         if section == "cmd_result":
+            if value.strip() == "Accepted" and asyncio.get_running_loop().time() < self.quiet_until.get(station, 0.0):
+                return  # the answer to a routine meter request: not worth a line in the log
             await self._record(station, events=[("command", f"ocpp2mqtt command result: {value[:200]}", {"raw": value})])
             return
         if section == "state":
@@ -238,7 +268,7 @@ async def _last_energy(conn: Any, cid: str) -> float | None:
 # --- commands: publish to ocpp2mqtt -------------------------------------------------------------------------------
 
 # WA action -> ocpp2mqtt action name (snake_case) and how to shape its args.
-async def publish_command(engine: Any, cid: str, action: str, args: Any) -> dict[str, Any]:
+async def publish_command(engine: Any, cid: str, action: str, args: Any, quiet: bool = False) -> dict[str, Any]:
     """Publish one command to ocpp2mqtt's cmd topic. The charger's answer is asynchronous (logged from cmd_result),
     so this reports that the command was sent, not the charger's reply. `args` is a dict for OCPP commands, or a
     bare value for ocpp2mqtt's own locals such as charging_enabled."""
@@ -253,9 +283,10 @@ async def publish_command(engine: Any, cid: str, action: str, args: Any) -> dict
             await c.publish(f"{base}/{cid}/cmd", body, qos=1)
     except Exception as exc:  # noqa: BLE001 - reported back to the caller
         return {"ok": False, "error": f"MQTT publish failed: {exc}"}
-    with contextlib.suppress(Exception):
-        async with engine.begin() as conn:
-            await store.event(conn, cid, "command", f"Sent {action} via ocpp2mqtt", {"args": args})
+    if not quiet:
+        with contextlib.suppress(Exception):
+            async with engine.begin() as conn:
+                await store.event(conn, cid, "command", f"Sent {action} via ocpp2mqtt", {"args": args})
     return {"ok": True, "answer": None, "sent": {"action": action, "args": args}, "error": None}
 
 

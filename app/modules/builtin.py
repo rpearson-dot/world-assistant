@@ -13,8 +13,8 @@ from app.modules.flows import FLOWS
 from app.modules.model import Job, Module
 
 
-def _every(minutes: int) -> set[int]:
-    return set(range(0, 60, max(1, minutes)))
+def _every(minutes: int, offset: int = 0) -> set[int]:
+    return set(range(offset % max(1, minutes), 60, max(1, minutes)))
 
 
 def _clamp(value: int, low: int, high: int) -> int:
@@ -298,7 +298,9 @@ BUILTIN: tuple[Module, ...] = (
                    Job("app.modules.airstage.api:airstage_housekeep", {"hour": {3}, "minute": {41}, "timeout": 300, "max_tries": 1})),
            tools=("aircon", "aircon_set"),
            provides={"assistant.tools": "app.modules.airstage.tools:TOOLS", "startup": "app.modules.airstage.ha:startup",
-                     "shutdown": "app.modules.airstage.ha:shutdown"}),
+                     "shutdown": "app.modules.airstage.ha:shutdown",
+                     "planner.loads": "app.modules.airstage.loads:provider",
+                     "house.temps": "app.modules.airstage.loads:house_temps"}),
     Module("nest", "Nest thermostat", "Your Nest's room temperature, humidity, target and whether it is calling for "
            "heat, read through Google's Smart Device Management API and kept — read-only, for the heating picture",
            category="home", keys=("nest_project_id", "nest_client_id", "nest_client_secret", "nest_refresh_token"),
@@ -312,14 +314,15 @@ BUILTIN: tuple[Module, ...] = (
     Module("ecodan", "Heat pump (Ecodan)", "Your Mitsubishi Ecodan read through MELCloud: hot-water tank temperature "
            "and target, the boost, flow/return and outdoor temperatures, the heating zone, power and daily energy — "
            "read-only for now (PV-to-hot-water and tariff-aligned hot water come next, shadow-first)",
-           category="home", keys=("melcloud_email", "melcloud_password"), jobs=("ecodan_sync",), sdk=3,
+           category="home", keys=("melcloud_email", "melcloud_password"), jobs=("ecodan_sync", "ecodan_control"), sdk=3,
            tabs=(("climate", "ecodan", "/ecodan", "Heat pump"),), link="https://app.melcloud.com",
            note="MELCloud throttles hard, so it is read every 10 minutes. Tracking only; see claude/ecodan-design.md",
            routers=("app.modules.ecodan.api:router", "app.modules.ecodan.page:page_router"),
            prefixes=("/v1/ecodan", "/ecodan"),
-           worker=(Job("app.modules.ecodan.api:ecodan_sync", {"minute": _every(10), "timeout": 120, "max_tries": 1}),),
+           worker=(Job("app.modules.ecodan.api:ecodan_sync", {"minute": _every(10), "timeout": 120, "max_tries": 1}),
+                   Job("app.modules.ecodan.api:ecodan_control", {"minute": _every(10, 4), "timeout": 120, "max_tries": 1})),
            tools=("ecodan_status",),
-           provides={"assistant.tools": "app.modules.ecodan.tools:TOOLS"}),
+           provides={"assistant.tools": "app.modules.ecodan.tools:TOOLS", "planner.loads": "app.modules.ecodan.control:provider"}),
     Module("weather", "Weather (Open-Meteo)", "The weather at home: now, hour by hour for a week, each day's heating "
            "degree-hours, and the past as it turned out, for heating and solar planning",
            category="place", jobs=("weather_sync",), link="https://open-meteo.com/", sdk=2,
@@ -339,6 +342,16 @@ BUILTIN: tuple[Module, ...] = (
            worker=(Job("app.modules.solar.api:solar_sync", {"hour": set(range(4, 22)), "minute": {11}, "timeout": 180, "max_tries": 1}),),
            tools=("solar_forecast",),
            provides={"assistant.tools": "app.modules.solar.tools:TOOLS"}),
+    Module("sunsynk", "Inverter (Sunsynk / Deye)", "Your Sunsynk or Deye hybrid inverter read through the Sunsynk (or "
+           "Inteless) cloud: solar, house use, grid and battery power and today's energy, kept and sent to Home Assistant; reads its charge and discharge windows and can move them when you allow it",
+           category="energy", keys=("sunsynk_email", "sunsynk_password"), jobs=("sunsynk_sync",), sdk=3,
+           tabs=(("energy", "sunsynk", "/sunsynk", "Inverter"),), link="https://www.sunsynk.net",
+           note="Through the cloud, read about every five minutes; the inverter must be connected to it by its Wi-Fi stick. Window changes are shadow (recorded, not sent) until the mode is set to Act",
+           routers=("app.modules.sunsynk.api:router", "app.modules.sunsynk.page:page_router"),
+           prefixes=("/v1/sunsynk", "/sunsynk"),
+           worker=(Job("app.modules.sunsynk.api:sunsynk_sync", {"minute": _every(5, 2), "timeout": 120, "max_tries": 1}),),
+           tools=("solar_battery",),
+           provides={"assistant.tools": "app.modules.sunsynk.tools:TOOLS"}),
     Module("energyflow", "Energy flow", "Where the house's energy came from (solar, battery, grid) and where it went (house, "
            "car, heat pump, battery, export), drawn as a flow, from the hourly statistics Home Assistant keeps; the hourly "
            "figures are kept for the tariff comparison",
@@ -349,7 +362,7 @@ BUILTIN: tuple[Module, ...] = (
            prefixes=("/v1/energyflow", "/energyflow"),
            worker=(Job("app.modules.energyflow.api:energyflow_sync", {"minute": {23}, "timeout": 180, "max_tries": 1}),),
            tools=("energy_flow",),
-           provides={"assistant.tools": "app.modules.energyflow.tools:TOOLS"}),
+           provides={"assistant.tools": "app.modules.energyflow.tools:TOOLS", "energy.hours": "app.modules.energyflow.api:hours_by_target"}),
     Module("network", "Network devices", "Every device on your network and what it does, from the UniFi gateway log and "
            "Pi-hole (whichever you use): the page and the record they share",
            category="home", listed=False, jobs=("network_housekeep",), occasional=("network_housekeep",), sdk=3,
@@ -407,9 +420,9 @@ BUILTIN: tuple[Module, ...] = (
                 "readings (the account number and API key). Octopus's tariffs are public; other suppliers' are typed in by hand",
            tabs=(("energy", "tariffs", "/tariffs", "Tariffs"),),
            routers=("app.modules.tariffs.api:router", "app.modules.tariffs.page:page_router"), prefixes=("/v1/tariffs", "/tariffs"),
-           tools=("best_tariff",),
+           tools=("best_tariff", "tariff_verdict"),
            provides={"assistant.tools": "app.modules.tariffs.tools:TOOLS"},
-           uses=("octopus",)),
+           uses=("octopus", "energyflow")),
     Module("conditions", "Trip conditions", "Road works, closures and floods on a saved trip's route",
            category="transport", listed=False,
            routers=("app.modules.conditions.conditions:router",), prefixes=("/v1/conditions", "re:/v1/trips/[^/]+/conditions"), tools=("road_conditions",),

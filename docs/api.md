@@ -9,7 +9,7 @@ and for the web app in a browser on your tailnet, no token is needed ([security]
 pages themselves hold no data: each one calls these endpoints.
 
 
-**Areas:** [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [discovery](#discovery) · [ecodan](#ecodan) · [energy](#energy) · [energyflow](#energyflow) · [environment](#environment) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
+**Areas:** [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [discovery](#discovery) · [ecodan](#ecodan) · [energy](#energy) · [energyflow](#energyflow) · [environment](#environment) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
 
 
 ## airstage
@@ -17,6 +17,10 @@ pages themselves hold no data: each one calls these endpoints.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/v1/airstage` | Every unit: on or off, mode, temperatures, fan, extras, error code, filter, and when it last answered. |
+| GET | `/v1/airstage/ha` | Whether the units are being sent to Home Assistant (over MQTT) and the last result, with the entity ids to look for. |
+| POST | `/v1/airstage/ha/publish` | Send every unit to Home Assistant now, from the latest readings, instead of waiting for the next poll. |
+| GET | `/v1/airstage/loads` | Per-unit and per-group settings for the planner: comfort floor, quiet hours, pre-heat/pre-cool, draw. What applies to each unit is shown. |
+| PUT | `/v1/airstage/loads` | Put Loads |
 | POST | `/v1/airstage/set-all` | Apply the same change to every unit at once (all to one temperature, all off, all to a mode). Each unit is changed on its own: one that refuses or does not answer is reported, the rest still change. |
 | POST | `/v1/airstage/units` | Add one air conditioner. It is read within two minutes. |
 | PUT | `/v1/airstage/units` | The whole set of units: each with a name, the address on your home network, and the device id (the Airstage app's unit details, or the label on the unit's Wi-Fi adapter). A unit keeps its id when renamed (send it back), so its history and its Home Assistant entity stay. Only private addresses: a unit is never asked over the internet. |
@@ -208,8 +212,12 @@ pages themselves hold no data: each one calls these endpoints.
 |---|---|---|
 | GET | `/v1/ecodan` | Each heat pump as it stands, and whether the MELCloud login is set. |
 | GET | `/v1/ecodan/capabilities` | What each unit reports: its own record (account and house details blanked), which fields it has, the zones it says it has, and which of them World Assistant knows how to write. Read from the last poll, so it costs no MELCloud call. |
+| GET | `/v1/ecodan/control` | Hot-water control settings: shadow or act, which behaviours are on, targets, quiet hours. |
+| PUT | `/v1/ecodan/control` | Put Control |
+| GET | `/v1/ecodan/decisions` | What World Assistant decided for the hot water, and what it did about it (shadow: nothing sent). |
 | GET | `/v1/ecodan/energy` | Each day's electricity used and heat made for hot water and heating, and the CoP (heat out per kWh in). MELCloud's day totals are read as the largest value seen that day. |
 | GET | `/v1/ecodan/history` | A heat pump's readings over a day/week/month, for charting (tank, flow/return, outdoor, hot-water boost). |
+| GET | `/v1/ecodan/house` | The whole-house temperature: the air conditioners' room sensors (counted less while a unit runs) and the Home Assistant sensors you tag, with each reading's weight and anything left out. |
 | POST | `/v1/ecodan/refresh` | Read the heat pump now (uses one of MELCloud's sparse allowed calls). |
 | GET | `/v1/ecodan/settings` | Get Settings  |
 | PUT | `/v1/ecodan/settings` | How many heating zones to show: Auto reads it from the unit; 1 or 2 overrides it. Optional zone names. |
@@ -504,6 +512,7 @@ pages themselves hold no data: each one calls these endpoints.
 |---|---|---|
 | GET | `/v1/planner/charging` | The latest decision and why; how often it matched Home Assistant's plan; and each time they differed. |
 | GET | `/v1/planner/demand` | How predictable evening demand is from the cold (a straight-line fit of each evening's kWh on its heating degree-hours), and tomorrow evening's likely need. Worked out at most every six hours unless fresh. |
+| GET | `/v1/planner/loads` | The flexible loads and how the planner would share power between them now (shadow: nothing is acted on). |
 | GET | `/v1/planner/reviews` | Each month (the last 12): what charging the car really cost and what it would have with the planner in charge, worked out on the 1st. Also the month so far. |
 | GET | `/v1/planner/settings` | Get Settings  |
 | PUT | `/v1/planner/settings` | The demand statistic and evening; the house battery and grid power entities for solar to spare (and which sign is export); and "act": World Assistant starts and stops the charger itself (Auto only). |
@@ -623,6 +632,19 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/stops/near` | Stops within a radius, nearest first. |
 | GET | `/v1/stops/{atco}` | One stop by ATCO code, the id TfL and the bus tracker use. |
 
+## sunsynk
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/v1/sunsynk` | State |
+| GET | `/v1/sunsynk/config` | The inverter's configuration as last read: the six charge/discharge slots (start, end, charge target, power, grid charge, discharge), the work mode and the battery limits. Read it afresh with POST /config/refresh. |
+| POST | `/v1/sunsynk/config/refresh` | Refresh Config |
+| GET | `/v1/sunsynk/history` | History |
+| POST | `/v1/sunsynk/refresh` | Refresh |
+| PUT | `/v1/sunsynk/settings` | Which cloud (Sunsynk, or Inteless for a Deye) and the inverter serial number(s), from the Sunsynk app (the inverter's details) or its label. |
+| PUT | `/v1/sunsynk/slots` | Check a change to the charge/discharge slots. In shadow mode (the default) it is checked and recorded as what would be sent, and never sent. In act mode with `send` true it is sent: a fresh read, the change, the whole timer group written back, then a read to confirm it applied. Every attempt is kept (`sunsynk_write`). Never more than one write every ten minutes. |
+| GET | `/v1/sunsynk/writes` | Every change attempted: what, by whom, and the outcome. |
+
 ## tariffs
 
 | Method | Path | What it does |
@@ -630,6 +652,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/tariffs` | The last comparison (worked out only when asked: POST /v1/tariffs/compare) and the settings. |
 | POST | `/v1/tariffs/compare` | Work the comparison out again now (it fetches every Octopus tariff: about half a minute). |
 | PUT | `/v1/tariffs/settings` | Count readings from (when the house last changed); your house battery's usable kWh and charge rate (for the shifted costs); your region if your tariff code does not say; and tariffs from other suppliers' quotes. |
+| GET | `/v1/tariffs/verdict` | Would moving to the suggested tariff (or `candidate`, an import tariff code) save money once the car, hot water and battery are re-planned for each tariff by the same rules? Uses the last comparison's rates and the energy flow's hours. |
 
 ## tfl
 

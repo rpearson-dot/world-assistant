@@ -134,3 +134,20 @@ async def sync(engine: Any, days: int | None = None) -> dict[str, Any]:
 async def energyflow_sync(ctx: dict[str, Any]) -> Any:
     """Each hour: the last few days of the chosen statistics (the first time, sixty days)."""
     return await tracked(ctx["engine"], "energyflow_sync", lambda: sync(ctx["engine"]))
+
+
+async def hours_by_target(engine: Any, days: int) -> list[dict[str, Any]]:
+    """Each hour's demand not met by solar, by target, for the tariff re-shift simulation: what the car, the heat pump and
+    the rest of the house took from the grid or the battery, how much solar went into the battery, and the grid totals."""
+    from app.modules.energyflow import flow
+
+    async with engine.connect() as conn:
+        hrs = await hours(conn, days)
+    out = []
+    for hour, h in sorted(hrs.items()):
+        k = flow.hour_links(h)
+        non = lambda tgt, k=k: k[("grid", tgt)] + k[("battery", tgt)]
+        out.append({"hour": hour, "car": non("car"), "heat_pump": non("heat_pump"), "house": non("house"),
+                    "solar_to_battery": k[("solar", "battery")], "grid_import": float(h.get("grid_import") or 0.0),
+                    "grid_export": float(h.get("grid_export") or 0.0)})  # fmt: skip
+    return out

@@ -96,6 +96,67 @@ async def _save(conn: Any, out: list[dict[str, str]]) -> None:
         "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"k": KEY, "v": json.dumps(out)})  # fmt: skip
 
 
+@router.get("/ha")
+async def ha_status(request: Request) -> dict[str, Any]:
+    """Whether the units are being sent to Home Assistant (over MQTT) and the last result, with the entity ids to look for."""
+    from app.mqtt_config import load
+
+    async with request.app.state.engine.connect() as conn:
+        v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": ha.STATUS_KEY})).scalar()
+        us = await units(conn)
+    conf, _ = await load(request.app.state.engine)
+    return {"mqtt_active": conf.active, "units": [{"name": u["name"], "entity": f"climate.wa_aircon_{u['id']}"} for u in us],
+            "last": json.loads(v) if isinstance(v, str) else v}
+
+
+@router.post("/ha/publish")
+async def ha_publish_now(request: Request) -> dict[str, Any]:
+    """Send every unit to Home Assistant now, from the latest readings, instead of waiting for the next poll."""
+    async with request.app.state.engine.connect() as conn:
+        us, last = await units(conn), await latest(conn)
+    states = {k: v["state"] for k, v in last.items() if v.get("state")}
+    return await ha.publish(request.app.state.engine, us, states)
+
+
+class LoadsIn(BaseModel):
+    units: dict[str, dict[str, Any]] = {}
+    groups: dict[str, dict[str, Any]] = {}
+
+
+@router.get("/loads")
+async def get_loads(request: Request) -> dict[str, Any]:
+    """Per-unit and per-group settings for the planner: comfort floor, quiet hours, pre-heat/pre-cool, draw. What applies to each unit is shown."""
+    from app.modules.airstage import loads
+
+    async with request.app.state.engine.connect() as conn:
+        conf, us = await loads.settings(conn), await units(conn)
+    return {**conf, "effective": {u["id"]: loads.effective(conf, u["id"]) for u in us}}
+
+
+@router.put("/loads")
+async def put_loads(request: Request, body: LoadsIn) -> dict[str, Any]:
+    from app.modules.airstage import loads
+
+    allowed = set(loads.DEFAULTS)
+    for kind, group in (("unit", body.units), ("group", body.groups)):
+        for key, v in group.items():
+            bad = set(v) - allowed
+            if bad:
+                raise HTTPException(422, f"{kind} {key}: unknown setting {', '.join(sorted(bad))}")
+            if v.get("floor_c") is not None and not 5 <= float(v["floor_c"]) <= 25:
+                raise HTTPException(422, f"{kind} {key}: the comfort floor is between 5 and 25 °C")
+    conf = {"units": body.units, "groups": body.groups}
+    async with request.app.state.engine.begin() as conn:
+        await _save_loads(conn, conf, loads.KEY)
+    return conf
+
+
+async def _save_loads(conn: Any, conf: dict[str, Any], key: str) -> None:
+    await conn.execute(text(
+        "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
+        "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"k": key, "v": json.dumps(conf)})  # fmt: skip
+
+
 @router.put("/units")
 async def put_units(request: Request, body: list[UnitIn]) -> dict[str, Any]:
     """The whole set of units: each with a name, the address on your home network, and the device id (the Airstage

@@ -1,8 +1,13 @@
 # Energy supply
 
-World Assistant reports what electricity costs now and later. **Home Assistant acts on it.** Nothing in
-WA talks to an inverter or battery: WA is the outside world, HA owns the house. A Sunsynk inverter (for
-example through the kellerza add-on) is driven from HA automations that read the sensors below.
+World Assistant reports what electricity costs now and later, and decides for the loads it controls. **Home Assistant is
+the main interface**: everything is offered to it as sensors and controls (see [ADR 0010](adr/0010-wa-controls-ha-is-the-interface.md)).
+A Sunsynk inverter was first driven from Home Assistant automations that read the sensors below (for example through the
+kellerza add-on); that still works, and is how the inverter's slots are set today. The Inverter module (Energy → Inverter)
+reads the inverter through the Sunsynk cloud, reads its charge and discharge windows and checks them against the tariff
+plan. It can also change the windows, but starts in shadow (changes are checked and recorded, never sent) until you set
+the mode to Act, and should stay in shadow while the Home Assistant energy plan is applying (two writers would
+overwrite each other).
 
 ## Rates
 

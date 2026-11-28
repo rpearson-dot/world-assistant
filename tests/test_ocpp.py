@@ -509,3 +509,14 @@ def test_ocpp2mqtt_state_is_recorded_and_a_session_inferred(db: str, monkeypatch
             await engine.dispose()
 
     asyncio.run(go())
+
+
+def test_the_meter_is_asked_for_only_while_charging_and_not_too_often() -> None:
+    """The Sync EV never sends meter values unprompted, so over ocpp2mqtt they have to be asked for."""
+    from app.modules.ocpp.bridge import meter_due
+
+    assert meter_due("Charging", True, None, 100.0, 60)
+    assert not meter_due("Charging", True, 100.0, 130.0, 60)  # asked 30 s ago
+    assert meter_due("Charging", True, 100.0, 160.0, 60)
+    assert meter_due("Charging", True, 100.0, 116.0, 5)  # never faster than every 15 s
+    assert not meter_due("Preparing", True, None, 100.0, 60) and not meter_due("Charging", False, None, 100.0, 60)

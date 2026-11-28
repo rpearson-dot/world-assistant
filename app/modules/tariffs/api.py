@@ -136,6 +136,47 @@ async def get_result(request: Request) -> dict[str, Any]:
         return {"result": await _get(conn, RESULT), "settings": await settings(conn)}
 
 
+@router.get("/verdict")
+async def verdict(request: Request, days: int = 90, candidate: str | None = None, water_share: float = 0.25,
+                  car_kw: float = 4.6, hp_kw: float = 3.0) -> dict[str, Any]:
+    """Would moving to the suggested tariff (or `candidate`, an import tariff code) save money once the car, hot water and
+    battery are re-planned for each tariff by the same rules? Uses the last comparison's rates and the energy flow's hours."""
+    from app.modules import registry
+    from app.modules.tariffs import reshift
+
+    fn = registry.provider("energy.hours")
+    if fn is None:
+        raise HTTPException(409, "the energy flow module is needed: it keeps the hourly use by car, heat pump and house")
+    async with request.app.state.engine.connect() as conn:
+        res, st = await _get(conn, RESULT), await settings(conn)
+    if not res or res.get("error") or not res.get("import"):
+        raise HTTPException(409, "work the tariff comparison out first (Energy → Tariffs)")
+    hrs = await fn(request.app.state.engine, max(7, min(days, 365)))
+    if len(hrs) < 24 * 7:
+        raise HTTPException(409, f"only {len(hrs)} hours of energy-flow data so far: it needs a week to say anything (Energy flow page: choose the statistics)")
+    imp = {r["code"]: r for r in res["import"]}
+    sug = res.get("suggestion") or {}
+    now = imp.get(res.get("current"))
+    new = imp.get(candidate or sug.get("import"))
+    if not now or not new or not now.get("pattern") or not new.get("pattern"):
+        raise HTTPException(422, "your current tariff or the candidate is not in the last comparison")
+    ex = {r["code"]: r for r in res.get("export") or []}
+    def side(t: dict[str, Any], e_code: str | None) -> dict[str, Any]:
+        e = ex.get(e_code or "")
+        return {"name": t["name"], "pattern": t["pattern"], "standing_p": t.get("standing_p"), "exit_fee_p": t.get("exit_fee_p"),
+                "export_pattern": e.get("pattern") if e else None, "windows": t.get("windows")}
+    tz = ZoneInfo(get_settings().local_tz)
+    opts = {"capacity_kwh": st.get("capacity_kwh") or 0.0, "charge_kw": st.get("charge_kw") or 5.0, "water_share": water_share,
+            "car_kw": car_kw, "hp_kw": hp_kw}  # fmt: skip
+    exp_code = sug.get("export")  # the same export on both sides, so the verdict is about the import tariff alone
+    a, b = side(now, exp_code), side(new, exp_code)
+    out = reshift.verdict(hrs, a, b, tz, opts)
+    out |= {"assumptions": opts, "hours": len(hrs), "now_windows": a["windows"], "new_windows": b["windows"],
+            "note": "Heat-pump efficiency by time of day and any change in the season are not modelled: the data covers "
+                    f"{out['days']} days, so a winter-only sample overstates heating and understates solar."}  # fmt: skip
+    return out
+
+
 @router.post("/compare")
 async def compare_now(request: Request) -> dict[str, Any]:
     """Work the comparison out again now (it fetches every Octopus tariff: about half a minute)."""

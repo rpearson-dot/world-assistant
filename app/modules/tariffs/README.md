@@ -8,9 +8,9 @@ Worked out only when you press Work it out again on Energy → Tariffs. Needs th
 |---|---|
 | Role | Processor: works from other data |
 | Reads | Octopus Energy's public tariffs |
-| Uses when there | [octopus](../octopus/) |
+| Uses when there | [octopus](../octopus/), [energyflow](../energyflow/) |
 | Endpoints | `/v1/tariffs`, `/tariffs` |
-| Assistant tools | `best_tariff` |
+| Assistant tools | `best_tariff`, `tariff_verdict` |
 | Plugs into | `assistant.tools` |
 
 ## Files
@@ -19,6 +19,7 @@ Worked out only when you press Work it out again on Energy → Tariffs. Needs th
 - `catalogue.py`: Octopus Energy's current tariffs for your region, from its public products API (no key): each product open to new customers (not business, not prepay, not...
 - `page.py`: The tariffs page (/tariffs, a tab of Energy): the best tariff to move to, every tariff ranked on your own use at today's rates (as used, and with your...
 - `price.py`: Pricing your real consumption at each tariff's rates today. Pure.
+- `reshift.py`: Would moving to another tariff really save money once the house shifts its use to suit it? Pure.
 - `tools.py`: The assistant's tool for this module, served with the rest over MCP (/mcp) and to Siri (/v1/ask).
 
 _Written by `scripts/module-readmes.py` from the module's declaration (app/modules/builtin.py) and its files; run it after changing either._
