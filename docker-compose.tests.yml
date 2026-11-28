@@ -1,0 +1,93 @@
+# Optional: runs the test suite on this server, beside World Assistant, with real PostGIS, Redis and an SMB share.
+#
+#   scripts/run-tests.sh                      # ruff + the whole suite
+#   scripts/run-tests.sh tests/test_pollen.py # anything after it goes to pytest
+#
+# Everything is behind the `tests` profile, so `docker compose up`, scripts/deploy.sh and auto-deploy never start it.
+# It touches nothing of the live stack: its own throwaway database (in memory), its own Redis, and its own isolated
+# network. No secret, .env value, API key or volume of World Assistant is passed to it. The suite uses fakes for
+# every outside service, so it needs none. The source is mounted read-only from this checkout.
+
+x-test-hardening: &hardening
+  restart: "no"
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  networks: [tests]
+
+services:
+  wa-test-db:
+    <<: *hardening
+    profiles: [tests]
+    image: postgis/postgis:${WA_PG_TAG_TEST:-18-3.6}
+    environment:
+      POSTGRES_DB: wa_test
+      POSTGRES_USER: wa
+      POSTGRES_PASSWORD: wa          # a throwaway database that exists only while the tests run
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+    tmpfs: ["/var/lib/postgresql"]
+    volumes:
+      - ./deploy/tests/init-db.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+    cap_add: [CHOWN, SETUID, SETGID, FOWNER, DAC_OVERRIDE]
+    mem_limit: ${WA_TEST_DB_MEM:-1g}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U wa -d wa_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  wa-test-redis:
+    <<: *hardening
+    profiles: [tests]
+    image: redis:${WA_REDIS_TAG_TEST:-7}-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    read_only: true
+    mem_limit: 256m
+
+  wa-test-smb:
+    <<: *hardening
+    profiles: [tests]
+    build:
+      context: .
+      dockerfile: deploy/tests/Dockerfile
+    image: wa-tests:local
+    user: root                       # smbd must switch to the share's user
+    entrypoint: ["smb-start"]
+    cap_add: [CHOWN, SETUID, SETGID, FOWNER, DAC_OVERRIDE]
+    volumes:
+      - haconfig:/srv/haconfig
+    mem_limit: 256m
+
+  wa-tests:
+    <<: *hardening
+    profiles: [tests]
+    build:
+      context: .
+      dockerfile: deploy/tests/Dockerfile
+    image: wa-tests:local
+    depends_on:
+      wa-test-db:
+        condition: service_healthy
+      wa-test-redis:
+        condition: service_started
+      wa-test-smb:
+        condition: service_started
+    environment:
+      TZ: ${TZ:-Europe/London}
+      WA_TEST_DATABASE_URL: postgresql+psycopg://wa:wa@wa-test-db:5432/wa_test
+      WA_TEST_PG_ADMIN_URL: postgresql://wa:wa@wa-test-db:5432/wa_test
+      WA_TEST_REDIS_URL: redis://wa-test-redis:6379/15
+      WA_TEST_SMB: //wa-test-smb:4445/config hauser hapass /srv/haconfig
+    volumes:
+      - .:/src:ro
+      - haconfig:/srv/haconfig
+    read_only: true
+    tmpfs: ["/tmp:exec,size=512m"]
+    mem_limit: ${WA_TEST_MEM:-2g}
+    pids_limit: 512
+
+networks:
+  tests:
+    internal: true                   # no route out: a test that tried to reach a real service would fail, not run
+
+volumes:
+  haconfig:

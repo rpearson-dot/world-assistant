@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+
+- **An optional test runner on the server.** `scripts/setup.sh` offers `docker-compose.tests.yml`; `scripts/run-tests.sh`
+  then runs ruff and the suite in throwaway PostGIS, Redis and Samba containers beside World Assistant, so the 43
+  PostGIS tests and `test_ha_smb.py` run on the server and not only in CI. It is its own compose project behind the
+  `tests` profile (never started by `up`, `deploy.sh` or the updater), holds no secrets, has no outbound route, and
+  mounts the source read-only. CI validates the overlay and builds the runner image.
+
 ### Fixed
 
 - **Pollen and events over MCP and Siri.** The assistant called the web routes' functions directly, so a parameter
