@@ -30,6 +30,10 @@ async def evening_demand(request: Request, args: dict[str, Any]) -> dict[str, An
         return {"text": d["error"], "data": d}
     f, t = d["fit"], d.get("tomorrow")
     if not f.get("enough"):
+        c = d.get("counts")
+        if c:  # say which side is short: the join of the two is what the fit needs
+            f["why"] += (f" Home Assistant gave {c['ha_hours']} hourly readings of {d['statistic']}, "
+                         f"{c['ha_evenings']} of them whole evenings; the weather covers {c['weather_days']} past days.")
         return {"text": f["why"], "data": d}
     text = f"Evening use is {f['verdict']} from the cold (R² {f['r2']} over {f['days']} evenings)."
     if t:

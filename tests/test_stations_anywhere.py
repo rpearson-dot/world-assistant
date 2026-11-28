@@ -103,3 +103,65 @@ async def test_stations_near_a_point_list_tfl_and_railway_stations_without_a_sav
 async def test_with_no_place_saved_and_nothing_to_go_on_it_says_what_to_give() -> None:
     with pytest.raises(ToolError, match="Say which station, or give a postcode"):
         await T.station_tool(_request(), {})
+
+
+# --- the bus tool without a tracker ----------------------------------------------------------------------------
+def _bus_request(tracker_ids: list[str]) -> Any:
+    @contextlib.asynccontextmanager
+    async def connect() -> Any:
+        async def execute(*_a: Any, **_k: Any) -> Any:
+            return [(i,) for i in tracker_ids]  # the tracker query: rows of (id,)
+
+        yield SimpleNamespace(execute=execute)
+
+    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=SimpleNamespace(connect=connect))))
+
+
+async def test_bus_with_no_tracker_shows_the_next_buses_at_the_stops_near_a_point(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.modules.bus import tools as B
+
+    seen: dict[str, Any] = {}
+
+    async def departures(request: Any, lat: Any, lon: Any, radius_m: Any, stops: Any) -> dict[str, Any]:
+        seen.update(lat=lat, lon=lon, radius_m=radius_m)
+        return {"stops": [
+            {"id": "490A", "name": "Cunliffe Road", "indicator": "SE-bound", "buses": [
+                {"line": "213", "towards": "Sutton", "minutes": 4, "live": True},
+                {"line": "406", "towards": "Kingston", "at": ["10:15", "10:45"], "live": False}]},
+            {"id": "490B", "name": "Willow Tree", "buses": []},
+        ], "loading": [], "note": ""}  # fmt: skip
+
+    monkeypatch.setattr("app.modules.bods.bods.departures", departures)
+    out = await B.bus(_bus_request([]), {"lat": 51.36, "lon": -0.23})
+    assert seen == {"lat": 51.36, "lon": -0.23, "radius_m": 400.0}
+    assert "Cunliffe Road (SE-bound): 213 to Sutton, 4 min; 406 to Kingston, timetabled 10:15, 10:45" in out["text"]
+    assert "Willow Tree" not in out["text"]  # nothing to say about a stop with no buses
+    only = await B.bus(_bus_request([]), {"lat": 51.36, "lon": -0.23, "line": "406"})
+    assert "213" not in only["text"] and "406 to Kingston" in only["text"]
+
+
+async def test_bus_picks_a_tracker_only_when_that_is_what_was_asked_about() -> None:
+    from app.modules.bus import tools as B
+
+    assert await B._tracker(_bus_request(["school"]), {}) == "school"  # the only one: "my bus"
+    assert await B._tracker(_bus_request(["school"]), {"postcode": "KT4 7EH"}) is None  # a place: not a tracker
+    assert await B._tracker(_bus_request([]), {}) is None  # none set up: look near home instead
+    assert await B._tracker(_bus_request(["a", "b"]), {"tracker": "b"}) == "b"
+    with pytest.raises(ToolError, match="Say which bus tracker"):
+        await B._tracker(_bus_request(["a", "b"]), {})
+
+
+async def test_the_evening_demand_answer_says_which_side_is_short(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.modules.planner import tools as P
+
+    async def report(engine: Any, redis: Any = None) -> dict[str, Any]:
+        return {"statistic": "sensor.load_energy", "fit": {"enough": False, "why": "0 days with both weather and demand: at least 10 are needed"},
+                "counts": {"ha_hours": 0, "ha_evenings": 0, "weather_days": 40, "both": 0}}  # fmt: skip
+
+    monkeypatch.setattr("app.modules.planner.api.demand_report", report)
+    req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=None, redis=None)))
+    out = await P.evening_demand(req, {})
+    assert "Home Assistant gave 0 hourly readings of sensor.load_energy" in out["text"]
+    assert "weather covers 40 past days" in out["text"]

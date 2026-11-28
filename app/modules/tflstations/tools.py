@@ -10,10 +10,9 @@ from typing import Any
 from fastapi import HTTPException, Request
 
 from app.assistant_base import (
+    LOCATE_PROPS,
     Tool,
-    ToolError,
-    _point,
-    _point_of,
+    _locate,
     _props,
     _wrap,
     call_route,
@@ -28,21 +27,6 @@ def _closure_text(items: list[dict[str, Any]]) -> str:
     return "Closed now: " + " ".join(
         f"{i['description'].rstrip('.')}." + (f" (until {i['until'][:10]})" if i.get("until") else "") for i in items[:4]
     ) + (f" And {len(items) - 4} more." if len(items) > 4 else "")
-
-
-async def _where(request: Request, args: dict[str, Any]) -> tuple[str, float, float]:
-    """Where to look: lat and lon, a postcode, a saved place, or else the default place. Nothing has to be saved."""
-    if args.get("lat") is not None and args.get("lon") is not None:
-        return "that point", float(args["lat"]), float(args["lon"])
-    if args.get("postcode"):
-        lat, lon = await _point_of(request, {"postcode": args["postcode"]})
-        return str(args["postcode"]).upper(), lat, lon
-    try:
-        return await _point(request, args.get("place"))
-    except (ToolError, HTTPException) as exc:
-        if args.get("place"):
-            raise
-        raise ToolError("Say which station, or give a postcode or lat and lon (no place is saved to start from).") from exc
 
 
 async def _rail_near(request: Request, lat: float, lon: float, km: float) -> list[dict[str, Any]]:
@@ -106,7 +90,7 @@ async def station_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]
     if args.get("everywhere") and not (args.get("place") or args.get("postcode") or args.get("lat") is not None):
         r = await _wrap(alerts(request, None, bool(args.get("lifts_only"))))
         return {"text": f"{r['count']} closures across TfL stations now.", "data": r}
-    label, lat, lon = await _where(request, args)
+    label, lat, lon = await _locate(request, args, "Say which station, or give a postcode or lat and lon")
     km = float(args.get("km") or 2)
     r = await _wrap(call_route(near, request, None, km, 8, lat=lat, lon=lon))
     rail = await _rail_near(request, lat, lon, km)
@@ -133,8 +117,7 @@ TOOLS: list[Tool] = [
          "Britain is found by name; or the stations near a postcode, a point or a saved place.",
          {"type": "object", "properties": _props(
              name=("string", "station name, e.g. Waterloo or Stoneleigh; omit to list stations near a place"),
-             postcode=("string", "a UK postcode to look near, instead of a saved place"),
-             lat=("number", "with lon: look near this point, instead of a saved place"), lon=("number", "longitude"),
+             **{k: v for k, v in LOCATE_PROPS.items()},
              place=("string", "id of a saved place; default: home, if one is saved"),
              km=("number", "how far from the place, default 2"),
              lifts_only=("boolean", "only lift and step-free closures"))}, station_tool,

@@ -90,6 +90,7 @@ def at_home(monkeypatch: pytest.MonkeyPatch) -> None:
     for mod in _TOOL_MODULES:
         if hasattr(mod, "_point"):
             monkeypatch.setattr(mod, "_point", point)
+    monkeypatch.setattr("app.assistant_base._point", point)  # _locate, which the tools that take a postcode or point use
 
 
 PRICED = {

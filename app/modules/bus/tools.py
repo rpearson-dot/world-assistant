@@ -11,29 +11,72 @@ from fastapi import Request
 from sqlalchemy import text
 
 from app.assistant_base import (
+    LOCATE_PROPS,
     Tool,
     ToolError,
     _ids,
+    _locate,
     _need,
     _props,
     _wrap,
+    call_route,
 )
 from app.modules.bus.bus import live as bus_live
 from app.modules.bus.bus import target as bus_target
 
 
-async def _tracker(request: Request, args: dict[str, Any]) -> str:
+async def _tracker_ids(request: Request) -> list[str]:
+    async with request.app.state.engine.connect() as conn:
+        return _ids(await conn.execute(text("SELECT id FROM bus_tracker WHERE enabled ORDER BY id")))
+
+
+async def _tracker(request: Request, args: dict[str, Any]) -> str | None:
+    """The tracker asked for, or the only one there is; None when the question is about buses near somewhere."""
     if args.get("tracker"):
         return str(args["tracker"])
-    async with request.app.state.engine.connect() as conn:
-        ids = _ids(await conn.execute(text("SELECT id FROM bus_tracker WHERE enabled ORDER BY id")))
-    if len(ids) != 1:
-        raise ToolError("Say which bus tracker." if ids else "No bus tracker is set up yet.")
-    return ids[0]
+    if any(args.get(k) not in (None, "") for k in ("place", "postcode", "lat", "lon")):
+        return None  # asked about a place: not about a tracker
+    ids = await _tracker_ids(request)
+    if len(ids) == 1:
+        return ids[0]
+    if ids:
+        raise ToolError(f"Say which bus tracker ({', '.join(ids)}), or give a postcode or place to see the buses there.")
+    return None
+
+
+def _bus_line(b: dict[str, Any]) -> str:
+    where = f" to {b['towards']}" if b.get("towards") else ""
+    when = f"{b['minutes']} min" if b.get("live") else f"timetabled {', '.join(b.get('at') or [])}"
+    return f"{b.get('line') or 'a bus'}{where}, {when}"
+
+
+async def buses_near(request: Request, args: dict[str, Any]) -> dict[str, Any]:
+    """The next buses at the stops nearest a postcode, point or place: no tracker needed (London from TfL's
+    countdowns, elsewhere from where BODS sees each bus along its route)."""
+    from app.modules.bods.bods import departures
+
+    label, lat, lon = await _locate(request, args)
+    line = str(args.get("line") or "").strip() or None
+    metres = float(args.get("radius_m") or 400)
+    r = await _wrap(call_route(departures, request, lat=lat, lon=lon, radius_m=metres, stops=4))
+    parts = []
+    for st in r["stops"]:
+        buses = [b for b in st.get("buses", []) if not line or str(b.get("line", "")).lower() == line.lower()]
+        name = st["name"] + (f" ({st['indicator']})" if st.get("indicator") else "")
+        if buses:
+            parts.append(f"{name}: " + "; ".join(_bus_line(b) for b in buses[:3]))
+    if not parts:
+        why = r.get("note") or "no buses reported at the nearest stops"
+        return {"text": f"No buses{' on the ' + line if line else ''} found at the stops near {label}: {why}".rstrip(".") + ".",
+                "data": r}  # fmt: skip
+    wait = f" Still looking up the timetable for {', '.join(r['loading'])}; ask again shortly." if r.get("loading") else ""
+    return {"text": f"Next buses near {label}. " + ". ".join(parts) + "." + wait, "data": r}
 
 
 async def bus(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     tid = await _tracker(request, args)
+    if tid is None:
+        return await buses_near(request, args)
     tgt = await _wrap(bus_target(request, tid, None))
     parts = [tgt["summary"]]
     data: dict[str, Any] = {"target": tgt}
@@ -145,11 +188,15 @@ async def bus_setup_tool(request: Request, args: dict[str, Any]) -> dict[str, An
 
 
 TOOLS: list[Tool] = [
-    Tool("bus", "Bus tracker: has a bus made it to the target stop before the deadline, and next buses at your stops.",
-         {"type": "object", "properties": _props(tracker=("string", "tracker id; optional if only one"),
-                                                 stop=("string", "only this stop key; optional"))}, bus,
-         title="Bus tracker", summary="Whether a bus has reached your target stop before the deadline, and the next buses at your stops.",
-         phrases=("did my bus make it", "next buses at my stop"), kind="query"),
+    Tool("bus", "Next buses, and whether your bus has made it. Give a postcode, a point or a saved place for the next buses at "
+         "the stops near it (no tracker needed; London from TfL, elsewhere estimated from BODS); or a tracker (the only one "
+         "if you have one) for whether a bus has made it to its target stop before the deadline.",
+         {"type": "object", "properties": _props(
+             tracker=("string", "a tracker id; optional if only one"), stop=("string", "tracker only: just this stop key"),
+             line=("string", "near a place: only this line, e.g. 213"), radius_m=("number", "near a place: how far to look for stops, default 400"),
+             place=("string", "id of a saved place, to look at the stops near it"), **LOCATE_PROPS)}, bus,
+         title="Next buses", summary="The next buses at the stops near a place or postcode, or whether your tracked bus has made it.",
+         phrases=("did my bus make it", "next buses near {postcode}"), kind="query"),
     Tool("bus_setup", "Set up a bus tracker for a journey (acts: saves it). With just a line, lists its stops each way. "
          "With where you get on, where you are going and when you must arrive, it works out the direction and starts "
          "tracking: whether a bus gets you there in time, and the next buses. Stops can be named loosely, e.g. "

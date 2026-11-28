@@ -17,6 +17,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
   (TfL, else National Rail), and lists TfL and other railway stations near a postcode, a point or a saved place.
   `search_place` looks at your saved places first and, when the words as given find nothing, tries "the O2 in London" as
   "O2, London" (Nominatim matches names, not sentences); it says what it tried.
+- **The `bus` tool no longer needs a tracker.** Given a postcode, a point or a place it shows the next buses at the
+  stops near it (London from TfL's countdowns, elsewhere estimated from BODS, the same as `/v1/live-buses/departures`,
+  which the assistant could not reach before). With one tracker and no place it answers about that tracker as before.
+  `live_buses_near` also takes a postcode or a point.
+- **`evening_demand` says which side is short.** "0 days with both weather and demand" now adds how many hourly readings
+  Home Assistant gave for the chosen statistic, how many were whole evenings, and how many past days of weather there are.
 
 ### Changed
 

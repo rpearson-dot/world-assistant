@@ -114,6 +114,8 @@ async def demand_report(engine: Any, redis: Any = None) -> dict[str, Any]:
             points.append((dh, kwh))
             table.append({"day": day, "evening_kwh": kwh, "evening_degree_hours": dh})
     f = demand.fit(points)
+    weather_days = len({r["at"].astimezone(tz).date() for r in wrows if r["at"] < now})
+    out["counts"] = {"ha_hours": len(hourly), "ha_evenings": len(eve), "weather_days": weather_days, "both": len(points)}
     tomorrow = (now.astimezone(tz) + timedelta(days=1)).date()
     tdh = meteo.degree_hours(meteo.window(wrows, datetime(tomorrow.year, tomorrow.month, tomorrow.day, st["evening_from"], tzinfo=tz).astimezone(UTC),
                                           datetime(tomorrow.year, tomorrow.month, tomorrow.day, st["evening_to"], tzinfo=tz).astimezone(UTC)))
