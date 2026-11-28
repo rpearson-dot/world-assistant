@@ -133,8 +133,8 @@ def _hit_label(name: str, address: dict[str, object]) -> str:
     return f"{name}, {locality}" if locality and locality != name else name
 
 
-_LEADING_ARTICLE = re.compile(r"^(?:the|a|an)\s+", re.IGNORECASE)
-_LINKING_WORD = re.compile(r"\s+(?:in|near|at|by|around|close to|next to)\s+", re.IGNORECASE)
+_ARTICLES = ("the ", "a ", "an ")
+_LINKING_WORDS = (" in ", " near ", " at ", " by ", " around ", " close to ", " next to ")
 _PAUSE_S = 1.1  # Nominatim's usage policy: at most one request a second
 
 
@@ -143,8 +143,19 @@ def query_variants(query: str) -> list[str]:
     not sentences: "the O2 in London" finds nothing where "O2, London" does. So when the words as given find nothing,
     drop a leading "the" and turn "X in/near/at Y" into "X, Y"."""
     q = " ".join(query.split())
-    bare = _LEADING_ARTICLE.sub("", q)
-    out = [q, bare, _LINKING_WORD.sub(", ", bare, count=1)]
+    bare = q
+    for art in _ARTICLES:
+        if q.lower().startswith(art):
+            bare = q[len(art):]
+            break
+    # plain string searches (not a regex): q has single spaces only, so each linking word is " word "
+    low = bare.lower()
+    cuts = [(low.find(w), w) for w in _LINKING_WORDS if low.find(w) > 0]
+    linked = bare
+    if cuts:
+        i, w = min(cuts)
+        linked = bare[:i] + ", " + bare[i + len(w):].lstrip()
+    out = [q, bare, linked]
     return [v for i, v in enumerate(out) if v and v not in out[:i]]
 
 

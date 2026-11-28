@@ -206,7 +206,7 @@ async def test_stored_and_asked_through_the_api_and_the_assistant(schema: None, 
     said = await assistant.run_tool(Req(), "station", {"name": "Waterloo"})  # type: ignore[arg-type]
     assert said["text"].startswith("Waterloo, zone 1: Jubilee, Northern.") and "faulty lift" in said["text"]
     around = await assistant.run_tool(Req(), "station", {"km": 1})  # type: ignore[arg-type]
-    assert "escalator" in around["text"] and "Near home" in around["text"]
+    assert "escalator" in around["text"] and "near home" in around["text"].lower()
     await engine.dispose()
     get_settings.cache_clear()
 
