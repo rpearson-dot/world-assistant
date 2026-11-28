@@ -38,7 +38,7 @@ def project(tmp_path: Path) -> Path:
 
 def run(project: Path, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
     e = {**os.environ, "PATH": f"{project / 'bin'}:{os.environ['PATH']}", **env}
-    return subprocess.run(["bash", "scripts/run-tests.sh", *args], cwd=project, env=e, text=True, capture_output=True, timeout=60)
+    return subprocess.run(["bash", "scripts/run-tests.sh", *args], check=False, cwd=project, env=e, text=True, capture_output=True, timeout=60)
 
 
 def test_a_passing_run_is_recorded(project: Path) -> None:
