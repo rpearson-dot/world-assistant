@@ -34,7 +34,7 @@ DEFAULTS: dict[str, Any] = {
     # sharing power between flexible loads (claude/flexible-loads-design.md); shadow only until a load is enabled
     "inverter_kw": 5.0, "mains_fuse_a": 100, "mains_margin_pct": 80, "phases": 1, "car_kw": 4.6,
     "weight_car": 50, "weight_battery": 30, "weight_water": 20, "weight_aircon": 20,
-    "cold_below_c": 10.0, "taper_from_soc": 70, "warm_factor_pct": 40,
+    "cold_below_c": 6.0, "taper_from_soc": 70, "warm_factor_pct": 40,
 }  # fmt: skip
 HA_IDS = ("sensor.wa_car_charging_plan", "sensor.wa_charger_status", "sensor.wa_car_charge_level", "sensor.wa_charger_power",
           "input_number.wa_ev_target_soc", "input_number.wa_ev_min_soc", "input_boolean.wa_ev_low_enabled")  # fmt: skip
@@ -364,7 +364,7 @@ class SettingsIn(BaseModel):
     weight_battery: int = Field(30, ge=0, le=1000)
     weight_water: int = Field(20, ge=0, le=1000)
     weight_aircon: int = Field(20, ge=0, le=1000)
-    cold_below_c: float = Field(10.0, ge=-20, le=30)
+    cold_below_c: float = Field(6.0, ge=-20, le=30)
     taper_from_soc: int = Field(70, ge=10, le=99)
     warm_factor_pct: int = Field(40, ge=0, le=100)
 

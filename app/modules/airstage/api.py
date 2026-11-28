@@ -96,6 +96,28 @@ async def _save(conn: Any, out: list[dict[str, str]]) -> None:
         "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"k": KEY, "v": json.dumps(out)})  # fmt: skip
 
 
+@router.get("/ha")
+async def ha_status(request: Request) -> dict[str, Any]:
+    """Whether the units are being sent to Home Assistant (over MQTT) and the last result, with the entity ids to look for."""
+    from app.mqtt_config import load
+
+    async with request.app.state.engine.connect() as conn:
+        v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": ha.STATUS_KEY})).scalar()
+        us = await units(conn)
+    conf, _ = await load(request.app.state.engine)
+    return {"mqtt_active": conf.active, "units": [{"name": u["name"], "entity": f"climate.wa_aircon_{u['id']}"} for u in us],
+            "last": json.loads(v) if isinstance(v, str) else v}
+
+
+@router.post("/ha/publish")
+async def ha_publish_now(request: Request) -> dict[str, Any]:
+    """Send every unit to Home Assistant now, from the latest readings, instead of waiting for the next poll."""
+    async with request.app.state.engine.connect() as conn:
+        us, last = await units(conn), await latest(conn)
+    states = {k: v["state"] for k, v in last.items() if v.get("state")}
+    return await ha.publish(request.app.state.engine, us, states)
+
+
 class LoadsIn(BaseModel):
     units: dict[str, dict[str, Any]] = {}
     groups: dict[str, dict[str, Any]] = {}

@@ -33,8 +33,14 @@ Also includes 0.78.0, 0.78.1 and 0.78.2 below, which were not released separatel
   tariff the house already fits is not favoured. The saving is split into rates alone, the car and hot water moved, and
   the battery, with the exit fee and a plain reason. Needs a week of energy-flow data.
 
+- **Air conditioning → Home Assistant: says what it is doing.** The units were already sent to Home Assistant over MQTT as
+  `climate.wa_aircon_<unit>`, but a failure was only logged quietly. The Air conditioning page now has a Home Assistant
+  box: whether an MQTT broker is set up, the last result (or why it failed), the entity ids to look for, and a button to
+  send the units now.
+
 ### Changed
 
+- The car counts as cold below **6 °C** (was 10 °C), still a setting on the Planner page.
 - The tariffs module now uses the energy flow module (`energy.hours` extension point) for the hourly use by target.
 
 ## [0.78.2] - 2026-11-28

@@ -40,3 +40,23 @@ def test_pre_heat_only_in_a_cheap_window_and_when_enabled() -> None:
     assert AL.unit_load("x", "X", st(19.0), eff, 20, DAY, True, False, False).wants_kw > 0
     assert AL.unit_load("x", "X", st(19.0), eff, 20, DAY, False, False, False).wants_kw == 0
     assert AL.unit_load("x", "X", st(None), eff, 20, DAY, True, False, False) is None
+
+
+def test_publish_says_why_when_no_broker_is_set_up(monkeypatch) -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.modules.airstage import ha
+
+    async def load(engine):
+        return SimpleNamespace(active=False, host=""), None
+
+    seen = {}
+
+    async def status(engine, **f):
+        seen.update(f)
+
+    monkeypatch.setattr(ha, "load", load)
+    monkeypatch.setattr(ha, "_status", status)
+    out = asyncio.run(ha.publish(None, [{"id": "a", "name": "A"}], {}))
+    assert out["ok"] is False and "MQTT" in out["error"] and seen["ok"] is False

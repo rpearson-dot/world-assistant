@@ -17,6 +17,8 @@ pages themselves hold no data: each one calls these endpoints.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/v1/airstage` | Every unit: on or off, mode, temperatures, fan, extras, error code, filter, and when it last answered. |
+| GET | `/v1/airstage/ha` | Whether the units are being sent to Home Assistant (over MQTT) and the last result, with the entity ids to look for. |
+| POST | `/v1/airstage/ha/publish` | Send every unit to Home Assistant now, from the latest readings, instead of waiting for the next poll. |
 | GET | `/v1/airstage/loads` | Per-unit and per-group settings for the planner: comfort floor, quiet hours, pre-heat/pre-cool, draw. What applies to each unit is shown. |
 | PUT | `/v1/airstage/loads` | Put Loads |
 | POST | `/v1/airstage/set-all` | Apply the same change to every unit at once (all to one temperature, all off, all to a mode). Each unit is changed on its own: one that refuses or does not answer is reported, the rest still change. |

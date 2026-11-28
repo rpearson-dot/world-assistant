@@ -53,6 +53,11 @@ details.box > summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
   <div class="row" style="margin-top:8px"><button id="add" type="button">Add a unit</button><button id="save" type="button" class="primary">Save the units</button></div>
   <p id="smsg" class="dim"></p>
 </details></div>
+<div class="card" style="margin-top:14px"><details class="box" id="habox"><summary>Home Assistant</summary>
+  <p class="dim">Each unit is sent to Home Assistant over MQTT as a climate entity you can control there. This says whether
+  that is working.</p><div id="hastate" class="small"></div>
+  <div class="row" style="margin-top:8px"><button id="hasend" type="button">Send to Home Assistant now</button></div>
+</details></div>
 <div class="card" style="margin-top:14px"><details class="box" id="planbox"><summary>Planning: comfort, quiet hours and shifting</summary>
   <p class="dim">How each unit takes part in shifting energy use (the planner is in shadow: it only records what it would do).
   A unit can belong to a <b>group</b> (type the same name on several units) and inherit the group's values: the
@@ -206,9 +211,20 @@ async function load() {
     bulkBar(); $('allbar').hidden = data.units.length < 2;
     if (!$('rows').children.length || !$('setupbox').open) { $('rows').replaceChildren(); data.units.forEach(row); }
     if (!data.units.length) $('setupbox').open = true;
-    planning();
+    planning(); haState();
   } catch (e) { msg.textContent = e.message; }
 }
+async function haState() {
+  try {
+    const r = await api('GET', '/v1/airstage/ha'), b = $('hastate'); b.replaceChildren();
+    b.append(el('div', r.mqtt_active ? 'MQTT broker: set up.' : 'MQTT broker: not set up (Settings → MQTT). Nothing can be sent.'));
+    if (r.last) b.append(el('div', (r.last.ok ? 'Last sent ' : 'Last attempt failed ') + new Date(r.last.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) +
+      (r.last.ok ? ': ' + r.last.units + ' units.' : ': ' + r.last.error)));
+    else b.append(el('div', 'Nothing sent yet.'));
+    b.append(el('div', 'Look for: ' + r.units.map(u => u.entity).join(', ')));
+  } catch (e) { $('hastate').textContent = e.message; }
+}
+$('hasend').onclick = async () => { try { await api('POST', '/v1/airstage/ha/publish'); } catch (e) {} haState(); };
 async function planning() {
   if ($('planbox').open && document.activeElement && document.activeElement.closest && document.activeElement.closest('#planrows')) return;
   try {
