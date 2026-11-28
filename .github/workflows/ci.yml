@@ -82,6 +82,36 @@ jobs:
           grep -E "^(FAILED|ERROR) " pytest.txt | cut -c1-400 | sed 's/^/::error title=test::/'
           exit "$status"
 
+  hygiene:
+    # Static checks that do not need the stack: security lint of our own code, known vulnerabilities in the locked
+    # dependencies, and Dockerfile lint. Tools are installed from a hash-locked file, like everything else.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install the checking tools (hash-locked)
+        run: pip install --require-hashes --no-deps -r requirements-ci-tools.lock
+      - name: Bandit (new medium or high findings fail; the reviewed ones are in .bandit-baseline.json)
+        # Regenerate the baseline only after reading what is new:
+        #   bandit -q -r app scripts -ll -f json -o .bandit-baseline.json
+        run: bandit -q -r app scripts -ll -b .bandit-baseline.json
+      - name: Known vulnerabilities in the locked dependencies (pip-audit)
+        run: |
+          for f in requirements.lock requirements-dev.lock requirements-ci-tools.lock; do
+            echo "== $f"; pip-audit -r "$f" --disable-pip --no-deps --progress-spinner off
+          done
+      - name: Dockerfiles (hadolint)
+        run: |
+          for f in Dockerfile deploy/tests/Dockerfile deploy/updater/Dockerfile services/supermarket/Dockerfile; do
+            echo "== $f"
+            docker run --rm -i -v "$PWD/.hadolint.yaml:/.hadolint.yaml:ro" ghcr.io/hadolint/hadolint:v2.15.1 hadolint - < "$f"
+          done
+
   image:
     # Proves the image builds (no push). Releases are built by release.yml.
     runs-on: ubuntu-24.04
@@ -106,6 +136,14 @@ jobs:
         run: |
           docker build -f deploy/tests/Dockerfile -t wa-tests:ci .
           docker run --rm --entrypoint bash wa-tests:ci -c 'pg_isready --version && shellcheck --version >/dev/null && smbd --version && node --version && ruff --version && python -m pytest --version'
+      - name: Image hygiene (dockle - user, secrets in layers, setuid files, package caches)
+        # Ignored: CIS-DI-0005 (content trust) and CIS-DI-0006 (HEALTHCHECK): images are signed with cosign at release
+        # and the health check lives in docker-compose.yml. DKL-DI-0005 (apt caches): a false alarm on the base image,
+        # whose own layer cleans them with `apt-get dist-clean`, a form dockle does not recognise.
+        run: |
+          docker save world-assistant:ci -o "$RUNNER_TEMP/wa.tar"
+          docker run --rm -v "$RUNNER_TEMP/wa.tar:/wa.tar:ro" goodwithtech/dockle:v0.4.15 \
+            --input /wa.tar --exit-code 1 --exit-level warn -i CIS-DI-0005 -i CIS-DI-0006 -i DKL-DI-0005
       - name: Scan the image as the release does (fixable high or critical findings fail)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -177,7 +215,18 @@ jobs:
           pip install "playwright==1.64.1"
           python -m playwright install --with-deps chromium
       - name: Whole-stack check
+        env:
+          WA_CI_ZAP: "1"
+          ZAP_OUT: ${{ runner.temp }}/zap
         run: bash scripts/ci-stack.sh
+      - name: Keep the ZAP report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-report
+          path: ${{ runner.temp }}/zap
+          if-no-files-found: ignore
+          retention-days: 14
 
   rollout:
     # A staged update for real: the previous release, behind the front door with requests running, updated to this

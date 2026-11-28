@@ -80,7 +80,7 @@ def common(rides: list[dict[str, Any]], now: datetime, years: float = 5, more_th
         rs = g["rides"]
         titles = [t for t in (x.get("title") for x in rs) if t]
         name = max(set(titles), key=titles.count) if titles else f"{round(g['km'])} km route"
-        rid = hashlib.sha1(str(rs[0]["id"]).encode()).hexdigest()[:10]  # the newest ride's: steady until the next
+        rid = hashlib.sha1(str(rs[0]["id"]).encode(), usedforsecurity=False).hexdigest()[:10]  # the newest ride's: steady until the next
         out.append({"id": rid, "name": name, "times": len(rs), "km": round(sum(x["km"] for x in rs) / len(rs), 1),
                     "first": min(x["started"] for x in rs), "last": max(x["started"] for x in rs),
                     "start": g["route"][0], "finish": g["route"][-1], "route": g["route"],

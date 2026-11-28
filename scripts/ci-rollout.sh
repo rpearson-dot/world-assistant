@@ -45,7 +45,9 @@ version() { curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/status" | sed -
 poll() {
   while :; do
     for u in /healthz /v1/places /settings; do
-      code="$(curl -s -o /dev/null -m 10 -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$API$u")"
+      # A refused or dropped connection must be counted as a failed request, not end this loop (set -e): the checks
+      # below then name it. curl prints 000 itself when it gets no answer.
+      code="$(curl -s -o /dev/null -m 10 -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$API$u" || true)"
       echo "$(date +%T) $u $code" >> "$WORK/codes"
     done
     sleep 0.2
@@ -78,7 +80,7 @@ docker compose exec -T api python -m app.smoke --seed >/dev/null || fail "the pr
 step "staged update to this checkout, with requests running"
 poll & POLL=$!
 WA_IMAGE=wa-roll:new bash scripts/deploy.sh --skip-backup || fail "the staged update failed"
-kill "$POLL"; POLL=""
+kill "$POLL" 2>/dev/null || true; POLL=""
 check_codes
 [ "$(version)" = "$NEXT" ] || fail "the new version is not the one answering"
 [ -z "$(docker ps -q --filter name=wa-roll-api-next)" ] || fail "the extra copy of the api was left running"
@@ -88,7 +90,7 @@ step "a new version that will not start is refused, and nothing stops answering"
 printf 'FROM wa-roll:new\nCMD ["python", "-c", "raise SystemExit(1)"]\n' | docker build -q -t wa-roll:bad - >/dev/null
 poll & POLL=$!
 rc=0; WA_IMAGE=wa-roll:bad bash scripts/deploy.sh --skip-backup || rc=$?
-kill "$POLL"; POLL=""
+kill "$POLL" 2>/dev/null || true; POLL=""
 [ "$rc" = 3 ] || fail "deploy.sh should say 3 (not applied, old one answered), said $rc"
 check_codes
 [ "$(version)" = "$NEXT" ] || fail "the working version should still be answering"

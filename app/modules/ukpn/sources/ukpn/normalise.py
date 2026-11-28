@@ -99,7 +99,7 @@ def _id(rec: dict[str, Any], *wants: str | tuple[str, ...]) -> str:
     got = pick(rec, *wants)
     if got not in (None, ""):
         return str(got)
-    return hashlib.sha1(repr(sorted((k, str(v)) for k, v in rec.items())).encode()).hexdigest()[:20]
+    return hashlib.sha1(repr(sorted((k, str(v)) for k, v in rec.items())).encode(), usedforsecurity=False).hexdigest()[:20]
 
 
 DONE = {"complete", "completed", "restored", "closed", "resolved", "cancelled"}

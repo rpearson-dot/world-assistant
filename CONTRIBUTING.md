@@ -10,7 +10,9 @@ Small project, simple rules. Adding a whole new area? See [contributing a module
    (any scratch Postgres; PostGIS is not required by the tests).
 3. **Dependencies.** Edit `pyproject.toml`, then regenerate both locks with hashes:
    `uv pip compile pyproject.toml --generate-hashes -o requirements.lock` and
-   `uv pip compile pyproject.toml --extra dev --generate-hashes -o requirements-dev.lock`.
+   `uv pip compile pyproject.toml --extra dev --generate-hashes -o requirements-dev.lock`. The CI checking tools are
+   in `requirements-ci-tools.in` (compile it to `requirements-ci-tools.lock` the same way). If Bandit reports something
+   new, read it; if it is safe, regenerate `.bandit-baseline.json` (the command is in the CI step) and say why in the PR.
    The image installs only from `requirements.lock`.
 4. **Migrations.** Add a new Alembic revision; never edit one that has been released. Migrations only add:
    removing or renaming takes two releases, because the running version keeps working on the new database

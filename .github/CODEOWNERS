@@ -1,0 +1,12 @@
+# Everything is reviewed by the maintainer. Add a line per folder when someone else looks after it.
+# Security-sensitive paths are listed so a change to them is never merged without a named reviewer.
+*                       @rpearson-dot
+/.github/               @rpearson-dot
+/scripts/               @rpearson-dot
+/docker-compose*.yml    @rpearson-dot
+/Dockerfile             @rpearson-dot
+/requirements*.lock     @rpearson-dot
+/app/auth.py            @rpearson-dot
+/app/clients.py         @rpearson-dot
+/app/localnet.py        @rpearson-dot
+/app/outside/           @rpearson-dot
