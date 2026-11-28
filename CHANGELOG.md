@@ -4,6 +4,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.78.2] - 2026-11-28
+
+### Fixed
+
+- **The charger's power and session energy never updated over ocpp2mqtt.** The Sync EV sends no meter readings unless
+  asked (the built-in server already asks while it charges), and the ocpp2mqtt route did not, so the page showed 0 kW,
+  0.00 kWh and an unchanged meter while the car charged. While the charger is Charging, World Assistant now asks for a
+  meter reading every `meter_every_s` seconds (default 60). The routine requests and their "Accepted" answers are not
+  written to the log.
+
+### Changed
+
+- **The "What happened" log on the charger page folds away** like Settings and tools.
+
 ## [0.78.1] - 2026-11-28
 
 ### Fixed
