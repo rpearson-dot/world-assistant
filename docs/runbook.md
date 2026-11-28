@@ -169,6 +169,12 @@ PostGIS, Redis and an SMB share on the server, next to World Assistant, rather t
   service. It reads the source from the checkout, mounted read-only. The runner image is built on the server on the
   first run (about a minute) and rebuilt only when `requirements*.lock` changes.
 - Installed in the runner: PostgreSQL client, Samba, shellcheck, git, bash, curl, Node and npm.
+- **A result to read afterwards.** `scripts/run-tests.sh --record` also writes `.test-results/latest.txt` in the project
+  folder (not in git; the last ten runs are kept): PASSED or FAILED, the version, the time, then the end of the output.
+  Put `WA_TESTS_AFTER_DEPLOY=1` in `.env` and `scripts/deploy.sh` starts it in the background after every update that
+  passes its own checks, so each release has a test result on the server a few minutes later. It never decides whether
+  an update is kept. Share only the project folder (read-only is enough) to read it from another machine; the data
+  folder holds your secrets and is not needed.
 
 ## Automatic updates (optional, off by default)
 

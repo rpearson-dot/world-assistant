@@ -112,6 +112,21 @@ jobs:
             docker run --rm -i -v "$PWD/.hadolint.yaml:/.hadolint.yaml:ro" ghcr.io/hadolint/hadolint:v2.15.1 hadolint - < "$f"
           done
 
+  test-runner:
+    # The server's test runner (docker-compose.tests.yml, scripts/run-tests.sh) really started: PostGIS without the tiger
+    # geocoder, Redis, the Samba share. Runs the tests that need each, and fails if the SMB ones were skipped.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run a slice of the suite in the runner
+        run: |
+          set -o pipefail
+          bash scripts/run-tests.sh tests/test_ratelimit.py tests/test_fuel_store.py tests/test_bikes.py tests/test_ha_smb.py -rs 2>&1 | tee "$RUNNER_TEMP/runner.txt"
+          ! grep -q "WA_TEST_SMB not set\|WA_TEST_REDIS_URL not set" "$RUNNER_TEMP/runner.txt"
+
   image:
     # Proves the image builds (no push). Releases are built by release.yml.
     runs-on: ubuntu-24.04

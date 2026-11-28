@@ -32,4 +32,5 @@ RUN chmod 0755 /usr/local/bin/smb-start /usr/local/bin/wa-run-tests
 
 WORKDIR /src
 USER hauser
-CMD ["wa-run-tests"]
+# An entrypoint, not a CMD: arguments given to `compose run` (test paths) are passed to the script, not run as programs.
+ENTRYPOINT ["wa-run-tests"]

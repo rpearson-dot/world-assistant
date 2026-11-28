@@ -26,7 +26,8 @@ services:
     command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
     tmpfs: ["/var/lib/postgresql"]
     volumes:
-      - ./deploy/tests/init-db.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+      # Named 99 so it runs after the image's own 10_postgis.sh, which is what creates the extension to drop
+      - ./deploy/tests/99-no-tiger.sql:/docker-entrypoint-initdb.d/99-no-tiger.sql:ro
     cap_add: [CHOWN, SETUID, SETGID, FOWNER, DAC_OVERRIDE]
     mem_limit: ${WA_TEST_DB_MEM:-1g}
     healthcheck:
@@ -40,7 +41,11 @@ services:
     profiles: [tests]
     image: redis:${WA_REDIS_TAG_TEST:-7}-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
+    # Started as its own user: the image's entrypoint only changes ownership of /data when it starts as root, which
+    # needs capabilities this container does not have (it exited at once, and the name stopped resolving).
+    user: redis
     read_only: true
+    tmpfs: ["/data"]
     mem_limit: 256m
 
   wa-test-smb:
