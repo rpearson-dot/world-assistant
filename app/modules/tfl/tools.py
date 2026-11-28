@@ -33,7 +33,8 @@ async def _ref(request: Request, args: dict[str, Any]) -> tuple[float, float] | 
 
 def which_station(candidates: list[dict[str, Any]]) -> str:
     return " ".join(
-        f"{i + 1}) {c['name']} ({c['id']})" + (f", {c['km']:g} km away" if c.get("km") is not None else "") + f", {c['type']}."
+        f"{i + 1}) {c['name']} ({c['id']})" + (f", {c['where']}" if c.get("where") else "")
+        + (f", {c['km']:g} km away" if c.get("km") is not None else "") + f", {c['type']}."
         for i, c in enumerate(candidates))  # fmt: skip
 
 

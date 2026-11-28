@@ -32,12 +32,23 @@ def _near(args: dict[str, Any]) -> tuple[float, float] | None:
 
 
 def _by_distance(hits: list[Any], ref: tuple[float, float] | None) -> list[dict[str, Any]]:
-    """Candidates with their distance from `ref` (km), nearest first. Without a reference the order is the search's."""
+    """Candidates with their distance from `ref` (km). The search's own order says how well each fits what was asked, so
+    differently named places keep it; places with the same name (a dozen Springfield Roads) go nearest first."""
     from app.geoquery import haversine_km
 
     rows = [{"label": h.label, "lat": h.lat, "lon": h.lon, "postcode": h.postcode, "kind": h.kind,
              "km": round(haversine_km(ref, (h.lat, h.lon)), 1) if ref else None} for h in hits]  # fmt: skip
-    return sorted(rows, key=lambda r: r["km"]) if ref else rows
+    if not ref:
+        return rows
+    first: dict[str, int] = {}
+    for i, r in enumerate(rows):
+        first.setdefault(_head(r["label"]), i)
+    return sorted(rows, key=lambda r: (first[_head(r["label"])], r["km"]))
+
+
+def _head(label: str) -> str:
+    """A candidate's own name: "Springfield Road, Whitton" -> "springfield road"."""
+    return label.split(",")[0].strip().lower()
 
 
 def _candidates(hits: list[Any]) -> list[dict[str, Any]]:
@@ -60,6 +71,8 @@ def _clear_nearest(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
 
     if len(rows) == 1:
         return rows[0]
+    if len({_head(r["label"]) for r in rows}) > 1:
+        return None  # different things (an arena and some phone shops): the person says which
     if len(rows) > 1 and rows[0]["km"] is not None and rows[0]["km"] <= NEAR_KM and rows[1]["km"] >= CLEAR_FACTOR * max(rows[0]["km"], 0.5):
         return rows[0]
     return None

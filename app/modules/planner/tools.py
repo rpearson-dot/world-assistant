@@ -16,9 +16,9 @@ async def charging_plan(request: Request, args: dict[str, Any]) -> dict[str, Any
     last = c["latest"]
     if not last:
         return {"text": "The planner has not made a decision yet.", "data": c}
-    do = {"charge": "charge the car", "wait": "wait", "full": "stop: the car is full", "off": "do nothing: charging is off",
-          "unplugged": "do nothing: the car is not plugged in"}.get(str(last["plan"]), str(last["plan"]))
-    text = f"World Assistant would {do} ({last['why']}). Home Assistant's plan is {last['ha_plan'] or 'not known'}."
+    do = {"charge": "charge the car", "wait": "wait", "full": "stop", "off": "do nothing",
+          "unplugged": "do nothing"}.get(str(last["plan"]), str(last["plan"]))
+    text = f"World Assistant would {do}: {last['why']}. Home Assistant's plan is {last['ha_plan'] or 'not known'}."
     if c["agreed_pct"] is not None:
         text += f" They agreed {c['agreed_pct']}% of the time this week."
     return {"text": text, "data": c}
@@ -36,6 +36,9 @@ async def evening_demand(request: Request, args: dict[str, Any]) -> dict[str, An
         if c:  # say which side is short: the join of the two is what the fit needs
             f["why"] += (f" Home Assistant gave {c['ha_hours']} hourly readings of {d['statistic']}, "
                          f"{c['ha_evenings']} of them whole evenings; the weather covers {c['weather_days']} past days.")
+            if c["ha_hours"] < 24 * 10:  # far fewer than ten days of hours: the statistic itself is the short side
+                f["why"] += (" The weather is not the short side: Home Assistant has hardly any history for that statistic. "
+                             "Pick another house-use statistic on Energy → Planner, or check this one is recorded.")
         return {"text": f["why"], "data": d}
     text = f"Evening use is {f['verdict']} from the cold (R² {f['r2']} over {f['days']} evenings)."
     if t:

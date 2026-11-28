@@ -4,6 +4,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-11-28
+
+### Added
+
+- **Where a station is.** Each National Rail station offered when a name is shared (or confirmed by `station`) now says
+  its town, council and county ("Stoneleigh (SNL), Epsom and Ewell, Surrey, 0.7 km away"): the NaPTAN locality at the
+  station plus the council and county from the boundary data when that is loaded. A part that only repeats the station's
+  name is left out.
+
+### Fixed
+
+- **`trains Waterloo`** chose an exact-name station far away (Merseyside) over London Waterloo and found no trains. When
+  the exact matches are all further than 25 km and a partial match is nearer, the near ones now join the choice.
+- **`search_place`** sorted purely by distance, putting O2 phone shops before The O2 Arena. Places with different names
+  keep the search's own order; only places of the same name go nearest first, and differently named candidates are
+  always asked about.
+- **`charging_plan`** said the same reason twice ("do nothing: the car is not plugged in (the car is not plugged in)").
+
 ## [0.74.0] - 2026-11-28
 
 ### Added

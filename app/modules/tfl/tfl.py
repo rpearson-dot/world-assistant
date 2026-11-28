@@ -301,7 +301,7 @@ async def resolve_board(request: Request, token: str, ref: tuple[float, float] |
         winner = clear_winner(group)
         if winner:
             group = [winner]
-        candidates += [{"source": "nr", "station": f["crs"], "name": f["name"], "type": "National Rail", "km": f.get("km")}
+        candidates += [{"source": "nr", "station": f["crs"], "name": f["name"], "type": "National Rail", "km": f.get("km"), "where": f.get("where")}
                        for f in group[:6]]  # fmt: skip
 
     try:  # TfL (Tube/DLR/Overground/Elizabeth line/Tram)
@@ -324,7 +324,7 @@ async def resolve_board(request: Request, token: str, ref: tuple[float, float] |
     if len(candidates) == 1 or len(exact) == 1:
         return _board_from_hit(candidates[0] if len(candidates) == 1 else exact[0])
     return {"candidates": [{"id": h["station"], "name": h["name"], "type": h["type"], "source": h["source"],
-                           "km": h.get("km")} for h in candidates[:6]]}  # fmt: skip
+                           "km": h.get("km"), "where": h.get("where")} for h in candidates[:6]]}  # fmt: skip
 
 
 def _board_from_hit(hit: dict[str, Any]) -> dict[str, Any]:
