@@ -25,12 +25,20 @@ async def ecodan_status(request: Request, args: dict[str, Any]) -> dict[str, Any
             part += f" (target {u['tank_target_c']:.0f}°C)"
         if u.get("forced_hot_water"):
             part += ", heating water now"
+        dt = u.get("detail") or {}
+        if dt.get("status") and not u.get("forced_hot_water"):
+            part += f", {dt['status'].lower()}"
+        for z in dt.get("zones") or []:
+            if z.get("room_c") is not None:
+                part += f"; {z['name']} {z['room_c']:.1f}°C" + (f" (set {z['set_c']:.1f}°C)" if z.get("set_c") is not None else "")
+        if dt.get("HasError"):
+            part += f"; FAULT {dt.get('ErrorMessage') or dt.get('ErrorCode') or ''}".rstrip()
         bits.append(part)
     return {"text": "; ".join(bits) + ".", "data": {"units": cur}}
 
 
 TOOLS: list[Tool] = [
-    Tool("ecodan_status", "What the Ecodan heat pump shows: hot-water tank temperature and target, and whether it is heating water now.",
+    Tool("ecodan_status", "What the Ecodan heat pump shows: hot-water tank temperature and target, what it is doing now, each heating zone's room temperature and set point, and any fault.",
          {"type": "object", "properties": _props()}, ecodan_status,
          title="Heat pump", summary="The Ecodan heat pump's hot-water tank temperature and target, and whether it's heating water.",
          phrases=("what's the heat pump doing", "hot water tank temperature"), kind="query"),

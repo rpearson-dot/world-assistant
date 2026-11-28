@@ -4,6 +4,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-11-29
+
+### Added
+
+- **Heat pump: much more of what the Ecodan reports.** What it is doing now (idle, heating hot water, heating the house,
+  defrosting, legionella), compressor frequency, defrost, faults, Eco hot water, the tank maximum, holiday mode, and each
+  heating zone's room temperature, set point, mode (room thermostat, fixed flow, weather curve), flow target and whether
+  it is calling for heat. Heating and hot-water CoP, and an energy-by-day table. The `ecodan_status` tool reports the
+  same.
+- **Zones are a setting.** Energy → Heat pump → Zones: Auto (from the unit's own flags), 1 or 2, with optional names.
+  A unit with one zone shows one.
+- **What this heat pump reports** (`/v1/ecodan/capabilities`, a button on the page): the unit's own record with account
+  and house details hidden, which fields it has, and which of them World Assistant knows how to write. Read from the last
+  poll, so it makes no extra MELCloud call.
+
+Still read-only: control (hot-water boost on spare solar and in cheap windows, tank target, holiday, stop flags, pre-heat
+with a room-temperature tolerance), each first in shadow mode with its own enable switch, comes in 0.78 and after.
+
 ## [0.76.0] - 2026-11-28
 
 ### Changed

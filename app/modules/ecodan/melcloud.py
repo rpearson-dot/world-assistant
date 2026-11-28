@@ -83,9 +83,67 @@ def _num(v: Any) -> float | None:
         return None
 
 
-def heatpump(dev: dict[str, Any]) -> dict[str, Any]:
+ZONE_MODES = {0: "Room thermostat", 1: "Fixed flow temperature", 2: "Weather curve", 3: "Cooling, room thermostat",
+              4: "Cooling, flow temperature"}
+STATUS = {0: "Idle", 1: "Heating hot water", 2: "Heating the house", 3: "Cooling", 4: "Defrosting", 5: "Standby",
+          6: "Legionella cycle"}
+# Other fields MELCloud may report on an ATW unit. Kept when present; a unit that lacks one simply omits it.
+EXTRA = ("HeatPumpFrequency", "DefrostMode", "EcoHotWater", "MaxTankTemperature", "HolidayMode", "ProhibitHotWater",
+         "FlowTemperatureBoiler", "ReturnTemperatureBoiler", "MixingTankWaterTemperature", "ErrorCode", "ErrorMessage",
+         "HasError", "LastCommunication", "NextCommunication")
+# Fields whose writes are known (the flags pymelcloud and Home Assistant use). Everything else stays read-only until a
+# real unit's payload confirms how to write it.
+WRITABLE = ("Power", "ForcedHotWaterMode", "SetTankWaterTemperature", "SetTemperatureZone1", "SetTemperatureZone2",
+            "SetHeatFlowTemperatureZone1", "SetHeatFlowTemperatureZone2", "OperationModeZone1", "OperationModeZone2")
+SECRET = ("serial", "mac", "ssid", "ip", "token", "password", "email", "key", "latitude", "longitude", "address",
+          "postcode", "wifi")  # fmt: skip
+
+
+def zone_numbers(dev: dict[str, Any], chosen: Any = "auto") -> list[int]:
+    """Which heating zones to show: from the unit's own flags (auto), or 1 or 2 as the person set it. Pure."""
+    if str(chosen) in ("1", "2"):
+        return list(range(1, int(chosen) + 1))
+    d = dev.get("Device") or {}
+    return [1, 2] if d.get("HasZone2") and d.get("HasThermostatZone2", True) else [1]
+
+
+def zones_of(dev: dict[str, Any], numbers: list[int], names: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """Each zone's room temperature, set point, mode, flow set points and whether it is calling for heat. Pure."""
+    d = dev.get("Device") or {}
+    out = []
+    for n in numbers:
+        mode = d.get(f"OperationModeZone{n}")
+        label = (names or {}).get(str(n)) or d.get(f"Zone{n}Name") or f"Zone {n}"
+        out.append({
+            "n": n, "name": label, "room_c": _num(d.get(f"RoomTemperatureZone{n}")),
+            "set_c": _num(d.get(f"SetTemperatureZone{n}")),
+            "mode": ZONE_MODES.get(mode) if isinstance(mode, int) else None,
+            "heat_flow_set_c": _num(d.get(f"SetHeatFlowTemperatureZone{n}")),
+            "cool_flow_set_c": _num(d.get(f"SetCoolFlowTemperatureZone{n}")),
+            "calling": (not d.get(f"IdleZone{n}")) if f"IdleZone{n}" in d else None,
+            "prohibited": bool(d.get(f"ProhibitZone{n}")) if f"ProhibitZone{n}" in d else None,
+        })  # fmt: skip
+    return out
+
+
+def redact(value: Any, key: str = "") -> Any:
+    """A device payload with anything that identifies the house or the account blanked, for showing and sharing. Pure."""
+    if isinstance(value, dict):
+        return {k: redact(v, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact(v, key) for v in value]
+    if isinstance(value, str) and any(w in key.lower() for w in SECRET):
+        return "(hidden)"
+    return value
+
+
+def heatpump(dev: dict[str, Any], chosen: Any = "auto", names: dict[str, str] | None = None) -> dict[str, Any]:
     """The tracked fields from one ATW device. Pure."""
     d = dev.get("Device") or {}
+    code = d.get("OperationMode")
+    detail: dict[str, Any] = {k: d[k] for k in EXTRA if k in d and d[k] not in (None, "")}
+    detail["status"] = STATUS.get(code) if isinstance(code, int) else None
+    detail["zones"] = zones_of(dev, zone_numbers(dev, chosen), names)
     return {
         "device": str(dev.get("DeviceID")),
         "name": dev.get("DeviceName") or "Ecodan",
@@ -104,10 +162,13 @@ def heatpump(dev: dict[str, Any]) -> dict[str, Any]:
         "heating_out_kwh": _num(d.get("DailyHeatingEnergyProduced")),
         "water_out_kwh": _num(d.get("DailyHotWaterEnergyProduced")),
         "offline": bool(d.get("Offline")),
+        "detail": detail,
     }
 
 
-async def read(client: httpx.AsyncClient, email: str, password: str) -> list[dict[str, Any]]:
-    """Every Ecodan (ATW) the account has, as tracked-field dicts."""
+async def read(client: httpx.AsyncClient, email: str, password: str, chosen: Any = "auto",
+               names: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """Every Ecodan (ATW) the account has, as tracked-field dicts; each also carries "raw", the unit's own record."""
     key = await context_key(client, email, password)
-    return [heatpump(dev) for dev in await devices(client, key) if (dev.get("Device") or {}).get("DeviceType") == ATW]
+    units = [dev for dev in await devices(client, key) if (dev.get("Device") or {}).get("DeviceType") == ATW]
+    return [{**heatpump(dev, chosen, names), "raw": dev} for dev in units]
