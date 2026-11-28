@@ -108,7 +108,7 @@ if [ -n "${WA_CI_ZAP:-}" ]; then
   step "security scan of the running pages (OWASP ZAP baseline: spider, then passive rules; no attacks)"
   ZAP_OUT="${ZAP_OUT:-$WORK/zap}"; mkdir -p "$ZAP_OUT"; chmod 777 "$ZAP_OUT"
   # The scanner sends the API token, as a browser on the LAN would, so it sees the real pages and not a wall of 401s.
-  docker run --rm --network host -v "$ZAP_OUT:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:2.17.1 zap-baseline.py \
+  docker run --rm --network host -v "$ZAP_OUT:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:2.17.0 zap-baseline.py \
     -t "$API/" -m 3 -T 10 -I -r zap.html -J zap.json \
     -z "-config replacer.full_list(0).description=token -config replacer.full_list(0).enabled=true \
 -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstring=Authorization \

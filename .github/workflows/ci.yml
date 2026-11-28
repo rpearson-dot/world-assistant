@@ -137,12 +137,13 @@ jobs:
           docker build -f deploy/tests/Dockerfile -t wa-tests:ci .
           docker run --rm --entrypoint bash wa-tests:ci -c 'pg_isready --version && shellcheck --version >/dev/null && smbd --version && node --version && ruff --version && python -m pytest --version'
       - name: Image hygiene (dockle - user, secrets in layers, setuid files, package caches)
-        # CIS-DI-0005 (content trust) and CIS-DI-0006 (HEALTHCHECK) are ignored: images are signed with cosign at
-        # release, and the health check lives in docker-compose.yml.
+        # Ignored: CIS-DI-0005 (content trust) and CIS-DI-0006 (HEALTHCHECK): images are signed with cosign at release
+        # and the health check lives in docker-compose.yml. DKL-DI-0005 (apt caches): a false alarm on the base image,
+        # whose own layer cleans them with `apt-get dist-clean`, a form dockle does not recognise.
         run: |
           docker save world-assistant:ci -o "$RUNNER_TEMP/wa.tar"
           docker run --rm -v "$RUNNER_TEMP/wa.tar:/wa.tar:ro" goodwithtech/dockle:v0.4.15 \
-            --input /wa.tar --exit-code 1 --exit-level warn -i CIS-DI-0005 -i CIS-DI-0006
+            --input /wa.tar --exit-code 1 --exit-level warn -i CIS-DI-0005 -i CIS-DI-0006 -i DKL-DI-0005
       - name: Scan the image as the release does (fixable high or critical findings fail)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
