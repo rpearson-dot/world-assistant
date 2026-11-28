@@ -409,7 +409,7 @@ BUILTIN: tuple[Module, ...] = (
                 "readings (the account number and API key). Octopus's tariffs are public; other suppliers' are typed in by hand",
            tabs=(("energy", "tariffs", "/tariffs", "Tariffs"),),
            routers=("app.modules.tariffs.api:router", "app.modules.tariffs.page:page_router"), prefixes=("/v1/tariffs", "/tariffs"),
-           tools=("best_tariff",),
+           tools=("best_tariff", "tariff_verdict"),
            provides={"assistant.tools": "app.modules.tariffs.tools:TOOLS"},
            uses=("octopus", "energyflow")),
     Module("conditions", "Trip conditions", "Road works, closures and floods on a saved trip's route",

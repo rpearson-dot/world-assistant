@@ -10,7 +10,7 @@ Worked out only when you press Work it out again on Energy → Tariffs. Needs th
 | Reads | Octopus Energy's public tariffs |
 | Uses when there | [octopus](../octopus/), [energyflow](../energyflow/) |
 | Endpoints | `/v1/tariffs`, `/tariffs` |
-| Assistant tools | `best_tariff` |
+| Assistant tools | `best_tariff`, `tariff_verdict` |
 | Plugs into | `assistant.tools` |
 
 ## Files
