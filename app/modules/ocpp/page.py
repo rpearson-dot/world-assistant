@@ -143,6 +143,7 @@ function battery(charging) {
   $('pct').textContent = soc == null ? '–' : Math.round(soc) + '%';
   svg.setAttribute('aria-label', soc == null ? 'Car charge not known' : 'Car charged to ' + Math.round(soc) + '%');
 }
+function state0(c) { return c.state ? c.state.word : c.status; }
 async function draw() {
   try { const o = await api('GET', '/v1/ovms'); const car = o.cars.find(x => x.soc != null); soc = car ? car.soc : null; } catch (e) { soc = null; }
   const c = cur(); if (!c) return;
@@ -153,20 +154,16 @@ async function draw() {
   $('cp').hidden = data.chargers.length < 2;
   const kwh = live && s.meter_start_wh != null && (s.last_meter_wh ?? m.energy_wh) != null ? (((s.last_meter_wh ?? m.energy_wh) - s.meter_start_wh) / 1000).toFixed(2) : null;
   const st = $('stats'); st.replaceChildren();
-  for (const [k, v] of [['Power', c.status === 'Charging' && m.power_w != null ? (m.power_w / 1000).toFixed(2) + ' kW' : '0 kW'],
+  for (const [k, v] of [['Power', state0(c) === 'Charging' && m.power_w != null ? (m.power_w / 1000).toFixed(2) + ' kW' : '0 kW'],
       ['This session', kwh != null ? kwh + ' kWh' : '–'], ['Meter', m.energy_wh != null ? (m.energy_wh / 1000).toFixed(1) + ' kWh' : '–'],
       ['Restarts this week', c.week.boots], ['Drops this week', c.week.drops], ['Faults this week', c.week.faults]]) {
     const d = el('div', k, 'dim'); d.appendChild(el('b', String(v))); st.appendChild(d);
   }
-  const fault = c.error_code && c.error_code !== 'NoError';
-  const word = !c.connected ? 'Offline' : fault || c.status === 'Faulted' ? 'Fault' : c.status === 'Charging' ? 'Charging'
-    : c.status === 'Available' ? 'Unplugged' : c.status === 'Unavailable' ? 'Switched off'
-    : ['Preparing', 'SuspendedEV', 'SuspendedEVSE', 'Finishing', 'Reserved'].includes(c.status) ? 'Connected' : (c.status || '–');
-  $('status').textContent = word;
-  $('status').style.color = word === 'Charging' ? 'var(--good)' : word === 'Fault' || word === 'Offline' ? 'var(--bad)' : '';
-  $('sub').textContent = word === 'Charging' && m.power_w != null ? (m.power_w / 1000).toFixed(1) + ' kW' + (kwh != null ? ' · ' + kwh + ' kWh added' : '')
-    : word === 'Fault' ? c.error_code : word === 'Connected' && c.status === 'SuspendedEV' ? 'the car is not taking charge' : '';
-  battery(c.status === 'Charging');
+  const state = c.state || { word: c.status || '–', why: '', tone: 'neutral' };
+  $('status').textContent = state.word;
+  $('status').style.color = state.tone === 'good' ? 'var(--good)' : state.tone === 'bad' ? 'var(--bad)' : '';
+  $('sub').textContent = state.why;
+  battery(state.word === 'Charging');
   const mode = data.settings.mode || 'auto';
   document.querySelectorAll('.seg button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.m === mode)); b.disabled = false; });
   $('modewhy').textContent = { off: 'Off: the charger will not charge, even if the car is plugged in.',

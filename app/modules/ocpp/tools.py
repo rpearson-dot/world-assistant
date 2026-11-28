@@ -19,11 +19,10 @@ async def charger(request: Request, args: dict[str, Any]) -> dict[str, Any]:
         return {"text": "No charger has connected to World Assistant yet.", "data": d}
     parts = []
     for c in d["chargers"]:
-        m, s = c.get("meter") or {}, c.get("session")
-        line = f"The charger {c['id']} is " + ((c["status"] or "connected") if c["connected"] else "not connected")
-        if c["connected"] and c["status"] == "Charging" and m.get("power_w") is not None:
-            line += f" at {m['power_w'] / 1000:.1f} kW"
-        if c.get("error_code") and c["error_code"] != "NoError":
+        s = c.get("session")
+        st = c.get("state") or {}
+        line = f"The charger {c['id']}: {st.get('word') or c.get('status') or 'unknown'}" + (f" ({st['why']})" if st.get("why") else "")
+        if c.get("error_code") and c["error_code"] != "NoError" and st.get("word") != "Fault":
             line += f", reporting {c['error_code']}"
         w = c["week"]
         line += f". This week: {w['boots']} restarts, {w['drops']} drops, {w['faults']} faults."

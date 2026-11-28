@@ -14,6 +14,7 @@ from sqlalchemy import text
 from app.auth import require_token
 from app.jobs import tracked
 from app.modules.ocpp import bridge, protocol, server, store
+from app.modules.ocpp.state import car_state
 
 router = APIRouter(prefix="/v1/ocpp", tags=["ocpp"], dependencies=[Depends(require_token)])
 QUIET_S = 900  # disconnected this long is worth a notification
@@ -60,7 +61,15 @@ async def overview(request: Request) -> dict[str, Any]:
             connected = bool(r["connected"])
         else:
             connected = bool(r["connected"]) and bool(await request.app.state.redis.get(server.holder_key(r["id"])))
-        out.append({**{k: r[k] for k in ("id", "status", "error_code", "connected", "heartbeat_s")},
+        sess = sessions.get(r["id"])
+        live = sess is not None and sess.get("stopped_at") is None
+        done_wh = (sess.get("last_meter_wh") if sess else None)
+        if done_wh is None and r["meter"]:
+            done_wh = (r["meter"] or {}).get("energy_wh")
+        kwh = ((done_wh - sess["meter_start_wh"]) / 1000) if live and done_wh is not None and sess.get("meter_start_wh") is not None else None
+        state = car_state({**{k: r[k] for k in ("status", "error_code", "meter")}, "connected": connected},
+                          str(st.get("mode") or "auto"), kwh)
+        out.append({**{k: r[k] for k in ("id", "status", "error_code", "connected", "heartbeat_s")}, "state": state,
                     "connected": connected, "first_seen": r["first_seen"], "last_seen": r["last_seen"],
                     "connected_at": r["connected_at"], "booted_at": r["booted_at"], "boot": r["boot"], "meter": r["meter"],
                     "status_info": r["status_info"], "config": r["config"], "week": week.get(r["id"], {"boots": 0, "drops": 0, "faults": 0}),
