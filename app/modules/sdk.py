@@ -73,6 +73,7 @@ POINTS: dict[str, str] = {
     "corridors.save": "async (engine, corridor, source) -> None: keep a routed trip's corridor",
     "corridors.rematch": "async (engine) -> None: match stored events to every corridor again",
     "planner.loads": "async (engine, ctx) -> list of Load: the flexible loads a module offers the planner (need, floor, draw, quiet hours)",
+    "energy.hours": "async (engine, days) -> list of {hour, car, heat_pump, house, solar_to_battery, grid_import, grid_export}: each hour's non-solar demand by target, in kWh (the energy flow's split)",
     "rail.stations": "async (engine, name, ref) -> stations: National Rail stations by name, nearest to ref first",
     "events.search": "async (request, name, lat, lon, ...) -> events: what is on near a point",
 }

@@ -351,7 +351,7 @@ BUILTIN: tuple[Module, ...] = (
            prefixes=("/v1/energyflow", "/energyflow"),
            worker=(Job("app.modules.energyflow.api:energyflow_sync", {"minute": {23}, "timeout": 180, "max_tries": 1}),),
            tools=("energy_flow",),
-           provides={"assistant.tools": "app.modules.energyflow.tools:TOOLS"}),
+           provides={"assistant.tools": "app.modules.energyflow.tools:TOOLS", "energy.hours": "app.modules.energyflow.api:hours_by_target"}),
     Module("network", "Network devices", "Every device on your network and what it does, from the UniFi gateway log and "
            "Pi-hole (whichever you use): the page and the record they share",
            category="home", listed=False, jobs=("network_housekeep",), occasional=("network_housekeep",), sdk=3,
@@ -411,7 +411,7 @@ BUILTIN: tuple[Module, ...] = (
            routers=("app.modules.tariffs.api:router", "app.modules.tariffs.page:page_router"), prefixes=("/v1/tariffs", "/tariffs"),
            tools=("best_tariff",),
            provides={"assistant.tools": "app.modules.tariffs.tools:TOOLS"},
-           uses=("octopus",)),
+           uses=("octopus", "energyflow")),
     Module("conditions", "Trip conditions", "Road works, closures and floods on a saved trip's route",
            category="transport", listed=False,
            routers=("app.modules.conditions.conditions:router",), prefixes=("/v1/conditions", "re:/v1/trips/[^/]+/conditions"), tools=("road_conditions",),

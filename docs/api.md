@@ -636,6 +636,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/tariffs` | The last comparison (worked out only when asked: POST /v1/tariffs/compare) and the settings. |
 | POST | `/v1/tariffs/compare` | Work the comparison out again now (it fetches every Octopus tariff: about half a minute). |
 | PUT | `/v1/tariffs/settings` | Count readings from (when the house last changed); your house battery's usable kWh and charge rate (for the shifted costs); your region if your tariff code does not say; and tariffs from other suppliers' quotes. |
+| GET | `/v1/tariffs/verdict` | Would moving to the suggested tariff (or `candidate`, an import tariff code) save money once the car, hot water and battery are re-planned for each tariff by the same rules? Uses the last comparison's rates and the energy flow's hours. |
 
 ## tfl
 
