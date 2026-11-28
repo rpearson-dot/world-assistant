@@ -64,7 +64,17 @@ PAGE = """<!doctype html>
   never touched here.</p>
   <div class="row seg"><label>Mode <select id="cm"><option value="shadow">Shadow (log only)</option><option value="act">Act</option></select></label>
     <label><input type="checkbox" id="cb_solar"> Boost on spare solar</label>
-    <label><input type="checkbox" id="cb_cheap"> Boost in cheap windows</label></div>
+    <label><input type="checkbox" id="cb_cheap"> Boost in cheap windows</label>
+    <label><input type="checkbox" id="cb_pre"> Pre-heat the house in cheap windows (recorded only)</label></div>
+  <h3>Whole-house temperature</h3>
+  <p class="dim small">The air conditioners' room sensors, counted less while a unit is running (it senses its own air),
+  plus any Home Assistant temperature sensors you add below, one per line as <code>sensor.name | Label | weight</code>
+  (weight 0.5 to 2, default 1). Pre-heat needs this.</p>
+  <div id="housebox" class="small"></div>
+  <div class="row seg"><label>House target °C <input id="h_t" type="number" step="0.5" min="10" max="26" style="width:5em"></label>
+    <label>Pre-heat up to target + <input id="h_tol" type="number" step="0.5" min="0" max="4" style="width:5em"> °C</label>
+    <label>Running unit counts <input id="h_rw" type="number" step="0.1" min="0.1" max="1" style="width:5em"></label></div>
+  <textarea id="h_sens" rows="3" style="width:100%" placeholder="sensor.hall_temperature | Hall | 1"></textarea>
   <div class="row seg"><label>Solar target °C <input id="c_pv" type="number" step="1" min="30" max="60" style="width:5em"></label>
     <label>Cheap target °C <input id="c_ch" type="number" step="1" min="30" max="60" style="width:5em"></label>
     <label>Comfort floor °C <input id="c_mn" type="number" step="1" min="30" max="60" style="width:5em"></label>
@@ -190,9 +200,17 @@ async function control() {
   try {
     const c = await api('/v1/ecodan/control'); $('cm').value = c.mode;
     $('cb_solar').checked = !!c.behaviours.solar_boost; $('cb_cheap').checked = !!c.behaviours.cheap_boost;
+    $('cb_pre').checked = !!c.behaviours.preheat; $('h_t').value = c.house_target_c; $('h_tol').value = c.preheat_tolerance_c; $('h_rw').value = c.running_weight;
+    $('h_sens').value = (c.house_sensors || []).map(x => [x.entity, x.name || '', x.weight || 1].join(' | ')).join('\\n');
     $('c_pv').value = c.pv_tank_c; $('c_ch').value = c.cheap_tank_c; $('c_mn').value = c.min_tank_c; $('c_kw').value = c.draw_kw;
     $('c_on').value = c.min_on_min; $('c_off').value = c.min_off_min;
     $('c_q').value = (c.quiet && c.quiet[0]) ? c.quiet[0].start + '-' + c.quiet[0].end : '';
+    try {
+      const h = await api('/v1/ecodan/house'), hb = $('housebox'); hb.replaceChildren();
+      hb.append(el('div', h.c == null ? 'House temperature: not known (' + h.why + ')' : 'House temperature: ' + h.c.toFixed(1) + '°C (' + h.why + ')'));
+      for (const u of h.used) hb.append(el('div', '  ' + u.name + ' ' + u.c + '°C, counts ' + u.weight + (u.note ? ' (' + u.note + ')' : '')));
+      for (const u of h.left_out) hb.append(el('div', '  left out: ' + u.name + ' (' + u.why + ')'));
+    } catch (e) { $('housebox').textContent = e.message; }
     const d = (await api('/v1/ecodan/decisions?limit=12')).decisions, box = $('decisions'); box.replaceChildren();
     if (!d.length) box.textContent = 'Nothing yet: it decides every ten minutes.';
     for (const x of d) box.append(el('div', new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '  ' +
@@ -204,7 +222,9 @@ $('csave').onclick = async () => {
   if ($('c_q').value.trim() && !q) { $('cmsg').textContent = 'Quiet hours look like 22:30-07:00.'; return; }
   try {
     const r = await fetch('/v1/ecodan/control', { method: 'PUT', headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: $('cm').value, behaviours: { solar_boost: $('cb_solar').checked, cheap_boost: $('cb_cheap').checked },
+      body: JSON.stringify({ mode: $('cm').value, behaviours: { solar_boost: $('cb_solar').checked, cheap_boost: $('cb_cheap').checked, preheat: $('cb_pre').checked },
+        house_target_c: +$('h_t').value, preheat_tolerance_c: +$('h_tol').value, running_weight: +$('h_rw').value,
+        house_sensors: $('h_sens').value.split('\\n').map(l => l.split('|').map(x => x.trim())).filter(p => p[0]).map(p => ({ entity: p[0], name: p[1] || '', weight: +p[2] || 1 })),
         pv_tank_c: +$('c_pv').value, cheap_tank_c: +$('c_ch').value, min_tank_c: +$('c_mn').value, draw_kw: +$('c_kw').value,
         min_on_min: +$('c_on').value, min_off_min: +$('c_off').value, quiet: q ? [{ days: [], start: q[1], end: q[2] }] : [] }) });
     $('cmsg').textContent = r.ok ? 'Saved.' : 'Could not save: ' + ((await r.json()).detail || r.status);

@@ -7,7 +7,7 @@ MELCloud throttles hard, so it is read every 10 minutes. Tracking only; see clau
 | | |
 |---|---|
 | Role | Source: fetches from outside |
-| Reads | the Mitsubishi Ecodan heat pump (MELCloud) |
+| Reads | the Mitsubishi Ecodan heat pump (MELCloud); Home Assistant: room temperature sensors you tag toward the whole-house temperature |
 | Gives | Home Assistant: tank temperature and target, flow/return and outdoor temperatures, and a hot-water-boost sensor |
 | **Controls** | the heat pump's hot-water boost, on spare solar and in cheap windows (shadow only until switched on) |
 | Keys | `melcloud_email`, `melcloud_password` |

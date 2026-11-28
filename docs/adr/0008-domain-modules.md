@@ -1,6 +1,6 @@
 # 0008 — Domain modules, and World Assistant reports while Home Assistant acts
 
-**Status:** accepted, 2026-10-22
+**Status:** accepted, 2026-10-22. The last paragraph of Decision is superseded by [0010](0010-wa-controls-ha-is-the-interface.md).
 
 ## Context
 New categories (energy supply first) keep arriving. Each needs a client for an outside service, some logic, storage, a job, API routes and Home Assistant sensors.

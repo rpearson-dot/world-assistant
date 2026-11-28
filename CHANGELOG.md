@@ -38,6 +38,21 @@ Also includes 0.78.0, 0.78.1 and 0.78.2 below, which were not released separatel
   box: whether an MQTT broker is set up, the last result (or why it failed), the entity ids to look for, and a button to
   send the units now.
 
+- **Whole-house temperature, and pre-heat in shadow (Energy → Heat pump).** The air conditioners' room sensors are combined
+  into one house temperature, each counted less while its unit is running (it senses its own air), with stale, missing or
+  odd readings left out and one room never taken for the house. Home Assistant temperature sensors you tag (one per line,
+  with a weight) join in. The heat pump's control now records a pre-heat decision (bank heat in a cheap or solar window while
+  the house is below its target plus a half-degree tolerance); it does not write to the heat pump yet.
+- **Inverter (Sunsynk / Deye) module, Energy → Inverter.** Reads solar, grid, battery and house-load power and today's energy
+  from the Sunsynk (or Inteless) cloud every five minutes, keeps them, sends them to Home Assistant as sensors, and has a
+  `solar_battery` assistant tool. It reads the inverter's six charge/discharge windows and checks them against the tariff
+  plan. Changing a window is **shadow by default** (checked and recorded, never sent); in Act mode it reads the inverter,
+  writes the whole timer, reads it back to confirm, allows one change per ten minutes, and keeps every attempt. Keys:
+  `sunsynk_email`, `sunsynk_password`; set the serial number on the page. Written from the cloud's documented behaviour,
+  not copied from the community integrations. Not tested against a live account.
+- **ADR 0010:** World Assistant now controls the devices its planner shares power between, shadow first, and Home Assistant
+  is the main interface (supersedes the "WA reports, HA acts" part of ADR 0008).
+
 ### Changed
 
 - The car counts as cold below **6 °C** (was 10 °C), still a setting on the Planner page.

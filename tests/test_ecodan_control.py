@@ -43,3 +43,12 @@ def test_write_body_sets_flags_and_refuses_unknown_fields() -> None:
         melcloud.write_body({}, {"ProhibitHotWater": True})
     both = melcloud.write_body({}, {"ForcedHotWaterMode": True, "SetTankWaterTemperature": 50.0})
     assert both["EffectiveFlags"] == melcloud.FLAGS["ForcedHotWaterMode"] | melcloud.FLAGS["SetTankWaterTemperature"]
+
+
+def test_preheat_needs_a_house_temperature_and_a_cheap_or_solar_window() -> None:
+    st = {**control.DEFAULTS}
+    assert control.preheat_intent(None, st, "the cheap rate", False)[1] == "hold"
+    assert control.preheat_intent(19.0, st, "the standard rate", False)[1] == "hold"
+    assert control.preheat_intent(19.0, st, "the cheap rate", False)[1] == "preheat"
+    assert control.preheat_intent(21.5, st, "the cheap rate", False)[1] == "hold"  # above 20 + 1
+    assert control.preheat_intent(19.0, st, "the cheap rate", True)[1] == "hold"

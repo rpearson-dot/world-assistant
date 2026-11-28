@@ -299,7 +299,8 @@ BUILTIN: tuple[Module, ...] = (
            tools=("aircon", "aircon_set"),
            provides={"assistant.tools": "app.modules.airstage.tools:TOOLS", "startup": "app.modules.airstage.ha:startup",
                      "shutdown": "app.modules.airstage.ha:shutdown",
-                     "planner.loads": "app.modules.airstage.loads:provider"}),
+                     "planner.loads": "app.modules.airstage.loads:provider",
+                     "house.temps": "app.modules.airstage.loads:house_temps"}),
     Module("nest", "Nest thermostat", "Your Nest's room temperature, humidity, target and whether it is calling for "
            "heat, read through Google's Smart Device Management API and kept — read-only, for the heating picture",
            category="home", keys=("nest_project_id", "nest_client_id", "nest_client_secret", "nest_refresh_token"),
@@ -341,6 +342,16 @@ BUILTIN: tuple[Module, ...] = (
            worker=(Job("app.modules.solar.api:solar_sync", {"hour": set(range(4, 22)), "minute": {11}, "timeout": 180, "max_tries": 1}),),
            tools=("solar_forecast",),
            provides={"assistant.tools": "app.modules.solar.tools:TOOLS"}),
+    Module("sunsynk", "Inverter (Sunsynk / Deye)", "Your Sunsynk or Deye hybrid inverter read through the Sunsynk (or "
+           "Inteless) cloud: solar, house use, grid and battery power and today's energy, kept and sent to Home Assistant; reads its charge and discharge windows and can move them when you allow it",
+           category="energy", keys=("sunsynk_email", "sunsynk_password"), jobs=("sunsynk_sync",), sdk=3,
+           tabs=(("energy", "sunsynk", "/sunsynk", "Inverter"),), link="https://www.sunsynk.net",
+           note="Through the cloud, read about every five minutes; the inverter must be connected to it by its Wi-Fi stick. Window changes are shadow (recorded, not sent) until the mode is set to Act",
+           routers=("app.modules.sunsynk.api:router", "app.modules.sunsynk.page:page_router"),
+           prefixes=("/v1/sunsynk", "/sunsynk"),
+           worker=(Job("app.modules.sunsynk.api:sunsynk_sync", {"minute": _every(5, 2), "timeout": 120, "max_tries": 1}),),
+           tools=("solar_battery",),
+           provides={"assistant.tools": "app.modules.sunsynk.tools:TOOLS"}),
     Module("energyflow", "Energy flow", "Where the house's energy came from (solar, battery, grid) and where it went (house, "
            "car, heat pump, battery, export), drawn as a flow, from the hourly statistics Home Assistant keeps; the hourly "
            "figures are kept for the tariff comparison",

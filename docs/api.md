@@ -9,7 +9,7 @@ and for the web app in a browser on your tailnet, no token is needed ([security]
 pages themselves hold no data: each one calls these endpoints.
 
 
-**Areas:** [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [discovery](#discovery) · [ecodan](#ecodan) · [energy](#energy) · [energyflow](#energyflow) · [environment](#environment) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
+**Areas:** [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [discovery](#discovery) · [ecodan](#ecodan) · [energy](#energy) · [energyflow](#energyflow) · [environment](#environment) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
 
 
 ## airstage
@@ -217,6 +217,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/ecodan/decisions` | What World Assistant decided for the hot water, and what it did about it (shadow: nothing sent). |
 | GET | `/v1/ecodan/energy` | Each day's electricity used and heat made for hot water and heating, and the CoP (heat out per kWh in). MELCloud's day totals are read as the largest value seen that day. |
 | GET | `/v1/ecodan/history` | A heat pump's readings over a day/week/month, for charting (tank, flow/return, outdoor, hot-water boost). |
+| GET | `/v1/ecodan/house` | The whole-house temperature: the air conditioners' room sensors (counted less while a unit runs) and the Home Assistant sensors you tag, with each reading's weight and anything left out. |
 | POST | `/v1/ecodan/refresh` | Read the heat pump now (uses one of MELCloud's sparse allowed calls). |
 | GET | `/v1/ecodan/settings` | Get Settings  |
 | PUT | `/v1/ecodan/settings` | How many heating zones to show: Auto reads it from the unit; 1 or 2 overrides it. Optional zone names. |
@@ -630,6 +631,19 @@ pages themselves hold no data: each one calls these endpoints.
 |---|---|---|
 | GET | `/v1/stops/near` | Stops within a radius, nearest first. |
 | GET | `/v1/stops/{atco}` | One stop by ATCO code, the id TfL and the bus tracker use. |
+
+## sunsynk
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/v1/sunsynk` | State |
+| GET | `/v1/sunsynk/config` | The inverter's configuration as last read: the six charge/discharge slots (start, end, charge target, power, grid charge, discharge), the work mode and the battery limits. Read it afresh with POST /config/refresh. |
+| POST | `/v1/sunsynk/config/refresh` | Refresh Config |
+| GET | `/v1/sunsynk/history` | History |
+| POST | `/v1/sunsynk/refresh` | Refresh |
+| PUT | `/v1/sunsynk/settings` | Which cloud (Sunsynk, or Inteless for a Deye) and the inverter serial number(s), from the Sunsynk app (the inverter's details) or its label. |
+| PUT | `/v1/sunsynk/slots` | Check a change to the charge/discharge slots. In shadow mode (the default) it is checked and recorded as what would be sent, and never sent. In act mode with `send` true it is sent: a fresh read, the change, the whole timer group written back, then a read to confirm it applied. Every attempt is kept (`sunsynk_write`). Never more than one write every ten minutes. |
+| GET | `/v1/sunsynk/writes` | Every change attempted: what, by whom, and the outcome. |
 
 ## tariffs
 

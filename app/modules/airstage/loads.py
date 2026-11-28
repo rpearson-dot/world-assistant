@@ -71,3 +71,23 @@ async def provider(engine: Any, ctx: dict[str, Any]) -> list[L.Load]:
         if ld:
             out.append(ld)
     return out
+
+
+async def house_temps(engine: Any) -> list[Any]:
+    """Each unit's room temperature as a sample toward the whole-house temperature (`house.temps`). A unit that is running
+    is marked so its reading counts for less: it senses the air it is making."""
+    from datetime import UTC, datetime
+
+    from app.housetemp import Sample
+    from app.modules.airstage import api
+
+    async with engine.connect() as conn:
+        us, last = await api.units(conn), await api.latest(conn)
+    out = []
+    for u in us:
+        info = last.get(u["id"]) or {}
+        st, at = info.get("state"), info.get("good_at")
+        out.append(Sample(f"ac_{u['id']}", u["name"], st.get("indoor_c") if st else None,
+                          (datetime.now(UTC) - at).total_seconds() / 60 if at else 9999.0,
+                          bool(st and st.get("power") and (st.get("mode") or "") in ("heat", "cool", "auto", "dry")), 1.0, "air conditioner"))  # fmt: skip
+    return out

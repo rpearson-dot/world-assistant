@@ -26,6 +26,7 @@ CORE: dict[str, str] = {
     "app.geoquery": "distance SQL for PostGIS (POINT, within_sql, distance_km) and haversine_km",
     "app.nearest": "choosing between places that share a name: rank, best_group, clear_winner (nearest, or ask which)",
     "app.loads": "flexible loads: Load, allocate (sharing power by floors then weights), quiet_now, car_weight, window_kw",
+    "app.housetemp": "the whole-house temperature: Sample, combine (many room sensors weighted into one reading)",
     "app.corridor": "a route's corridor (centreline and buffer)",
     "app.ratelimit": "the shared rate limiter for outside services",
     "app.jobs": "recording a worker job's run (Settings shows when it last worked)",
@@ -74,6 +75,7 @@ POINTS: dict[str, str] = {
     "corridors.rematch": "async (engine) -> None: match stored events to every corridor again",
     "planner.loads": "async (engine, ctx) -> list of Load: the flexible loads a module offers the planner (need, floor, draw, quiet hours)",
     "energy.hours": "async (engine, days) -> list of {hour, car, heat_pump, house, solar_to_battery, grid_import, grid_export}: each hour's non-solar demand by target, in kWh (the energy flow's split)",
+    "house.temps": "async (engine) -> list of Sample: room temperature readings a module offers toward the whole-house temperature",
     "rail.stations": "async (engine, name, ref) -> stations: National Rail stations by name, nearest to ref first",
     "events.search": "async (request, name, lat, lon, ...) -> events: what is on near a point",
 }

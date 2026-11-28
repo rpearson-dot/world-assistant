@@ -21,11 +21,14 @@ log = logging.getLogger("wa.ecodan.control")
 CONTROL_KEY = "ecodan.control"
 DEFAULTS: dict[str, Any] = {
     "mode": "shadow",  # shadow: log only; act: allowed to write, for each behaviour switched on below
-    "behaviours": {"solar_boost": False, "cheap_boost": False},
+    "behaviours": {"solar_boost": False, "cheap_boost": False, "preheat": False},
     "pv_tank_c": 54.0, "cheap_tank_c": 50.0, "min_tank_c": 40.0,  # solar target, cheap-window target, comfort floor
     "draw_kw": 3.0,  # the compressor's draw, until it is learned
     "min_on_min": 20, "min_off_min": 20,  # anti-cycle: never switch the boost faster than this
     "quiet": [],  # quiet hours: no start or stop of the boost (an audible compressor); [{days, start, end}]
+    "house_target_c": 20.0, "preheat_tolerance_c": 1.0,  # pre-heat: how warm, and how far above it the house may be taken (halves)
+    "house_sensors": [],  # extra Home Assistant temperature sensors for the whole-house temperature: [{entity, name, weight}]
+    "running_weight": 0.4, "stale_min": 45, "outlier_c": 4.0, "min_sensors": 2,  # how the sensors are combined (app/housetemp.py)
 }  # fmt: skip
 
 
@@ -49,6 +52,60 @@ def intent(share: dict[str, Any] | None, tank_c: float | None, forced: bool, st:
         why = f"tank reached {target:.0f}°C" if tank_c >= target else f"no spare power now ({window})"
         return behaviour, "stop", why
     return behaviour, "hold", ("boosting: " if forced else "") + f"tank {tank_c:.0f}°C, target {target:.0f}°C ({window})"
+
+
+def preheat_intent(house_c: float | None, st: dict[str, Any], window: str, quiet: bool) -> tuple[str, str, str]:
+    """Whether to bank heat in the house now. In a cheap or free hour or on spare solar, heating may run while the house is
+    below its target plus the tolerance (half-degree steps), so the heat is made at the low price. Needs a whole-house
+    temperature; with none it holds. Pure."""
+    if house_c is None:
+        return "preheat", "hold", "no whole-house temperature yet"
+    if window not in ("spare solar", "the cheap rate", "a free hour"):
+        return "preheat", "hold", f"{window}: nothing to bank heat with"
+    if quiet:
+        return "preheat", "hold", "quiet hours"
+    ceiling = float(st["house_target_c"]) + float(st["preheat_tolerance_c"])
+    if house_c < ceiling:
+        return "preheat", "preheat", f"{window}: house {house_c:.1f}°C, may go to {ceiling:.1f}°C (target {st['house_target_c']:.1f} + {st['preheat_tolerance_c']:.1f})"
+    return "preheat", "hold", f"{window}: house already {house_c:.1f}°C, above {ceiling:.1f}°C"
+
+
+async def house_temp(engine: Any, st: dict[str, Any]) -> dict[str, Any]:
+    """The whole-house temperature now: every module's room sensors (the air conditioners) and the Home Assistant sensors
+    tagged in the settings, combined by app/housetemp.py."""
+    import inspect
+    from datetime import UTC
+
+    from app import housetemp as H
+    from app.modules import registry
+
+    samples: list[H.Sample] = []
+    for mid, fn in registry.provided("house.temps"):
+        try:
+            got = fn(engine)
+            samples += list(await got if inspect.isawaitable(got) else got or [])
+        except Exception:
+            log.warning("module %s: house.temps failed", mid, exc_info=True)
+    tagged = [x for x in st.get("house_sensors") or [] if x.get("entity")]
+    if tagged:
+        from app.ha_stats import HassError, states
+
+        try:
+            got = await states(engine, [x["entity"] for x in tagged])
+        except HassError as exc:
+            got = {}
+            log.info("house temperature: Home Assistant not read: %s", exc)
+        for x in tagged:
+            e = got.get(x["entity"]) or {}
+            try:
+                c = float(e.get("state"))
+            except (TypeError, ValueError):
+                c = None
+            age = 9999.0
+            if e.get("last_updated"):
+                age = (datetime.now(UTC) - datetime.fromisoformat(str(e["last_updated"]))).total_seconds() / 60
+            samples.append(H.Sample(x["entity"], x.get("name") or x["entity"], c, age, False, float(x.get("weight") or 1.0), "Home Assistant"))
+    return H.combine(samples, {k: st[k] for k in ("running_weight", "stale_min", "outlier_c", "min_sensors") if k in st})
 
 
 async def settings(conn: Any) -> dict[str, Any]:
@@ -103,6 +160,8 @@ async def step(engine: Any, client: Any = None) -> dict[str, Any]:
             "ORDER BY device, at DESC"))).all()}  # fmt: skip
     local = datetime.now(UTC).astimezone(ZoneInfo(get_settings().local_tz))
     out: dict[str, Any] = {"units": 0}
+    house = await house_temp(engine, st)
+    out["house_c"] = house["c"]
     for u in units:
         age = (datetime.now(UTC) - u["at"]).total_seconds() / 60
         quiet = L.quiet_now(st.get("quiet"), local)
@@ -113,6 +172,13 @@ async def step(engine: Any, client: Any = None) -> dict[str, Any]:
             behaviour, what, why = intent(share, u.get("tank_c"), bool(u.get("forced_hot_water")), st, window, quiet, since)
         enabled = st["mode"] == "act" and bool(st["behaviours"].get(behaviour))
         acted = None
+        async with engine.begin() as conn:
+            pb, pwhat, pwhy = preheat_intent(house["c"], st, window, quiet)
+            await conn.execute(text(
+                "INSERT INTO ecodan_decision (device, behaviour, intent, reason, tank_c, target_c, mode, acted) "
+                "VALUES (:d, :b, :i, :r, :t, :g, :m, :a)"),
+                {"d": u["device"], "b": pb, "i": pwhat, "r": pwhy, "t": house["c"], "g": st["house_target_c"], "m": st["mode"],
+                 "a": "shadow: pre-heat is recorded only; it does not write to the heat pump yet" if pwhat == "preheat" else None})  # fmt: skip
         if what in ("boost", "stop") and enabled:
             creds = _creds()
             try:
