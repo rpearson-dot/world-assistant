@@ -365,7 +365,7 @@ PAGE = """<!doctype html>
   <p class="dim">Display only, saved in this browser. For example 1=To London, 2=From London.</p>
   <div class="row"><input id="split" placeholder="1=To London, 2=From London" style="flex:1 1 260px">
   <button id="splitsave" type="button">Apply</button></div></div>
-<div class="card"><h2>Add a board</h2>
+<div class="card" data-setup><h2>Add a board</h2>
   <div class="row"><label>Source<select id="src"><option value="tfl">TfL (London)</option>
     <option value="nationalrail">National Rail (anywhere in GB)</option></select></label>
     <label>Station<input id="q" placeholder="e.g. Worcester Park, or SNL for National Rail"></label>
@@ -428,6 +428,7 @@ async function load() {
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   try {
     const boards = await api('GET', '/v1/tfl/boards'), root = $('boards'); root.replaceChildren();
+    if (!boards.length && window.waSetup) waSetup(true);
     for (const b of boards) {
       const card = document.createElement('div'); card.className = 'card'; root.appendChild(card);
       const h = document.createElement('h2'); h.textContent = b.name; card.appendChild(h);

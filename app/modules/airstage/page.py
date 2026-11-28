@@ -44,7 +44,7 @@ details.box > summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
 <p id="none" class="dim" hidden>No air conditioners yet: add one under "Add or edit units" below (name, address on your network, device id).</p>
 <div class="card allbar" id="allbar" hidden></div>
 <div class="units" id="units"></div>
-<div class="card" style="margin-top:14px"><details class="box" id="setupbox"><summary>Add or edit units</summary>
+<div class="card" style="margin-top:14px" data-setup><details class="box" id="setupbox"><summary>Add or edit units</summary>
   <p class="dim">To change or rename a unit already added, use <b>Edit</b> on its card above. Here you can add units and
   edit them together. Each unit's address on your home network (give it a fixed address in your router) and its device
   id (in the Airstage app: the unit, then its information; or on the Wi-Fi adapter's label). World Assistant talks to
@@ -190,7 +190,7 @@ async function load() {
   try {
     data = await api('GET', '/v1/airstage');
     $('units').replaceChildren(...data.units.map(card));
-    $('none').hidden = data.units.length > 0;
+    $('none').hidden = data.units.length > 0; if (!data.units.length && window.waSetup) waSetup(true);
     bulkBar(); $('allbar').hidden = data.units.length < 2;
     if (!$('rows').children.length || !$('setupbox').open) { $('rows').replaceChildren(); data.units.forEach(row); }
     if (!data.units.length) $('setupbox').open = true;

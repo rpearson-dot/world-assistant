@@ -91,7 +91,7 @@ button.small { padding: 3px 9px; font-size: 13px; }
 
 <div class="card">
   <div class="row"><label>Rider <select id="rider"></select></label>
-  <details id="newrider"><summary class="small">Add a rider</summary>
+  <details id="newrider" data-setup><summary class="small">Add a rider</summary>
     <form id="addrider" class="grid"><label>Name <input id="rname" maxlength="40" required></label>
     <label>Weight kg <input id="rkg" type="number" min="25" max="240" step="0.1" placeholder="for tyre pressures"></label>
     <label>Garmin key <input id="rkey" type="password" autocomplete="off" placeholder="optional: Personal API Key"></label>
@@ -103,13 +103,13 @@ button.small { padding: 3px 9px; font-size: 13px; }
   <div id="garmincard" hidden>
     <p id="gwarn" class="err"></p>
     <div class="row"><span id="gstate" class="small"></span><button id="gsync" type="button" class="small">Sync now</button></div>
-    <details id="gkeybox"><summary class="small">This rider's Garmin key</summary>
+    <details id="gkeybox" data-setup><summary class="small">This rider's Garmin key</summary>
       <p class="dim small">Make one in Garmin Connect on the web: Settings, then Personal API Key. Copy it here: it is kept on this
       server (the keys folder) and never shown again. Rides then come in every morning; the first sync reads the whole history.</p>
       <form id="gkey" class="grid"><label>Key <input id="gkeyv" type="password" autocomplete="off" required></label>
       <label>Runs out on <input id="gexp" type="date"></label><button class="primary">Save the key</button></form>
       <div class="row"><button id="gforget" type="button" class="small">Forget the key</button></div></details>
-    <details id="grulebox"><summary class="small">Which bike each kind of Garmin ride goes to</summary>
+    <details id="grulebox" data-setup><summary class="small">Which bike each kind of Garmin ride goes to</summary>
       <p class="dim small">For new rides from Garmin; you are still asked to confirm the bike of each recent ride. A ride Garmin
       marks as a commute goes to the Commute bike first, whatever kind of ride it is.</p>
       <form id="grules" class="grid"></form>
@@ -223,7 +223,7 @@ button.small { padding: 3px 9px; font-size: 13px; }
 
 <div class="card"><h2>Running cost</h2><div id="costs" class="small"></div></div>
 
-<div class="card"><h2>Settings</h2>
+<div class="card" data-setup><h2>Settings</h2>
   <form id="settings" class="grid">
     <label>Due parts to the Outdoors list <select id="to_outdoors"><option value="auto">automatically</option>
       <option value="tap">when I tap</option><option value="never">never</option></select></label>
@@ -1035,7 +1035,7 @@ async function start() {
   const rs = (await api('GET', '/v1/bikes/riders')).riders, sel = $('rider'), keep = sel.value || (() => { try { return localStorage.getItem('wa_bike_rider'); } catch (e) { return null; } })();
   sel.replaceChildren(...rs.map(r => new Option(r.name, r.id)));
   if (keep && rs.some(r => r.id === keep)) sel.value = keep;
-  $('newrider').open = !rs.length;
+  $('newrider').open = !rs.length; if (!rs.length && window.waSetup) waSetup(true);
   await load();
 }
 $('rider').onchange = () => { try { localStorage.setItem('wa_bike_rider', rider()); } catch (e) {} guard(load); };
