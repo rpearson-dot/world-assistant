@@ -4,6 +4,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.77.1] - 2026-11-28
+
+### Fixed
+
+- **The charging plan used a stale car level.** It trusted the Home Assistant helper `sensor.wa_car_charge_level` over the
+  car's own reading, so on 28 Nov it said "Full: the car is at 100%" while the car was at 61%, and in Auto it would never
+  have charged. The car's own reading (the dashboard figure, the one on the charger page) is now used first; the helper is
+  only the fallback, and a difference of 5 points or more is recorded with the decision.
+
 ## [0.77.0] - 2026-11-29
 
 ### Added
