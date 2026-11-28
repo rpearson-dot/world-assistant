@@ -14,7 +14,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
 from sqlalchemy import text
 
 from app.auth import require_token
@@ -30,15 +31,97 @@ COLS = ("name", "tank_c", "tank_target_c", "forced_hot_water", "flow_c", "return
         "offline")  # fmt: skip
 
 
+SETTINGS_KEY = "ecodan.settings"
+DEFAULTS: dict[str, Any] = {"zones": "auto", "zone_names": {"1": "", "2": ""}}
+
+
 def _creds() -> dict[str, str]:
     return {k: read_secret(k) for k in KEYS}
+
+
+def _json(v: Any) -> Any:
+    return json.loads(v) if isinstance(v, str) else v
+
+
+async def settings(conn: Any) -> dict[str, Any]:
+    v = _json((await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": SETTINGS_KEY})).scalar())
+    return {**DEFAULTS, **(v or {})}
 
 
 async def latest(conn: Any) -> list[dict[str, Any]]:
     cols = ", ".join(COLS)
     rows = (await conn.execute(text(
-        f"SELECT DISTINCT ON (device) device, at, {cols} FROM ecodan_reading ORDER BY device, at DESC"))).mappings().all()  # fmt: skip
-    return [dict(r) for r in rows]
+        f"SELECT DISTINCT ON (device) device, at, {cols}, detail FROM ecodan_reading ORDER BY device, at DESC"))).mappings().all()  # fmt: skip
+    return [{**r, "detail": _json(r["detail"]) or {}} for r in rows]
+
+
+class SettingsIn(BaseModel):
+    zones: str = "auto"  # auto (from the unit), 1, or 2
+    zone_names: dict[str, str] = {}
+
+
+@router.get("/settings")
+async def get_settings_(request: Request) -> dict[str, Any]:
+    async with request.app.state.engine.connect() as conn:
+        return await settings(conn)
+
+
+@router.put("/settings")
+async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
+    """How many heating zones to show: Auto reads it from the unit; 1 or 2 overrides it. Optional zone names."""
+    if body.zones not in ("auto", "1", "2"):
+        raise HTTPException(422, "zones is auto, 1 or 2")
+    st = {"zones": body.zones, "zone_names": {n: (body.zone_names.get(n) or "").strip()[:30] for n in ("1", "2")}}
+    async with request.app.state.engine.begin() as conn:
+        await conn.execute(text(
+            "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
+            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"k": SETTINGS_KEY, "v": json.dumps(st)})  # fmt: skip
+    return st
+
+
+@router.get("/capabilities")
+async def capabilities(request: Request) -> dict[str, Any]:
+    """What each unit reports: its own record (account and house details blanked), which fields it has, the zones it
+    says it has, and which of them World Assistant knows how to write. Read from the last poll, so it costs no MELCloud
+    call."""
+    async with request.app.state.engine.connect() as conn:
+        rows = (await conn.execute(text("SELECT device, name, updated, payload FROM ecodan_device ORDER BY device"))).mappings().all()
+    units = []
+    for r in rows:
+        raw = _json(r["payload"]) or {}
+        d = raw.get("Device") or {}
+        units.append({
+            "device": r["device"], "name": r["name"], "updated": r["updated"],
+            "zones_reported": melcloud.zone_numbers(raw, "auto"),
+            "has": sorted(k for k, v in d.items() if v is not None),
+            "writable": [k for k in melcloud.WRITABLE if k in d],
+            "not_yet_writable": sorted(k for k in d if k.startswith(("Prohibit", "Holiday", "Eco"))),
+            "record": melcloud.redact(raw),
+        })  # fmt: skip
+    return {"units": units}
+
+
+@router.get("/energy")
+async def energy(request: Request, device: str, days: int = 30) -> dict[str, Any]:
+    """Each day's electricity used and heat made for hot water and heating, and the CoP (heat out per kWh in). MELCloud's
+    day totals are read as the largest value seen that day."""
+    days = max(1, min(days, 400))
+    async with request.app.state.engine.connect() as conn:
+        rows = (await conn.execute(text(
+            "SELECT (at AT TIME ZONE :tz)::date AS day, max(heating_in_kwh) AS heating_in, max(water_in_kwh) AS water_in, "
+            "max(heating_out_kwh) AS heating_out, max(water_out_kwh) AS water_out FROM ecodan_reading "
+            "WHERE device = :d AND at >= now() - make_interval(days => :n) GROUP BY 1 ORDER BY 1"),
+            {"tz": get_settings().local_tz, "d": device, "n": days})).mappings().all()  # fmt: skip
+    out = []
+    for r in rows:
+        tin = (r["heating_in"] or 0) + (r["water_in"] or 0)
+        tout = (r["heating_out"] or 0) + (r["water_out"] or 0)
+        out.append({"day": str(r["day"]), "heating_in_kwh": r["heating_in"], "water_in_kwh": r["water_in"],
+                    "heating_out_kwh": r["heating_out"], "water_out_kwh": r["water_out"],
+                    "cop": round(tout / tin, 1) if tin > 0.5 else None,
+                    "heating_cop": round(r["heating_out"] / r["heating_in"], 1) if r["heating_in"] and r["heating_in"] > 0.5 and r["heating_out"] is not None else None,
+                    "water_cop": round(r["water_out"] / r["water_in"], 1) if r["water_in"] and r["water_in"] > 0.5 and r["water_out"] is not None else None})  # fmt: skip
+    return {"days": out}
 
 
 @router.get("")
@@ -78,17 +161,25 @@ async def sync(engine: Any, client: httpx.AsyncClient | None = None) -> dict[str
     own = client is None
     client = client or httpx.AsyncClient(headers={"User-Agent": "WorldAssistant"})
     try:
-        units = await melcloud.read(client, creds["melcloud_email"], creds["melcloud_password"])
+        async with engine.connect() as conn:
+            st = await settings(conn)
+        units = await melcloud.read(client, creds["melcloud_email"], creds["melcloud_password"], st["zones"], st["zone_names"])
     finally:
         if own:
             await client.aclose()
     now = datetime.now(UTC)
     if units:
         placeholders = ", ".join(f":{c}" for c in COLS)
+        rows = [{"device": u["device"], "at": now, "detail": json.dumps(u["detail"], default=str), **{c: u[c] for c in COLS}} for u in units]
         async with engine.begin() as conn:
             await conn.execute(text(
-                f"INSERT INTO ecodan_reading (device, at, {', '.join(COLS)}) VALUES (:device, :at, {placeholders}) "
-                "ON CONFLICT (device, at) DO NOTHING"), [{**u, "at": now} for u in units])  # fmt: skip
+                f"INSERT INTO ecodan_reading (device, at, {', '.join(COLS)}, detail) VALUES (:device, :at, {placeholders}, "
+                "CAST(:detail AS jsonb)) ON CONFLICT (device, at) DO NOTHING"), rows)  # fmt: skip
+            for u in units:
+                await conn.execute(text(
+                    "INSERT INTO ecodan_device (device, name, updated, payload) VALUES (:d, :n, :at, CAST(:p AS jsonb)) "
+                    "ON CONFLICT (device) DO UPDATE SET name = EXCLUDED.name, updated = EXCLUDED.updated, payload = EXCLUDED.payload"),
+                    {"d": u["device"], "n": u["name"], "at": now, "p": json.dumps(u["raw"], default=str)})  # fmt: skip
             await conn.execute(text("DELETE FROM ecodan_reading WHERE at < now() - interval '400 days'"))
     out: dict[str, Any] = {"units": len(units)}
     try:

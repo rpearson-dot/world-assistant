@@ -38,7 +38,7 @@ PAGE = """<!doctype html>
 <div class="card" id="none" hidden><div class="say">The heat pump isn't connected yet.</div>
   <p class="dim">Add your MELCloud login on the <a href="/keys">Keys page</a>: <code>melcloud_email</code> and
   <code>melcloud_password</code>. World Assistant reads the Ecodan every ten minutes (MELCloud limits how often it can
-  be asked). Tracking only — it does not control the heat pump.</p></div>
+  be asked). It does not control the heat pump yet.</p></div>
 
 <section id="view" hidden>
 <div id="cards"></div>
@@ -49,6 +49,19 @@ PAGE = """<!doctype html>
   <p class="leg dim small"><span><i style="background:var(--series-1)"></i>tank</span><span><i style="background:var(--series-2)"></i>flow</span><span><i style="background:var(--series-3)"></i>return</span><span><i class="b" style="background:var(--series-1);opacity:.3"></i> hot-water boost</span></p>
   <svg class="chart" id="chart" viewBox="0 0 600 200" role="img" aria-label="Tank, flow and return temperatures over time"></svg>
   <p class="dim small" id="chartnote"></p></div>
+<div class="card"><h2>Energy by day</h2><div id="energy" class="small"></div></div>
+<div class="card"><h2>Zones</h2>
+  <p class="dim small">How many heating zones to show. Auto reads it from the heat pump; set 1 if it reports a second
+  zone you do not have.</p>
+  <div class="row seg"><label>Zones <select id="zn"><option value="auto">Auto</option><option value="1">1</option>
+    <option value="2">2</option></select></label>
+    <label>Zone 1 name <input id="zn1" maxlength="30" placeholder="Radiators"></label>
+    <label>Zone 2 name <input id="zn2" maxlength="30" placeholder="Underfloor"></label>
+    <button id="zsave" type="button">Save</button></div><p id="zmsg" class="dim small"></p></div>
+<div class="card"><h2>What this heat pump reports</h2>
+  <p class="dim small">The unit's own record with account and house details hidden, and which settings World Assistant
+  can change. Read from the last poll, so it makes no extra MELCloud call.</p>
+  <button id="cap" type="button">Show</button><pre id="capout" class="small" style="white-space:pre-wrap;max-height:320px;overflow:auto" hidden></pre></div>
 </section>
 
 <script>
@@ -78,13 +91,25 @@ function cards() {
     c.append(head);
     const kwh = v => v != null ? v.toFixed(1) + ' kWh' : null;
     const cop = (out, inp) => (out != null && inp) ? (out / inp).toFixed(1) : null;
-    const tiles = [['Flow', c1(u.flow_c)], ['Return', c1(u.return_c)], ['Outside', c1(u.outdoor_c)],
-      ['Room (zone 1)', c1(u.zone1_room_c)], ['Power', u.power ? 'On' : 'Off'],
+    const dt = u.detail || {};
+    const tiles = [['Doing now', dt.status], ['Flow', c1(u.flow_c)], ['Return', c1(u.return_c)], ['Outside', c1(u.outdoor_c)],
+      ['Compressor', dt.HeatPumpFrequency != null ? dt.HeatPumpFrequency + ' Hz' : null],
+      ['Defrost', dt.DefrostMode ? 'Defrosting' : null], ['Fault', dt.HasError ? (dt.ErrorMessage || dt.ErrorCode || 'Yes') : null],
+      ['Max tank', c1(dt.MaxTankTemperature)], ['Eco hot water', dt.EcoHotWater == null ? null : dt.EcoHotWater ? 'On' : 'Off'],
+      ['Holiday mode', dt.HolidayMode ? 'On' : null], ['Power', u.power ? 'On' : 'Off'],
       ['Hot water today', kwh(u.water_in_kwh)], ['Heating today', kwh(u.heating_in_kwh)],
-      ['Hot-water CoP', cop(u.water_out_kwh, u.water_in_kwh)], ['Status', u.offline ? 'Offline' : 'Online']];
+      ['Hot-water CoP', cop(u.water_out_kwh, u.water_in_kwh)], ['Heating CoP', cop(u.heating_out_kwh, u.heating_in_kwh)],
+      ['Link', u.offline ? 'Offline' : 'Online']];
     const tb = el('div', null, 'tiles');
     tiles.filter(([, v]) => v != null).forEach(([k, v]) => { const d = el('div', null, 'tile'); d.append(el('div', k, 'k'), el('div', v, 'v')); tb.append(d); });
     c.append(tb);
+    for (const z of (dt.zones || [])) {
+      const zb = el('div', null, 'tiles'); zb.append(el('h3', z.name));
+      [['Room', c1(z.room_c)], ['Set to', c1(z.set_c)], ['Mode', z.mode], ['Flow target', c1(z.heat_flow_set_c)],
+       ['Calling for heat', z.calling == null ? null : z.calling ? 'Yes' : 'No'], ['Stopped', z.prohibited ? 'Yes' : null]]
+        .filter(([, v]) => v != null).forEach(([k, v]) => { const d = el('div', null, 'tile'); d.append(el('div', k, 'k'), el('div', v, 'v')); zb.append(d); });
+      c.append(zb);
+    }
     c.append(el('p', 'Reported ' + ago(u.at), 'dim small'));
     box.append(c);
   }
@@ -122,6 +147,29 @@ async function drawChart() {
   try { const r = await api('/v1/ecodan/history?device=' + encodeURIComponent(u.device) + '&days=' + $('days').value); chart(r.points); }
   catch (e) { $('chartnote').textContent = e.message; }
 }
+async function energy() {
+  const u = cur(), box = $('energy'); box.replaceChildren(); if (!u) return;
+  try {
+    const r = await api('/v1/ecodan/energy?device=' + encodeURIComponent(u.device) + '&days=14');
+    const t = el('table'); const h = el('tr'); ['Day', 'Hot water kWh', 'Heating kWh', 'CoP'].forEach(x => h.append(el('th', x))); t.append(h);
+    r.days.slice().reverse().forEach(d => { const row = el('tr');
+      [d.day, d.water_in_kwh == null ? '' : d.water_in_kwh.toFixed(1), d.heating_in_kwh == null ? '' : d.heating_in_kwh.toFixed(1), d.cop == null ? '' : d.cop].forEach(x => row.append(el('td', x))); t.append(row); });
+    box.append(t);
+  } catch (e) { box.textContent = e.message; }
+}
+async function zones() {
+  try { const s = await api('/v1/ecodan/settings'); $('zn').value = s.zones; $('zn1').value = s.zone_names['1'] || ''; $('zn2').value = s.zone_names['2'] || ''; } catch (e) {}
+}
+$('zsave').onclick = async () => {
+  try {
+    const r = await fetch('/v1/ecodan/settings', { method: 'PUT', headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ zones: $('zn').value, zone_names: { '1': $('zn1').value, '2': $('zn2').value } }) });
+    $('zmsg').textContent = r.ok ? 'Saved. It applies from the next reading (within ten minutes).' : 'Could not save.';
+  } catch (e) { $('zmsg').textContent = e.message; }
+};
+$('cap').onclick = async () => {
+  const o = $('capout'); try { const r = await api('/v1/ecodan/capabilities'); o.textContent = JSON.stringify(r.units, null, 2); o.hidden = false; } catch (e) { o.textContent = e.message; o.hidden = false; }
+};
 async function load() {
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   msg.textContent = '';
@@ -133,10 +181,11 @@ async function load() {
     const keep = $('dev').value;
     $('dev').replaceChildren(...data.units.map(u => new Option(u.name, u.device)));
     if (keep && data.units.some(u => u.device === keep)) $('dev').value = keep;
-    cards(); await drawChart();
+    cards(); await drawChart(); await energy(); await zones();
   } catch (e) { msg.textContent = e.message; }
 }
-$('dev').onchange = $('days').onchange = () => drawChart();
+$('dev').onchange = () => { drawChart(); energy(); };
+$('days').onchange = () => drawChart();
 $('go').onclick = load;
 load();
 setInterval(() => { if (!document.hidden && data) load(); }, 60000);
