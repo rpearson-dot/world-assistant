@@ -4,6 +4,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-11-28
+
+### Added
+
+- **Station names with codes.** A list of National Rail stations (name, three-letter code, position), fetched weekly into
+  `rail_station` (the NaPTAN module's second job, at 03:05; credit and licence in `docs/data-sources.md`). `trains` and
+  `station` now find a station by name anywhere in Great Britain. When two stations share a name the nearest to home (or
+  to the `place`, `postcode` or `lat`/`lon` given) is taken if it is within 25 km and three times nearer than the next;
+  otherwise they ask which, with the distances.
+- **`search_place` measures distance** from `near_lat`/`near_lon`, else from home: nearest first, the clearly nearest
+  taken (with how far away it is), otherwise "Which did you mean?" with the candidates and their distances (and, with
+  nowhere to measure from, a prompt to say roughly where you are).
+- `app/nearest.py` (module SDK): the shared ranking and "ask when not clear" rule; provider point `rail.stations`.
+
+### Changed
+
+- A name found only in NaPTAN (no code in the list yet, for example on the first night) still gets the honest reply
+  from 0.73.0.
+
 ## [0.73.0] - 2026-11-28
 
 ### Fixed

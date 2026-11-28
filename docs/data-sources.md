@@ -21,6 +21,7 @@ not legal advice.
 | **Bus Open Data Service** (DfT, `data.bus-data.dft.gov.uk`) | Live bus positions (SIRI-VM) in a box around a place | Free key (secret `bods_api_key`), sent as `api_key`; register on the BODS site | Not stored; cached 10 seconds per area. Open Government Licence. Not verified against the live service from where this was written: see [docs/live-buses.md](live-buses.md). |
 | **Transport for West Midlands** (`api.tfwm.org.uk`) | GTFS-Realtime trip updates: predicted times for every vehicle in the region | Free key from api-portal.tfwm.org.uk: `tfwm_app_id` and `tfwm_app_key`, sent as query parameters, over HTTPS | Not stored. Open Government Licence. Probe only so far (`python -m app.modules.tfwm.sources.tfwm.probe`); not verified against the live service. |
 | **postcodes.io** | Postcode to coordinates when you add a place, for any postcode the local table does not know | None | Public service; only asked for a postcode Code-Point Open lacks (new ones appear between quarterly releases) or before the table has loaded. Give coordinates instead if you would rather not. |
+| **Rail station codes** (`raw.githubusercontent.com`, davwheat/uk-railway-stations) | Every National Rail station's name, three-letter code and position | None | About 120 KB CSV, refreshed weekly. Open Database Licence (ODbL), credit in the list below. See [docs/naptan.md](naptan.md#rail-station-codes). |
 | **NaPTAN** (DfT, `naptan.api.dft.gov.uk`) | Every bus stop, station and ferry terminal in Great Britain, with position | None | About 100 MB CSV, refreshed weekly (checked daily). Open Government Licence v3.0. See [docs/naptan.md](naptan.md). |
 | **Octopus Energy REST API** (`api.octopus.energy`) | Unit rates for your electricity tariff; the account endpoint to find the tariff | Rates: none. Account: your API key (`octopus_api_key`) | Rates update through the day; tomorrow's appear mid-afternoon. See [docs/energy.md](energy.md). |
 | **Octopus GraphQL API** (`api.backend.octopus.energy`) | Saving Sessions and whether you joined | Your API key (`octopus_api_key`) | Unofficial interface taken from the BottlecapDave Home Assistant integration; see [docs/energy.md](energy.md). |
@@ -66,6 +67,7 @@ affiliated with, or endorsed by, any of them. Where a provider asks for a credit
   use its wording if it differs.
 - **Bus Open Data Service:** contains public sector information licensed under the Open Government Licence v3.0.
 - **NaPTAN:** Department for Transport, Open Government Licence v3.0.
+- **Rail station codes:** davwheat/uk-railway-stations, from Trainline EU's station list and its sources; Open Database Licence (ODbL). Credit to davwheat and Trainline EU. Downloaded, not redistributed.
 - **OpenStreetMap:** © OpenStreetMap contributors (Open Database Licence), via Geofabrik extracts.
 - **National Rail:** Darwin data through the Rail Data Marketplace, under its consumer terms.
 - **Defra, the Environment Agency, the ONS, data.police.uk, the FSA, DVLA, DVSA, GOV.UK and the NRFA:** Open

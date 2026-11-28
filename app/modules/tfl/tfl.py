@@ -222,15 +222,26 @@ def _tfl_type(modes: Any) -> str:
     return "London"
 
 
-async def rail_stations_named(request: Request, query: str) -> list[dict[str, str]]:
-    """National Rail stations (anywhere in Great Britain) whose name matches, looked up live: [{"crs", "name"}].
-    Empty when National Rail cannot be reached or is not set up (its search is optional)."""
-    try:
-        async with _rail_client(request) as rc:
-            found = await rc.search_stations(query)
-    except RailError:
+async def default_ref(request: Request) -> tuple[float, float] | None:
+    """Where to measure "nearest" from when nothing was given: the default saved place, if there is one."""
+    from app.assistant_base import default_ref as saved_place_point
+
+    return await saved_place_point(request)
+
+
+async def rail_stations_named(request: Request, query: str, ref: tuple[float, float] | None = None) -> list[dict[str, Any]]:
+    """National Rail stations (anywhere in Great Britain) whose name matches, best first, nearest to `ref` first among
+    equals: [{"crs", "name", "km", "tier"}]. Looked up in the stored station list; empty until it has loaded."""
+    from app.modules import registry
+
+    find = registry.provider("rail.stations")  # the naptan module, when it is on
+    if find is None:
         return []
-    return [{"crs": f["crsCode"], "name": f["stationName"]} for f in found if f.get("crsCode") and f.get("stationName")]
+    try:
+        return await find(request.app.state.engine, query, ref)
+    except Exception:
+        log.warning("rail station lookup failed", exc_info=True)
+        return []
 
 
 NR_NEEDS_CODE = ("National Rail can only be read by its three-letter station code here, not by name "
@@ -254,7 +265,7 @@ async def rail_names_in_naptan(request: Request, query: str) -> list[str]:
     return [r[0].removesuffix(" Rail Station").removesuffix(" Station") for r in rows]
 
 
-async def resolve_board(request: Request, token: str) -> dict[str, Any]:
+async def resolve_board(request: Request, token: str, ref: tuple[float, float] | None = None) -> dict[str, Any]:
     """Turn what the person said into a board to read. In order: a saved board (by id or name), a three-letter CRS
     code (e.g. SNL), then a station name resolved live across National Rail (anywhere in GB) and TfL (Tube, DLR,
     Overground, Elizabeth line). A name that matches more than one station comes back as {"candidates": [...]} so the
@@ -281,10 +292,17 @@ async def resolve_board(request: Request, token: str) -> dict[str, Any]:
     tfl_only = bool(_TFL_HINT.search(token))
     query = _TFL_HINT.sub("", token).strip() or token
     candidates: list[dict[str, Any]] = []
+    winner: dict[str, Any] | None = None
 
-    if not tfl_only:  # National Rail (nationwide)
-        candidates += [{"source": "nr", "station": f["crs"], "name": f["name"], "type": "National Rail"}
-                       for f in await rail_stations_named(request, query)]  # fmt: skip
+    if not tfl_only:  # National Rail (nationwide), nearest first when a name is shared
+        from app.nearest import best_group, clear_winner
+
+        group = best_group(await rail_stations_named(request, query, ref or await default_ref(request)))
+        winner = clear_winner(group)
+        if winner:
+            group = [winner]
+        candidates += [{"source": "nr", "station": f["crs"], "name": f["name"], "type": "National Rail", "km": f.get("km")}
+                       for f in group[:6]]  # fmt: skip
 
     try:  # TfL (Tube/DLR/Overground/Elizabeth line/Tram)
         async with _client(request) as c:
@@ -300,11 +318,13 @@ async def resolve_board(request: Request, token: str) -> dict[str, Any]:
         if named:
             raise HTTPException(404, f"{', '.join(named)}: a National Rail station. {NR_NEEDS_CODE}")
         raise HTTPException(404, f"no saved board or station matches {token!r}")
+    if winner and not any(h["source"] == "tfl" and h["name"].lower() == query.lower() for h in candidates):
+        return _adhoc_nr_board(winner["crs"], winner["name"])  # the clearly nearest station of that name, and not also a Tube one
     exact = [h for h in candidates if h["name"].lower() == query.lower()]
     if len(candidates) == 1 or len(exact) == 1:
         return _board_from_hit(candidates[0] if len(candidates) == 1 else exact[0])
-    return {"candidates": [{"id": h["station"], "name": h["name"], "type": h["type"], "source": h["source"]}
-                          for h in candidates[:6]]}  # fmt: skip
+    return {"candidates": [{"id": h["station"], "name": h["name"], "type": h["type"], "source": h["source"],
+                           "km": h.get("km")} for h in candidates[:6]]}  # fmt: skip
 
 
 def _board_from_hit(hit: dict[str, Any]) -> dict[str, Any]:

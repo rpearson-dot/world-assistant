@@ -115,6 +115,15 @@ async def _locate(request: Request, args: dict[str, Any], ask: str = "Give a pos
         raise ToolError(f"{ask} (no place is saved to start from).") from exc
 
 
+async def default_ref(request: Request) -> tuple[float, float] | None:
+    """The default saved place as a point, to measure "nearest" from; None when no place is saved."""
+    try:
+        _label, lat, lon = await _point(request, None)
+    except Exception:  # noqa: BLE001 - nothing saved: rank without distance
+        return None
+    return lat, lon
+
+
 LOCATE_PROPS: dict[str, tuple[str, str]] = {
     "postcode": ("string", "a UK postcode to look near, instead of a saved place"),
     "lat": ("number", "with lon: look near this point, instead of a saved place"),

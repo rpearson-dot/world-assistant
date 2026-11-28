@@ -12,6 +12,7 @@ from fastapi import HTTPException, Request
 from app.assistant_base import (
     LOCATE_PROPS,
     Tool,
+    ToolError,
     _locate,
     _props,
     _wrap,
@@ -51,7 +52,7 @@ async def _rail_near(request: Request, lat: float, lon: float, km: float) -> lis
     return out[:6]
 
 
-async def _by_name(request: Request, name: str, args: dict[str, Any]) -> dict[str, Any]:
+async def _by_name(request: Request, name: str, args: dict[str, Any], ref: tuple[float, float] | None = None) -> dict[str, Any]:
     from app.modules.tfl.tfl import rail_stations_named
     from app.modules.tflstations.stations import one, search
 
@@ -67,14 +68,25 @@ async def _by_name(request: Request, name: str, args: dict[str, Any]) -> dict[st
                 + (f" Has {has}." if has else "") + (f" Step-free: {st['step_free']}." if st.get("step_free") else ""))  # fmt: skip
         items = st["closures"] if not args.get("lifts_only") else [c for c in st["closures"] if c["kind"] in ("lift", "step_free")]
         return {"text": f"{head} {_closure_text(items)}", "data": st}
-    # not a TfL station: National Rail, anywhere in Great Britain, looked up live (no stored list, no saved place)
-    rail = await rail_stations_named(request, name)
-    if rail:
-        top = rail[:3]
-        listed = ", ".join(f"{r['name']} ({r['crs']})" for r in top)
-        return {"text": f"{listed} {'is a' if len(top) == 1 else 'are'} National Rail station{'s' * (len(top) > 1)}. "
-                        "I have lifts, facilities and closures only for TfL stations; ask for the trains there "
-                        "for its departures.", "data": {"source": "nr", "stations": rail}}  # fmt: skip
+    # not a TfL station: National Rail, anywhere in Great Britain, nearest first when a name is shared
+    from app.modules.tfl.tfl import default_ref
+    from app.nearest import best_group, clear_winner
+
+    group = best_group(await rail_stations_named(request, name, ref or await default_ref(request)))
+    winner = clear_winner(group)
+    if winner:
+        away = f" ({winner['km']:g} km away)" if winner.get("km") is not None else ""
+        others = [g for g in group if g is not winner][:3]
+        more = (" Other stations with that name: " + ", ".join(f"{g['name']} ({g['crs']})" for g in others) + ".") if others else ""
+        return {"text": f"{winner['name']} ({winner['crs']}){away} is a National Rail station. I have lifts, facilities and "
+                        f"closures only for TfL stations; ask for the trains there for its departures.{more}",
+                "data": {"source": "nr", "stations": [winner, *others]}}  # fmt: skip
+    if group:
+        listed = " ".join(f"{i + 1}) {g['name']} ({g['crs']})" + (f", {g['km']:g} km away" if g.get("km") is not None else "") + "."
+                          for i, g in enumerate(group[:6]))  # fmt: skip
+        return {"text": f"More than one National Rail station matches {name!r}. Which did you mean? {listed} "
+                        "I have lifts, facilities and closures only for TfL stations.",
+                "data": {"source": "nr", "stations": group[:6], "needs_choice": True}}  # fmt: skip
     from app.modules.tfl.tfl import NR_NEEDS_CODE, rail_names_in_naptan
 
     named = await rail_names_in_naptan(request, name)
@@ -92,7 +104,14 @@ async def station_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]
 
     name = str(args.get("name") or "").strip()
     if name:
-        return await _by_name(request, name, args)
+        ref = None
+        if any(args.get(k) is not None for k in ("lat", "lon", "postcode", "place")):
+            try:
+                _l, lat0, lon0 = await _locate(request, args)
+                ref = (lat0, lon0)
+            except (ToolError, HTTPException):
+                ref = None
+        return await _by_name(request, name, args, ref)
     if args.get("everywhere") and not (args.get("place") or args.get("postcode") or args.get("lat") is not None):
         r = await _wrap(alerts(request, None, bool(args.get("lifts_only"))))
         return {"text": f"{r['count']} closures across TfL stations now.", "data": r}
@@ -122,7 +141,7 @@ TOOLS: list[Tool] = [
          "(lifts, toilets, step-free) and closures, especially lifts out of service; a National Rail station anywhere in Great "
          "Britain is found by name; or the stations near a postcode, a point or a saved place.",
          {"type": "object", "properties": _props(
-             name=("string", "station name, e.g. Waterloo or Stoneleigh; omit to list stations near a place"),
+             name=("string", "station name, e.g. Waterloo or Stoneleigh (the nearest to the place or point given, else home, when two share a name); omit to list stations near a place"),
              **{k: v for k, v in LOCATE_PROPS.items()},
              place=("string", "id of a saved place; default: home, if one is saved"),
              km=("number", "how far from the place, default 2"),

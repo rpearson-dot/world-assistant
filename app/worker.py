@@ -37,6 +37,7 @@ async def startup(ctx: dict[str, Any]) -> None:
 FIRST_LOADS = (
     ("fuel_station", "fuel_sync_stations", "fuel_poll_enabled"),
     ("naptan_stop", "naptan_sync", "naptan_poll_enabled"),
+    ("rail_station", "railcodes_sync", "naptan_poll_enabled"),
     ("postcode", "codepoint_sync", "codepoint_poll_enabled"),
     ("boundary", "boundary_sync", "boundary_poll_enabled"),
 )

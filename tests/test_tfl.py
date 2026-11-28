@@ -382,8 +382,21 @@ async def test_resolve_board_crs_code(monkeypatch: pytest.MonkeyPatch) -> None:
                      "lines": [], "include": [], "exclude": [], "max_rows": 10}  # fmt: skip
 
 
+def _stored_rail(monkeypatch: pytest.MonkeyPatch, rows: list[dict[str, Any]]) -> None:
+    """The stored station list answers (what the rail_station table holds), with no distance reference."""
+
+    async def named(request: Any, query: str, ref: Any = None) -> list[dict[str, Any]]:
+        return [{**r, "tier": 0, "km": r.get("km")} for r in rows]
+
+    async def no_ref(request: Any) -> None:
+        return None
+
+    monkeypatch.setattr(tfl, "rail_stations_named", named)
+    monkeypatch.setattr(tfl, "default_ref", no_ref)
+
+
 async def test_resolve_board_national_rail_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(tfl, "_rail_client", lambda _r: _Rail([{"stationName": "Stoneleigh", "crsCode": "SNL"}]))
+    _stored_rail(monkeypatch, [{"crs": "SNL", "name": "Stoneleigh"}])
     monkeypatch.setattr(tfl, "_client", lambda _r: _Tfl([]))
     board = await tfl.resolve_board(_req_without_saved_board(), "Stoneleigh")
     assert board["source"] == "nationalrail" and board["station"] == "SNL" and "method" not in board
@@ -398,7 +411,7 @@ async def test_resolve_board_tube_name_uses_live_arrivals(monkeypatch: pytest.Mo
 
 
 async def test_resolve_board_ambiguous_returns_candidates(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(tfl, "_rail_client", lambda _r: _Rail([{"stationName": "Victoria", "crsCode": "VIC"}]))
+    _stored_rail(monkeypatch, [{"crs": "VIC", "name": "Victoria"}])
     monkeypatch.setattr(tfl, "_client",
                         lambda _r: _Tfl([{"id": "940GZZLUVIC", "name": "Victoria", "modes": ["tube"]}]))
     out = await tfl.resolve_board(_req_without_saved_board(), "Victoria")
@@ -420,7 +433,7 @@ async def test_resolve_board_underground_hint_skips_national_rail(monkeypatch: p
 async def test_trains_tool_formats_and_asks_when_ambiguous(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.modules.tfl import tools as T
 
-    async def one(request: Any, token: str) -> dict[str, Any]:
+    async def one(request: Any, token: str, ref: Any = None) -> dict[str, Any]:
         return tfl._adhoc_nr_board("SNL", "Stoneleigh")
 
     async def board_dep(request: Any, board: dict[str, Any]) -> dict[str, Any]:
@@ -432,10 +445,11 @@ async def test_trains_tool_formats_and_asks_when_ambiguous(monkeypatch: pytest.M
     out = await T.trains(object(), {"board": "Stoneleigh"})
     assert out["text"] == "Stoneleigh: London Waterloo in 8 minutes, platform 2."
 
-    async def many(request: Any, token: str) -> dict[str, Any]:
+    async def many(request: Any, token: str, ref: Any = None) -> dict[str, Any]:
         return {"candidates": [{"id": "VIC", "name": "London Victoria", "type": "National Rail", "source": "nr"},
                                {"id": "940GZZLUVIC", "name": "Victoria", "type": "Tube", "source": "tfl"}]}
 
     monkeypatch.setattr(T, "resolve_board", many)
     out2 = await T.trains(object(), {"board": "Victoria"})
     assert "which one" in out2["text"].lower() and "London Victoria (VIC)" in out2["text"]
+    assert out2["data"]["needs_choice"] is True
