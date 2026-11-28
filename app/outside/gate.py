@@ -233,7 +233,7 @@ async def api_notify(body: NoteIn, m: Me) -> dict[str, Any]:
 
     if not (m.get("consent") or {}).get("notifications"):
         raise HTTPException(403, "it did not declare notifications")
-    key = body.key or hashlib.sha1(f"{body.title}|{body.body}".encode()).hexdigest()[:12]
+    key = body.key or hashlib.sha1(f"{body.title}|{body.body}".encode(), usedforsecurity=False).hexdigest()[:12]
     res = await notify.send(engine(), "modules", f"x:{m['id']}:{key}", f"{m['manifest'].get('name')}: {body.title}", body.body)
     return {"sent": res}
 

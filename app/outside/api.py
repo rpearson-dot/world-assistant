@@ -463,7 +463,7 @@ async def refresh_warnings(conn: Any, mid: str) -> None:
         await save(conn, mid, warnings=w)
         new = [x for x in w if x not in (r.get("warnings") or [])]
         if new:
-            await attention(conn, mid, M.from_json(r["manifest"]).name, "Falling behind: " + "; ".join(new), "warn:" + hashlib.sha1("|".join(new).encode()).hexdigest()[:8])
+            await attention(conn, mid, M.from_json(r["manifest"]).name, "Falling behind: " + "; ".join(new), "warn:" + hashlib.sha1("|".join(new).encode(), usedforsecurity=False).hexdigest()[:8])
 
 
 async def attention(conn: Any, mid: str, name: str, body: str, key: str) -> None:

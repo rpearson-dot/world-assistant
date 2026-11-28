@@ -1,0 +1,6 @@
+# hadolint (Dockerfile lint), run by CI. Warnings fail. Ignored on purpose:
+#   DL3008  apt packages are not version-pinned: the base image is pinned by digest at release and rebuilt weekly,
+#           and a pinned apt version disappears from the archive within weeks, breaking the build.
+failure-threshold: warning
+ignored:
+  - DL3008
