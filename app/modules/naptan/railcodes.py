@@ -43,7 +43,7 @@ async def where(conn: Any, name: str, lat: float, lon: float) -> str:
             f"AND ST_DWithin(geog, {_POINT}::geography, 800) ORDER BY geog <-> {_POINT}::geography LIMIT 1"),
             {"lat": lat, "lon": lon})).first()  # fmt: skip
         locality = row[0] if row else None
-    except Exception:  # noqa: BLE001 - optional detail
+    except Exception:
         log.debug("no NaPTAN locality for %s", name, exc_info=True)
     try:
         for kind, area in (await conn.execute(text(
@@ -53,7 +53,7 @@ async def where(conn: Any, name: str, lat: float, lon: float) -> str:
                 district = area
             else:
                 county = area
-    except Exception:  # noqa: BLE001 - the boundary data is optional
+    except Exception:
         log.debug("no boundary areas for %s", name, exc_info=True)
     return describe_where(name, locality, district, county)
 
