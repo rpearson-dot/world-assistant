@@ -173,15 +173,37 @@ async def search_places(
     that area are preferred (a viewbox hint, not a hard limit) so "the O2" near the phone ranks the closest first.
     When the words as given find nothing, the variants of them (see ``query_variants``) are tried in turn; pass a list
     as ``tried`` to learn which were."""
+    subject = _subject_words(query)
+    fallback: list[PlaceHit] = []
     for i, q in enumerate(query_variants(query)):
         if i and transport is None:
             await asyncio.sleep(_PAUSE_S)
         if tried is not None:
             tried.append(q)
         hits = await _search_once(q, near, limit, base_url, user_agent, transport)
-        if hits:
-            return hits
-    return []
+        if not hits:
+            continue
+        matching = [h for h in hits if _mentions(h.label, subject)]
+        if matching or not subject:
+            return matching or hits
+        fallback = fallback or hits  # something came back but none of it is what was named: try the next wording
+    return fallback
+
+
+_SMALL_WORDS = frozenset({"the", "a", "an", "of", "and", "in", "near", "at", "by", "on", "to", "uk"})
+
+
+def _subject_words(query: str) -> list[str]:
+    """The distinctive words of the thing asked for: "the O2 in London" is about "o2" (London only says where)."""
+    variants = query_variants(query)
+    head = variants[-1].split(",")[0]  # the linked form puts the thing first and its location after the comma
+    words = ["".join(c for c in w if c.isalnum()) for w in head.lower().split()]
+    return [w for w in words if w and w not in _SMALL_WORDS]
+
+
+def _mentions(label: str, words: list[str]) -> bool:
+    low = label.lower()
+    return any(w in low for w in words)
 
 
 async def _search_once(

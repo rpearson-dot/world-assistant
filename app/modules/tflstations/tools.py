@@ -75,6 +75,12 @@ async def _by_name(request: Request, name: str, args: dict[str, Any]) -> dict[st
         return {"text": f"{listed} {'is a' if len(top) == 1 else 'are'} National Rail station{'s' * (len(top) > 1)}. "
                         "I have lifts, facilities and closures only for TfL stations; ask for the trains there "
                         "for its departures.", "data": {"source": "nr", "stations": rail}}  # fmt: skip
+    from app.modules.tfl.tfl import NR_NEEDS_CODE, rail_names_in_naptan
+
+    named = await rail_names_in_naptan(request, name)
+    if named:
+        return {"text": f"{', '.join(named)}: a railway station, but I have no lift or closure data for it "
+                        f"(TfL stations only). {NR_NEEDS_CODE}", "data": {"source": "naptan", "stations": named}}
     if not found["loaded"]:
         return {"text": "TfL's station data has not been loaded yet, and National Rail did not answer.", "data": found}
     return {"text": f"No station matches {name!r}, on TfL (Underground, Overground, DLR, Elizabeth line, tram) or "

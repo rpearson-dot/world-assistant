@@ -5,8 +5,10 @@ asks for more held for you, and removal leaving nothing (the report says so)."""
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import os
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
@@ -119,15 +121,16 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr("app.mqtt_config.load", fake_load)
     from sqlalchemy.ext.asyncio import create_async_engine
 
-    app = FastAPI()
+    @contextlib.asynccontextmanager
+    async def _up(_app: FastAPI) -> AsyncIterator[None]:
+        _app.state.engine = create_async_engine(URL)  # type: ignore[arg-type]
+        G.app.state.engine = _app.state.engine
+        G._cache.clear()
+        yield
+
+    app = FastAPI(lifespan=_up)
     app.include_router(X.router)
     app.dependency_overrides[require_token] = lambda: None
-
-    @app.on_event("startup")
-    async def _up() -> None:
-        app.state.engine = create_async_engine(URL)  # type: ignore[arg-type]
-        G.app.state.engine = app.state.engine
-        G._cache.clear()
 
     with TestClient(app) as client, TestClient(G.app) as gate:
         yield {"api": client, "gate": gate, "rel": rel, "sent": sent, "published": published, "keys": tmp_path}

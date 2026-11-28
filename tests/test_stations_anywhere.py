@@ -165,3 +165,85 @@ async def test_the_evening_demand_answer_says_which_side_is_short(monkeypatch: p
     out = await P.evening_demand(req, {})
     assert "Home Assistant gave 0 hourly readings of sensor.load_energy" in out["text"]
     assert "weather covers 40 past days" in out["text"]
+
+
+# --- a National Rail name National Rail cannot search ---------------------------------------------------------
+def _naptan_request(names: list[str]) -> Any:
+    """A request whose NaPTAN lookup finds these railway station names and whose saved places/boards are empty."""
+
+    @contextlib.asynccontextmanager
+    async def connect() -> Any:
+        async def execute(sql: Any, *_a: Any, **_k: Any) -> Any:
+            rows = [(n,) for n in names] if "naptan_stop" in str(sql) else []
+            return SimpleNamespace(first=lambda: None, all=lambda: rows, mappings=lambda: SimpleNamespace(first=lambda: None))
+
+        yield SimpleNamespace(execute=execute)
+
+    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=SimpleNamespace(connect=connect))))
+
+
+async def test_a_station_name_only_naptan_knows_is_confirmed_and_the_code_asked_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def no_tfl(request: Any, q: str, limit: int) -> dict[str, Any]:
+        return {"count": 0, "stations": [], "loaded": 400}
+
+    async def no_rail(request: Any, query: str) -> list[dict[str, str]]:
+        return []  # National Rail has no name search: what the real server does
+
+    monkeypatch.setattr("app.modules.tflstations.stations.search", no_tfl)
+    monkeypatch.setattr("app.modules.tfl.tfl.rail_stations_named", no_rail)
+    out = await T.station_tool(_naptan_request(["Worcester Park Rail Station"]), {"name": "Worcester Park"})
+    assert "Worcester Park: a railway station" in out["text"]
+    assert "three-letter station code" in out["text"]
+    assert "No station matches" not in out["text"]
+
+
+async def test_a_board_by_a_name_only_naptan_knows_says_to_give_the_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi import HTTPException
+
+    from app.modules.tfl import tfl
+
+    async def no_rail(request: Any, query: str) -> list[dict[str, str]]:
+        return []
+
+    class NoTfl:
+        async def __aenter__(self) -> Any:
+            return self
+
+        async def __aexit__(self, *a: object) -> None:
+            return None
+
+        async def search_stops(self, q: str, modes: str) -> list[Any]:
+            return []
+
+    monkeypatch.setattr(tfl, "rail_stations_named", no_rail)
+    monkeypatch.setattr(tfl, "_client", lambda request: NoTfl())
+    with pytest.raises(HTTPException) as err:
+        await tfl.resolve_board(_naptan_request(["Worcester Park Rail Station"]), "Worcester Park")
+    assert err.value.status_code == 404
+    assert "three-letter station code" in str(err.value.detail)
+
+
+async def test_search_places_prefers_the_wording_whose_results_are_what_was_named() -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        q = req.url.params["q"]
+        if q == "the O2 in London":  # the literal wording finds an unrelated building
+            rows = [{"lat": "51.505", "lon": "-0.02", "name": "University of Cumbria", "type": "university", "address": {}}]
+        elif q == "O2, London":
+            rows = [{"lat": "51.503", "lon": "0.003", "name": "The O2", "type": "attraction", "address": {}}]
+        else:
+            rows = []
+        return httpx.Response(200, content=json.dumps(rows))
+
+    hits = await geo.search_places("the O2 in London", transport=httpx.MockTransport(handler))
+    assert [h.label for h in hits] == ["The O2"]
+
+
+async def test_search_places_still_answers_when_nothing_matches_the_words_asked() -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        row = {"lat": "51.5", "lon": "-0.1", "name": "Somewhere Else", "type": "x", "address": {}}
+        return httpx.Response(200, content=json.dumps([row]))
+
+    hits = await geo.search_places("Quokka Hall", transport=httpx.MockTransport(handler))
+    assert [h.label for h in hits] == ["Somewhere Else"]
