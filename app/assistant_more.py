@@ -31,12 +31,38 @@ def _near(args: dict[str, Any]) -> tuple[float, float] | None:
         return None
 
 
+def _by_distance(hits: list[Any], ref: tuple[float, float] | None) -> list[dict[str, Any]]:
+    """Candidates with their distance from `ref` (km), nearest first. Without a reference the order is the search's."""
+    from app.geoquery import haversine_km
+
+    rows = [{"label": h.label, "lat": h.lat, "lon": h.lon, "postcode": h.postcode, "kind": h.kind,
+             "km": round(haversine_km(ref, (h.lat, h.lon)), 1) if ref else None} for h in hits]  # fmt: skip
+    return sorted(rows, key=lambda r: r["km"]) if ref else rows
+
+
 def _candidates(hits: list[Any]) -> list[dict[str, Any]]:
     return [{"label": h.label, "lat": h.lat, "lon": h.lon, "postcode": h.postcode, "kind": h.kind} for h in hits]
 
 
 def _candidate_lines(hits: list[Any]) -> str:
     return "; ".join(f"{i + 1}) {h.label}" + (f" ({h.postcode})" if h.postcode else "") for i, h in enumerate(hits))
+
+
+def _rows_lines(rows: list[dict[str, Any]]) -> str:
+    return " ".join(f"{i + 1}) {r['label']}" + (f" ({r['postcode']})" if r.get("postcode") else "")
+                    + (f", {r['km']:g} km away" if r.get("km") is not None else "") + "." for i, r in enumerate(rows))  # fmt: skip
+
+
+def _clear_nearest(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The candidate to take without asking: the only one, or one within 25 km that is at least three times nearer
+    than the next. Otherwise None, and the person is asked which."""
+    from app.nearest import CLEAR_FACTOR, NEAR_KM
+
+    if len(rows) == 1:
+        return rows[0]
+    if len(rows) > 1 and rows[0]["km"] is not None and rows[0]["km"] <= NEAR_KM and rows[1]["km"] >= CLEAR_FACTOR * max(rows[0]["km"], 0.5):
+        return rows[0]
+    return None
 
 
 async def search_place_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
@@ -50,8 +76,11 @@ async def search_place_tool(request: Request, args: dict[str, Any]) -> dict[str,
         return {"text": "Already saved: " + "; ".join(f"{h['label']} (saved as {h['id']})" for h in exact) + ".",
                 "data": {"saved": exact, "candidates": []}}  # fmt: skip
     tried: list[str] = []
+    from app.assistant_base import default_ref
+
+    ref = _near(args) or await default_ref(request)  # the caller's position, else home: nearer matches come first
     try:
-        hits = await search_places(query, near=_near(args), base_url=get_settings().geocoder_url, tried=tried)
+        hits = await search_places(query, near=ref, base_url=get_settings().geocoder_url, tried=tried)
     except GeocodeError as exc:
         raise ToolError(f"Place search is unavailable right now ({exc}).") from exc
     mine = ("Saved places that match: " + "; ".join(f"{h['label']} (saved as {h['id']})" for h in saved) + ". ") if saved else ""
@@ -59,8 +88,17 @@ async def search_place_tool(request: Request, args: dict[str, Any]) -> dict[str,
         also = f" I also tried {', '.join(repr(t) for t in tried[1:])}." if len(tried) > 1 else ""
         return {"text": mine + f"I couldn't find anywhere matching {query!r}.{also} Try the name and the town, "
                         "or a postcode.", "data": {"saved": saved, "candidates": [], "tried": tried}}  # fmt: skip
-    return {"text": mine + f"Found: {_candidate_lines(hits)}. To save one, add it as a place with its lat and lon.",
-            "data": {"saved": saved, "candidates": _candidates(hits), "tried": tried}}  # fmt: skip
+    rows = _by_distance(hits, ref)
+    pick = _clear_nearest(rows)
+    data = {"saved": saved, "candidates": rows, "tried": tried, "needs_choice": pick is None}
+    if pick is not None:
+        away = f", {pick['km']:g} km away" if pick.get("km") is not None else ""
+        others = f" Others: {_rows_lines(rows[1:4])}" if len(rows) > 1 else ""
+        return {"text": mine + f"Found {pick['label']}" + (f" ({pick['postcode']})" if pick.get("postcode") else "") + away
+                + f".{others} To save it, add it as a place with its lat and lon.", "data": data}  # fmt: skip
+    where = "" if ref else " (Tell me roughly where you are, or add the town, and I can pick the nearest.)"
+    return {"text": mine + f"More than one place matches {query!r}. Which did you mean? {_rows_lines(rows[:6])}{where}",
+            "data": data}  # fmt: skip
 
 
 async def _saved_matches(request: Request, query: str) -> list[dict[str, Any]]:
@@ -158,7 +196,7 @@ MORE: list[Tool] = [
          title="Next bank holidays", summary="The next UK bank holidays, and whether today is one.",
          phrases=("when's the next bank holiday", "is today a bank holiday"), kind="query"),
     Tool("search_place", "Find a described place (e.g. 'the O2 in London') and get a few candidates to choose from. "
-         "Pass near_lat and near_lon (the caller's location) to prefer nearby matches. Nothing is saved.",
+         "Nearer matches come first (measured from near_lat and near_lon, else home); if it is not clear which is meant, it asks which. Nothing is saved.",
          {"type": "object", "properties": _props(query=("string", "what to look for, e.g. 'the O2 in London'"),
                                                  near_lat=("number", "the caller's latitude, to prefer nearby matches"),
                                                  near_lon=("number", "the caller's longitude")),

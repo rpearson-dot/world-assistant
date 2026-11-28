@@ -180,6 +180,7 @@ class Settings(BaseSettings):
     octopus_tariff: str = ""  # optional override, e.g. E-1R-COSY-22-12-08-A; needs no key
     flood_poll_enabled: bool = False  # the compose file turns it on; CI and tests leave it off
     naptan_poll_enabled: bool = False  # the compose file turns it on; CI and tests leave it off
+    rail_codes_url: str = "https://raw.githubusercontent.com/davwheat/uk-railway-stations/main/stations.csv"
     naptan_url: str = "https://naptan.api.dft.gov.uk/v1/access-nodes?dataFormat=csv"
     fuel_price_interval_min: int = 30
     nh_live_interval_min: int = 10

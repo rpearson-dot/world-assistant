@@ -51,3 +51,21 @@ one per station, the access area, so the country is not a smear of platforms.
 
 Only the tracked stops go into the graph. The register is 400,000 records and the graph is for how
 things join up, not a second copy of it.
+
+## Rail station codes
+
+NaPTAN holds no National Rail three-letter codes, and National Rail's departure service accepts only a code. So a
+second job (03:05 daily, loading when the table is empty or a week old) fetches a list of every station's name, code
+and position into `rail_station` (about 2,600 rows). It lets `trains` and `station` find a station by name:
+
+- When two stations share a name, the nearest to home (or to the saved place, postcode or point you give) is taken if
+  it is within 25 km and at least three times nearer than the next. Otherwise the tool asks which you meant, with the
+  distances.
+- Without anywhere to measure from, a shared name is always asked about.
+- An exact name beats names that only contain the words (so "Worcester Park" is not "Worcestershire Parkway").
+
+The list is `stations.csv` from [davwheat/uk-railway-stations](https://github.com/davwheat/uk-railway-stations), itself
+derived from Trainline EU's station list; it is released under the Open Database Licence (ODbL), and credit is due to
+davwheat, Trainline EU and their sources. It is downloaded when the job runs, never copied into this repository.
+`WA_RAIL_CODES_URL` points at a different copy; the job follows `WA_NAPTAN_POLL_ENABLED`. By hand:
+`docker compose exec worker python -m app.modules.naptan.sources.railcodes.sync`.

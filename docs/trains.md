@@ -21,7 +21,7 @@ The data comes from the Rail Data Marketplace's Live Departure Board.
 4. Check it works: `docker compose exec api python -m app.modules.nr.sources.rail.probe departures SNL`.
    It prints field names and one sample service. Never paste the key anywhere.
 5. Open `/trains`, choose National Rail, type the three-letter station code (for example `SNL`)
-   in the search box, press Find, then add a board. The marketplace has no station-name search.
+   in the search box, press Find, then add a board. The marketplace has no station-name search itself; the assistant's `trains` and `station` tools find a station by name from a stored list of codes (see [NaPTAN](naptan.md#rail-station-codes)), nearest first when two share a name, and ask which when it is not clear.
 
 Destination filters (`include` / `exclude`) work on the destination name, e.g. include `Waterloo`.
 

@@ -138,7 +138,7 @@ async def test_fuel_http_error_becomes_tool_error(monkeypatch: pytest.MonkeyPatc
 
 
 async def test_trains_and_trip_cost_text(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def resolve(_r: Any, _token: str) -> dict[str, Any]:
+    async def resolve(_r: Any, _token: str, _ref: Any = None) -> dict[str, Any]:
         return {"name": "To Waterloo", "source": "nationalrail", "station": "WAT"}
 
     async def deps(_r: Any, _board: dict[str, Any]) -> dict[str, Any]:

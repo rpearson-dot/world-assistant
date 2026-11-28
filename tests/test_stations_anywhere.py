@@ -65,7 +65,7 @@ async def test_a_station_by_name_falls_back_to_national_rail_with_no_place_saved
     async def no_tfl(request: Any, q: str, limit: int) -> dict[str, Any]:
         return {"count": 0, "stations": [], "loaded": 400}
 
-    async def rail(request: Any, query: str) -> list[dict[str, str]]:
+    async def rail(request: Any, query: str, ref: Any = None) -> list[dict[str, str]]:
         return [{"crs": "SNL", "name": "Stoneleigh"}]
 
     monkeypatch.setattr("app.modules.tflstations.stations.search", no_tfl)
@@ -188,7 +188,7 @@ async def test_a_station_name_only_naptan_knows_is_confirmed_and_the_code_asked_
     async def no_tfl(request: Any, q: str, limit: int) -> dict[str, Any]:
         return {"count": 0, "stations": [], "loaded": 400}
 
-    async def no_rail(request: Any, query: str) -> list[dict[str, str]]:
+    async def no_rail(request: Any, query: str, ref: Any = None) -> list[dict[str, str]]:
         return []  # National Rail has no name search: what the real server does
 
     monkeypatch.setattr("app.modules.tflstations.stations.search", no_tfl)
@@ -204,7 +204,7 @@ async def test_a_board_by_a_name_only_naptan_knows_says_to_give_the_code(monkeyp
 
     from app.modules.tfl import tfl
 
-    async def no_rail(request: Any, query: str) -> list[dict[str, str]]:
+    async def no_rail(request: Any, query: str, ref: Any = None) -> list[dict[str, str]]:
         return []
 
     class NoTfl:

@@ -6,9 +6,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 
 from app.assistant_base import (
+    LOCATE_PROPS,
     Tool,
     _need,
     _props,
@@ -17,13 +18,33 @@ from app.assistant_base import (
 from app.modules.tfl.tfl import board_departures, resolve_board
 
 
+async def _ref(request: Request, args: dict[str, Any]) -> tuple[float, float] | None:
+    """Where to measure "nearest" from: a given point, postcode or place, else the default saved place, else nowhere."""
+    from app.assistant_base import ToolError, _locate
+
+    if not any(args.get(k) is not None for k in ("lat", "lon", "postcode", "place")):
+        return None  # resolve_board falls back to the default place itself
+    try:
+        _label, lat, lon = await _locate(request, args)
+    except (ToolError, HTTPException):
+        return None
+    return lat, lon
+
+
+def which_station(candidates: list[dict[str, Any]]) -> str:
+    return " ".join(
+        f"{i + 1}) {c['name']} ({c['id']})" + (f", {c['km']:g} km away" if c.get("km") is not None else "") + f", {c['type']}."
+        for i, c in enumerate(candidates))  # fmt: skip
+
+
 async def trains(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     # The "board" may be a saved board's id or name, a CRS code (SNL), or a station name (Stoneleigh) resolved live.
-    resolved = await _wrap(resolve_board(request, _need(args, "board")))
+    ref = await _ref(request, args)
+    resolved = await _wrap(resolve_board(request, _need(args, "board"), ref))
     if "candidates" in resolved:
-        which = "; ".join(f"{c['name']} ({c['id']})" for c in resolved["candidates"])
-        return {"text": f"More than one station matches that — which one: {which}? "
-                        "Say the three-letter code to be sure.", "data": resolved}  # fmt: skip
+        return {"text": "More than one station matches that. Which one did you mean? "
+                        + which_station(resolved["candidates"]) + " Say the three-letter code to be sure.",
+                "data": {**resolved, "needs_choice": True}}  # fmt: skip
     r = await _wrap(board_departures(request, resolved))
     deps = r["departures"][: int(args.get("count") or 3)]
     if not deps:
@@ -48,11 +69,13 @@ async def trains(request: Request, args: dict[str, Any]) -> dict[str, Any]:
 TOOLS: list[Tool] = [
     Tool("trains", "Next trains from a saved board, or from any station by name or code — National Rail anywhere in "
          "Great Britain (e.g. Stoneleigh, Waterloo, SNL) and London Tube, DLR, Overground and Elizabeth line (e.g. "
-         "Oxford Circus). Stations are looked up live. If a name matches more than one station, it asks which.",
+         "Oxford Circus). When two stations share a name the nearest to home (or to the place, postcode or point you give) is taken if it is clearly the closer; otherwise it asks which.",
          {"type": "object", "properties": _props(
              board=("string", ("a saved board's id or name, or a station name or CRS code, "
                                "e.g. 'Stoneleigh', 'Waterloo', 'SNL' or 'Oxford Circus'")),
-             count=("integer", "how many, default 3")),
+             count=("integer", "how many, default 3"),
+             **LOCATE_PROPS,
+             place=("string", "id of a saved place to measure \"nearest\" from when two stations share a name; default home")),
           "required": ["board"]}, trains,
          title="Next trains", summary="Next trains from a saved board or any National Rail, Tube, DLR, Overground or Elizabeth line station.",
          phrases=("next trains from {board}", "when's my train", "next train from {board}"), kind="query"),
