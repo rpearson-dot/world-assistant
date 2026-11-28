@@ -16,7 +16,9 @@ async def charging_plan(request: Request, args: dict[str, Any]) -> dict[str, Any
     last = c["latest"]
     if not last:
         return {"text": "The planner has not made a decision yet.", "data": c}
-    text = f"World Assistant would {last['plan']}: {last['why']}. Home Assistant's plan is {last['ha_plan'] or 'not known'}."
+    do = {"charge": "charge the car", "wait": "wait", "full": "stop: the car is full", "off": "do nothing: charging is off",
+          "unplugged": "do nothing: the car is not plugged in"}.get(str(last["plan"]), str(last["plan"]))
+    text = f"World Assistant would {do} ({last['why']}). Home Assistant's plan is {last['ha_plan'] or 'not known'}."
     if c["agreed_pct"] is not None:
         text += f" They agreed {c['agreed_pct']}% of the time this week."
     return {"text": text, "data": c}

@@ -74,6 +74,10 @@ def _num(v: Any) -> float | None:
         return None
 
 
+# The report is cached for 6 hours; change the version when its shape changes so an old copy is not served.
+DEMAND_KEY = "wa:planner:demand:v2"
+
+
 # --- evening demand -----------------------------------------------------------------------------------------------
 
 
@@ -81,7 +85,7 @@ async def demand_report(engine: Any, redis: Any = None) -> dict[str, Any]:
     async with engine.connect() as conn:
         st = await settings(conn)
     if redis is not None:
-        cached = await redis.get("wa:planner:demand")
+        cached = await redis.get(DEMAND_KEY)
         if cached:
             return json.loads(cached)
     tz, now = _tz(), datetime.now(UTC)
@@ -127,7 +131,7 @@ async def demand_report(engine: Any, redis: Any = None) -> dict[str, Any]:
     except Exception:  # noqa: BLE001 - optional
         out["solar_tomorrow_kwh"] = None
     if redis is not None:
-        await redis.set("wa:planner:demand", json.dumps(out, default=str), ex=6 * 3600)
+        await redis.set(DEMAND_KEY, json.dumps(out, default=str), ex=6 * 3600)
     return out
 
 
@@ -136,7 +140,7 @@ async def get_demand(request: Request, fresh: bool = False) -> dict[str, Any]:
     """How predictable evening demand is from the cold (a straight-line fit of each evening's kWh on its heating
     degree-hours), and tomorrow evening's likely need. Worked out at most every six hours unless fresh."""
     if fresh:
-        await request.app.state.redis.delete("wa:planner:demand")
+        await request.app.state.redis.delete(DEMAND_KEY)
     return await demand_report(request.app.state.engine, request.app.state.redis)
 
 
@@ -352,7 +356,7 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
         await conn.execute(text(
             "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
             "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"k": KEY, "v": json.dumps(st)})  # fmt: skip
-    await request.app.state.redis.delete("wa:planner:demand")
+    await request.app.state.redis.delete(DEMAND_KEY)
     if not st["act"]:
         await request.app.state.redis.delete(ACTING)
     return st
@@ -361,7 +365,7 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
 async def demand_job(ctx: dict[str, Any]) -> Any:
     """Each morning: the demand fit worked out afresh (it also serves the page for six hours)."""
     async def work() -> dict[str, Any]:
-        await ctx["redis"].delete("wa:planner:demand")
+        await ctx["redis"].delete(DEMAND_KEY)
         r = await demand_report(ctx["engine"], ctx["redis"])
         return {"verdict": (r.get("fit") or {}).get("verdict"), "error": r.get("error")}
 

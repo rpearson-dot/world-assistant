@@ -4,6 +4,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-11-28
+
+### Fixed
+
+- **Stations by name.** National Rail has no name search (only a three-letter code), so a name that is not a saved board
+  gave "no station matches". `station` and `trains` now check the stored NaPTAN railway stops: if the station exists
+  they say so and ask for its code (for example SNL for Stoneleigh) or to save it as a board.
+- **`search_place`** returned the first wording that found anything, so "the O2 in London" could give an unrelated
+  building. It now prefers the wording whose results mention what was named, and falls back to the old answer only
+  when none do.
+- **`here`** with `about=stops` showed nothing: the parts are named buses and stations. `stops` (and `bus`, `trains`)
+  now mean those.
+- **`evening_demand`** showed an old copy for up to six hours after an update changed its content. The cache key is
+  now versioned, so an update starts fresh.
+- **`charging_plan`** read "would unplugged"; it now says what it would do ("do nothing: the car is not plugged in").
+
+### Changed
+
+- Test suite deprecation warnings cleared: `httpx2` added to the dev tools (Starlette's `TestClient` now wants it), the
+  one remaining `on_event` start-up hook in the tests moved to a lifespan handler, `path_separator = os` in
+  `alembic.ini`.
+- `scripts/setup.sh` is now executable (`./scripts/setup.sh` works as well as `bash scripts/setup.sh`).
+
 ## [0.72.1] - 2026-11-28
 
 ### Added

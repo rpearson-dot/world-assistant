@@ -43,7 +43,10 @@ async def here_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     w3 = d.get("what3words") or {}
     if w3.get("words"):
         head += f" (what3words ///{w3['words']})"
-    want = {w.strip() for w in str(args.get("about") or "").split(",") if w.strip()}
+    want = {w.strip().lower() for w in str(args.get("about") or "").split(",") if w.strip()}
+    for alias, parts_ in (("stops", ("buses", "stations")), ("bus", ("buses",)), ("trains", ("stations",))):
+        if alias in want:  # "stops" is what people say; the parts are named buses and stations
+            want = (want - {alias}) | set(parts_)
     parts = [p for p in d["parts"] if p["ok"] and not p.get("blank") and (not want or p["part"] in want)]
     return {"text": head + ". " + " ".join(f"{p['title']}: {p['text']}" for p in parts),
             "data": {k: v for k, v in d.items() if k != "parts"} | {"parts": [{k: p[k] for k in ("part", "title", "ok", "text")} for p in d["parts"]]}}  # fmt: skip
@@ -57,7 +60,7 @@ TOOLS: list[Tool] = [
          {"type": "object", "properties": _props(lat=("number", "latitude"), lon=("number", "longitude"),
                                                  postcode=("string", "a UK postcode instead of lat and lon"),
                                                  words=("string", "what3words three words (///filled.count.soap) instead"),
-                                                 about=("string", ("only these parts, comma-separated: stops, buses, "
+                                                 about=("string", ("only these parts, comma-separated: stops (buses and stations), buses, "
                                                         "stations, floods, air, rivers, rain, tides, overflows, pollen, "
                                                         "fuel, chargers, events, roads, power, crime")))}, here_tool,
          title="What's here", summary="Everything about a point that isn't a saved place — stops, chargers, air, floods, events and more.",

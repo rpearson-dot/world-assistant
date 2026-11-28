@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 import pytest
-from starlette.testclient import TestClient
+from fastapi.testclient import TestClient
 
 from app.main import app
 from app.pagestyle import SETUP_JS

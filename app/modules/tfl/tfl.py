@@ -233,6 +233,27 @@ async def rail_stations_named(request: Request, query: str) -> list[dict[str, st
     return [{"crs": f["crsCode"], "name": f["stationName"]} for f in found if f.get("crsCode") and f.get("stationName")]
 
 
+NR_NEEDS_CODE = ("National Rail can only be read by its three-letter station code here, not by name "
+                 "(for example SNL for Stoneleigh). Give the code, or save the station as a board.")
+
+
+async def rail_names_in_naptan(request: Request, query: str) -> list[str]:
+    """Names of railway stations in the stored NaPTAN register that contain the words asked for. NaPTAN has no
+    National Rail station codes, so this can confirm a station exists but cannot read its departures."""
+    like = "%" + re.sub(r"[%_\\]", "", query).strip().replace(" ", "%") + "%"
+    if len(like) < 5:
+        return []
+    try:
+        async with request.app.state.engine.connect() as conn:
+            rows = (await conn.execute(
+                text("SELECT DISTINCT name FROM naptan_stop WHERE stop_type = 'RLY' AND name ILIKE :q "
+                     "ORDER BY name LIMIT 5"), {"q": like})).all()  # fmt: skip
+    except Exception:
+        log.warning("rail names lookup failed", exc_info=True)
+        return []
+    return [r[0].removesuffix(" Rail Station").removesuffix(" Station") for r in rows]
+
+
 async def resolve_board(request: Request, token: str) -> dict[str, Any]:
     """Turn what the person said into a board to read. In order: a saved board (by id or name), a three-letter CRS
     code (e.g. SNL), then a station name resolved live across National Rail (anywhere in GB) and TfL (Tube, DLR,
@@ -275,6 +296,9 @@ async def resolve_board(request: Request, token: str) -> dict[str, Any]:
         pass  # TfL search is optional; National Rail may still answer
 
     if not candidates:
+        named = [] if tfl_only else await rail_names_in_naptan(request, query)
+        if named:
+            raise HTTPException(404, f"{', '.join(named)}: a National Rail station. {NR_NEEDS_CODE}")
         raise HTTPException(404, f"no saved board or station matches {token!r}")
     exact = [h for h in candidates if h["name"].lower() == query.lower()]
     if len(candidates) == 1 or len(exact) == 1:
