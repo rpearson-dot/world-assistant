@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from app.modules.airstage import loads as AL
 
-NIGHT = datetime(2026, 11, 28, 3, 0)  # Saturday 03:00
-DAY = datetime(2026, 11, 28, 14, 0)
+NIGHT = datetime(2026, 11, 28, 3, 0, tzinfo=UTC)  # Saturday 03:00
+DAY = datetime(2026, 11, 28, 14, 0, tzinfo=UTC)
 CONF = {"groups": {"bedrooms": {"floor_c": 18.0, "quiet": [{"days": [], "start": "22:00", "end": "07:00"}]}},
         "units": {"a": {"group": "bedrooms"}, "b": {"group": "bedrooms", "floor_c": 16.0}, "c": {}}}  # fmt: skip
 

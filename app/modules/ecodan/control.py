@@ -89,10 +89,11 @@ async def _planner_share(conn: Any) -> tuple[dict[str, Any] | None, str]:
 
 async def step(engine: Any, client: Any = None) -> dict[str, Any]:
     """Decide for each heat pump; log; and write to MELCloud only when the behaviour is switched on and mode is act."""
+    from zoneinfo import ZoneInfo
+
+    from app.config import get_settings
     from app.modules.ecodan import melcloud
     from app.modules.ecodan.api import _creds, latest
-    from app.config import get_settings
-    from zoneinfo import ZoneInfo
 
     async with engine.connect() as conn:
         st, units = await settings(conn), await latest(conn)

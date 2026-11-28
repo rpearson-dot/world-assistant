@@ -27,7 +27,7 @@ def test_stops_at_target_or_when_the_power_goes() -> None:
 
 def test_quiet_hours_and_anti_cycle_hold() -> None:
     assert control.intent(SHARE, 45.0, False, ST, "the cheap rate", True, None)[1] == "hold"
-    b, what, why = control.intent(SHARE, 45.0, False, ST, "the cheap rate", False, 5.0)
+    _, what, why = control.intent(SHARE, 45.0, False, ST, "the cheap rate", False, 5.0)
     assert what == "hold" and "5 min ago" in why
 
 
