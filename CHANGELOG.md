@@ -4,6 +4,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-11-28
+
+### Changed
+
+- **The charger says what is happening in four plain words:** Disconnected (no car), Ready to charge (plugged in, with why
+  it is waiting: the plan, or Off), Charging (with kW and kWh added) and Charging complete. Also Charger offline, Fault and
+  Switched off. "Charging" with no power drawn (under 100 W, as on 28 Nov) now reads "Starting: the charger says charging
+  but the car is not drawing power yet" instead of a green Charging. The `charger` assistant tool uses the same words.
+
 ## [0.75.0] - 2026-11-28
 
 ### Added
