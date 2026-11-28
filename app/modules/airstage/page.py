@@ -53,6 +53,18 @@ details.box > summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
   <div class="row" style="margin-top:8px"><button id="add" type="button">Add a unit</button><button id="save" type="button" class="primary">Save the units</button></div>
   <p id="smsg" class="dim"></p>
 </details></div>
+<div class="card" style="margin-top:14px"><details class="box" id="planbox"><summary>Planning: comfort, quiet hours and shifting</summary>
+  <p class="dim">How each unit takes part in shifting energy use (the planner is in shadow: it only records what it would do).
+  A unit can belong to a <b>group</b> (type the same name on several units) and inherit the group's values: the
+  first unit's value for a group is used where the others are left blank. <b>Quiet hours</b> (such as 22:00-07:00) mean
+  the unit is never started or changed by the plan then. <b>Comfort floor</b> is the temperature the room should not drop
+  below. <b>Run quietly below the floor</b> lets a unit that is the only heat on its floor run at its quietest in quiet
+  hours if the room is about to get too cold.</p>
+  <table><thead><tr><th>Unit</th><th>Group</th><th>Floor °C</th><th>Quiet hours</th><th>kW</th><th>Pre-heat</th><th>Pre-cool</th><th>Quiet override</th></tr></thead>
+  <tbody id="planrows"></tbody></table>
+  <div class="row" style="margin-top:8px"><button id="plansave" type="button" class="primary">Save planning settings</button></div>
+  <p id="planmsg" class="dim"></p>
+</details></div>
 <script>
 const $ = id => document.getElementById(id), tok = $('t'), msg = $('msg');
 try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
@@ -194,8 +206,43 @@ async function load() {
     bulkBar(); $('allbar').hidden = data.units.length < 2;
     if (!$('rows').children.length || !$('setupbox').open) { $('rows').replaceChildren(); data.units.forEach(row); }
     if (!data.units.length) $('setupbox').open = true;
+    planning();
   } catch (e) { msg.textContent = e.message; }
 }
+async function planning() {
+  if ($('planbox').open && document.activeElement && document.activeElement.closest && document.activeElement.closest('#planrows')) return;
+  try {
+    const c = await api('GET', '/v1/airstage/loads'), body = $('planrows'); body.replaceChildren();
+    for (const u of data.units) {
+      const o = (c.units || {})[u.id] || {}, tr = document.createElement('tr'); tr.dataset.id = u.id;
+      const cell = (k, type, w, v) => { const td = el('td'), i = el('input'); i.type = type; i.dataset.k = k; i.style.width = w;
+        if (type === 'checkbox') i.checked = !!v; else i.value = v == null ? '' : v; td.append(i); tr.append(td); };
+      tr.append(el('td', u.name));
+      cell('group', 'text', '7em', o.group); cell('floor_c', 'number', '4.5em', o.floor_c);
+      const q = (o.quiet && o.quiet[0]) ? o.quiet[0].start + '-' + o.quiet[0].end : '';
+      cell('quiet', 'text', '8em', q); cell('draw_kw', 'number', '4em', o.draw_kw);
+      cell('pre_heat', 'checkbox', '', o.pre_heat); cell('pre_cool', 'checkbox', '', o.pre_cool); cell('quiet_override', 'checkbox', '', o.quiet_override);
+      body.append(tr);
+    }
+  } catch (e) { $('planmsg').textContent = e.message; }
+}
+$('plansave').onclick = async () => {
+  const units = {}, groups = {};
+  for (const tr of $('planrows').children) {
+    const v = k => tr.querySelector('[data-k=' + k + ']'), o = {};
+    const q = v('quiet').value.trim();
+    if (q && !/^\\d\\d:\\d\\d-\\d\\d:\\d\\d$/.test(q)) { $('planmsg').textContent = tr.firstChild.textContent + ': quiet hours look like 22:00-07:00.'; return; }
+    o.group = v('group').value.trim();
+    if (v('floor_c').value !== '') o.floor_c = +v('floor_c').value;
+    if (v('draw_kw').value !== '') o.draw_kw = +v('draw_kw').value;
+    if (q) o.quiet = [{ days: [], start: q.slice(0, 5), end: q.slice(6) }];
+    o.pre_heat = v('pre_heat').checked; o.pre_cool = v('pre_cool').checked; o.quiet_override = v('quiet_override').checked;
+    units[tr.dataset.id] = o;
+    if (o.group && !groups[o.group]) { const { group, ...rest } = o; groups[o.group] = rest; }  // the group takes the first unit's values
+  }
+  try { await api('PUT', '/v1/airstage/loads', { units, groups }); $('planmsg').textContent = 'Saved.'; }
+  catch (e) { $('planmsg').textContent = e.message; }
+};
 $('add').onclick = () => row({});
 $('save').onclick = async () => {
   const list = [...$('rows').children].map(tr => ({ id: tr.dataset.id || null, ...Object.fromEntries([...tr.querySelectorAll('input')].map(i => [i.dataset.k, i.value.trim()])) })).filter(u => u.name || u.ip);
