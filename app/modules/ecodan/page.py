@@ -58,6 +58,22 @@ PAGE = """<!doctype html>
     <label>Zone 1 name <input id="zn1" maxlength="30" placeholder="Radiators"></label>
     <label>Zone 2 name <input id="zn2" maxlength="30" placeholder="Underfloor"></label>
     <button id="zsave" type="button">Save</button></div><p id="zmsg" class="dim small"></p></div>
+<div class="card"><h2>Hot-water control</h2>
+  <p class="dim small">Boost the hot water on spare solar and in cheap windows, sharing power with the car and battery
+  through the planner. <b>Shadow</b> records what it would do and sends nothing to the heat pump. Space heating is
+  never touched here.</p>
+  <div class="row seg"><label>Mode <select id="cm"><option value="shadow">Shadow (log only)</option><option value="act">Act</option></select></label>
+    <label><input type="checkbox" id="cb_solar"> Boost on spare solar</label>
+    <label><input type="checkbox" id="cb_cheap"> Boost in cheap windows</label></div>
+  <div class="row seg"><label>Solar target °C <input id="c_pv" type="number" step="1" min="30" max="60" style="width:5em"></label>
+    <label>Cheap target °C <input id="c_ch" type="number" step="1" min="30" max="60" style="width:5em"></label>
+    <label>Comfort floor °C <input id="c_mn" type="number" step="1" min="30" max="60" style="width:5em"></label>
+    <label>Compressor kW <input id="c_kw" type="number" step="0.1" min="0.5" max="8" style="width:5em"></label>
+    <label>Min on (min) <input id="c_on" type="number" min="0" max="240" style="width:5em"></label>
+    <label>Min off (min) <input id="c_off" type="number" min="0" max="240" style="width:5em"></label></div>
+  <div class="row seg"><label>Quiet hours (no start or stop) <input id="c_q" placeholder="22:30-07:00" maxlength="11" style="width:9em"></label>
+    <button id="csave" type="button">Save</button></div><p id="cmsg" class="dim small"></p>
+  <h3>What it decided</h3><div id="decisions" class="small"></div></div>
 <div class="card"><h2>What this heat pump reports</h2>
   <p class="dim small">The unit's own record with account and house details hidden, and which settings World Assistant
   can change. Read from the last poll, so it makes no extra MELCloud call.</p>
@@ -105,7 +121,7 @@ function cards() {
     c.append(tb);
     for (const z of (dt.zones || [])) {
       const zb = el('div', null, 'tiles'); zb.append(el('h3', z.name));
-      [['Room', c1(z.room_c)], ['Set to', c1(z.set_c)], ['Mode', z.mode], ['Flow target', c1(z.heat_flow_set_c)],
+      [['Office sensor', c1(z.room_c)], ['Set to', c1(z.set_c)], ['Mode', z.mode], ['Flow target', c1(z.heat_flow_set_c)],
        ['Calling for heat', z.calling == null ? null : z.calling ? 'Yes' : 'No'], ['Stopped', z.prohibited ? 'Yes' : null]]
         .filter(([, v]) => v != null).forEach(([k, v]) => { const d = el('div', null, 'tile'); d.append(el('div', k, 'k'), el('div', v, 'v')); zb.append(d); });
       c.append(zb);
@@ -170,6 +186,30 @@ $('zsave').onclick = async () => {
 $('cap').onclick = async () => {
   const o = $('capout'); try { const r = await api('/v1/ecodan/capabilities'); o.textContent = JSON.stringify(r.units, null, 2); o.hidden = false; } catch (e) { o.textContent = e.message; o.hidden = false; }
 };
+async function control() {
+  try {
+    const c = await api('/v1/ecodan/control'); $('cm').value = c.mode;
+    $('cb_solar').checked = !!c.behaviours.solar_boost; $('cb_cheap').checked = !!c.behaviours.cheap_boost;
+    $('c_pv').value = c.pv_tank_c; $('c_ch').value = c.cheap_tank_c; $('c_mn').value = c.min_tank_c; $('c_kw').value = c.draw_kw;
+    $('c_on').value = c.min_on_min; $('c_off').value = c.min_off_min;
+    $('c_q').value = (c.quiet && c.quiet[0]) ? c.quiet[0].start + '-' + c.quiet[0].end : '';
+    const d = (await api('/v1/ecodan/decisions?limit=12')).decisions, box = $('decisions'); box.replaceChildren();
+    if (!d.length) box.textContent = 'Nothing yet: it decides every ten minutes.';
+    for (const x of d) box.append(el('div', new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '  ' +
+      x.intent + ' (' + x.reason + ')' + (x.acted ? ' - ' + x.acted : '')));
+  } catch (e) { $('cmsg').textContent = e.message; }
+}
+$('csave').onclick = async () => {
+  const q = $('c_q').value.trim().match(/^(\\d\\d:\\d\\d)-(\\d\\d:\\d\\d)$/);
+  if ($('c_q').value.trim() && !q) { $('cmsg').textContent = 'Quiet hours look like 22:30-07:00.'; return; }
+  try {
+    const r = await fetch('/v1/ecodan/control', { method: 'PUT', headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: $('cm').value, behaviours: { solar_boost: $('cb_solar').checked, cheap_boost: $('cb_cheap').checked },
+        pv_tank_c: +$('c_pv').value, cheap_tank_c: +$('c_ch').value, min_tank_c: +$('c_mn').value, draw_kw: +$('c_kw').value,
+        min_on_min: +$('c_on').value, min_off_min: +$('c_off').value, quiet: q ? [{ days: [], start: q[1], end: q[2] }] : [] }) });
+    $('cmsg').textContent = r.ok ? 'Saved.' : 'Could not save: ' + ((await r.json()).detail || r.status);
+  } catch (e) { $('cmsg').textContent = e.message; }
+};
 async function load() {
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   msg.textContent = '';
@@ -181,7 +221,7 @@ async function load() {
     const keep = $('dev').value;
     $('dev').replaceChildren(...data.units.map(u => new Option(u.name, u.device)));
     if (keep && data.units.some(u => u.device === keep)) $('dev').value = keep;
-    cards(); await drawChart(); await energy(); await zones();
+    cards(); await drawChart(); await energy(); await zones(); await control();
   } catch (e) { msg.textContent = e.message; }
 }
 $('dev').onchange = () => { drawChart(); energy(); };
