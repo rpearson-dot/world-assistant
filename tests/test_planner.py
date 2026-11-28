@@ -152,3 +152,43 @@ def test_the_month_with_the_planner_in_charge() -> None:
     assert f["short_kwh"] == 4.6 and f["planner_pounds"] == round((4.6 * 7 + 4.6 * 25) / 100, 2)
     assert R.last_month(datetime(2026, 11, 1).date()) == (datetime(2026, 10, 1).date(), datetime(2026, 11, 1).date())
     assert "would have been about £0.64, which saved £1.66" in R.summary({"month": "2026-10", **r})
+
+
+def test_the_cars_own_level_beats_a_stale_home_assistant_helper(monkeypatch: pytest.MonkeyPatch) -> None:
+    """28 Nov: the helper read 100% while the car was at 61%, so the plan said Full and never charged."""
+    from contextlib import asynccontextmanager
+
+    from app.modules.ovms import parse as vparse
+    from app.modules.ovms import store as vstore
+    from app.modules.planner import api, hass
+
+    class Engine:
+        @asynccontextmanager
+        async def connect(self) -> Any:
+            yield object()
+
+    async def settings(conn: Any) -> dict[str, Any]:
+        return {**api.DEFAULTS, "battery_entity": ""}
+
+    async def no_ev(conn: Any) -> None:
+        return None
+
+    async def states(engine: Any, ids: list[str]) -> dict[str, Any]:
+        v = {"sensor.wa_car_charge_level": "100", "input_number.wa_ev_target_soc": "80"}
+        return {k: {"entity_id": k, "state": s} for k, s in v.items() if k in ids}
+
+    async def vehicles(conn: Any) -> list[str]:
+        return ["HV66BZD"]
+
+    async def metrics(conn: Any, v: str) -> dict[str, Any]:
+        return {"soc": ("61", None)}
+
+    monkeypatch.setattr(api, "settings", settings)
+    monkeypatch.setattr(api, "_ev_charge", no_ev)
+    monkeypatch.setattr(hass, "states", states)
+    monkeypatch.setattr(vstore, "vehicles", vehicles)
+    monkeypatch.setattr(vstore, "metrics", metrics)
+    monkeypatch.setattr(vparse, "display_soc", lambda m: float(m["soc"]))
+    n, info = asyncio.run(api.gather(Engine(), None))
+    assert n.soc == 61.0
+    assert "100%" in info["soc_disagree"] and "61%" in info["soc_disagree"]

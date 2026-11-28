@@ -190,18 +190,20 @@ async def gather(engine: Any, redis: Any) -> tuple[charge.Now, dict[str, Any]]:
             n.car_w = float((c["meter"] or {}).get("power_w") or 0) if c["status"] == "Charging" else 0.0
     except Exception as exc:  # noqa: BLE001 - no OCPP module: Home Assistant's charger
         info["ocpp"] = f"not used: {exc}"[:120]
-    try:  # the car's own reading when Home Assistant has none (the dashboard figure, to match everywhere else)
-        if n.soc is None:
-            from app.modules.ovms import parse as vparse
-            from app.modules.ovms import store as vstore
+    try:  # the car's own reading wins: it is the dashboard figure and the one on the charger page; the Home Assistant helper
+        # can be stale (it read 100% while the car was at 61%) so it is only the fallback
+        from app.modules.ovms import parse as vparse
+        from app.modules.ovms import store as vstore
 
-            async with engine.connect() as conn:
-                for v in await vstore.vehicles(conn):
-                    m = await vstore.metrics(conn, v)
-                    d = vparse.display_soc({k: val for k, (val, _at) in m.items()})
-                    if d is not None:
-                        n.soc = d
-                        break
+        async with engine.connect() as conn:
+            for v in await vstore.vehicles(conn):
+                m = await vstore.metrics(conn, v)
+                d = vparse.display_soc({k: val for k, (val, _at) in m.items()})
+                if d is not None:
+                    if n.soc is not None and abs(n.soc - d) >= 5:
+                        info["soc_disagree"] = f"Home Assistant says {n.soc:.0f}%, the car says {d:.0f}%"
+                    n.soc = d
+                    break
     except Exception as exc:  # noqa: BLE001
         info["ovms"] = f"not used: {exc}"[:120]
     try:  # the cheap rate and free hours, from the Octopus module
