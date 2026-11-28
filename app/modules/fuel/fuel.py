@@ -23,7 +23,7 @@ from app.modules.fuel.sources.fuelfinder.queries import (
 from app.modules.nh.sources.nationalhighways.store import load_corridors
 from app.modules.vehicles.vehicles import get_vehicle, net_saving_pence
 from app.pagestyle import themed
-from app.places import place_or_default
+from app.places import place_or_default, place_row
 from app.whereami import WHERE_JS
 
 router = APIRouter(prefix="/v1/fuel", tags=["fuel"], dependencies=[Depends(require_token)])
@@ -82,15 +82,7 @@ async def near(
     if place is None and lat is None and lon is None:
         place = await place_or_default(request, None)
     if place is not None:
-        async with engine.connect() as conn:
-            row = (
-                await conn.execute(
-                    text("SELECT name, lat, lon FROM place WHERE id = :p"), {"p": place}
-                )
-            ).first()
-        if row is None:
-            raise HTTPException(404, f"no place {place!r}")
-        name, lat, lon = row
+        name, lat, lon = await place_row(request, place)
     elif lat is None or lon is None:
         raise HTTPException(422, "give place, or both lat and lon, or neither to use home")
     else:

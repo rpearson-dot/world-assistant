@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import text
 
 from app.auth import require_token
 from app.geoquery import POINT
 from app.modules.tflroads.sources.tflroads.normalise import rank
-from app.places import place_or_default
+from app.places import place_or_default, place_row
 
 router = APIRouter(prefix="/v1/roads/tfl", tags=["roads"], dependencies=[Depends(require_token)])
 
@@ -69,15 +69,7 @@ async def at(
     name = None
     if lat is None or lon is None:
         pid = await place_or_default(request, place)
-        async with engine.connect() as conn:
-            row = (
-                await conn.execute(
-                    text("SELECT name, lat, lon FROM place WHERE id = :p"), {"p": pid}
-                )
-            ).first()
-        if row is None:
-            raise HTTPException(404, f"no place {pid!r}")
-        name, lat, lon = row
+        name, lat, lon = await place_row(request, pid)
     sql = (f"SELECT {COLUMNS}, ST_Distance(geom, {POINT}) AS metres FROM tfl_road_disruption "
            f"WHERE {CURRENT} AND geom IS NOT NULL AND ST_DWithin(geom, {POINT}, :m) ORDER BY metres")  # fmt: skip
     async with engine.connect() as conn:

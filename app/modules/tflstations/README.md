@@ -11,7 +11,7 @@ How to use it: [docs/stations.md](../../../docs/stations.md).
 | Role | Source: fetches from outside |
 | Reads | TfL station layouts, facilities and lift status |
 | Keys | `tfl_app_key` (optional) |
-| Uses when there | [tfl](../tfl/) |
+| Uses when there | [tfl](../tfl/), [naptan](../naptan/) |
 | Endpoints | `/v1/stations` |
 | Scheduled jobs | `tfl_stations_sync`, `tfl_station_alerts` |
 | Assistant tools | `station` |

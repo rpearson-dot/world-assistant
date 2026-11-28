@@ -94,7 +94,7 @@ def test_endpoints_accept_no_place(monkeypatch: pytest.MonkeyPatch) -> None:
 
     for mod in (pollen, events):
         monkeypatch.setattr(mod, "place_or_default", fake_default)
-        monkeypatch.setattr(mod, "_place", fake_place)
+        monkeypatch.setattr(mod, "place_row", fake_place)
     monkeypatch.setattr(pollen, "history", fake_history)
     # Its own state, not whatever engine an earlier test left on the app (it passed in CI only because of one).
     # No engine also means the module gate lets the request through.

@@ -31,7 +31,7 @@ from sqlalchemy import text
 
 from app.auth import require_token
 from app.modules.environment.sources.environment import clients as C
-from app.places import place_or_default
+from app.places import place_or_default, place_row
 
 router = APIRouter(prefix="/v1/environment", tags=["environment"], dependencies=[Depends(require_token)])
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)
@@ -46,11 +46,8 @@ async def _where(request: Request, place: str | None, lat: float | None = None,
     if isinstance(lat, (int, float)) and isinstance(lon, (int, float)):
         return "here", "here", float(lat), float(lon)
     pid = await place_or_default(request, place)
-    async with request.app.state.engine.connect() as conn:
-        row = (await conn.execute(text("SELECT name, lat, lon FROM place WHERE id = :p"), {"p": pid})).first()
-    if row is None:
-        raise HTTPException(404, f"no place {pid!r}")
-    return pid, str(row[0]), float(row[1]), float(row[2])
+    name, plat, plon = await place_row(request, pid)
+    return pid, str(name), float(plat), float(plon)
 
 
 async def _call(fn: Any, *args: Any, **kw: Any) -> dict[str, Any]:

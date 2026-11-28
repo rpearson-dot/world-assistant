@@ -4,6 +4,33 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Pollen and events over MCP and Siri.** The assistant called the web routes' functions directly, so a parameter
+  written `Query(...)` arrived as the `Query` object itself: pollen crashed ("type Query doesn't define `__round__`")
+  and events reported "no events source is set up" with the keys in place. Tools now go through `call_route`, which
+  fills in declared defaults as FastAPI would; the same gap in the bus-disruption, GRIDSERVE, TfL station and power-cut
+  tools is closed, and a test fails if a tool calls a route function with a default left out.
+- **A bug is no longer reported as "Bad arguments".** Only a value that will not convert is; anything else says it
+  failed on the server and keeps the detail in the log.
+- **Stations and place search no longer need a saved place.** `station` finds a station by name anywhere in Great Britain
+  (TfL, else National Rail), and lists TfL and other railway stations near a postcode, a point or a saved place.
+  `search_place` looks at your saved places first and, when the words as given find nothing, tries "the O2 in London" as
+  "O2, London" (Nominatim matches names, not sentences); it says what it tried.
+
+### Changed
+
+- **MCP tools carry hints.** `tools/list` says which tools only read (`readOnlyHint`) and which are marked to confirm
+  first (`destructiveHint`), so a client can run reads freely and ask before `clear_list`.
+- **A read-only client can use the assistant's reading tools.** It could not use `/mcp` at all before; now it is refused
+  only the tools that change something.
+- One shared lookup for a saved place's position (`app.places.place_row`), in place of six copies.
+- `app.outside.api.save` checks the column names it builds into SQL against the `xmod` table's columns.
+
+### Removed
+
+- `dump.rdb`, a Redis dump of test rate-limit keys committed by mistake; `*.rdb` is now ignored.
+
 ## [0.70.2] - 2026-11-28
 
 ### Fixed

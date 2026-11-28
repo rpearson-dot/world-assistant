@@ -222,6 +222,17 @@ def _tfl_type(modes: Any) -> str:
     return "London"
 
 
+async def rail_stations_named(request: Request, query: str) -> list[dict[str, str]]:
+    """National Rail stations (anywhere in Great Britain) whose name matches, looked up live: [{"crs", "name"}].
+    Empty when National Rail cannot be reached or is not set up (its search is optional)."""
+    try:
+        async with _rail_client(request) as rc:
+            found = await rc.search_stations(query)
+    except RailError:
+        return []
+    return [{"crs": f["crsCode"], "name": f["stationName"]} for f in found if f.get("crsCode") and f.get("stationName")]
+
+
 async def resolve_board(request: Request, token: str) -> dict[str, Any]:
     """Turn what the person said into a board to read. In order: a saved board (by id or name), a three-letter CRS
     code (e.g. SNL), then a station name resolved live across National Rail (anywhere in GB) and TfL (Tube, DLR,
@@ -251,14 +262,8 @@ async def resolve_board(request: Request, token: str) -> dict[str, Any]:
     candidates: list[dict[str, Any]] = []
 
     if not tfl_only:  # National Rail (nationwide)
-        try:
-            async with _rail_client(request) as rc:
-                found = await rc.search_stations(query)
-            candidates += [{"source": "nr", "station": f["crsCode"], "name": f["stationName"],
-                            "type": "National Rail"}
-                           for f in found if f.get("crsCode") and f.get("stationName")]  # fmt: skip
-        except RailError:
-            pass  # National Rail search is optional; TfL may still answer
+        candidates += [{"source": "nr", "station": f["crs"], "name": f["name"], "type": "National Rail"}
+                       for f in await rail_stations_named(request, query)]  # fmt: skip
 
     try:  # TfL (Tube/DLR/Overground/Elizabeth line/Tram)
         async with _client(request) as c:

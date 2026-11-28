@@ -61,7 +61,18 @@ async def enqueue(conn: Any, mid: str, kind: str, spec: dict[str, Any], purpose:
         {"m": mid, "k": kind, "s": json.dumps(spec), "p": purpose})).scalar_one()  # fmt: skip
 
 
+# the xmod columns save() may set: the field names go into the SQL, so they are checked against this list, not trusted
+XMOD_COLUMNS = frozenset({
+    "repository", "tag", "version", "commit", "ref", "manifest", "consent", "settings", "state", "message",
+    "auto_update", "allow_vulnerable", "checks", "installed_checks", "candidate", "held", "warnings", "usage",
+    "token_hash", "last_release_at", "checked_at", "installed_at",
+})  # fmt: skip
+
+
 async def save(conn: Any, mid: str, **fields: Any) -> None:
+    unknown = set(fields) - XMOD_COLUMNS
+    if unknown:
+        raise ValueError(f"not a column of xmod: {', '.join(sorted(unknown))}")
     sets, vals = [], {"i": mid}
     for k, v in fields.items():
         if isinstance(v, (dict, list)) or k in ("manifest", "consent", "settings", "checks", "installed_checks", "candidate", "held", "warnings", "usage"):

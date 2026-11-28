@@ -3,12 +3,17 @@
 
 from __future__ import annotations
 
+import inspect
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
 from fastapi import HTTPException, Request
+from fastapi.params import Depends as _Depends
+from fastapi.params import Param as _Param
+from pydantic.fields import FieldInfo as _FieldInfo
+from pydantic_core import PydanticUndefined
 from sqlalchemy import text
 
 from app.places import place_or_default
@@ -44,6 +49,25 @@ def _need(args: dict[str, Any], key: str) -> str:
     if not isinstance(v, str) or not v.strip():
         raise ToolError(f"Missing {key!r}. Try list_options to see what is set up.")
     return v.strip()
+
+
+def call_route(fn: Callable[..., Awaitable[Any]], *args: Any, **kwargs: Any) -> Awaitable[Any]:
+    """Call a web route's function from a tool, the way FastAPI would: any parameter not given gets its declared
+    default. Called directly, a parameter written ``x: float | None = Query(None, ...)`` would otherwise arrive as
+    the ``Query`` object itself (never None, never a number), and the route misreads it. A parameter with no
+    default, or a ``Depends``, is left for the caller to pass."""
+    sig = inspect.signature(fn)
+    bound = sig.bind_partial(*args, **kwargs)
+    for name, param in sig.parameters.items():
+        if name in bound.arguments or isinstance(param.default, _Depends):
+            continue
+        d = param.default
+        if isinstance(d, (_Param, _FieldInfo)):
+            if d.default_factory is not None:
+                bound.arguments[name] = d.default_factory()  # type: ignore[call-arg]
+            elif d.default is not PydanticUndefined and d.default is not Ellipsis:
+                bound.arguments[name] = d.default
+    return fn(*bound.args, **bound.kwargs)
 
 
 async def _wrap(coro: Awaitable[Any]) -> Any:

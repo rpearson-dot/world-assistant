@@ -14,6 +14,7 @@ from app.assistant_base import (
     Tool,
     _props,
     _wrap,
+    call_route,
 )
 from app.config import get_settings
 
@@ -49,7 +50,7 @@ async def power_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
             return {"text": "No UK Power Networks street works near there.", "data": w}
         bits = [f"{x['street'] or 'a street'}" + (f" ({x['traffic']})" if x.get("traffic") else "") for x in w["works"][:4]]
         return {"text": f"{w['open']} under way and {w['proposed']} planned nearby: " + "; ".join(bits) + ".", "data": w}
-    r = await _wrap(cuts(request, place, float(args.get("km") or 5)))
+    r = await _wrap(call_route(cuts, request, place, float(args.get("km") or 5)))
     if not r["count"]:
         return {"text": "No power cuts reported near there.", "data": r}
     head = "There is a power cut at this place. " if r["at_place"] else ""

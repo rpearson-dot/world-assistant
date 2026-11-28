@@ -3,8 +3,9 @@ through MCP, a script), each with only the access it needs, and each revocable o
 (api_token) still works for everything; the web app on your home network or tailnet still needs no token.
 
 Access:
-- read: GET only.
-- assistant: read, plus asking the assistant (/v1/ask, /mcp).
+- read: GET only, plus the assistant's tools that only look things up (/v1/ask, /mcp). Each tool says whether it
+  changes anything (its kind), and a read client is refused the ones that do.
+- assistant: read, plus asking the assistant (/v1/ask, /mcp), with all its tools.
 - full: everything.
 A client can also be limited to some paths ("/v1/ocpp", "/v1/energy").
 
@@ -58,6 +59,8 @@ def allowed(c: Client, method: str, path: str) -> str | None:
         return f"{c.name} may use only {', '.join(c.paths)}"
     if c.access == "full" or method.upper() in READ_METHODS:
         return None
+    if c.access == "read" and method.upper() == "POST" and any(path == p or path.startswith(p + "/") for p in ASSISTANT_PATHS):
+        return None  # the path is open; the assistant then lets a read client run only the tools that read
     if c.access == "assistant" and any(path == p or path.startswith(p + "/") for p in ASSISTANT_PATHS):
         return None
     return f"{c.name} may only read" + (" and ask the assistant" if c.access == "assistant" else "")

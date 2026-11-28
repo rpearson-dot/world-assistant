@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import dataclass
 
@@ -132,6 +133,21 @@ def _hit_label(name: str, address: dict[str, object]) -> str:
     return f"{name}, {locality}" if locality and locality != name else name
 
 
+_LEADING_ARTICLE = re.compile(r"^(?:the|a|an)\s+", re.IGNORECASE)
+_LINKING_WORD = re.compile(r"\s+(?:in|near|at|by|around|close to|next to)\s+", re.IGNORECASE)
+_PAUSE_S = 1.1  # Nominatim's usage policy: at most one request a second
+
+
+def query_variants(query: str) -> list[str]:
+    """The ways to put a described place to a geocoder, most literal first. Nominatim matches names and addresses,
+    not sentences: "the O2 in London" finds nothing where "O2, London" does. So when the words as given find nothing,
+    drop a leading "the" and turn "X in/near/at Y" into "X, Y"."""
+    q = " ".join(query.split())
+    bare = _LEADING_ARTICLE.sub("", q)
+    out = [q, bare, _LINKING_WORD.sub(", ", bare, count=1)]
+    return [v for i, v in enumerate(out) if v and v not in out[:i]]
+
+
 async def search_places(
     query: str,
     *,
@@ -140,10 +156,32 @@ async def search_places(
     base_url: str = NOMINATIM_URL,
     user_agent: str = GEOCODER_UA,
     transport: httpx.AsyncBaseTransport | None = None,
+    tried: list[str] | None = None,
 ) -> list[PlaceHit]:
     """Candidate places for a free-text query, UK only (Nominatim / OpenStreetMap). When `near` is given, results in
-    that area are preferred (a viewbox hint, not a hard limit) so "the O2" near the phone ranks the closest first."""
-    q = query.strip()
+    that area are preferred (a viewbox hint, not a hard limit) so "the O2" near the phone ranks the closest first.
+    When the words as given find nothing, the variants of them (see ``query_variants``) are tried in turn; pass a list
+    as ``tried`` to learn which were."""
+    for i, q in enumerate(query_variants(query)):
+        if i and transport is None:
+            await asyncio.sleep(_PAUSE_S)
+        if tried is not None:
+            tried.append(q)
+        hits = await _search_once(q, near, limit, base_url, user_agent, transport)
+        if hits:
+            return hits
+    return []
+
+
+async def _search_once(
+    q: str,
+    near: tuple[float, float] | None,
+    limit: int,
+    base_url: str,
+    user_agent: str,
+    transport: httpx.AsyncBaseTransport | None,
+) -> list[PlaceHit]:
+    q = q.strip()
     if not q:
         return []
     params: dict[str, str | int] = {

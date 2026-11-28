@@ -20,6 +20,9 @@ def test_access_levels_and_paths() -> None:
     read = Client(1, "HA", "read", ())
     assert allowed(read, "GET", "/v1/fuel") is None
     assert allowed(read, "POST", "/v1/places/home") == "HA may only read"
+    # the assistant's paths are open to a read client; the assistant then lets it run only the tools that read
+    assert allowed(read, "POST", "/mcp") is None and allowed(read, "POST", "/v1/ask/weather") is None
+    assert allowed(read, "DELETE", "/mcp") == "HA may only read"
     asst = Client(2, "Claude", "assistant", ())
     assert allowed(asst, "POST", "/v1/ask") is None and allowed(asst, "POST", "/mcp") is None
     assert allowed(asst, "PUT", "/v1/ocpp/mode") == "Claude may only read and ask the assistant"

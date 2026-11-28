@@ -10,7 +10,6 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
-from sqlalchemy import text
 
 from app.auth import require_token
 from app.config import get_settings
@@ -25,7 +24,7 @@ from app.modules.pollen.sources.pollen.client import (
     PollenError,
 )
 from app.pagestyle import themed
-from app.places import place_or_default
+from app.places import need_both_or_neither, place_or_default, place_row
 from app.whereami import WHERE_JS
 
 router = APIRouter(prefix="/v1/pollen", tags=["pollen"], dependencies=[Depends(require_token)])
@@ -35,16 +34,6 @@ def _client(request: Request) -> PollenClient:
     s = get_settings()
     limiter = PollenLimiter(request.app.state.redis, s.pollen_daily_limit)
     return PollenClient(s.pollen_api_key, s.pollen_base_url or DEFAULT_BASE, limiter=limiter)
-
-
-async def _place(request: Request, place: str) -> tuple[str, float, float]:
-    async with request.app.state.engine.connect() as conn:
-        row = (
-            await conn.execute(text("SELECT name, lat, lon FROM place WHERE id = :p"), {"p": place})
-        ).first()
-    if row is None:
-        raise HTTPException(404, f"no place {place!r}")
-    return row[0], row[1], row[2]
 
 
 @router.get("/grid")
@@ -76,8 +65,7 @@ async def near(
     s = get_settings()
     if not s.pollen_api_key:
         raise HTTPException(503, "pollen is not set up: add the pollen_api_key secret")
-    if (lat is None) != (lon is None):
-        raise HTTPException(422, "give both lat and lon, or neither")
+    need_both_or_neither(lat, lon)
     if lat is not None and lon is not None:
         place, name = None, "your location"  # a point from the caller (Home Assistant): no place needed
         with contextlib.suppress(Exception):  # the stored lattice is an optimisation; fall back to a live fetch
@@ -92,7 +80,7 @@ async def near(
                 return {"place": name, **out, "allergens": allergens}
     else:
         place = await place_or_default(request, place)
-        name, lat, lon = await _place(request, place)
+        name, lat, lon = await place_row(request, place)
     today = datetime.now(ZoneInfo(s.local_tz)).date()
     key = cache_key(lat, lon, s.pollen_country, today)
     redis = request.app.state.redis
@@ -129,7 +117,7 @@ async def pollen_history(
 ) -> dict[str, Any]:
     """Recorded pollen levels per day (up to 90 days): each allergen, their total, and the allergy risk."""
     place = await place_or_default(request, place)
-    name, _lat, _lon = await _place(request, place)
+    name, _lat, _lon = await place_row(request, place)
     today = datetime.now(ZoneInfo(get_settings().local_tz)).date()
     h = await history(request.app.state.engine, place, today, days)
     return {"place": name, "source": ATTRIBUTION, **h}
