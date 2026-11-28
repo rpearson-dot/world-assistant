@@ -40,3 +40,14 @@ async def test_here_about_stops_means_the_buses_and_the_stations(monkeypatch: py
     assert "buses text" in out["text"]
     assert "stations text" in out["text"]
     assert "floods text" in out["text"]
+
+
+async def test_evening_demand_says_when_home_assistant_has_hardly_any_history(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def report(engine: Any, redis: Any = None) -> dict[str, Any]:
+        return {"statistic": "sensor.load", "fit": {"enough": False, "why": "0 days."},
+                "counts": {"ha_hours": 7, "ha_evenings": 0, "weather_days": 89}}
+
+    monkeypatch.setattr(planner_api, "demand_report", report)
+    req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=None, redis=None)))
+    out = await planner_tools.evening_demand(req, {})
+    assert "hardly any history" in out["text"] and "Energy → Planner" in out["text"]

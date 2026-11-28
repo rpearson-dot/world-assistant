@@ -30,7 +30,15 @@ async def find(engine: AsyncEngine, query: str, ref: tuple[float, float] | None 
     return found
 
 
-_POINT = "ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)"
+LOCALITY_SQL = text(
+    "SELECT locality FROM naptan_stop WHERE stop_type = 'RLY' AND locality IS NOT NULL "
+    "AND ST_DWithin(geog, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography, 800) "
+    "ORDER BY geog <-> ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography LIMIT 1"
+)
+AREAS_SQL = text(
+    "SELECT kind, name FROM boundary WHERE kind IN ('district', 'county') "
+    "AND ST_Intersects(geom, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326))"
+)
 
 
 async def where(conn: Any, name: str, lat: float, lon: float) -> str:
@@ -38,23 +46,20 @@ async def where(conn: Any, name: str, lat: float, lon: float) -> str:
     and county from the boundary areas when that data is loaded. Never raises: a missing part is just left out."""
     locality = district = county = None
     try:
-        row = (await conn.execute(text(
-            "SELECT locality FROM naptan_stop WHERE stop_type = 'RLY' AND locality IS NOT NULL "
-            f"AND ST_DWithin(geog, {_POINT}::geography, 800) ORDER BY geog <-> {_POINT}::geography LIMIT 1"),
-            {"lat": lat, "lon": lon})).first()  # fmt: skip
+        row = (await conn.execute(LOCALITY_SQL, {"lat": lat, "lon": lon})).first()
         locality = row[0] if row else None
     except Exception:
         log.debug("no NaPTAN locality for %s", name, exc_info=True)
+        await conn.rollback()  # a failed statement poisons the transaction; the next lookup needs a clean one
     try:
-        for kind, area in (await conn.execute(text(
-                f"SELECT kind, name FROM boundary WHERE kind IN ('district', 'county') AND ST_Intersects(geom, {_POINT})"),
-                {"lat": lat, "lon": lon})).all():  # fmt: skip
+        for kind, area in (await conn.execute(AREAS_SQL, {"lat": lat, "lon": lon})).all():
             if kind == "district":
                 district = area
             else:
                 county = area
     except Exception:
         log.debug("no boundary areas for %s", name, exc_info=True)
+        await conn.rollback()
     return describe_where(name, locality, district, county)
 
 
