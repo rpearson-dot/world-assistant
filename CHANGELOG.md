@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-11-28
+
 ### Added
 
 - **An optional test runner on the server.** `scripts/setup.sh` offers `docker-compose.tests.yml`; `scripts/run-tests.sh`
