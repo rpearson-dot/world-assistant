@@ -163,7 +163,7 @@ def alerts(payload: Any, now: datetime) -> list[dict[str, Any]]:
         ends = _when(d.get("toDate"))
         if ends is not None and ends < now:
             continue
-        rid = hashlib.sha1(f"{station}|{d.get('atcoCode')}|{text}".encode()).hexdigest()[:20]
+        rid = hashlib.sha1(f"{station}|{d.get('atcoCode')}|{text}".encode(), usedforsecurity=False).hexdigest()[:20]
         out[rid] = {"id": rid, "station_id": station, "name": _clean(str(d.get("commonName") or "")),
                     "kind": alert_kind(text), "description": text, "starts_at": _when(d.get("fromDate")),
                     "ends_at": ends, "seen": now}  # fmt: skip

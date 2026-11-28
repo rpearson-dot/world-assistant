@@ -4,6 +4,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-11-28
+
+### Added
+
+- **More security and hygiene checks in CI.**
+  - `hygiene` job: Bandit on our own code (new medium or high findings fail; the 60 reviewed ones are in
+    `.bandit-baseline.json`), `pip-audit` on the locked dependencies, and hadolint on every Dockerfile. The tools come
+    from `requirements-ci-tools.lock`, hash-locked like the rest.
+  - dockle on the built image (user, secrets left in layers, setuid files, package caches).
+  - An OWASP ZAP baseline scan of the running pages in the `stack` job (spider and passive rules only, sending the API
+    token as a browser would). High alerts fail; the rest are listed as warnings and the report is kept for 14 days.
+  - `pip-audit` also runs weekly, with the image scan, so a new advisory shows up without a pull request.
+  - OpenSSF Scorecard (weekly, and on `main`), published to the Security tab; `CODEOWNERS` for the security-sensitive paths.
+  - `tests/test_compose_hardening.py`: no service is privileged, on the host's network or process space, given
+    devices or extra capabilities, and only the updater mounts the Docker socket.
+
+### Fixed
+
+- `opentelemetry-api` 1.45.1 to 1.45.2 (CVE-2026-126360, found by the new `pip-audit`).
+- The five places that fingerprint text with SHA-1 now say they are not for security (`usedforsecurity=False`).
+- The staged-update check no longer hides a dropped request: a failed request is counted and reported by name
+  (it ended the background request loop and then failed on killing it, which made one rare blip look like a script error).
+
 ### Changed
 
 - **Setup and settings sit at the bottom of each page.** Bus (the tracker setup), Trains (add a board), Events (muted
@@ -11,6 +34,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
   use every day first. The parts you set up once are gathered into one folded "Setup and settings" group at the
   end. It opens by itself when there is nothing yet (no tracker, no boards, no riders, no units), and when a link
   points at something inside it. Other pages can join by marking a block `data-setup`.
+
 
 ## [0.71.0] - 2026-11-28
 
