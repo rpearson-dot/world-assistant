@@ -4,6 +4,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.78.1] - 2026-11-28
+
+### Fixed
+
+- **The charger page said "Starting" while the car was charging.** The charger sent no power reading, so 0.76's rule
+  could not tell, though the car's lights were on and it rose from 62% to 64%. The car's own report (OVMS "charging",
+  if heard in the last half hour) now counts: Charging when either the charger shows power or the car says it is
+  charging; "Starting" only when the charger says Charging and the car says it is not, or says nothing. The power
+  reading itself is still missing from the charger and is worth looking at.
 ## [0.78.0] - 2026-11-29
 
 ### Added

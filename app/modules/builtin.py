@@ -268,7 +268,7 @@ BUILTIN: tuple[Module, ...] = (
            provides={"assistant.tools": "app.modules.buslog.tools:TOOLS"}),
     Module("ocpp", "Car charger (OCPP)", "World Assistant as your charger's OCPP server: start and stop, every restart, "
            "drop and fault recorded, and the charger in Home Assistant",
-           category="energy", jobs=("ocpp_watch",), tabs=(("energy", "charger", "/charger", "Charger"),), sdk=2,
+           category="energy", jobs=("ocpp_watch",), tabs=(("energy", "charger", "/charger", "Charger"),), uses=("ovms",), sdk=2,
            note="Point the charger's OCPP 1.6J central system at ws://<this server>:8010/ocpp/<charge point ID> on your home "
                 "network. It replaces Home Assistant's OCPP integration (a charger talks to one central system)",
            routers=("app.modules.ocpp.api:router", "app.modules.ocpp.page:page_router", "app.modules.ocpp.server:ws_router"),
