@@ -13,8 +13,8 @@ from app.modules.flows import FLOWS
 from app.modules.model import Job, Module
 
 
-def _every(minutes: int) -> set[int]:
-    return set(range(0, 60, max(1, minutes)))
+def _every(minutes: int, offset: int = 0) -> set[int]:
+    return set(range(offset % max(1, minutes), 60, max(1, minutes)))
 
 
 def _clamp(value: int, low: int, high: int) -> int:
@@ -312,14 +312,15 @@ BUILTIN: tuple[Module, ...] = (
     Module("ecodan", "Heat pump (Ecodan)", "Your Mitsubishi Ecodan read through MELCloud: hot-water tank temperature "
            "and target, the boost, flow/return and outdoor temperatures, the heating zone, power and daily energy — "
            "read-only for now (PV-to-hot-water and tariff-aligned hot water come next, shadow-first)",
-           category="home", keys=("melcloud_email", "melcloud_password"), jobs=("ecodan_sync",), sdk=3,
+           category="home", keys=("melcloud_email", "melcloud_password"), jobs=("ecodan_sync", "ecodan_control"), sdk=3,
            tabs=(("climate", "ecodan", "/ecodan", "Heat pump"),), link="https://app.melcloud.com",
            note="MELCloud throttles hard, so it is read every 10 minutes. Tracking only; see claude/ecodan-design.md",
            routers=("app.modules.ecodan.api:router", "app.modules.ecodan.page:page_router"),
            prefixes=("/v1/ecodan", "/ecodan"),
-           worker=(Job("app.modules.ecodan.api:ecodan_sync", {"minute": _every(10), "timeout": 120, "max_tries": 1}),),
+           worker=(Job("app.modules.ecodan.api:ecodan_sync", {"minute": _every(10), "timeout": 120, "max_tries": 1}),
+                   Job("app.modules.ecodan.api:ecodan_control", {"minute": _every(10, 4), "timeout": 120, "max_tries": 1})),
            tools=("ecodan_status",),
-           provides={"assistant.tools": "app.modules.ecodan.tools:TOOLS"}),
+           provides={"assistant.tools": "app.modules.ecodan.tools:TOOLS", "planner.loads": "app.modules.ecodan.control:provider"}),
     Module("weather", "Weather (Open-Meteo)", "The weather at home: now, hour by hour for a week, each day's heating "
            "degree-hours, and the past as it turned out, for heating and solar planning",
            category="place", jobs=("weather_sync",), link="https://open-meteo.com/", sdk=2,

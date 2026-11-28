@@ -208,6 +208,9 @@ pages themselves hold no data: each one calls these endpoints.
 |---|---|---|
 | GET | `/v1/ecodan` | Each heat pump as it stands, and whether the MELCloud login is set. |
 | GET | `/v1/ecodan/capabilities` | What each unit reports: its own record (account and house details blanked), which fields it has, the zones it says it has, and which of them World Assistant knows how to write. Read from the last poll, so it costs no MELCloud call. |
+| GET | `/v1/ecodan/control` | Hot-water control settings: shadow or act, which behaviours are on, targets, quiet hours. |
+| PUT | `/v1/ecodan/control` | Put Control |
+| GET | `/v1/ecodan/decisions` | What World Assistant decided for the hot water, and what it did about it (shadow: nothing sent). |
 | GET | `/v1/ecodan/energy` | Each day's electricity used and heat made for hot water and heating, and the CoP (heat out per kWh in). MELCloud's day totals are read as the largest value seen that day. |
 | GET | `/v1/ecodan/history` | A heat pump's readings over a day/week/month, for charting (tank, flow/return, outdoor, hot-water boost). |
 | POST | `/v1/ecodan/refresh` | Read the heat pump now (uses one of MELCloud's sparse allowed calls). |

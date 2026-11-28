@@ -79,6 +79,55 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     return st
 
 
+class ControlIn(BaseModel):
+    mode: str = "shadow"
+    behaviours: dict[str, bool] = {}
+    pv_tank_c: float = 54.0
+    cheap_tank_c: float = 50.0
+    min_tank_c: float = 40.0
+    draw_kw: float = 3.0
+    min_on_min: int = 20
+    min_off_min: int = 20
+    quiet: list[dict[str, Any]] = []
+
+
+@router.get("/control")
+async def get_control(request: Request) -> dict[str, Any]:
+    """Hot-water control settings: shadow or act, which behaviours are on, targets, quiet hours."""
+    from app.modules.ecodan import control
+
+    async with request.app.state.engine.connect() as conn:
+        return await control.settings(conn)
+
+
+@router.put("/control")
+async def put_control(request: Request, body: ControlIn) -> dict[str, Any]:
+    from app.modules.ecodan import control
+
+    if body.mode not in ("shadow", "act"):
+        raise HTTPException(422, "mode is shadow or act")
+    if not 30 <= body.min_tank_c <= body.cheap_tank_c <= body.pv_tank_c <= 60:
+        raise HTTPException(422, "tank temperatures must satisfy 30 <= minimum <= cheap <= solar <= 60")
+    if not 0.5 <= body.draw_kw <= 8 or not 0 <= body.min_on_min <= 240 or not 0 <= body.min_off_min <= 240:
+        raise HTTPException(422, "draw_kw 0.5-8 and the minimum on/off times 0-240 minutes")
+    st = {**body.model_dump(), "behaviours": {k: bool(body.behaviours.get(k)) for k in control.DEFAULTS["behaviours"]}}
+    async with request.app.state.engine.begin() as conn:
+        await conn.execute(text(
+            "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
+            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"k": control.CONTROL_KEY, "v": json.dumps(st)})  # fmt: skip
+    return st
+
+
+@router.get("/decisions")
+async def decisions(request: Request, limit: int = 50) -> dict[str, Any]:
+    """What World Assistant decided for the hot water, and what it did about it (shadow: nothing sent)."""
+    async with request.app.state.engine.connect() as conn:
+        rows = (await conn.execute(text(
+            "SELECT at, device, behaviour, intent, reason, tank_c, target_c, mode, acted FROM ecodan_decision "
+            "ORDER BY at DESC LIMIT :n"), {"n": max(1, min(limit, 500))})).mappings().all()  # fmt: skip
+    return {"decisions": [dict(r) for r in rows]}
+
+
 @router.get("/capabilities")
 async def capabilities(request: Request) -> dict[str, Any]:
     """What each unit reports: its own record (account and house details blanked), which fields it has, the zones it
@@ -224,3 +273,10 @@ async def ha_publish(engine: Any, units: list[dict[str, Any]]) -> None:
 async def ecodan_sync(ctx: dict[str, Any]) -> Any:
     """Every ten minutes (MELCloud throttles): read the heat pump and keep it."""
     return await tracked(ctx["engine"], "ecodan_sync", lambda: sync(ctx["engine"]))
+
+
+async def ecodan_control(ctx: dict[str, Any]) -> Any:
+    """Every ten minutes, a few minutes after the poll: decide the hot water (shadow unless switched on)."""
+    from app.modules.ecodan import control
+
+    return await tracked(ctx["engine"], "ecodan_control", lambda: control.step(ctx["engine"]))

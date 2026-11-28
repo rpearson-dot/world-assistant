@@ -9,16 +9,18 @@ MELCloud throttles hard, so it is read every 10 minutes. Tracking only; see clau
 | Role | Source: fetches from outside |
 | Reads | the Mitsubishi Ecodan heat pump (MELCloud) |
 | Gives | Home Assistant: tank temperature and target, flow/return and outdoor temperatures, and a hot-water-boost sensor |
+| **Controls** | the heat pump's hot-water boost, on spare solar and in cheap windows (shadow only until switched on) |
 | Keys | `melcloud_email`, `melcloud_password` |
 | Endpoints | `/v1/ecodan`, `/ecodan` |
-| Scheduled jobs | `ecodan_sync` |
+| Scheduled jobs | `ecodan_sync`, `ecodan_control` |
 | Assistant tools | `ecodan_status` |
-| Plugs into | `assistant.tools` |
+| Plugs into | `assistant.tools`, `planner.loads` |
 
 ## Files
 
 - `__init__.py`: Mitsubishi Ecodan heat pump, read-only, through MELCloud.
 - `api.py`: The Ecodan heat pump (/v1/ecodan, the Energy → Heat pump tab): tank temperature and target, the hot-water boost state, flow/return and outdoor temperatures,...
+- `control.py`: Ecodan control: hot water on spare solar and in cheap windows, shared with the other loads by the planner. Shadow by default: every decision is logged with...
 - `melcloud.py`: MELCloud: reading a Mitsubishi Ecodan air-to-water (ATW) heat pump.
 - `page.py`: The Ecodan page (/ecodan, Energy → Heat pump): each heat pump's tank temperature and target, the hot-water boost, flow/return and outdoor temperatures, the...
 - `tools.py`: The assistant's tool for this module, served over MCP (/mcp) and to Siri (/v1/ask).
