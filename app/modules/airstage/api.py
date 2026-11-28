@@ -96,6 +96,45 @@ async def _save(conn: Any, out: list[dict[str, str]]) -> None:
         "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"k": KEY, "v": json.dumps(out)})  # fmt: skip
 
 
+class LoadsIn(BaseModel):
+    units: dict[str, dict[str, Any]] = {}
+    groups: dict[str, dict[str, Any]] = {}
+
+
+@router.get("/loads")
+async def get_loads(request: Request) -> dict[str, Any]:
+    """Per-unit and per-group settings for the planner: comfort floor, quiet hours, pre-heat/pre-cool, draw. What applies to each unit is shown."""
+    from app.modules.airstage import loads
+
+    async with request.app.state.engine.connect() as conn:
+        conf, us = await loads.settings(conn), await units(conn)
+    return {**conf, "effective": {u["id"]: loads.effective(conf, u["id"]) for u in us}}
+
+
+@router.put("/loads")
+async def put_loads(request: Request, body: LoadsIn) -> dict[str, Any]:
+    from app.modules.airstage import loads
+
+    allowed = set(loads.DEFAULTS)
+    for kind, group in (("unit", body.units), ("group", body.groups)):
+        for key, v in group.items():
+            bad = set(v) - allowed
+            if bad:
+                raise HTTPException(422, f"{kind} {key}: unknown setting {', '.join(sorted(bad))}")
+            if v.get("floor_c") is not None and not 5 <= float(v["floor_c"]) <= 25:
+                raise HTTPException(422, f"{kind} {key}: the comfort floor is between 5 and 25 °C")
+    conf = {"units": body.units, "groups": body.groups}
+    async with request.app.state.engine.begin() as conn:
+        await _save_loads(conn, conf, loads.KEY)
+    return conf
+
+
+async def _save_loads(conn: Any, conf: dict[str, Any], key: str) -> None:
+    await conn.execute(text(
+        "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
+        "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"k": key, "v": json.dumps(conf)})  # fmt: skip
+
+
 @router.put("/units")
 async def put_units(request: Request, body: list[UnitIn]) -> dict[str, Any]:
     """The whole set of units: each with a name, the address on your home network, and the device id (the Airstage

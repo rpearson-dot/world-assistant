@@ -298,7 +298,8 @@ BUILTIN: tuple[Module, ...] = (
                    Job("app.modules.airstage.api:airstage_housekeep", {"hour": {3}, "minute": {41}, "timeout": 300, "max_tries": 1})),
            tools=("aircon", "aircon_set"),
            provides={"assistant.tools": "app.modules.airstage.tools:TOOLS", "startup": "app.modules.airstage.ha:startup",
-                     "shutdown": "app.modules.airstage.ha:shutdown"}),
+                     "shutdown": "app.modules.airstage.ha:shutdown",
+                     "planner.loads": "app.modules.airstage.loads:provider"}),
     Module("nest", "Nest thermostat", "Your Nest's room temperature, humidity, target and whether it is calling for "
            "heat, read through Google's Smart Device Management API and kept — read-only, for the heating picture",
            category="home", keys=("nest_project_id", "nest_client_id", "nest_client_secret", "nest_refresh_token"),

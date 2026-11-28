@@ -17,6 +17,8 @@ pages themselves hold no data: each one calls these endpoints.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/v1/airstage` | Every unit: on or off, mode, temperatures, fan, extras, error code, filter, and when it last answered. |
+| GET | `/v1/airstage/loads` | Per-unit and per-group settings for the planner: comfort floor, quiet hours, pre-heat/pre-cool, draw. What applies to each unit is shown. |
+| PUT | `/v1/airstage/loads` | Put Loads |
 | POST | `/v1/airstage/set-all` | Apply the same change to every unit at once (all to one temperature, all off, all to a mode). Each unit is changed on its own: one that refuses or does not answer is reported, the rest still change. |
 | POST | `/v1/airstage/units` | Add one air conditioner. It is read within two minutes. |
 | PUT | `/v1/airstage/units` | The whole set of units: each with a name, the address on your home network, and the device id (the Airstage app's unit details, or the label on the unit's Wi-Fi adapter). A unit keeps its id when renamed (send it back), so its history and its Home Assistant entity stay. Only private addresses: a unit is never asked over the internet. |

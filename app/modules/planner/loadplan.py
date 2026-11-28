@@ -69,13 +69,13 @@ async def build(engine: Any, n: charge.Now, info: dict[str, Any]) -> dict[str, A
     local = datetime.now(UTC).astimezone(tz)
     temp = await outdoor_c(engine)
     loads = [car_load(n, st, temp), battery_load(n, st)]
-    ctx = {"now": local, "temp_c": temp, "settings": st, "cheap": n.cheap, "free": n.free}
+    solar_kw = max(0.0, (n.export_w or 0.0) / 1000) if (n.battery_soc or 0) >= 98 else 0.0
+    ctx = {"now": local, "temp_c": temp, "settings": st, "cheap": n.cheap, "free": n.free, "solar_spare": solar_kw > 0}
     for ld in await gather_loads(engine, ctx):
         ld.quiet = ld.quiet or bool(ld.extra.get("quiet_spec")) and L.quiet_now(ld.extra["quiet_spec"], local)
         loads.append(ld)
     cap = L.mains_cap_kw(float(st["mains_fuse_a"]), float(st["mains_margin_pct"]), phases=int(st["phases"]))
     house_w = 0.0  # fixed use is not measured here yet; the cap is the planning margin
-    solar_kw = max(0.0, (n.export_w or 0.0) / 1000) if (n.battery_soc or 0) >= 98 else 0.0
     extra, why = L.window_kw(bool(n.cheap), bool(n.free), solar_kw, cap - house_w)
     shares = L.allocate(loads, extra, cap)
     total = sum(s.kw for s in shares.values())
