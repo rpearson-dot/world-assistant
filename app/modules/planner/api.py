@@ -31,6 +31,10 @@ DEFAULTS: dict[str, Any] = {
     "demand_statistic": "", "demand_days": 90, "evening_from": 16, "evening_to": 19,
     "battery_entity": "sensor.office_inverter_battery_soc", "grid_entity": "", "export_is_negative": True,
     "solar_start_w": 3500, "solar_stop_w": 2500, "act": False,
+    # sharing power between flexible loads (claude/flexible-loads-design.md); shadow only until a load is enabled
+    "inverter_kw": 5.0, "mains_fuse_a": 100, "mains_margin_pct": 80, "phases": 1, "car_kw": 4.6,
+    "weight_car": 50, "weight_battery": 30, "weight_water": 20, "weight_aircon": 20,
+    "cold_below_c": 10.0, "taper_from_soc": 70, "warm_factor_pct": 40,
 }  # fmt: skip
 HA_IDS = ("sensor.wa_car_charging_plan", "sensor.wa_charger_status", "sensor.wa_car_charge_level", "sensor.wa_charger_power",
           "input_number.wa_ev_target_soc", "input_number.wa_ev_min_soc", "input_boolean.wa_ev_low_enabled")  # fmt: skip
@@ -280,12 +284,27 @@ async def tick(engine: Any, redis: Any) -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001 - recorded
             acted = f"could not act: {exc}"[:200]
     inputs = {k: getattr(n, k) for k in ("mode", "status", "soc", "target", "cheap", "free", "battery_soc", "export_w", "car_w")} | info
+    try:  # the shadow plan for every flexible load; never acts, never stops the decision above
+        from app.modules.planner import loadplan
+
+        inputs["loads"] = await loadplan.build(engine, n, info)
+    except Exception as exc:  # noqa: BLE001 - recorded with the decision
+        inputs["loads_error"] = str(exc)[:160]
     async with engine.begin() as conn:
         await conn.execute(text(
             "INSERT INTO planner_decision (plan, why, ha_plan, mode, acted, inputs) VALUES (:p, :w, :h, :m, :a, CAST(:i AS jsonb))"),
             {"p": plan, "w": why, "h": info.get("ha_plan"), "m": n.mode, "a": acted, "i": json.dumps(inputs, default=str)})  # fmt: skip
         await conn.execute(text("DELETE FROM planner_decision WHERE at < now() - interval '400 days'"))
     return {"plan": plan, "ha": info.get("ha_plan"), "acted": acted}
+
+
+@router.get("/loads")
+async def loads_now(request: Request) -> dict[str, Any]:
+    """The flexible loads and how the planner would share power between them now (shadow: nothing is acted on)."""
+    from app.modules.planner import loadplan
+
+    n, info = await gather(request.app.state.engine, request.app.state.redis)
+    return await loadplan.build(request.app.state.engine, n, info)
 
 
 @router.get("/charging")
@@ -336,6 +355,18 @@ class SettingsIn(BaseModel):
     solar_start_w: int = Field(3500, ge=500, le=20000)
     solar_stop_w: int = Field(2500, ge=0, le=20000)
     act: bool = False
+    inverter_kw: float = Field(5.0, gt=0, le=50)
+    mains_fuse_a: int = Field(100, ge=16, le=200)
+    mains_margin_pct: int = Field(80, ge=10, le=100)
+    phases: int = Field(1, ge=1, le=3)
+    car_kw: float = Field(4.6, gt=0, le=22)
+    weight_car: int = Field(50, ge=0, le=1000)
+    weight_battery: int = Field(30, ge=0, le=1000)
+    weight_water: int = Field(20, ge=0, le=1000)
+    weight_aircon: int = Field(20, ge=0, le=1000)
+    cold_below_c: float = Field(10.0, ge=-20, le=30)
+    taper_from_soc: int = Field(70, ge=10, le=99)
+    warm_factor_pct: int = Field(40, ge=0, le=100)
 
 
 @router.get("/settings")

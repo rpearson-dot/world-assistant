@@ -40,6 +40,9 @@ p.hint { margin: 7px 0 0; }
 <div class="card"><h2>Car charging</h2>
   <div><div class="dim">World Assistant's plan</div><div class="big" id="wa">–</div><div id="why"></div></div>
   <p class="dim small" id="mode"></p></div>
+<div class="card"><h2>Sharing power between loads</h2>
+  <p class="dim small">Shadow only: how World Assistant would share the power now between the car, the house battery and any other flexible load (hot water, air conditioning). Nothing here acts on its own.</p>
+  <p id="lwin" class="say"></p><table class="t" id="loads"></table></div>
 <div class="card"><h2>Month by month</h2><p id="sofar"></p><table class="t" id="months"></table>
   <p class="dim small">What charging the car really cost, and what it would have with the planner in charge: the same kWh
   bought at the times it said "charge", at the rates in force. Worked out on the 1st and sent to your phone. An estimate
@@ -70,6 +73,23 @@ p.hint { margin: 7px 0 0; }
     </div>
     <label class="chk"><input id="export_is_negative" type="checkbox"> <span>Export shows as a negative figure on the grid-power entity</span></label>
   </fieldset>
+  <fieldset class="fset"><legend>Sharing power between loads</legend>
+    <p class="dim small">The two limits, and how the car, battery and other loads share what is left. See the design in the project docs.</p>
+    <div class="grid">
+      <label>Inverter limit (kW) <input id="inverter_kw" type="number" step="0.1" min="0.1" max="50"></label>
+      <label>Mains fuse (A) <input id="mains_fuse_a" type="number" min="16" max="200"></label>
+      <label>Plan up to (% of the fuse) <input id="mains_margin_pct" type="number" min="10" max="100"></label>
+      <label>Supply phases <input id="phases" type="number" min="1" max="3"></label>
+      <label>Car charger draw (kW) <input id="car_kw" type="number" step="0.1" min="0.1" max="22"></label>
+      <label>Weight: car <input id="weight_car" type="number" min="0" max="1000"></label>
+      <label>Weight: house battery <input id="weight_battery" type="number" min="0" max="1000"></label>
+      <label>Weight: hot water <input id="weight_water" type="number" min="0" max="1000"></label>
+      <label>Weight: air conditioning <input id="weight_aircon" type="number" min="0" max="1000"></label>
+      <label>The car counts as cold below (°C) <input id="cold_below_c" type="number" step="0.5" min="-20" max="30"></label>
+      <label>Car priority tapers from (%) <input id="taper_from_soc" type="number" min="10" max="99"></label>
+      <label>Car priority when warm (% of cold) <input id="warm_factor_pct" type="number" min="0" max="100"></label>
+    </div>
+  </fieldset>
   <fieldset class="fset"><legend>Control the car charger</legend>
     <label class="chk"><input id="act" type="checkbox"> <span>Let World Assistant start and stop the <strong>car charger</strong> itself</span></label>
     <p class="dim small hint">In Auto only, and only for a charger on World Assistant's OCPP. This controls the car's charger — never the house battery.</p>
@@ -87,7 +107,7 @@ async function api(path, opts) {
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const when = s => new Date(s).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const NS = 'http://www.w3.org/2000/svg', svg = (tag, at) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); return e; };
-const FIELDS = ['demand_statistic', 'demand_days', 'evening_from', 'evening_to', 'battery_entity', 'grid_entity', 'export_is_negative', 'solar_start_w', 'solar_stop_w', 'act'];
+const FIELDS = ['demand_statistic', 'demand_days', 'evening_from', 'evening_to', 'battery_entity', 'grid_entity', 'export_is_negative', 'solar_start_w', 'solar_stop_w', 'act', 'inverter_kw', 'mains_fuse_a', 'mains_margin_pct', 'phases', 'car_kw', 'weight_car', 'weight_battery', 'weight_water', 'weight_aircon', 'cold_below_c', 'taper_from_soc', 'warm_factor_pct'];
 function scatter(days, fit) {
   const s = $('sc'); s.replaceChildren(); if (!days.length) return;
   const xs = days.map(d => d.evening_degree_hours), ys = days.map(d => d.evening_kwh);
@@ -108,6 +128,12 @@ async function load() {
     $('wa').textContent = l ? l.plan : 'no decision yet'; $('why').textContent = l ? l.why + ' (' + when(l.at) + ')' : 'The first comes within five minutes of the worker starting.';
     $('mode').textContent = (c.act ? 'World Assistant is acting on this (in Auto).' : 'Decide-only: World Assistant works out the plan but does not act — turn on "Control the car charger" in Settings to let it.') + (l && l.acted ? ' Last: ' + l.acted + '.' : '');
     FIELDS.forEach(k => { const e = $(k); if (!e || k === 'demand_statistic') return; if (e.type === 'checkbox') e.checked = !!st[k]; else e.value = st[k] ?? ''; });
+    try {
+      const lp = await api('/v1/planner/loads'), lt = $('loads'); lt.replaceChildren();
+      $('lwin').textContent = 'Right now: ' + lp.window + (lp.extra_kw ? ', up to ' + lp.extra_kw + ' kW to spend' : ', nothing to spend beyond what loads must have') + '. House limit ' + lp.cap_kw + ' kW; the plan uses ' + lp.total_kw + ' kW' + (lp.temp_c != null ? '; outside ' + lp.temp_c + '°C' : '') + '.';
+      const h = el('tr'); ['Load', 'Could use', 'Plan', 'Weight', 'Why'].forEach(x => h.append(el('th', x))); lt.append(h);
+      lp.loads.forEach(x => { const r = el('tr'); [x.name + (x.enabled ? '' : ' (not enabled)'), x.wants_kw + ' kW', (x.duty > 0 && x.duty < 1 ? Math.round(x.duty * 100) + '% of the time' : x.kw + ' kW'), x.weight, x.reason + (x.why ? ' (' + x.why + ')' : '')].forEach(v => r.append(el('td', String(v)))); lt.append(r); });
+    } catch (e) { $('lwin').textContent = 'Not available: ' + e.message; }
     const rv = await api('/v1/planner/reviews'), mt = $('months');
     $('sofar').textContent = rv.so_far.summary; mt.replaceChildren();
     if (rv.months.length) { const h = el('tr'); ['Month', 'Car kWh', 'Real', 'With the planner', 'Difference'].forEach(x => h.append(el('th', x))); mt.append(h);

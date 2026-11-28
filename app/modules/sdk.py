@@ -25,6 +25,7 @@ CORE: dict[str, str] = {
     "app.geo": "postcode lookup (postcodes.io, or a module's local table)",
     "app.geoquery": "distance SQL for PostGIS (POINT, within_sql, distance_km) and haversine_km",
     "app.nearest": "choosing between places that share a name: rank, best_group, clear_winner (nearest, or ask which)",
+    "app.loads": "flexible loads: Load, allocate (sharing power by floors then weights), quiet_now, car_weight, window_kw",
     "app.corridor": "a route's corridor (centreline and buffer)",
     "app.ratelimit": "the shared rate limiter for outside services",
     "app.jobs": "recording a worker job's run (Settings shows when it last worked)",
@@ -71,6 +72,7 @@ POINTS: dict[str, str] = {
     "postcodes.local": "async (engine, postcode) -> Located or None: a local postcode table",
     "corridors.save": "async (engine, corridor, source) -> None: keep a routed trip's corridor",
     "corridors.rematch": "async (engine) -> None: match stored events to every corridor again",
+    "planner.loads": "async (engine, ctx) -> list of Load: the flexible loads a module offers the planner (need, floor, draw, quiet hours)",
     "rail.stations": "async (engine, name, ref) -> stations: National Rail stations by name, nearest to ref first",
     "events.search": "async (request, name, lat, lon, ...) -> events: what is on near a point",
 }
