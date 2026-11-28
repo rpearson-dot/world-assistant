@@ -17,8 +17,8 @@ def test_the_demand_cache_key_is_versioned() -> None:
 
 
 @pytest.mark.parametrize(("plan", "says"), [
-    ("unplugged", "would do nothing: the car is not plugged in (the car is not plugged in)"),
-    ("charge", "would charge the car (because)"),
+    ("unplugged", "would do nothing: the car is not plugged in."),
+    ("charge", "would charge the car: because."),
 ])
 async def test_charging_plan_reads_as_a_sentence(monkeypatch: pytest.MonkeyPatch, plan: str, says: str) -> None:
     async def charging(request: Any, days: int) -> dict[str, Any]:

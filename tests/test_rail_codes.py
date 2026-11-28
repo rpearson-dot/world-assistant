@@ -167,3 +167,26 @@ async def test_search_place_uses_the_position_it_is_given(monkeypatch: pytest.Mo
         {"label": "Springfield, Leeds", "lat": 53.8, "lon": -1.6}, {"label": "Springfield, York", "lat": 53.95, "lon": -1.08}],
         {"near_lat": 53.79, "near_lon": -1.55})
     assert out["text"].startswith("Found Springfield, Leeds")
+
+
+def test_a_near_partial_match_joins_a_far_exact_one_so_london_waterloo_is_offered() -> None:
+    stations = [
+        {"crs": "WLO", "name": "Waterloo", "lat": 53.47, "lon": -3.03},  # Merseyside
+        {"crs": "WAT", "name": "London Waterloo", "lat": 51.503, "lon": -0.113},
+    ]
+    group = R.best_group(R.rank(stations, "Waterloo", HOME))
+    assert [g["crs"] for g in group] == ["WAT", "WLO"]
+    assert R.clear_winner(group) is not None and R.clear_winner(group)["crs"] == "WAT"  # 15 km vs ~300 km
+
+
+def test_the_describe_leaves_out_what_only_repeats_the_name() -> None:
+    assert R.describe_where("Stoneleigh", "Stoneleigh", "Epsom and Ewell", "Surrey") == "Epsom and Ewell, Surrey"
+    assert R.describe_where("Newton", None, None, None) == ""
+
+
+async def test_search_place_keeps_relevance_between_different_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    out = await _search(monkeypatch, [
+        {"label": "The O2 Arena, Greenwich", "lat": 51.503, "lon": 0.003},
+        {"label": "O2, Furzedown", "lat": 51.42, "lon": -0.15}], {})
+    assert out["data"]["needs_choice"] is True
+    assert out["data"]["candidates"][0]["label"] == "The O2 Arena, Greenwich"  # the search's order, not nearest-first

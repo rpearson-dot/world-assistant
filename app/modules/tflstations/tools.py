@@ -75,14 +75,16 @@ async def _by_name(request: Request, name: str, args: dict[str, Any], ref: tuple
     group = best_group(await rail_stations_named(request, name, ref or await default_ref(request)))
     winner = clear_winner(group)
     if winner:
-        away = f" ({winner['km']:g} km away)" if winner.get("km") is not None else ""
+        bits = [b for b in (winner.get("where"), f"{winner['km']:g} km away" if winner.get("km") is not None else "") if b]
+        away = f" ({', '.join(bits)})" if bits else ""
         others = [g for g in group if g is not winner][:3]
-        more = (" Other stations with that name: " + ", ".join(f"{g['name']} ({g['crs']})" for g in others) + ".") if others else ""
+        more = (" Other stations with that name: " + ", ".join(f"{g['name']} ({g['crs']})" + (f", {g['where']}" if g.get("where") else "") for g in others) + ".") if others else ""
         return {"text": f"{winner['name']} ({winner['crs']}){away} is a National Rail station. I have lifts, facilities and "
                         f"closures only for TfL stations; ask for the trains there for its departures.{more}",
                 "data": {"source": "nr", "stations": [winner, *others]}}  # fmt: skip
     if group:
-        listed = " ".join(f"{i + 1}) {g['name']} ({g['crs']})" + (f", {g['km']:g} km away" if g.get("km") is not None else "") + "."
+        listed = " ".join(f"{i + 1}) {g['name']} ({g['crs']})" + (f", {g['where']}" if g.get("where") else "")
+                          + (f", {g['km']:g} km away" if g.get("km") is not None else "") + "."
                           for i, g in enumerate(group[:6]))  # fmt: skip
         return {"text": f"More than one National Rail station matches {name!r}. Which did you mean? {listed} "
                         "I have lifts, facilities and closures only for TfL stations.",

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.nearest import norm, rank
+from app.nearest import describe_where, norm, rank
+
+log = logging.getLogger("wa.railcodes")
 
 
 async def find(engine: AsyncEngine, query: str, ref: tuple[float, float] | None = None, limit: int = 8) -> list[dict[str, Any]]:
@@ -20,7 +23,39 @@ async def find(engine: AsyncEngine, query: str, ref: tuple[float, float] | None 
         rows = (await conn.execute(
             text("SELECT crs, name, lat, lon FROM rail_station WHERE lower(name) LIKE :q LIMIT 200"), {"q": like}
         )).mappings().all()  # fmt: skip
-    return rank([dict(r) for r in rows], query, ref)[:limit]
+    found = rank([dict(r) for r in rows], query, ref)[:limit]
+    async with engine.connect() as conn:
+        for r in found:
+            r["where"] = await where(conn, r["name"], r["lat"], r["lon"])
+    return found
+
+
+_POINT = "ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)"
+
+
+async def where(conn: Any, name: str, lat: float, lon: float) -> str:
+    """The town, council and county a station is in: the locality NaPTAN gives the station itself, and the council
+    and county from the boundary areas when that data is loaded. Never raises: a missing part is just left out."""
+    locality = district = county = None
+    try:
+        row = (await conn.execute(text(
+            "SELECT locality FROM naptan_stop WHERE stop_type = 'RLY' AND locality IS NOT NULL "
+            f"AND ST_DWithin(geog, {_POINT}::geography, 800) ORDER BY geog <-> {_POINT}::geography LIMIT 1"),
+            {"lat": lat, "lon": lon})).first()  # fmt: skip
+        locality = row[0] if row else None
+    except Exception:  # noqa: BLE001 - optional detail
+        log.debug("no NaPTAN locality for %s", name, exc_info=True)
+    try:
+        for kind, area in (await conn.execute(text(
+                f"SELECT kind, name FROM boundary WHERE kind IN ('district', 'county') AND ST_Intersects(geom, {_POINT})"),
+                {"lat": lat, "lon": lon})).all():  # fmt: skip
+            if kind == "district":
+                district = area
+            else:
+                county = area
+    except Exception:  # noqa: BLE001 - the boundary data is optional
+        log.debug("no boundary areas for %s", name, exc_info=True)
+    return describe_where(name, locality, district, county)
 
 
 async def loaded(engine: AsyncEngine) -> bool:
