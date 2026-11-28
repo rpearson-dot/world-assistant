@@ -28,3 +28,6 @@ ha-out/
 
 # Redis writes this where it is started; never commit it
 *.rdb
+
+# Written by scripts/run-tests.sh --record
+.test-results/

@@ -202,6 +202,11 @@ for _ in $(seq 1 40); do
         nohup bash scripts/live-check.sh --out "$DATA/live-checks" >"$DATA/live-checks/last-run.log" 2>&1 &
         echo "Live check started in the background: $DATA/live-checks/latest.txt in a few minutes."
       fi
+      # The test suite, in the background, when asked for (docker-compose.tests.yml; result in .test-results/latest.txt).
+      if [ "${WA_TESTS_AFTER_DEPLOY:-0}" = "1" ] && [ -f docker-compose.tests.yml ] && [ -f scripts/run-tests.sh ]; then
+        nohup bash scripts/run-tests.sh --record >/dev/null 2>&1 &
+        echo "Tests started in the background: .test-results/latest.txt in a few minutes."
+      fi
       exit 0
     fi
     echo "Some checks failed (above). The stack is running; look at: docker compose logs --tail 60 api"

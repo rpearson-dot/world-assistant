@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.72.1] - 2026-11-28
+
+### Added
+
+- **Test results to read afterwards.** `scripts/run-tests.sh --record` writes `.test-results/latest.txt` (PASSED or
+  FAILED, version, time, the end of the output; last ten kept). With `WA_TESTS_AFTER_DEPLOY=1` in `.env`, `deploy.sh`
+  starts it in the background after an update passes its own checks (never a reason to roll back).
+
 ## [0.72.0] - 2026-11-28
 
 ### Added
