@@ -108,7 +108,7 @@ files="$(env_or COMPOSE_FILE docker-compose.yml)"
 # keep any other overlays (vault, graph, traefik); the broker and routing ones are decided below
 files="$(printf '%s' "$files" | tr ':' '\n' | grep -v -e '^docker-compose.mqtt.yml$' -e '^docker-compose.routing.yml$' \
   -e '^docker-compose.graph.yml$' -e '^docker-compose.tailscale.yml$' -e '^docker-compose.kitchenowl.yml$' \
-  -e '^docker-compose.supermarket.yml$' | paste -sd: - || true)"
+  -e '^docker-compose.supermarket.yml$' -e '^docker-compose.tests.yml$' | paste -sd: - || true)"
 files="${files:-docker-compose.yml}"
 case "$mq" in
   1)
@@ -146,6 +146,14 @@ case "$graphq" in
   y|Y|yes) files="$files:docker-compose.graph.yml"; env_set WA_GRAPH_ENABLED true ;;
   *) env_set WA_GRAPH_ENABLED false ;;
 esac
+
+hr "Test runner (optional)"
+has_tests=n
+case ":$(env_get COMPOSE_FILE):" in *:docker-compose.tests.yml:*) has_tests=y ;; esac
+say "Adds scripts/run-tests.sh: runs the test suite on this server in throwaway containers (PostGIS, Redis, an SMB share)."
+say "It never starts with the app and holds none of your keys. It needs about 2 GB of memory while it runs."
+testsq="$(ask "Add it? (y/n)" "$has_tests")"
+case "$testsq" in y|Y|yes) files="$files:docker-compose.tests.yml" ;; esac
 
 hr "Tailscale (optional)"
 has_ts=n

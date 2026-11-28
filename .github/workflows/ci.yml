@@ -71,6 +71,8 @@ jobs:
           echo "WA_TEST_SMB=//127.0.0.1:4445/config hauser hapass /srv/haconfig" >> "$GITHUB_ENV"
       - name: Lint
         run: ruff check .
+      - name: The test-runner overlay is valid compose
+        run: docker compose -p wa-tests -f docker-compose.tests.yml --profile tests config -q
       - name: Test
         # Failing tests are also published as annotations, readable without downloading the log.
         run: |
@@ -100,6 +102,10 @@ jobs:
           docker run --rm --entrypoint python world-assistant:ci -c "import app.main, app.worker; print('imports ok')"
           docker run --rm --entrypoint id world-assistant:ci -u | grep -qx 10001
           ! docker run --rm --entrypoint python world-assistant:ci -c "import pip" 2>/dev/null
+      - name: The test-runner image builds and has its tools
+        run: |
+          docker build -f deploy/tests/Dockerfile -t wa-tests:ci .
+          docker run --rm --entrypoint bash wa-tests:ci -c 'pg_isready --version && shellcheck --version >/dev/null && smbd --version && node --version && ruff --version && python -m pytest --version'
       - name: Scan the image as the release does (fixable high or critical findings fail)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:

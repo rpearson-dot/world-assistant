@@ -76,9 +76,12 @@ async def run_tool(request: Request, name: str, args: dict[str, Any]) -> dict[st
         raise ToolError(f"Unknown tool {name!r}.")
     if name not in await _available(request):
         raise ToolError(f"The module behind {name!r} is switched off. Turn it on at /modules.")
+    access = getattr(getattr(request, "state", None), "client_access", "full")  # set by require_token
+    if access == "read" and tool.kind != "query":
+        raise ToolError(f"This client may only read; {name!r} changes something.")
     try:
         return await tool.run(request, args)
-    except (ValueError, TypeError) as exc:
+    except ValueError as exc:  # a value that would not convert ("km": "far"). A TypeError is a bug, not bad input
         raise ToolError(f"Bad arguments: {exc}") from exc
 
 
@@ -118,6 +121,14 @@ def _rpc_error(rid: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": message}}
 
 
+def tool_hints(t: Tool) -> dict[str, Any]:
+    """MCP's hints about a tool, from what the tool already says it is: a client can run reads freely and ask before
+    anything that changes the real world (``kind``), and before anything marked to confirm first (``siri_safe``)."""
+    read = t.kind == "query"
+    return {"title": t.title or t.name, "readOnlyHint": read, "destructiveHint": (not read) and not t.siri_safe,
+            "idempotentHint": read, "openWorldHint": True}  # fmt: skip
+
+
 async def handle_rpc(request: Request, msg: Any) -> dict[str, Any] | None:
     """One JSON-RPC message in, one response out (None for notifications)."""
     if (
@@ -146,7 +157,7 @@ async def handle_rpc(request: Request, msg: Any) -> dict[str, Any] | None:
         return {"jsonrpc": "2.0", "id": rid, "result": {}}
     if method == "tools/list":
         return {"jsonrpc": "2.0", "id": rid, "result": {"tools": [
-            {"name": t.name, "description": t.description, "inputSchema": t.schema}
+            {"name": t.name, "description": t.description, "inputSchema": t.schema, "annotations": tool_hints(t)}
             for t in TOOLS.values() if t.name in await _available(request)]}}  # fmt: skip
     if method == "tools/call":
         name, args = params.get("name"), params.get("arguments") or {}

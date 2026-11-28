@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import Request
 
-from app.assistant_base import Tool, _props, _wrap
+from app.assistant_base import Tool, _props, _wrap, call_route
 
 
 async def bus_disruptions_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
@@ -16,7 +16,8 @@ async def bus_disruptions_tool(request: Request, args: dict[str, Any]) -> dict[s
 
     place = str(args.get("place") or "") or None
     line = str(args.get("line") or "") or None
-    r = await _wrap(near(request, place=place, line=line, within_km=float(args["km"]) if args.get("km") else None, limit=20))
+    r = await _wrap(call_route(near, request, place=place, line=line,
+                           within_km=float(args["km"]) if args.get("km") else None, limit=20))
     if not r["count"]:
         return {"text": "No bus disruptions published" + (f" for the {line}" if line else "") + " near your places.", "data": r}
     bits = [(d["summary"] or d["reason"] or "disruption") + (f" (lines {', '.join(d['lines'][:4])})" if d["lines"] else "")

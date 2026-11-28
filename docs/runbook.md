@@ -155,6 +155,21 @@ Three layers, so a bad update is caught before it reaches you:
   if it says so with a 503 and a reason. Run it any time; add `--seed` only on a test copy, as it saves
   and removes a test place.
 
+## Run the tests on the server (optional)
+
+`scripts/setup.sh` offers a test runner (`docker-compose.tests.yml`). It exists so tests can run with the real
+PostGIS, Redis and an SMB share on the server, next to World Assistant, rather than only in CI.
+
+- `scripts/run-tests.sh` runs ruff and the whole suite; `scripts/run-tests.sh tests/test_pollen.py -k route` runs
+  part of it; `scripts/run-tests.sh shell` opens a shell in the runner; `scripts/run-tests.sh node` runs the
+  supermarket service's tests.
+- It is a separate compose project (`wa-tests`) behind the `tests` profile, so `docker compose up`, `deploy.sh` and
+  the automatic updater never start it. The database lives in memory and is removed when the run ends.
+- It holds none of your keys or secrets and has no route out of its own network: the suite uses fakes for every outside
+  service. It reads the source from the checkout, mounted read-only. The runner image is built on the server on the
+  first run (about a minute) and rebuilt only when `requirements*.lock` changes.
+- Installed in the runner: PostgreSQL client, Samba, shellcheck, git, bash, curl, Node and npm.
+
 ## Automatic updates (optional, off by default)
 
 Two repository variables (GitHub > Settings > Secrets and variables > Actions > Variables) control this:

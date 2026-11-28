@@ -135,7 +135,7 @@ def test_endpoint_caches_sorts_and_needs_a_token(monkeypatch: pytest.MonkeyPatch
         return "Home", 51.5074, -0.1278
 
     monkeypatch.setattr(pollen, "_client", lambda request: Fake())
-    monkeypatch.setattr(pollen, "_place", fake_place)
+    monkeypatch.setattr(pollen, "place_row", fake_place)
     app.state.redis = _FakeRedis()
     c = TestClient(app)
     assert c.get("/v1/pollen/near?place=home").status_code == 401
@@ -186,7 +186,7 @@ def test_endpoint_takes_a_point_instead_of_a_place(monkeypatch: pytest.MonkeyPat
         raise AssertionError("a point needs no saved place")
 
     monkeypatch.setattr(pollen, "_client", lambda request: Fake())
-    monkeypatch.setattr(pollen, "_place", no_place)
+    monkeypatch.setattr(pollen, "place_row", no_place)
     monkeypatch.setattr(pollen, "place_or_default", no_place)
     app.state.redis = _FakeRedis()
     c = TestClient(app)

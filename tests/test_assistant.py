@@ -172,3 +172,57 @@ async def test_trains_and_trip_cost_text(monkeypatch: pytest.MonkeyPatch) -> Non
     )
     ice = (await assistant.run_tool(None, "trip_cost", {"trip": "s", "vehicle": "estima"}))["text"]  # type: ignore[arg-type]
     assert "22 litres" in ice and "29.10" in ice and "27.80" in ice
+
+
+def test_tools_list_says_which_tools_read_and_which_change_things(client: TestClient) -> None:
+    tools = {t["name"]: t for t in rpc(client, "tools/list").json()["result"]["tools"]}
+    assert tools["fuel_cheapest"]["annotations"]["readOnlyHint"] is True
+    assert tools["fuel_cheapest"]["annotations"]["destructiveHint"] is False
+    changes = tools["add_to_list"]["annotations"] if "add_to_list" in tools else None
+    if changes:  # only listed while its module is on
+        assert changes["readOnlyHint"] is False and changes["destructiveHint"] is False
+    if "clear_list" in tools:
+        assert tools["clear_list"]["annotations"]["destructiveHint"] is True
+    assert all(t["annotations"]["title"] for t in tools.values())
+
+
+def test_only_a_bad_value_is_called_bad_arguments(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def bad_value(_r: Any, _a: dict[str, Any]) -> dict[str, Any]:
+        raise ValueError("could not convert string to float: 'far'")
+
+    async def a_bug(_r: Any, _a: dict[str, Any]) -> dict[str, Any]:
+        raise TypeError("type Query doesn't define __round__ method")
+
+    for name, fn in (("bad_value", bad_value), ("a_bug", a_bug)):
+        monkeypatch.setitem(assistant.TOOLS, name, assistant.Tool(name, "", {"type": "object"}, fn))
+    r = rpc(client, "tools/call", {"name": "bad_value", "arguments": {}}).json()["result"]
+    assert r["isError"] and r["content"][0]["text"].startswith("Bad arguments:")
+    # a bug is not the caller's fault: it says so, and the detail stays in the log
+    r = rpc(client, "tools/call", {"name": "a_bug", "arguments": {}}).json()["result"]
+    assert r["isError"] and "Bad arguments" not in r["content"][0]["text"]
+    assert "__round__" not in r["content"][0]["text"]
+
+
+async def test_a_read_client_runs_only_the_tools_that_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    async def ok(_r: Any, _a: dict[str, Any]) -> dict[str, Any]:
+        return {"text": "done", "data": {}}
+
+    async def everything(_r: Any) -> set[str]:
+        return {"looks", "changes"}
+
+    monkeypatch.setattr(assistant, "_available", everything)
+    monkeypatch.setitem(assistant.TOOLS, "looks", assistant.Tool("looks", "", {"type": "object"}, ok))
+    monkeypatch.setitem(
+        assistant.TOOLS, "changes", assistant.Tool("changes", "", {"type": "object"}, ok, kind="action")
+    )
+    read = SimpleNamespace(state=SimpleNamespace(client_access="read"))
+    assert (await assistant.run_tool(read, "looks", {}))["text"] == "done"  # type: ignore[arg-type]
+    with pytest.raises(assistant.ToolError, match="only read"):
+        await assistant.run_tool(read, "changes", {})  # type: ignore[arg-type]
+    for access in ("assistant", "full"):
+        who = SimpleNamespace(state=SimpleNamespace(client_access=access))
+        assert (await assistant.run_tool(who, "changes", {}))["text"] == "done"  # type: ignore[arg-type]

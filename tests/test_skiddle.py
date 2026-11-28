@@ -157,7 +157,7 @@ def test_endpoint_caches_and_needs_a_token(monkeypatch: pytest.MonkeyPatch) -> N
         return "Home", 51.5074, -0.1278
 
     monkeypatch.setattr(events, "_client", lambda request: Fake())
-    monkeypatch.setattr(events, "_place", fake_place)
+    monkeypatch.setattr(events, "place_row", fake_place)
     app.state.redis = _FakeRedis()
     c = TestClient(app)
     assert c.get("/v1/events/near?place=home").status_code == 401

@@ -44,15 +44,38 @@ async def search_place_tool(request: Request, args: dict[str, Any]) -> dict[str,
     from app.geo import GeocodeError, search_places
 
     query = _need(args, "query")
+    saved = await _saved_matches(request, query)  # what you have already saved answers first, with no outside lookup
+    exact = [h for h in saved if h["exact"]]
+    if exact:
+        return {"text": "Already saved: " + "; ".join(f"{h['label']} (saved as {h['id']})" for h in exact) + ".",
+                "data": {"saved": exact, "candidates": []}}  # fmt: skip
+    tried: list[str] = []
     try:
-        hits = await search_places(query, near=_near(args), base_url=get_settings().geocoder_url)
+        hits = await search_places(query, near=_near(args), base_url=get_settings().geocoder_url, tried=tried)
     except GeocodeError as exc:
         raise ToolError(f"Place search is unavailable right now ({exc}).") from exc
+    mine = ("Saved places that match: " + "; ".join(f"{h['label']} (saved as {h['id']})" for h in saved) + ". ") if saved else ""
     if not hits:
-        return {"text": f"I couldn't find anywhere matching {query!r}. Try adding the town or area.",
-                "data": {"candidates": []}}  # fmt: skip
-    return {"text": f"Found: {_candidate_lines(hits)}. To save one, add it as a place with its lat and lon.",
-            "data": {"candidates": _candidates(hits)}}  # fmt: skip
+        also = f" I also tried {', '.join(repr(t) for t in tried[1:])}." if len(tried) > 1 else ""
+        return {"text": mine + f"I couldn't find anywhere matching {query!r}.{also} Try the name and the town, "
+                        "or a postcode.", "data": {"saved": saved, "candidates": [], "tried": tried}}  # fmt: skip
+    return {"text": mine + f"Found: {_candidate_lines(hits)}. To save one, add it as a place with its lat and lon.",
+            "data": {"saved": saved, "candidates": _candidates(hits), "tried": tried}}  # fmt: skip
+
+
+async def _saved_matches(request: Request, query: str) -> list[dict[str, Any]]:
+    """Saved places whose name or id contains the words asked for (``exact``: is exactly them)."""
+    q = query.strip().lower()
+    for lead in ("the ", "my "):
+        q = q.removeprefix(lead)
+    if not q:
+        return []
+    async with request.app.state.engine.connect() as conn:
+        rows = (await conn.execute(
+            text("SELECT id, name, lat, lon FROM place WHERE lower(name) LIKE :q OR lower(id) LIKE :q ORDER BY name LIMIT 5"),
+            {"q": f"%{q}%"})).all()  # fmt: skip
+    return [{"id": r.id, "label": r.name, "lat": r.lat, "lon": r.lon, "exact": q in (r.id.lower(), r.name.lower())}
+            for r in rows]
 
 
 async def add_place_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:

@@ -31,7 +31,7 @@ from app.modules.events.sources.skiddle.client import (
 from app.modules.events.sources.ticketmaster.client import DEFAULT_BASE as TM_BASE
 from app.modules.events.sources.ticketmaster.client import TicketmasterClient, TicketmasterError
 from app.pagestyle import themed
-from app.places import place_or_default
+from app.places import need_both_or_neither, place_or_default, place_row
 from app.ratelimit import SlidingWindowLimiter
 from app.whereami import WHERE_JS
 
@@ -95,16 +95,6 @@ async def datathistle_window(redis: Any, lat: float, lon: float, radius_km: floa
 
 def _sort_key(e: dict[str, Any]) -> tuple[str, str]:
     return (e.get("date") or "9999", e.get("doors_open") or "")
-
-
-async def _place(request: Request, place: str) -> tuple[str, float, float]:
-    async with request.app.state.engine.connect() as conn:
-        row = (
-            await conn.execute(text("SELECT name, lat, lon FROM place WHERE id = :p"), {"p": place})
-        ).first()
-    if row is None:
-        raise HTTPException(404, f"no place {place!r}")
-    return row[0], row[1], row[2]
 
 
 # --- muting: events you never want to hear about (by name) and words (in a name, venue or description) -------------
@@ -215,13 +205,12 @@ async def near(
     show_muted: bool = Query(False, description="include muted events, marked as muted"),
 ) -> dict[str, Any]:
     """Events from every configured source (Skiddle, Ticketmaster), merged and sorted by date; muted ones left out."""
-    if (lat is None) != (lon is None):
-        raise HTTPException(422, "give both lat and lon, or neither")
+    need_both_or_neither(lat, lon)
     if lat is not None and lon is not None:
         name = "your location"  # a point from the caller (Home Assistant): no place needed
     else:
         place = await place_or_default(request, place)
-        name, lat, lon = await _place(request, place)
+        name, lat, lon = await place_row(request, place)
     out = await search(
         request, name, lat, lon, radius_km=radius_km, days=days, type=type, keyword=keyword, limit=limit, source=source,
         show_muted=show_muted,

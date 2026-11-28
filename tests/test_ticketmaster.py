@@ -144,7 +144,7 @@ def _setup(monkeypatch: pytest.MonkeyPatch, sk: Any, tm: Any) -> Any:
     async def place(request: Any, place: str) -> tuple[str, float, float]:
         return "Home", 51.51, -0.13
 
-    monkeypatch.setattr(events, "_place", place)
+    monkeypatch.setattr(events, "place_row", place)
     monkeypatch.setattr(events, "_client", lambda r: _Fake(sk))
     monkeypatch.setattr(events, "_tm_client", lambda r: _Fake(tm))
     app.state.redis = _Redis()

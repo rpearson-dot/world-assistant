@@ -12,6 +12,7 @@ from app.assistant_base import (
     Tool,
     _props,
     _wrap,
+    call_route,
 )
 
 
@@ -33,8 +34,8 @@ async def ev_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
         return {"text": f"{r['count']} GRIDSERVE site(s) along {r['trip']['name']}{note}: "
                         + " ".join(x["summary"] for x in r["sites"][:6]), "data": r}  # fmt: skip
     q = args.get("name") or None
-    r = await _wrap(sites(request, place=args.get("place"), km=float(args.get("km") or 25), connector=connector, free=free,
-                          vehicle=None, q=q, limit=5))  # fmt: skip
+    r = await _wrap(call_route(sites, request, place=args.get("place"), km=float(args.get("km") or 25),
+                               connector=connector, free=free, vehicle=None, q=q, limit=5))  # fmt: skip
     if not r["count"]:
         where = f"called {q!r}" if q else f"within {r['km']:g} km"
         return {"text": f"No GRIDSERVE chargers {where}" + (f" with {r['connector']}" if r["connector"] else "") + ".",

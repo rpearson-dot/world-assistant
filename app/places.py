@@ -62,6 +62,21 @@ def _rows(result: Any) -> list[dict[str, Any]]:
     return [dict(r._mapping) for r in result]
 
 
+async def place_row(request: Request, pid: str) -> tuple[str, float, float]:
+    """A saved place's name and position, or a 404 (one lookup for every route that takes ``place=``)."""
+    async with request.app.state.engine.connect() as conn:
+        row = (await conn.execute(text("SELECT name, lat, lon FROM place WHERE id = :p"), {"p": pid})).first()
+    if row is None:
+        raise HTTPException(404, f"no place {pid!r}")
+    return row[0], row[1], row[2]
+
+
+def need_both_or_neither(lat: float | None, lon: float | None) -> None:
+    """A point is given as lat and lon together, or not at all."""
+    if (lat is None) != (lon is None):
+        raise HTTPException(422, "give both lat and lon, or neither")
+
+
 async def place_or_default(request: Request, place: str | None) -> str:
     """The given place id, or the default place when none is given.
 

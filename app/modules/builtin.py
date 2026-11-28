@@ -184,7 +184,7 @@ BUILTIN: tuple[Module, ...] = (
                    Job("app.modules.tflstations.sources.tflstations.sync:tfl_station_alerts",
                        {"minute": {4, 14, 24, 34, 44, 54}, "timeout": 120, "max_tries": 1})),
            provides={"assistant.tools": "app.modules.tflstations.tools:TOOLS"},
-           uses=("tfl",)),
+           uses=("tfl", "naptan")),
     Module("ukpn", "UK Power Networks", "Power cuts and electricity street works near your places, and the substations feeding them "
            "(London, South East and East of England)",
            category="energy", keys=("ukpn_api_key",), key_optional=True, switch="ukpn_poll_enabled",

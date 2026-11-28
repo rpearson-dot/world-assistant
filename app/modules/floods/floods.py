@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import text
 
 from app.auth import require_token
 from app.geoquery import POINT
 from app.modules.floods.sources.flood.normalise import LEVEL_NAMES
-from app.places import place_or_default
+from app.places import place_or_default, place_row
 
 router = APIRouter(prefix="/v1/floods", tags=["floods"], dependencies=[Depends(require_token)])
 
@@ -56,11 +56,7 @@ async def at(
     name = None
     if lat is None or lon is None:
         pid = await place_or_default(request, place)
-        async with engine.connect() as conn:
-            row = (await conn.execute(text("SELECT name, lat, lon FROM place WHERE id = :p"), {"p": pid})).first()
-        if row is None:
-            raise HTTPException(404, f"no place {pid!r}")
-        name, lat, lon = row
+        name, lat, lon = await place_row(request, pid)
     sql = (f"SELECT {COLUMNS} {FROM} WHERE w.severity_level <= 3 AND a.geom IS NOT NULL "
            f"AND ST_DWithin(a.geom, {POINT}, :m) ORDER BY w.severity_level, a.label")  # fmt: skip
     async with engine.connect() as conn:

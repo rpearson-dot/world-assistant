@@ -12,13 +12,14 @@ from app.assistant_base import (
     Tool,
     _props,
     _wrap,
+    call_route,
 )
 from app.modules.pollen.pollen import near as pollen_near
 
 
 async def pollen_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     place = str(args.get("place") or "") or None
-    res = await _wrap(pollen_near(request, place=place, hourly=False))
+    res = await _wrap(call_route(pollen_near, request, place=place, hourly=False))
     where = res.get("place") or place
     risk = (res.get("allergy_risk_label") or [None])[0]
     high = [

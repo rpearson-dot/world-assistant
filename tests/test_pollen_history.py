@@ -149,7 +149,7 @@ def test_history_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
     async def fake_history(engine: Any, place: str, today: date, days: int) -> dict[str, Any]:
         return {"days": ["2026-10-21"], "total": [3.0], "allergy_risk": [None], "allergens": [], "days_recorded": 1}
 
-    monkeypatch.setattr(pollen, "_place", fake_place)
+    monkeypatch.setattr(pollen, "place_row", fake_place)
     monkeypatch.setattr(pollen, "history", fake_history)
     c = TestClient(app)
     assert c.get("/v1/pollen/history?place=home").status_code == 401

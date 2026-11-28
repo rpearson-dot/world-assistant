@@ -12,6 +12,7 @@ from app.assistant_base import (
     Tool,
     _props,
     _wrap,
+    call_route,
 )
 from app.modules.events.events import near as events_near
 
@@ -21,7 +22,7 @@ async def events_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     days = int(args.get("days") or 7)
     kind = str(args.get("type") or "").upper() or None
     res = await _wrap(
-        events_near(request, place=place, radius_km=8.0, days=days, type=kind, keyword=None, limit=5)
+        call_route(events_near, request, place=place, radius_km=8.0, days=days, type=kind, keyword=None, limit=5)
     )
     ev = res["events"]
     where = res.get("place") or place

@@ -25,3 +25,6 @@ sbom/
 
 # generated Home Assistant files (scripts/ha-setup.py)
 ha-out/
+
+# Redis writes this where it is started; never commit it
+*.rdb

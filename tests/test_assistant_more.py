@@ -90,6 +90,7 @@ def at_home(monkeypatch: pytest.MonkeyPatch) -> None:
     for mod in _TOOL_MODULES:
         if hasattr(mod, "_point"):
             monkeypatch.setattr(mod, "_point", point)
+    monkeypatch.setattr("app.assistant_base._point", point)  # _locate, which the tools that take a postcode or point use
 
 
 PRICED = {
@@ -214,14 +215,20 @@ async def test_search_place_and_add_place_resolve_descriptions(monkeypatch: pyte
             PlaceHit("O2 Academy Brixton, Brixton", 51.4657, -0.115, None, "arts_centre")]  # fmt: skip
     calls: dict[str, Any] = {}
 
-    async def fake_search(q: str, *, near: Any = None, base_url: str = "") -> list[PlaceHit]:
+    async def fake_search(q: str, *, near: Any = None, base_url: str = "", tried: Any = None) -> list[PlaceHit]:
         calls["q"], calls["near"] = q, near
         return hits if "o2" in q.lower() else []
 
     monkeypatch.setattr("app.geo.search_places", fake_search)
 
+    async def no_saved(sql: Any, params: Any) -> Any:  # nothing saved matches
+        return SimpleNamespace(all=list)
+
+    nothing_saved = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
+        engine=SimpleNamespace(connect=_conn_exec(no_saved)))))
+
     # search_place: returns both candidates, biased by the caller's location
-    found = await M.search_place_tool(REQ, {"query": "the O2 in London", "near_lat": 51.5, "near_lon": 0.0})
+    found = await M.search_place_tool(nothing_saved, {"query": "the O2 in London", "near_lat": 51.5, "near_lon": 0.0})
     assert calls["near"] == (51.5, 0.0)
     assert [c["label"] for c in found["data"]["candidates"]] == ["The O2, Greenwich", "O2 Academy Brixton, Brixton"]
 
@@ -396,3 +403,30 @@ async def test_bus_setup_lists_stops_and_says_what_is_wrong(monkeypatch: pytest.
     assert got["body"].name == "bus-406"
     with pytest.raises(ToolError, match="time like"):
         await M.bus_setup_tool(got["request"], {"line": "406", "board": "Epsom Station", "to": "Kingston", "arrive_by": "soon"})
+
+
+async def test_search_place_looks_at_saved_places_first_and_says_what_it_tried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[str] = []
+
+    async def fake_search(q: str, *, near: Any = None, base_url: str = "", tried: Any = None) -> list[Any]:
+        asked.append(q)
+        if tried is not None:
+            tried.extend([q, "O2, London"])
+        return []
+
+    monkeypatch.setattr("app.geo.search_places", fake_search)
+
+    async def saved_rows(sql: Any, params: Any) -> Any:
+        row = SimpleNamespace(id="nana-s", name="Nana's", lat=51.4, lon=-0.3)
+        return SimpleNamespace(all=lambda: [row])
+
+    req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
+        engine=SimpleNamespace(connect=_conn_exec(saved_rows)))))
+    # an exact saved name answers at once: no outside lookup
+    out = await M.search_place_tool(req, {"query": "Nana's"})
+    assert "Already saved" in out["text"] and "nana-s" in out["text"] and asked == []
+    # a partial match is shown beside the outside search, and a miss says what else was tried
+    out = await M.search_place_tool(req, {"query": "nana"})
+    assert "Saved places that match" in out["text"] and "also tried 'O2, London'" in out["text"] and asked == ["nana"]

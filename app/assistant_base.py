@@ -3,12 +3,17 @@
 
 from __future__ import annotations
 
+import inspect
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
 from fastapi import HTTPException, Request
+from fastapi.params import Depends as _Depends
+from fastapi.params import Param as _Param
+from pydantic.fields import FieldInfo as _FieldInfo
+from pydantic_core import PydanticUndefined
 from sqlalchemy import text
 
 from app.places import place_or_default
@@ -46,6 +51,25 @@ def _need(args: dict[str, Any], key: str) -> str:
     return v.strip()
 
 
+def call_route(fn: Callable[..., Awaitable[Any]], *args: Any, **kwargs: Any) -> Awaitable[Any]:
+    """Call a web route's function from a tool, the way FastAPI would: any parameter not given gets its declared
+    default. Called directly, a parameter written ``x: float | None = Query(None, ...)`` would otherwise arrive as
+    the ``Query`` object itself (never None, never a number), and the route misreads it. A parameter with no
+    default, or a ``Depends``, is left for the caller to pass."""
+    sig = inspect.signature(fn)
+    bound = sig.bind_partial(*args, **kwargs)
+    for name, param in sig.parameters.items():
+        if name in bound.arguments or isinstance(param.default, _Depends):
+            continue
+        d = param.default
+        if isinstance(d, (_Param, _FieldInfo)):
+            if d.default_factory is not None:
+                bound.arguments[name] = d.default_factory()  # type: ignore[call-arg]
+            elif d.default is not PydanticUndefined and d.default is not Ellipsis:
+                bound.arguments[name] = d.default
+    return fn(*bound.args, **bound.kwargs)
+
+
 async def _wrap(coro: Awaitable[Any]) -> Any:
     try:
         return await coro
@@ -70,6 +94,32 @@ async def _point(request: Request, place: str | None) -> tuple[str, float, float
     if row is None:
         raise ToolError(f"No saved place {pid!r}. Try list_options.")
     return str(row[0]), float(row[1]), float(row[2])
+
+
+async def _locate(request: Request, args: dict[str, Any], ask: str = "Give a postcode, or lat and lon") -> tuple[str, float, float]:
+    """Where to look, without needing a saved place: ``lat`` and ``lon``, else a ``postcode``, else a saved ``place``,
+    else the default saved place. Says what to give when nothing is saved and nothing was given."""
+    if args.get("lat") is not None and args.get("lon") is not None:
+        try:
+            return "that point", float(args["lat"]), float(args["lon"])
+        except (TypeError, ValueError) as exc:
+            raise ToolError("lat and lon should be numbers") from exc
+    if args.get("postcode"):
+        lat, lon = await _point_of(request, {"postcode": args["postcode"]})
+        return str(args["postcode"]).upper(), lat, lon
+    try:
+        return await _point(request, args.get("place"))
+    except (ToolError, HTTPException) as exc:
+        if args.get("place"):
+            raise
+        raise ToolError(f"{ask} (no place is saved to start from).") from exc
+
+
+LOCATE_PROPS: dict[str, tuple[str, str]] = {
+    "postcode": ("string", "a UK postcode to look near, instead of a saved place"),
+    "lat": ("number", "with lon: look near this point, instead of a saved place"),
+    "lon": ("number", "longitude"),
+}
 
 
 def _slug(name: str) -> str:
