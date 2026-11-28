@@ -339,6 +339,17 @@ BUILTIN: tuple[Module, ...] = (
            worker=(Job("app.modules.solar.api:solar_sync", {"hour": set(range(4, 22)), "minute": {11}, "timeout": 180, "max_tries": 1}),),
            tools=("solar_forecast",),
            provides={"assistant.tools": "app.modules.solar.tools:TOOLS"}),
+    Module("energyflow", "Energy flow", "Where the house's energy came from (solar, battery, grid) and where it went (house, "
+           "car, heat pump, battery, export), drawn as a flow, from the hourly statistics Home Assistant keeps; the hourly "
+           "figures are kept for the tariff comparison",
+           category="energy", jobs=("energyflow_sync",), sdk=3,
+           note="Pick the Home Assistant energy statistics on the page; nothing is read until you do",
+           tabs=(("energy", "energyflow", "/energyflow", "Energy flow"),),
+           routers=("app.modules.energyflow.api:router", "app.modules.energyflow.page:page_router"),
+           prefixes=("/v1/energyflow", "/energyflow"),
+           worker=(Job("app.modules.energyflow.api:energyflow_sync", {"minute": {23}, "timeout": 180, "max_tries": 1}),),
+           tools=("energy_flow",),
+           provides={"assistant.tools": "app.modules.energyflow.tools:TOOLS"}),
     Module("network", "Network devices", "Every device on your network and what it does, from the UniFi gateway log and "
            "Pi-hole (whichever you use): the page and the record they share",
            category="home", listed=False, jobs=("network_housekeep",), occasional=("network_housekeep",), sdk=3,

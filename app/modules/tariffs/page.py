@@ -123,6 +123,9 @@ function show(res) {
   else if (s.already_best) $('say').textContent = 'You are on the cheapest tariff for your use: ' + s.import_name + (s.export_name ? ', with ' + s.export_name : '') + ', about ' + gbp(s.year_pounds) + ' a year.';
   else $('say').textContent = 'Move to ' + s.import_name + (s.export_name ? ' with ' + s.export_name : '') + ': about ' + gbp(s.year_pounds) + ' a year' +
     (s.saving_pounds != null ? ', ' + gbp(s.saving_pounds) + ' less than now (' + gbp(s.now_year_pounds) + ').' : '.');
+  const pr = s && s.parts, wb = s && s.without_battery;
+  if (pr) $('say').textContent += ' Where it comes from: unit rates ' + gbp(pr.unit_rates) + ', standing charge ' + gbp(pr.standing_charge) + ', export ' + gbp(pr.export) + ', battery model ' + gbp(pr.battery_model) +
+    (wb && wb.saving_pounds != null ? '. Without the battery model the saving is ' + gbp(wb.saving_pounds) : '') + '.';
   $('basis').textContent = 'Your readings ' + res.from + ' to ' + res.to + ' (' + res.days + ' days' + (res.full_year ? '' : '; less than a year, so the yearly figures are scaled up and lean towards the season these days were in') + '), region ' + res.region +
     ', at each tariff\\'s rates today. Agile and Tracker change daily and are priced at the last 30 days\\' average. ' +
     (res.battery ? 'Battery ' + res.battery.capacity_kwh + ' kWh at ' + res.battery.charge_kw + ' kW. ' : 'Set your battery to see costs with it shifting use. ') +

@@ -116,6 +116,10 @@ def test_compare_ranks_and_pairs_exports() -> None:
     s = r["suggestion"]
     assert s["import_name"] == "Cosy" and s["export_name"] == "Outgoing"  # Flux is cheaper to buy but its export is poor
     assert s["saving_pounds"] > 0 and s["already_best"] is False
+    parts = s["parts"]  # where the saving comes from; the parts add up to it
+    assert sum(parts.values()) == s["saving_pounds"]
+    assert parts["standing_charge"] == 0 and parts["export"] == 0 and parts["battery_model"] > 0
+    assert s["without_battery"]["saving_pounds"] == s["saving_pounds"] - parts["battery_model"]
 
 
 @pytest.fixture

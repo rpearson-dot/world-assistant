@@ -4,6 +4,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.78.0] - 2026-11-29
+
+### Added
+
+- **Energy flow (Energy → Energy flow):** where the house's energy came from (solar, battery, grid) and where it went
+  (house, car, heat pump, battery, export), drawn as a flow over a day, week, month or three months, from the hourly
+  statistics Home Assistant keeps. You pick the statistic for each part on the page (any left blank is worked out or left
+  out). Solar serves the house first, then the battery, then export; the car and heat pump take their share of every
+  source. The hourly figures are kept (`energy_hour`) for the tariff comparison. New `energy_flow` assistant tool.
+- **The tariff suggestion says where its saving comes from:** unit rates, standing charge, export and the battery model,
+  adding up to the saving, and what the saving is without the battery model. The `best_tariff` tool and the Tariffs page
+  show it. The battery model treats your grid readings as the house's need and lets the battery cover any of it (the car
+  too), which may count your battery's existing shifting twice, so this is what shows how much of a move to a single long
+  cheap window rests on it.
+
 ## [0.77.1] - 2026-11-28
 
 ### Fixed

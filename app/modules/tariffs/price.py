@@ -199,8 +199,13 @@ def compare(imports: list[dict[str, Any]], exports: list[dict[str, Any]], tariff
                      "rank_year_pounds": round((total if moved is None else min(total, moved)) * scale / 100, 0)})  # fmt: skip
     imp = sorted((r for r in rows if r["direction"] == "import"), key=lambda r: r["rank_year_pounds"])
     exp = sorted((r for r in rows if r["direction"] == "export"), key=lambda r: r["rank_year_pounds"])
+    sug = suggest(imp, exp, current)
+    if sug and battery:  # the same choice with the battery model left out: what the readings alone say
+        plain = suggest(imp, exp, current, "year_pounds")
+        if plain:
+            sug["without_battery"] = {k: plain.get(k) for k in ("import_name", "export_name", "saving_pounds", "already_best")}
     return {"days": days, "full_year": days >= 360, "import": imp, "export": exp, "battery": battery or None,
-            "suggestion": suggest(imp, exp, current)}  # fmt: skip
+            "suggestion": sug}  # fmt: skip
 
 
 def _fits(imp: dict[str, Any], exp: dict[str, Any] | None) -> bool:
@@ -212,15 +217,16 @@ def _fits(imp: dict[str, Any], exp: dict[str, Any] | None) -> bool:
     return True
 
 
-def suggest(imp: list[dict[str, Any]], exp: list[dict[str, Any]], current: str | None) -> dict[str, Any] | None:
-    """The cheapest import and export together (a year), against what you are on now."""
+def suggest(imp: list[dict[str, Any]], exp: list[dict[str, Any]], current: str | None, key: str = "rank_year_pounds") -> dict[str, Any] | None:
+    """The cheapest import and export together (a year), against what you are on now. `key` is the cost used: the
+    ranking one (battery shifting where it helps) or `year_pounds`, the plain replay of the readings."""
     combos = []
     for i in imp:
         fits = [e for e in exp if _fits(i, e)]
         if not fits and i.get("pairs_with"):
             continue  # a paired import without its export priced: cannot judge
         e = fits[0] if fits else None
-        combos.append((i["rank_year_pounds"] + (e["rank_year_pounds"] if e else 0.0), i, e))
+        combos.append((i[key] + (e[key] if e else 0.0), i, e))
     if not combos:
         return None
     combos.sort(key=lambda c: c[0])
@@ -232,4 +238,18 @@ def suggest(imp: list[dict[str, Any]], exp: list[dict[str, Any]], current: str |
     if now_c:
         out |= {"now_year_pounds": round(now_c[0]), "saving_pounds": round(now_c[0] - best[0]),
                 "already_best": now_c[1] is best[1]}  # fmt: skip
+        if key == "rank_year_pounds" and now_c[1] is not best[1]:
+            out["parts"] = _parts(now_c[1], now_c[2], best[1], best[2], out["saving_pounds"])
     return out
+
+
+def _parts(now_i: dict[str, Any], now_e: dict[str, Any] | None, new_i: dict[str, Any], new_e: dict[str, Any] | None,
+           saving: int) -> dict[str, Any]:
+    """Where a saving comes from: the unit rates, the standing charge, what export earns, and what the battery model
+    adds (the rest). Whole pounds a year; they add up to the saving."""
+    scale = now_i["year_pounds"] / now_i["period_pounds"] if now_i["period_pounds"] else 0.0
+    units = round((now_i["units_pounds"] - new_i["units_pounds"]) * scale)
+    standing = round((now_i["standing_pounds"] - new_i["standing_pounds"]) * scale)
+    export = round((now_e["year_pounds"] if now_e else 0.0) - (new_e["year_pounds"] if new_e else 0.0))
+    return {"unit_rates": units, "standing_charge": standing, "export": export,
+            "battery_model": saving - units - standing - export}
