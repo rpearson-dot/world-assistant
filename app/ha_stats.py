@@ -134,11 +134,11 @@ def temperature_sensors_from(
         except (TypeError, ValueError):
             c = None
         age = None
-        if st.get("last_updated"):
-            age = round(
-                (now - datetime.fromisoformat(str(st["last_updated"]))).total_seconds() / 60, 1
-            )
+        seen = st.get("last_reported") or st.get("last_updated")  # a steady reading still counts as fresh
+        if seen:
+            age = round((now - datetime.fromisoformat(str(seen))).total_seconds() / 60, 1)
         out.append({"entity": eid, "name": a.get("friendly_name") or eid, "c": c, "age_min": age,
+                    "device_id": reg.get("device_id") or "",
                     "area": ar.get("name") or "", "floor": fl.get("name") or "", "level": fl.get("level")})  # fmt: skip
     return sorted(
         out, key=lambda x: (x["level"] is None, x["level"] or 0, x["floor"], x["area"], x["name"])
@@ -207,9 +207,12 @@ async def radiators(engine: Any) -> dict[str, Any]:
     except HassError:
         floors = []
     valves = R.valves_from(got["states"], ents or [], devs or [], areas or [], floors or [])
-    sensors = temperature_sensors_from(
-        got["states"], ents or [], devs or [], areas or [], floors or []
-    )
+    valve_devices = {v["device_id"] for v in valves if v["device_id"]}
+    sensors = [  # a valve's own sensor is marked: it measures beside the radiator and reads warm
+        {**s, "valve": bool(s.get("device_id") and s["device_id"] in valve_devices)}
+        for s in temperature_sensors_from(got["states"], ents or [], devs or [], areas or [], floors or [])
+    ]
+    sensors += R.thermostat_readings(got["states"], ents or [], devs or [], areas or [])
     return {"valves": valves, "sensors": sensors}
 
 

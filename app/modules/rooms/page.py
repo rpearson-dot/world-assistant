@@ -68,6 +68,14 @@ function draw(rs, vmap) {
     row.append(lt, la, lb, save, note);
     row.append(el('span', r.devices.length ? r.devices.join(', ') : 'no air conditioners or thermostats', 'dv'));
     sec.append(row);
+    const rv = vmap[r.area_id];
+    if (rv) {
+      const src = rv.sources || [], only = src.length && src.every(x => x.valve);
+      const t = el('div', null, 'dv small');
+      t.textContent = rv.room_c == null ? '  Room temperature: none. This room has no temperature sensor, so its valves are left alone.'
+        : '  Room temperature: ' + rv.room_c + ' °C from ' + src.map(x => x.name).join(', ') + (only ? ' (the valve itself, which reads warm; a sensor in the room would be better)' : '');
+      sec.append(t);
+    }
     for (const v of (vmap[r.area_id] || {}).valves || []) {
       const line = el('div', null, 'dv small');
       const bits = [v.name + ': ' + (v.current_c != null ? 'reads ' + v.current_c + ' °C' : 'no reading') + (v.target_c != null ? ', set to ' + v.target_c + ' °C' : '')];

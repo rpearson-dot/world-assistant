@@ -14,6 +14,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 - Bikes: a reminder that only the calendar asks for (the weekly tyre pressure check, sealant, a yearly service; not brake fluid, which ages unridden and still reminds) now waits until the bike has been ridden since the last one. A bike that has not been ridden, or a wheel that is not fitted to a bike, is no longer reminded about. Reminders that wear by distance or hours are unchanged.
 
+- Rooms: a room's temperature now counts the Nest and the air conditioners, not just Home Assistant sensors, and the Rooms page shows each room's temperature and where it comes from. A radiator valve's own temperature sensor is used only when the room has no other (it reads warm), and says so. A valve whose climate entity has no reading shows its sensor's.
+
 ### Added
 - Trains: a board shows the station notices National Rail sends (engineering work, lift outages, disruption) with their "More details" link, and says why there are no departures when it has a notice. Lift outages also appear in the "Lifts and step-free access" card for National Rail stations.
 

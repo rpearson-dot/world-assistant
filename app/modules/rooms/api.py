@@ -128,16 +128,22 @@ async def preview(engine: Any, cfg: dict[str, Any]) -> list[dict[str, Any]]:
         room = rs.get(area_id)
         if room is None:
             continue
-        room_c = R.room_temp(
-            [s for s in data["sensors"] if s["area"] == room["name"]], float(cfg["stale_min"])
-        )
+        here = [s for s in data["sensors"] if s["area"] == room["name"]]
+        real = [s for s in here if not s.get("valve")]
+        # the room's own sensors; only when it has none, the valves' own (they read warm, but it is something)
+        used = real or [s for s in here if s.get("valve")]
+        room_c = R.room_temp(used, float(cfg["stale_min"]))
+        sources = [{"name": s["name"], "c": s["c"], "valve": bool(s.get("valve"))} for s in used if s.get("c") is not None]
+        own = {s["device_id"]: s for s in here if s.get("valve") and s.get("c") is not None}
         valves = []
         for v in vs:
+            if v["current_c"] is None and v.get("device_id") in own:  # the valve's climate has no reading: its sensor has
+                v = {**v, "current_c": own[v["device_id"]]["c"]}
             at = last.get(v["entity"])
             since = (now - at).total_seconds() / 60 if at else None
             want, why = R.desired(room_c, room["target_c"], v, since, cfg)
             valves.append({**v, "want_c": want, "why": why})
-        out.append({"area_id": area_id, "name": room["name"], "floor": room["floor"], "room_c": room_c,
+        out.append({"area_id": area_id, "name": room["name"], "floor": room["floor"], "room_c": room_c, "sources": sources,
                     "target_c": room["target_c"], "valves": valves})  # fmt: skip
     return out
 
