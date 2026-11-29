@@ -4,6 +4,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.81.2] - 2026-11-29
+
+### Fixed
+- Trains: adding a TfL board no longer needs a TfL line id. With none given, the station's live predictions are used. The field is now optional.
+- Trains: Find searches National Rail and TfL together and each result carries its own source, so there is no Source dropdown to set. National Rail results come back as three-letter codes (e.g. SNL), by name.
+
+- Trains: asking for "Waterloo" no longer silently reads the Tube stop and reports no trains. National Rail's "London Waterloo" and the Tube's "Waterloo" count as the same name, so it asks which you mean (as it already did for Victoria).
+
+- Bikes: a reminder that only the calendar asks for (the weekly tyre pressure check, sealant, a yearly service; not brake fluid, which ages unridden and still reminds) now waits until the bike has been ridden since the last one. A bike that has not been ridden, or a wheel that is not fitted to a bike, is no longer reminded about. Reminders that wear by distance or hours are unchanged.
+
+- Rooms: a room's temperature now counts the Nest and the air conditioners, not just Home Assistant sensors, and the Rooms page shows each room's temperature and where it comes from. A radiator valve's own temperature sensor is used only when the room has no other (it reads warm), and says so. A valve whose climate entity has no reading shows its sensor's.
+
+### Added
+- Trains: a board shows the station notices National Rail sends (engineering work, lift outages, disruption) with their "More details" link, and says why there are no departures when it has a notice. Lift outages also appear in the "Lifts and step-free access" card for National Rail stations.
+
 ## [0.81.1] - 2026-11-29
 
 ### Fixed

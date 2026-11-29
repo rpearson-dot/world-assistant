@@ -82,3 +82,24 @@ def test_lagging_rooms():
         {"name": "C", "room_c": None, "target_c": 20.0},
     ]
     assert R.lagging(rooms) == ["A"]
+
+
+def test_the_nest_and_air_conditioners_count_as_room_sensors_but_not_valves():
+    states = [
+        {"entity_id": "climate.wa_nest_x", "state": "heat", "last_updated": "2026-11-30T09:00:00+00:00",
+         "last_reported": NOW.isoformat(), "attributes": {"friendly_name": "Living Room", "current_temperature": 20.3}},
+        {"entity_id": "climate.trv_a", "state": "heat", "last_updated": NOW.isoformat(),
+         "attributes": {"current_temperature": 24.0}},
+        {"entity_id": "climate.wa_dead", "state": "heat", "last_updated": NOW.isoformat(), "attributes": {}},
+    ]  # fmt: skip
+    ents = [{"entity_id": "climate.wa_nest_x", "device_id": "n", "unique_id": "wa_nest_x_climate"},
+            {"entity_id": "climate.trv_a", "unique_id": "zwave_1"},
+            {"entity_id": "climate.wa_dead", "unique_id": "wa_dead_climate"}]  # fmt: skip
+    got = R.thermostat_readings(states, ents, [{"id": "n", "area_id": "lr"}], [{"area_id": "lr", "name": "Living Room"}], NOW)
+    assert [(g["entity"], g["c"], g["area"], g["age_min"]) for g in got] == [("climate.wa_nest_x", 20.3, "Living Room", 0.0)]
+
+
+def test_a_valves_own_device_is_named_so_its_sensor_can_be_left_out():
+    states = [{"entity_id": "climate.trv_a", "state": "heat", "last_updated": NOW.isoformat(), "attributes": {}}]
+    ents = [{"entity_id": "climate.trv_a", "device_id": "d9", "unique_id": "zwave_1"}]
+    assert R.valves_from(states, ents, [], [], [], NOW)[0]["device_id"] == "d9"

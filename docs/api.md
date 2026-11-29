@@ -686,7 +686,7 @@ pages themselves hold no data: each one calls these endpoints.
 | PUT | `/v1/tfl/boards/{board_id}` | Put Board |
 | GET | `/v1/tfl/boards/{board_id}/departures` | Departures |
 | GET | `/v1/tfl/lines/status` | Lines Status |
-| GET | `/v1/tfl/stations` | Find a station or stop id by name (tfl), or a three-letter station code (nationalrail). |
+| GET | `/v1/tfl/stations` | Find a station or stop by name. `source` tfl gives TfL stop ids, nationalrail gives three-letter station codes, any searches both and says which source each result belongs to (a station on both is listed once, as National Rail). Every result has "source" so a board can be saved without choosing it by hand. |
 
 ## trips
 

@@ -201,6 +201,27 @@ def test_due_at_90_percent_or_300_km_left_and_coming_from_75() -> None:
     assert s["state"] == "due" and s["measures"]["hours"]["left"] == 9
 
 
+def test_calendar_only_reminders_wait_until_the_bike_has_been_ridden_since() -> None:
+    placer = W.Placer([fit("part", 4, 0, bike=1), fit("part", 5, 0, bike=2), fit("part", 6, 0, set_id=7),
+                       fit("set", 7, 0)])  # fmt: skip
+    rides = [ride("a", 1, 1, 20)]  # bike 1 ridden on day 1; bike 2 never; wheel set 7 is not on any bike
+    now = T0 + timedelta(days=30)
+    for pid, ridden in ((4, True), (5, False), (6, False)):
+        check = {"id": pid, "kind": "tyre_check", "details": {"every_days": 7}}
+        wear = W.quiet_if_unused(W.state(check, W.Use(), T0, now), check, rides, placer, T0)
+        assert (wear["state"] == "due") is ridden
+        assert wear.get("idle") is (None if ridden else True)
+    check = {"id": 4, "kind": "tyre_check", "details": {"every_days": 7}}  # done on day 3: no ride since
+    wear = W.quiet_if_unused(W.state(check, W.Use(), T0 + timedelta(days=3), now), check, rides, placer, T0 + timedelta(days=3))
+    assert wear["state"] == "ok" and wear["idle"] is True
+    fluid = {"id": 5, "kind": "brake_fluid"}  # bike 2 was never ridden, but the fluid still ages
+    old = W.quiet_if_unused(W.state(fluid, W.Use(), T0, T0 + timedelta(days=400)), fluid, rides, placer, T0)
+    assert old["state"] == "due" and "idle" not in old
+    chain = {"id": 4, "kind": "chain", "life": {"km": 3500}}  # wear by distance is never muted
+    worn = W.quiet_if_unused(W.state(chain, W.Use(wear_km=3300), T0, now), chain, [], placer, T0)
+    assert worn["state"] == "due" and "idle" not in worn
+
+
 def test_the_count_starts_at_the_last_reset() -> None:
     part = {"id": 1, "fitted_at": T0}
     services = [{"part_id": 1, "at": T0 + timedelta(days=5), "resets": True},

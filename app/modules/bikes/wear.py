@@ -176,6 +176,33 @@ def state(part: dict[str, Any], use: Use, since: datetime | None, now: datetime,
             "since": since.isoformat() if since else None}  # fmt: skip
 
 
+AGES_UNUSED = {"brake_fluid"}  # takes in water with the years whether or not the bike is ridden: always reminded
+
+
+def ridden_since(part: dict[str, Any], rides: list[dict[str, Any]], placer: Placer,
+                 since: datetime | None) -> bool:
+    """Whether the bike this part is on (for a wheel's parts: while that wheel was on it) has been ridden since `since`,
+    indoors or out. A part on the shelf or on a wheel that is not fitted has not been."""
+    return any(
+        r.get("bike_id") is not None
+        and (since is None or r["started"] >= since)
+        and placer.bike_of_part(part["id"], r["started"]) == r["bike_id"]
+        for r in rides
+    )
+
+
+def quiet_if_unused(wear: dict[str, Any], part: dict[str, Any], rides: list[dict[str, Any]], placer: Placer,
+                    since: datetime | None) -> dict[str, Any]:  # fmt: skip
+    """A reminder that only the calendar is asking for (a weekly tyre check, sealant, a yearly service: no distance or
+    hours in its life) waits until the bike has been ridden since the last one: nothing has been used, so there is
+    nothing to check. The share stays, and shows `idle`, so the page can say why; the due list and the notifications
+    leave it out. Reminders that wear by use are unaffected."""
+    if wear["state"] in ("due", "coming") and set(wear["measures"]) == {"days"} \
+            and part["kind"] not in AGES_UNUSED and not ridden_since(part, rides, placer, since):  # fmt: skip
+        return {**wear, "state": "ok", "idle": True}
+    return wear
+
+
 def battery_health(part: dict[str, Any], services: list[dict[str, Any]], rides: list[dict[str, Any]],
                    placer: Placer, worn_share: float = 0.2) -> dict[str, Any]:  # fmt: skip
     """A labelled battery's charges, and its hours per full charge over time, from each charge that was logged with the

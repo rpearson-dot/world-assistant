@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 import pytest
 
-from app.modules.nr.sources.rail.rdm import RailError, RdmClient, parse_services
+from app.modules.nr.sources.rail.rdm import RailError, RdmClient, parse_notices, parse_services
 
 NOW = datetime(2026, 10, 20, 6, 50, tzinfo=UTC)  # 07:50 UK time (BST)
 
@@ -131,3 +131,18 @@ async def test_rows_are_capped_and_error_reason_is_reported() -> None:
         with pytest.raises(RailError, match="HTTP 500: numRows must be between 1 and 10"):
             await c.departures("SNL", 20)
     assert seen[0].url.params["numRows"] == "10"
+
+
+def test_notices_keep_text_link_and_lift_flag() -> None:
+    data = {"nrccMessages": [
+        {"Value": "No services today due to engineering work. <A href=\"https://nationalrail.co.uk/x\">More details</A>"},
+        {"Value": "The lifts between platforms 1/2 and the rest of the station are out of order.&nbsp;"},
+        {"Value": "<script>alert(1)</script>", "x": 1}, 7],
+        "areServicesAvailable": False}  # fmt: skip
+    r = parse_notices(data)
+    a, b, c = r["notices"]
+    assert a["text"].startswith("No services today due to engineering work.") and a["url"] == "https://nationalrail.co.uk/x"
+    assert not a["lift"] and b["lift"] and b["url"] is None and "&nbsp;" not in b["text"]
+    assert "<" not in c["text"]
+    assert r["services_available"] is False
+    assert parse_notices({}) == {"notices": [], "services_available": True}

@@ -174,3 +174,25 @@ def parse_services(
             cause=cause if isinstance(cause, str) and cause else None,
         ))  # fmt: skip
     return out
+
+
+_TAG = re.compile(r"<[^>]+>")
+_HREF = re.compile(r"""href\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
+_LIFT = re.compile(r"\b(lifts?|step[- ]free|escalators?)\b", re.IGNORECASE)
+
+
+def parse_notices(data: dict[str, Any]) -> dict[str, Any]:
+    """The station-wide messages on a departure board (engineering work, lift outages, disruption) as plain text,
+    each with its "more details" link when there is one, and whether the board says any services are running.
+    National Rail sends these as small HTML fragments; only the text and an https link are kept."""
+    data = _lower(data)
+    out: list[dict[str, Any]] = []
+    for m in data.get("nrccmessages") or []:
+        raw = m.get("value") if isinstance(m, dict) else m
+        if not isinstance(raw, str):
+            continue
+        link = next((u for u in _HREF.findall(raw) if u.startswith("https://")), None)
+        body = " ".join(_TAG.sub(" ", raw).replace("&nbsp;", " ").replace("&amp;", "&").split())
+        if body:
+            out.append({"text": body, "url": link, "lift": bool(_LIFT.search(body))})
+    return {"notices": out, "services_available": data.get("areservicesavailable") is not False}

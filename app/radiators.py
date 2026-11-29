@@ -60,12 +60,46 @@ def valves_from(
                 return None
 
         out.append({"entity": eid, "name": a.get("friendly_name") or eid, "state": st.get("state"),
-                    "area_id": area_id or "", "area": ar.get("name") or "", "floor": fl.get("name") or "",
+                    "device_id": reg.get("device_id") or "", "area_id": area_id or "", "area": ar.get("name") or "", "floor": fl.get("name") or "",
                     "current_c": num(a.get("current_temperature")), "target_c": num(a.get("temperature")),
                     "action": a.get("hvac_action"), "min_c": num(a.get("min_temp")), "max_c": num(a.get("max_temp")),
                     "battery_pct": b.level if b else None, "battery_low": bool(b and (b.low or (b.level is not None and b.level <= 10))),
                     "age_min": age})  # fmt: skip
     return sorted(out, key=lambda v: (v["floor"], v["area"], v["name"]))
+
+
+def thermostat_readings(
+    states: list[dict[str, Any]],
+    entities: list[dict[str, Any]],
+    devices: list[dict[str, Any]],
+    areas: list[dict[str, Any]],
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """The room temperatures World Assistant's own climate entities report (the Nest, the air conditioners): each
+    {entity, name, c, age_min, area}. They are left out of the valves, so they are read here as room sensors. Pure."""
+    now = now or datetime.now(UTC)
+    ent = {e["entity_id"]: e for e in entities}
+    dev = {d["id"]: d for d in devices}
+    area = {a["area_id"]: a for a in areas}
+    out = []
+    for st in states:
+        eid = st.get("entity_id", "")
+        reg = ent.get(eid) or {}
+        if not eid.startswith("climate.") or reg.get("disabled_by"):
+            continue
+        if not str(reg.get("unique_id") or "").startswith("wa_"):
+            continue
+        a = st.get("attributes") or {}
+        try:
+            c = round(float(a.get("current_temperature")), 1)
+        except (TypeError, ValueError):
+            continue
+        area_id = reg.get("area_id") or (dev.get(reg.get("device_id")) or {}).get("area_id")
+        seen = st.get("last_reported") or st.get("last_updated")
+        age = round((now - datetime.fromisoformat(str(seen))).total_seconds() / 60, 1) if seen else None
+        out.append({"entity": eid, "name": a.get("friendly_name") or eid, "c": c, "age_min": age,
+                    "area": (area.get(area_id) or {}).get("name") or ""})  # fmt: skip
+    return out
 
 
 def room_temp(readings: list[dict[str, Any]], stale_min: float = 60.0) -> float | None:
