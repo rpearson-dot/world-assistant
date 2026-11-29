@@ -300,7 +300,8 @@ BUILTIN: tuple[Module, ...] = (
            provides={"assistant.tools": "app.modules.airstage.tools:TOOLS", "startup": "app.modules.airstage.ha:startup",
                      "shutdown": "app.modules.airstage.ha:shutdown",
                      "planner.loads": "app.modules.airstage.loads:provider",
-                     "house.temps": "app.modules.airstage.loads:house_temps"}),
+                     "house.temps": "app.modules.airstage.loads:house_temps",
+                     "ha.entities": "app.modules.airstage.ha:entities", "ha.resend": "app.modules.airstage.ha:resend"}),
     Module("nest", "Nest thermostat", "Your Nest's room temperature, humidity, target and whether it is calling for "
            "heat, read through Google's Smart Device Management API and kept — read-only, for the heating picture",
            category="home", keys=("nest_project_id", "nest_client_id", "nest_client_secret", "nest_refresh_token"),

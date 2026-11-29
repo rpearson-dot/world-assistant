@@ -263,6 +263,7 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
   in Home Assistant is changed, and no password or key is kept.</p>
   <div class="row"><button id="disc" class="primary" type="button">Find my setup</button><span id="discmsg" class="dim"></span></div>
   <ul id="checks" class="checks-list"></ul>
+  <div class="row" id="resendbox" hidden><button id="resendgo" type="button">Send again</button><span id="resendmsg" class="dim"></span></div>
   <div class="row" id="leftbox" hidden><button id="leftgo" type="button">Remove leftovers</button><span id="leftmsg" class="dim"></span></div>
   <details id="discmore"><summary>What was found</summary><div id="found" class="dim"></div></details>
   <div id="zonebox" hidden><h3>Zones and places</h3>
@@ -306,10 +307,6 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
   already have), instead of pasting them into the raw editor:</p>
   <pre class="yaml" id="lovelace"></pre><button id="copylove" type="button">Copy</button>
 </details>
-<div class="card"><h2>Air conditioning in Home Assistant</h2>
-  <p class="dim">Each air conditioner is sent to Home Assistant over MQTT as a climate entity you can control there. This says whether that is working.</p>
-  <div id="acstate" class="small">Loading...</div>
-  <div class="row" style="margin-top:8px"><button id="acsend" type="button">Send to Home Assistant now</button></div></div>
 <ol class="steps">
 <li class="card"><h2>Connect the broker</h2><p id="mq" class="dim">Loading...</p></li>
 <li class="card"><h2>Add the packages</h2>
@@ -424,20 +421,7 @@ function broker(m) {
   else s += ' Waiting for the first publish (every few minutes).';
   return s + ' Sensors appear by themselves; there is nothing else to install.';
 }
-async function acState() {
-  const b = $('acstate'), mk = t => { const d = document.createElement('div'); d.textContent = t; return d; };
-  try {
-    const r = await fetch('/v1/airstage/ha', { headers: hdr() });
-    if (!r.ok) { b.textContent = r.status === 404 ? 'The Air conditioning module is not turned on.' : 'Request failed: ' + r.status; return; }
-    const j = await r.json(); b.replaceChildren();
-    b.append(mk(j.mqtt_active ? 'MQTT broker: set up.' : 'MQTT broker: not set up (Settings, MQTT). Nothing can be sent.'));
-    b.append(mk(j.last ? (j.last.ok ? 'Last sent ' : 'Last attempt failed ') + new Date(j.last.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (j.last.ok ? ': ' + j.last.units + ' units.' : ': ' + j.last.error) : 'Nothing sent yet.'));
-    b.append(mk('Look for: ' + j.units.map(u => u.entity).join(', ')));
-  } catch (e) { b.textContent = e.message; }
-}
-$('acsend').onclick = async () => { try { await fetch('/v1/airstage/ha/publish', { method: 'POST', headers: hdr() }); } catch (e) {} acState(); };
 async function load() {
-  acState();
   $('msg').textContent = '';
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   const r = await fetch('/v1/ha/setup', { headers: hdr() });
@@ -529,6 +513,7 @@ function showInventory(inv, fresh) {
   if (inv.base_url && !baseTyped) $('base').value = inv.base_url;  // the address Home Assistant already uses
   const left = (inv.wa_sensors || {}).leftover || [];
   $('leftbox').hidden = !left.length;
+  $('resendbox').hidden = !(inv.checks || []).some(c => c.resend);
   $('leftmsg').textContent = left.length ? left.length + ' sensor' + (left.length === 1 ? '' : 's') + ' World Assistant no longer provides' : '';
   if (data) {
     renderNames(null);
@@ -649,6 +634,12 @@ $('copylove').onclick = () => copyText($('lovelace').textContent).then(() => $('
 
 $('go').onclick = load;
 $('base').oninput = () => { baseTyped = true; secrets(); };
+$('resendgo').onclick = async () => {
+  $('resendmsg').textContent = 'Sending…';
+  try { const r = await fetch('/v1/ha/resend', { method: 'POST', headers: hdr() }), d = await r.json();
+    $('resendmsg').textContent = r.ok ? 'Sent: ' + d.sent.join(', ') + '. Run Find my setup again in a minute.' : (d.detail || r.status); }
+  catch (e) { $('resendmsg').textContent = e.message; }
+};
 $('leftgo').onclick = async () => {
   const n = ((lastInv && lastInv.wa_sensors) || {}).leftover || [];
   if (!confirm('Remove ' + n.length + ' sensors World Assistant no longer provides from Home Assistant?')) return;

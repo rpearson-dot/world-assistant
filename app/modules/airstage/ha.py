@@ -208,3 +208,30 @@ async def startup(app: Any) -> None:
 
 async def shutdown() -> None:
     await LISTENER.stop()
+
+
+async def entities(engine: Any) -> list[dict[str, str]]:
+    """The climate entities the units should have in Home Assistant, with when they were last sent (`ha.entities`)."""
+    from sqlalchemy import text
+
+    from app.modules.airstage import api
+
+    async with engine.connect() as conn:
+        us = await api.units(conn)
+        v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": STATUS_KEY})).scalar()
+    last = json.loads(v) if isinstance(v, str) else v
+    note = ""
+    if last and last.get("at"):
+        note = ("Last sent " if last.get("ok") else "Last attempt failed ") + str(last["at"])[11:16] + (
+            "." if last.get("ok") else f": {last.get('error', '')}"
+        )
+    return [{"entity_id": f"climate.wa_aircon_{u['id']}", "group": "Air conditioners", "note": note} for u in us]
+
+
+async def resend(engine: Any) -> None:
+    """Send every unit to Home Assistant now, from the latest readings (`ha.resend`)."""
+    from app.modules.airstage import api
+
+    async with engine.connect() as conn:
+        us, last = await api.units(conn), await api.latest(conn)
+    await publish(engine, us, {k: v["state"] for k, v in last.items() if v.get("state")})
