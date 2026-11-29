@@ -344,7 +344,7 @@ BUILTIN: tuple[Module, ...] = (
            provides={"assistant.tools": "app.modules.solar.tools:TOOLS"}),
     Module("sunsynk", "Inverter (Sunsynk / Deye)", "Your Sunsynk or Deye hybrid inverter read through the Sunsynk (or "
            "Inteless) cloud: solar, house use, grid and battery power and today's energy, kept and sent to Home Assistant; reads its charge and discharge windows and can move them when you allow it",
-           category="energy", keys=("sunsynk_email", "sunsynk_password"), jobs=("sunsynk_sync",), sdk=3,
+           category="energy", keys=("sunsynk_email", "sunsynk_password", "sunsynk_serial"), jobs=("sunsynk_sync",), sdk=3,
            tabs=(("energy", "sunsynk", "/sunsynk", "Inverter"),), link="https://www.sunsynk.net",
            note="Through the cloud, read about every five minutes; the inverter must be connected to it by its Wi-Fi stick. Window changes are shadow (recorded, not sent) until the mode is set to Act",
            routers=("app.modules.sunsynk.api:router", "app.modules.sunsynk.page:page_router"),

@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Changed
+
+- **The inverter's serial number is now a key.** It is `sunsynk_serial` on the Keys page, next to the Sunsynk email and
+  password, instead of a box on the Inverter page. Several serials can be separated by commas. The page keeps only the
+  cloud, the mode and the power limit.
+
 ### Added
 
 - **Connect Nest from its page.** Enter the Device Access project ID and the OAuth client ID and secret, open the Google

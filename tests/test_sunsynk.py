@@ -132,3 +132,10 @@ def test_shadow_mode_checks_and_records_but_never_sends(monkeypatch) -> None:
     req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=engine)))
     out = asyncio.run(A.put_slots(req, A.SlotsIn(slots=[A.SlotChange(n=2, target_soc=90)], send=True)))
     assert out["sent"] is False and sent == [] and out["updates"] == {"cap2": 90} and "shadow" in rec[-1]
+
+
+def test_serials_come_from_the_key(monkeypatch):
+    monkeypatch.setattr(api, "read_secret", lambda k: "2305012345, 2305099999 bad!" if k == "sunsynk_serial" else "")
+    assert api.serials_from_key() == ["2305012345", "2305099999"]
+    monkeypatch.setattr(api, "read_secret", lambda k: "")
+    assert api.serials_from_key() == []

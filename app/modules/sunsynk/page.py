@@ -31,7 +31,7 @@ PAGE = """<!doctype html>
 <p id="msg" class="err"></p>
 <div class="card" id="none" hidden><div class="say">The inverter isn't connected yet.</div>
   <p class="dim small">Put the Sunsynk (or Inteless, for a Deye) account email and password on the Keys page
-  (<code>sunsynk_email</code>, <code>sunsynk_password</code>), then enter the inverter's serial number below.</p></div>
+  (<code>sunsynk_email</code>, <code>sunsynk_password</code>) along with the inverter's serial number (<code>sunsynk_serial</code>, from the Sunsynk app or the inverter's label).</p></div>
 <section id="view" hidden>
 <div class="card"><div id="say" class="say"></div><div id="tiles" class="tiles"></div>
   <p class="dim small" id="note"></p></div>
@@ -59,7 +59,6 @@ PAGE = """<!doctype html>
   <p class="dim small">World Assistant reads from the cloud about every five minutes. It changes nothing on the inverter unless you
   set the mode to <b>Act</b> and press Send on a slot change above.</p>
   <div class="row seg"><label>Cloud <select id="srv"><option value="sunsynk">Sunsynk</option><option value="inteless">Inteless (Deye)</option></select></label>
-    <label>Serial number <input id="sn" maxlength="24" placeholder="2305012345" style="width:12em"></label>
     <label>Changes to the windows <select id="mode"><option value="shadow">Shadow (record only)</option><option value="act">Act (send to the inverter)</option></select></label>
     <label>Most power per slot (W) <input id="maxw" type="number" min="500" max="30000" step="100" style="width:6em" value="5000"></label>
     <button id="save" type="button">Save</button><button id="now" type="button">Read now</button></div>
@@ -151,7 +150,7 @@ async function load() {
   msg.textContent = '';
   try {
     data = await api('/v1/sunsynk');
-    $('srv').value = data.settings.server; $('mode').value = data.settings.mode || 'shadow'; $('maxw').value = data.settings.max_power_w || 5000; if (!$('sn').value) $('sn').value = (data.settings.serials || [])[0] || '';
+    $('srv').value = data.settings.server; $('mode').value = data.settings.mode || 'shadow'; $('maxw').value = data.settings.max_power_w || 5000;
     const have = data.units.length > 0;
     $('none').hidden = have || data.configured; $('view').hidden = !have;
     if (!have) { if (data.configured) msg.textContent = 'Connected, but no reading yet: the first one comes within five minutes.'; return; }
@@ -169,7 +168,7 @@ async function load() {
   } catch (e) { msg.textContent = e.message; }
 }
 $('save').onclick = async () => {
-  try { await api('/v1/sunsynk/settings', { method: 'PUT', body: JSON.stringify({ server: $('srv').value, serials: [$('sn').value], mode: $('mode').value, max_power_w: +$('maxw').value || 5000 }) });
+  try { await api('/v1/sunsynk/settings', { method: 'PUT', body: JSON.stringify({ server: $('srv').value, mode: $('mode').value, max_power_w: +$('maxw').value || 5000 }) });
     $('smsg').textContent = 'Saved. Press Read now, or wait up to five minutes.'; load(); } catch (e) { $('smsg').textContent = e.message; }
 };
 $('now').onclick = async () => {
