@@ -11,6 +11,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 - **Car commands (Climate on, Start charge, Lock) failed with "JSONDecodeError: Expecting value".** The car's stored
   topic prefix is a plain text value, and the lookup tried to read it as JSON text. It now reads either, so the
   commands reach the car.
+- **The "grid" legend on the Energy flow charts no longer wraps** (its label dropped under its swatch). A page-wide
+  layout class called `grid` was being applied to it.
 - **"Find my setup" no longer says the Nest thermostat is missing when it is there.** Home Assistant lowercases entity
   ids, but the thermostat's device id has capital letters, so the check looked for an id that cannot exist. It now
   compares ignoring case and also finds the thermostat by its unique id.
