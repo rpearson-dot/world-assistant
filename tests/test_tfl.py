@@ -292,7 +292,7 @@ async def test_national_rail_find_returns_codes_not_tfl_ids(monkeypatch: pytest.
 
     monkeypatch.setattr(tfl, "default_ref", no_ref)
     hits = await tfl.find_stations(None, q="Stoneleigh", modes="x", source="nationalrail")  # type: ignore[arg-type]
-    assert hits == [{"id": "SNL", "name": "Stoneleigh (SNL)", "modes": ["national-rail"]}]
+    assert hits == [{"id": "SNL", "name": "Stoneleigh (SNL)", "modes": ["national-rail"], "source": "nationalrail"}]
     assert (await tfl.find_stations(None, q="snl", modes="x", source="nationalrail"))[0]["id"] == "SNL"  # type: ignore[arg-type]
     with pytest.raises(HTTPException):
         await tfl.find_stations(None, q="nowhere", modes="x", source="nationalrail")  # type: ignore[arg-type]
@@ -505,3 +505,16 @@ async def test_trains_tool_formats_and_asks_when_ambiguous(monkeypatch: pytest.M
     out2 = await T.trains(object(), {"board": "Victoria"})
     assert "which one" in out2["text"].lower() and "London Victoria (VIC)" in out2["text"]
     assert out2["data"]["needs_choice"] is True
+
+
+async def test_find_any_lists_both_sources_each_tagged(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tfl, "rail_stations_named", _fake_named)
+
+    async def no_ref(_request: Any) -> None:
+        return None
+
+    monkeypatch.setattr(tfl, "default_ref", no_ref)
+    monkeypatch.setattr(tfl, "_client", lambda _request: _FakeClient())
+    hits = await tfl.find_stations(None, q="stoneleigh", modes="x", source="any")  # type: ignore[arg-type]
+    assert hits[0]["source"] == "nationalrail" and hits[0]["id"] == "SNL"
+    assert all(h["source"] == "tfl" for h in hits[1:])

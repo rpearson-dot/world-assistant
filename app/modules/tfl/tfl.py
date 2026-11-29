@@ -110,24 +110,44 @@ async def find_stations(
     request: Request,
     q: str = Query(min_length=2, max_length=60),
     modes: str = Query("national-rail,tube,overground,dlr,elizabeth-line,bus"),
-    source: Literal["tfl", "nationalrail"] = Query("tfl"),
+    source: Literal["tfl", "nationalrail", "any"] = Query("tfl"),
 ) -> list[dict[str, Any]]:
-    """Find a station or stop id by name (tfl), or a three-letter station code (nationalrail)."""
+    """Find a station or stop by name. `source` tfl gives TfL stop ids, nationalrail gives three-letter station
+    codes, any searches both and says which source each result belongs to (a station on both is listed once, as
+    National Rail). Every result has "source" so a board can be saved without choosing it by hand."""
+    if source == "any":
+        rail = await _find_rail(request, q, quiet=True)
+        try:
+            async with _client(request) as c:
+                stops = await c.search_stops(q, _TFL_SEARCH_MODES)
+        except TflError:
+            stops = []  # National Rail may still answer
+        tfl_hits = [{"id": m.get("id"), "name": m.get("name"), "modes": m.get("modes"), "source": "tfl"}
+                    for m in stops if m.get("id")]  # fmt: skip
+        if not rail and not tfl_hits:
+            raise HTTPException(404, f"no station matches {q!r}")
+        return [*rail, *tfl_hits]
     if source == "nationalrail":
-        if re.fullmatch(r"[A-Za-z]{3}", q.strip()):  # a code typed in: no lookup needed
-            return [{"id": q.strip().upper(), "name": q.strip().upper(), "modes": ["national-rail"]}]
-        found = await rail_stations_named(request, q, await default_ref(request))
-        if not found:
-            raise HTTPException(
-                404, f"no National Rail station matches {q!r}. Try another spelling, or type the three-letter code"
-            )
-        return [{"id": f["crs"], "name": f"{f['name']} ({f['crs']})", "modes": ["national-rail"]} for f in found[:15]]
+        return await _find_rail(request, q)
     try:
         async with _client(request) as c:
             matches = await c.search_stops(q, modes)
     except TflError as exc:
         raise HTTPException(502, str(exc)) from exc
-    return [{"id": m.get("id"), "name": m.get("name"), "modes": m.get("modes")} for m in matches]
+    return [{"id": m.get("id"), "name": m.get("name"), "modes": m.get("modes"), "source": "tfl"} for m in matches]
+
+
+async def _find_rail(request: Request, q: str, quiet: bool = False) -> list[dict[str, Any]]:
+    if re.fullmatch(r"[A-Za-z]{3}", q.strip()):  # a code typed in: no lookup needed
+        code = q.strip().upper()
+        return [{"id": code, "name": code, "modes": ["national-rail"], "source": "nationalrail"}]
+    found = await rail_stations_named(request, q, await default_ref(request))
+    if not found and not quiet:
+        raise HTTPException(
+            404, f"no National Rail station matches {q!r}. Try another spelling, or type the three-letter code"
+        )
+    return [{"id": f["crs"], "name": f"{f['name']} ({f['crs']})", "modes": ["national-rail"], "source": "nationalrail"}
+            for f in found[:15]]
 
 
 @router.get("/lines/status")
@@ -429,9 +449,7 @@ PAGE = """<!doctype html>
   <div class="row"><input id="split" placeholder="1=To London, 2=From London" style="flex:1 1 260px">
   <button id="splitsave" type="button">Apply</button></div></div>
 <div class="card" data-setup><h2>Add a board</h2>
-  <div class="row"><label>Source<select id="src"><option value="tfl">TfL (London)</option>
-    <option value="nationalrail">National Rail (anywhere in GB)</option></select></label>
-    <label>Station<input id="q" placeholder="e.g. Worcester Park, or SNL for National Rail"></label>
+  <div class="row"><label>Station<input id="q" placeholder="e.g. Stoneleigh, Worcester Park, or a code such as SNL"></label>
     <button id="find" type="button" style="align-self:end">Find</button>
     <label>Pick<select id="hits"></select></label></div>
   <div class="row"><label>Name<input id="bname" placeholder="e.g. To Waterloo"></label>
@@ -544,14 +562,15 @@ $('splitsave').onclick = () => {
 };
 $('go').onclick = load;
 $('find').onclick = async () => {
-  try { const r = await api('GET', '/v1/tfl/stations?source=' + $('src').value + '&q=' + encodeURIComponent($('q').value));
-    $('hits').replaceChildren(...r.map(m => Object.assign(new Option(m.name + ' (' + (m.modes || []).join(', ') + ') ' + m.id, m.id), { title: (m.modes || []).join(',') }))); }
+  try { const r = await api('GET', '/v1/tfl/stations?source=any&q=' + encodeURIComponent($('q').value));
+    $('hits').replaceChildren(...r.map(m => Object.assign(new Option(m.name + ' (' + (m.modes || []).join(', ') + ') ' + m.id, m.id), { title: m.source }))); }
   catch (e) { msg.textContent = e.message; }
 };
 $('add').onclick = async () => {
   try {
     const sel = $('hits').selectedOptions[0];
-    if ($('src').value === 'tfl' && sel && sel.title === 'national-rail') { msg.textContent = 'That is a National Rail station. Set Source to National Rail, press Find again and pick it there.'; return; } await api('PUT', '/v1/tfl/boards/' + slug($('bname').value), { name: $('bname').value, source: $('src').value, station: $('hits').value,
+    if (!sel) { msg.textContent = 'Press Find, then pick a station.'; return; }
+    await api('PUT', '/v1/tfl/boards/' + slug($('bname').value), { name: $('bname').value, source: sel.title || 'tfl', station: $('hits').value,
     lines: csv($('blines').value), include: csv($('binc').value), exclude: csv($('bexc').value) }); load(); }
   catch (e) { msg.textContent = e.message; }
 };
