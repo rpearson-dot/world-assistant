@@ -545,3 +545,26 @@ def test_entities_a_module_publishes_itself_are_checked_against_the_registry() -
         raw, dict(N.DEFAULTS), {}, {}, {"host": "h", "port": 1883}, None, expected=expected[:1]
     )
     assert next(c for c in ok["checks"] if c["what"] == "Air conditioners")["level"] == "ok"
+
+
+def test_expected_entity_matches_whatever_case_and_by_unique_id() -> None:
+    """A thermostat whose device id has capitals: Home Assistant lowercases the entity id (or names it another way), so
+    the check must not report it missing when it is there."""
+    ent = _e("climate.wa_nest_avphwetcu", "mqtt")
+    ent["unique_id"] = "wa_nest_AVPHwEtCU_climate"
+    raw = dict(RAW) | {
+        "core.entity_registry": _store("core.entity_registry", {"entities": [*ENTITIES, ent]})
+    }
+    base = {"group": "Thermostat", "note": ""}
+    for x in (
+        {"entity_id": "climate.wa_nest_AVPHwEtCU", **base},  # case differs
+        {
+            "entity_id": "climate.something_else",
+            "unique_id": "wa_nest_AVPHwEtCU_climate",
+            **base,
+        },  # found by unique id
+    ):
+        inv = inventory(
+            raw, dict(N.DEFAULTS), {}, {}, {"host": "h", "port": 1883}, None, expected=[x]
+        )
+        assert next(c for c in inv["checks"] if c["what"] == "Thermostat")["level"] == "ok"
