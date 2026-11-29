@@ -4,15 +4,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
-### Fixed
-
-- Solar → "How far off it has been": when Home Assistant has readings for only a few of the forecast days (a new or renamed
-  statistic), the page now says so, with how many days it has and from when, instead of a table of dashes.
-### Changed
-
-- **The inverter's serial number is now a key.** It is `sunsynk_serial` on the Keys page, next to the Sunsynk email and
-  password, instead of a box on the Inverter page. Several serials can be separated by commas. The page keeps only the
-  cloud, the mode and the power limit.
+## [0.79.1] - 2026-11-29
 
 ### Added
 
@@ -20,14 +12,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
   link WA makes, allow access, then paste back the google.com address you land on. WA trades the code for the refresh
   token and keeps all four keys, so nothing is copied by hand. The page reminds you to put the consent screen "In
   production" (in Testing, Google ends the connection after 7 days).
-### Added
-
 - **The planner and the Solar page can use the inverter's own readings.** The inverter module now offers its newest
   reading (battery level, grid power, solar, house use) and each day's solar energy to the other modules. The planner
   notes the inverter's battery level and export beside Home Assistant's at every check, and shows both on its page. A
   new box, off by default, makes the planner use the inverter's figures instead of the Home Assistant entities: tick it
   once the two agree. The Solar accuracy table fills any day Home Assistant has no figure for from the inverter's
   "made today" counter.
+
+### Changed
+
+- **The inverter's serial number is now a key.** It is `sunsynk_serial` on the Keys page, next to the Sunsynk email and
+  password, instead of a box on the Inverter page. Several serials can be separated by commas. The page keeps only the
+  cloud, the mode and the power limit.
+
+### Fixed
+
+- Solar → "How far off it has been": when Home Assistant has readings for only a few of the forecast days (a new or renamed
+  statistic), the page now says so, with how many days it has and from when, instead of a table of dashes.
 
 ## [0.79.0] - 2026-11-29
 
