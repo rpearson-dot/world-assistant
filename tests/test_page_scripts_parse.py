@@ -3,7 +3,6 @@ without any Python test noticing. Check each one parses (needs node; skipped wit
 
 from __future__ import annotations
 
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -40,9 +39,9 @@ def _filled(page: str, mod: object | None = None) -> str:
     ],
 )
 def test_the_page_script_parses(name: str, page: str, tmp_path: Path) -> None:
-    js = re.search(r"<script>(.*)</script>", page, re.DOTALL)
-    assert js, name
+    a, b = page.find("<script>"), page.rfind("</script>")
+    assert 0 <= a < b, name
     f = tmp_path / f"{name}.js"
-    f.write_text(js.group(1))
+    f.write_text(page[a + len("<script>") : b])
     r = subprocess.run(["node", "--check", str(f)], capture_output=True, text=True, check=False)
     assert r.returncode == 0, r.stderr[:400]
