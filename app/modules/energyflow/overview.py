@@ -8,9 +8,9 @@ HTML = """
   <svg id="fl" class="fl" viewBox="0 0 1200 680" role="img" aria-label="Energy flowing from sources through stores to uses"></svg>
   <p class="say" id="fsay"></p><p class="dim small" id="fnote"></p></div>
 <div class="card"><h2>Today, hour by hour</h2><svg id="hr" class="hist" viewBox="0 0 720 190" role="img" aria-label="Where the house's power came from each hour today"></svg>
-  <p class="dim small key"><span class="k solar">solar</span><span class="k battery">battery</span><span class="k grid">grid</span></p></div>
+  <p class="dim small key"><span class="k solar">solar</span><span class="k battery">battery</span><span class="k mains">grid</span></p></div>
 <div class="card"><h2>The last two weeks: where the power came from</h2><svg id="dy" class="hist" viewBox="0 0 720 190" role="img" aria-label="Share of the house's power from solar, battery and grid, by day"></svg>
-  <p class="dim small key"><span class="k solar">solar</span><span class="k battery">battery</span><span class="k grid">grid</span></p></div>
+  <p class="dim small key"><span class="k solar">solar</span><span class="k battery">battery</span><span class="k mains">grid</span></p></div>
 """
 
 CSS = """
@@ -18,7 +18,7 @@ CSS = """
 .fl { width: 100%; height: auto; } .fl text { fill: currentColor; font-size: 13px; } .fl .dimt { fill: var(--dim); font-size: 12px; } .fl .b { font-weight: 700; }
 .hist { width: 100%; height: auto; } .hist text { fill: var(--dim); font-size: 11px; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 14px; } .key .k::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; background: var(--c); }
-.k.solar { --c: var(--series-6); } .k.battery { --c: var(--series-4); } .k.grid { --c: var(--series-11); }
+.k.solar { --c: var(--series-6); } .k.battery { --c: var(--series-4); } .k.mains { --c: var(--series-11); }
 """
 
 JS = """

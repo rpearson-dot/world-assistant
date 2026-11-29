@@ -1,8 +1,8 @@
 # Tariff comparison (`tariffs`)
 
-Your real half-hourly use priced at every Octopus tariff's rates today (and any other supplier's you add from a quote), as used and with your house battery moving use into each tariff's cheap windows, ranked, with the best import and export to move to.
+Your real half-hourly use priced at every tariff offered through a provider's API (today Octopus Energy; any other provider with one is added the same way) and any you add from a quote, as used and with your house battery moving use into each tariff's cheap windows, ranked, with the best import and export to move to.
 
-Worked out only when you press Work it out again on Energy → Tariffs. Needs the Octopus module's meter readings (the account number and API key). Octopus's tariffs are public; other suppliers' are typed in by hand
+Worked out only when you press Work it out again on Energy → Tariffs. Needs the Octopus module's meter readings (the account number and API key). Tariffs come from every provider with a public API (today Octopus Energy); other suppliers' are typed in by hand
 
 | | |
 |---|---|

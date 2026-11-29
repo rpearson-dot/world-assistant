@@ -2,7 +2,7 @@
 module's meter readings, priced at each tariff's rates **today**, as used and with your house battery moving use into
 each tariff's cheap windows; ranked, with the best import and export to move to.
 
-Octopus's tariffs come from its public API; any other supplier's you add by hand from a quote (bands, standing
+Tariffs come from every provider with a public API (today Octopus Energy's); any other supplier's you add by hand from a quote (bands, standing
 charge, export rate). Readings count from a date you set (when the house last changed: solar fitted, gas removed) and
 never more than a year back.
 """

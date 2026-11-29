@@ -15,15 +15,29 @@ import asyncio
 import contextlib
 import logging
 import uuid
+from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import aiomqtt
 
+from app.config import get_settings
 from app.modules.ovms import store
 from app.mqtt_config import client, explain, load
 
 log = logging.getLogger("wa.ovms.cmd")
 APP_ID = "wa"  # the client/<app> segment; the response comes back under the same one
+
+
+def silent_for(last: datetime | None, now: datetime, tz: str = "Europe/London") -> str:
+    """When the car last reported, in words: "at 16:48 (67 minutes ago)". Pure."""
+    if last is None:
+        return "It has never reported"
+    local = last.astimezone(ZoneInfo(tz))
+    mins = max(0, round((now - last).total_seconds() / 60))
+    ago = f"{mins} minutes ago" if mins < 120 else f"{mins // 60} hours ago"
+    day = "" if (now.astimezone(ZoneInfo(tz)).date() == local.date()) else local.strftime("%-d %b ")
+    return f"It last reported at {day}{local:%H:%M} ({ago})"
 
 
 async def run(engine: Any, vehicle: str, command: str, *, timeout: float = 20.0) -> dict[str, Any]:
@@ -34,11 +48,14 @@ async def run(engine: Any, vehicle: str, command: str, *, timeout: float = 20.0)
     if not base:
         return {
             "ok": False,
-            "error": "no topic prefix known for this car yet — wait until it has reported once",
+            "error": "Connection to the car is not available: it has not reported yet, so its address is not known.",
         }
     conf, _ = await load(engine)
     if not conf.active:
-        return {"ok": False, "error": "no MQTT broker is set (Settings → Home Assistant)"}
+        return {
+            "ok": False,
+            "error": "Connection to the car is not available: no MQTT broker is set (Settings, Home Assistant).",
+        }
     req = uuid.uuid4().hex[:10]
     ctopic = f"{base}client/{APP_ID}/command/{req}"
     rtopic = f"{base}client/{APP_ID}/response/{req}"
@@ -68,12 +85,24 @@ async def run(engine: Any, vehicle: str, command: str, *, timeout: float = 20.0)
                     break
         return {"ok": True, "response": "".join(parts).strip()}
     except TimeoutError:
+        last = None
+        try:
+            async with engine.connect() as conn:
+                seen = [at for _v, at in (await store.metrics(conn, vehicle)).values()]
+            last = max(seen) if seen else None
+        except Exception:
+            log.info("ovms: could not read when the car last reported", exc_info=True)
         return {
             "ok": False,
-            "error": "the car did not answer — it may be asleep (turning on the A/C wakes the CAN bus)",
+            "error": "The car did not answer, so it is probably offline (no 4G or Wi-Fi). "
+            + silent_for(last, datetime.now(UTC), get_settings().local_tz)
+            + ". Try again when it is back online.",
         }
     except (aiomqtt.MqttError, OSError) as exc:
-        return {"ok": False, "error": explain(exc, conf)}
+        return {
+            "ok": False,
+            "error": f"Connection to the car is not available: {explain(exc, conf)}",
+        }
     except Exception as exc:  # noqa: BLE001 - surfaced to the page
         return {"ok": False, "error": str(exc)[:200]}
 

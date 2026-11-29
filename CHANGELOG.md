@@ -4,6 +4,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.81.1] - 2026-11-29
+
+### Fixed
+
+- **Car commands (Climate on, Start charge, Lock) failed with "JSONDecodeError: Expecting value".** The car's stored
+  topic prefix is a plain text value, and the lookup tried to read it as JSON text. It now reads either, so the
+  commands reach the car.
+- **One row of tabs for "In the home", that stays put like Energy's.** Overview, Climate, Rooms, Networking and the
+  networking pages (Devices, Pi-hole, Ubiquiti, Discovery) are one row on every page of the area, with the current
+  tab lit; Heating, Heat pump and Air conditioning light Climate. Before, each area swapped in a different row.
+- **The tariff comparison is described as using every provider with an API,** not just Octopus (Octopus Energy is the
+  only one today; another with a public API would be added the same way).
+- **The "grid" legend on the Energy flow charts no longer wraps** (its label dropped under its swatch). A page-wide
+  layout class called `grid` was being applied to it.
+- **"Find my setup" no longer says the Nest thermostat is missing when it is there.** Home Assistant lowercases entity
+  ids, but the thermostat's device id has capital letters, so the check looked for an id that cannot exist. It now
+  compares ignoring case and also finds the thermostat by its unique id.
+- **A car command's answer now shows beside that car's buttons,** not at the bottom of the page under every vehicle.
+  When World Assistant can't reach the broker it says "Connection to the car is not available" with the reason (no
+  broker set, the car has not reported yet, or the broker refused). When the car itself is offline (no 4G or Wi-Fi, so
+  it does not answer) it says so and when the car last reported, instead of "The car did not do that".
+
 ## [0.81.0] - 2026-11-29
 
 ### Added

@@ -426,10 +426,17 @@ def inventory(raw: dict[str, str | None], current: dict[str, str], installed: di
                                                     "or switched off, or not published yet): " + ", ".join(missing[:30]))  # fmt: skip
 
     if expected is not None and entities:
-        have = {e["entity_id"] for e in entities}
+        have = {
+            e["entity_id"].lower() for e in entities
+        }  # Home Assistant lowercases entity ids; a device id may not be
+        have_uid = {str(e.get("unique_id", "")) for e in entities}
         for group in dict.fromkeys(x["group"] for x in expected):
             mine = [x for x in expected if x["group"] == group]
-            gone = [x["entity_id"] for x in mine if x["entity_id"] not in have]
+            gone = [
+                x["entity_id"]
+                for x in mine
+                if x["entity_id"].lower() not in have and x.get("unique_id") not in have_uid
+            ]
             note = next((x["note"] for x in mine if x.get("note")), "")
             if gone:
                 checks.append({"level": "problem", "what": group, "resend": True,

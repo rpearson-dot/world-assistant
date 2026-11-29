@@ -48,7 +48,7 @@ def climate_messages(r: dict[str, Any], caps: dict[str, Any]) -> list[tuple[str,
     uid = f"wa_nest_{dev}"
     modes = [HA_MODE[m] for m in (caps.get("modes") or ["HEAT", "OFF"]) if m in HA_MODE]
     cfg: dict[str, Any] = {
-        "name": None, "unique_id": f"{uid}_climate", "default_entity_id": f"climate.{uid}",
+        "name": None, "unique_id": f"{uid}_climate", "default_entity_id": f"climate.{uid}".lower(),
         "device": {"identifiers": [f"world_assistant_nest_{dev}"], "name": r["name"], "manufacturer": "Nest (via World Assistant)"},
         "modes": modes, "temperature_unit": "C", "precision": 0.1, "temp_step": 0.5,
         "min_temp": caps.get("heat_min_c", 9), "max_temp": caps.get("heat_max_c", 32),
@@ -166,7 +166,12 @@ async def entities(engine: Any) -> list[dict[str, str]]:
     async with engine.connect() as conn:
         cur = await latest(conn)
     return [
-        {"entity_id": f"climate.wa_nest_{r['device']}", "group": "Thermostat", "note": ""}
+        {
+            "entity_id": f"climate.wa_nest_{r['device']}".lower(),
+            "unique_id": f"wa_nest_{r['device']}_climate",
+            "group": "Thermostat",
+            "note": "",
+        }
         for r in cur
     ]
 

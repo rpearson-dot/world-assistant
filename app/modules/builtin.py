@@ -715,7 +715,6 @@ BUILTIN: tuple[Module, ...] = (
         "temperatures, on and off, mode, target and fan, from the page, the assistant and Home Assistant",
         category="home",
         jobs=("airstage_poll",),
-        tabs=(("climate", "aircon", "/aircon", "Air conditioning"),),
         sdk=2,
         note="Talks to each unit directly on your network (its address and device id), never through Fujitsu's cloud",
         routers=("app.modules.airstage.api:router", "app.modules.airstage.page:page_router"),
@@ -770,7 +769,6 @@ BUILTIN: tuple[Module, ...] = (
         keys=("nest_project_id", "nest_client_id", "nest_client_secret", "nest_refresh_token"),
         jobs=("nest_sync",),
         sdk=3,
-        tabs=(("climate", "nest", "/nest", "Heating"),),
         link="https://developers.google.com/nest/device-access",
         note="A one-time Google Device Access setup ($5) mints the four keys for the Keys page. Changes go straight to the thermostat",
         routers=("app.modules.nest.api:router", "app.modules.nest.page:page_router"),
@@ -802,7 +800,6 @@ BUILTIN: tuple[Module, ...] = (
         keys=("melcloud_email", "melcloud_password"),
         jobs=("ecodan_sync", "ecodan_control", "ecodan_sensor_health"),
         sdk=3,
-        tabs=(("climate", "ecodan", "/ecodan", "Heat pump"),),
         link="https://app.melcloud.com",
         note="MELCloud throttles hard, so it is read every 10 minutes. Tracking only; see claude/ecodan-design.md",
         routers=("app.modules.ecodan.api:router", "app.modules.ecodan.page:page_router"),
@@ -940,7 +937,7 @@ BUILTIN: tuple[Module, ...] = (
         uses=(
             "ocpp",
         ),  # the syslog listener routes the charger's own log lines to the charger's log
-        tabs=(("networking", "network", "/network", "Devices"),),
+        tabs=(("home", "network", "/network", "Devices"),),
         routers=("app.modules.network.api:router", "app.modules.network.page:page_router"),
         prefixes=("/v1/network", "/network"),
         worker=(
@@ -959,7 +956,7 @@ BUILTIN: tuple[Module, ...] = (
         category="home",
         needs=("network",),
         sdk=3,
-        tabs=(("networking", "unifi", "/unifi", "Ubiquiti"),),
+        tabs=(("home", "unifi", "/unifi", "Ubiquiti"),),
         link="/unifi",
         routers=("app.modules.unifi.page:page_router",),
         prefixes=("/unifi",),
@@ -980,7 +977,7 @@ BUILTIN: tuple[Module, ...] = (
         link="https://docs.pi-hole.net/api/",
         jobs=("network_pihole",),
         occasional=("network_lists",),
-        tabs=(("networking", "pihole", "/pihole", "Pi-hole"),),
+        tabs=(("home", "pihole", "/pihole", "Pi-hole"),),
         note="Pi-hole v6: its address on the Devices page, its app password (Settings → Web interface / API → Configure "
         "app password) here. Your groups are never changed. Nothing goes to Home Assistant",
         routers=("app.modules.pihole.api:router", "app.modules.pihole.page:page_router"),
@@ -1010,7 +1007,7 @@ BUILTIN: tuple[Module, ...] = (
         sdk=3,
         link="https://standards.ieee.org/products-programs/regauth/",
         note="Reads what the UniFi gateway log and Pi-hole have seen and the IEEE register of adapter makers. Changes nothing",
-        tabs=(("networking", "discovery", "/discovery", "Discovery"),),
+        tabs=(("home", "discovery", "/discovery", "Discovery"),),
         routers=("app.modules.discovery.api:router", "app.modules.discovery.page:page_router"),
         prefixes=("/v1/discovery", "/discovery"),
         worker=(
@@ -1064,14 +1061,15 @@ BUILTIN: tuple[Module, ...] = (
     Module(
         "tariffs",
         "Tariff comparison",
-        "Your real half-hourly use priced at every Octopus tariff's rates today (and "
-        "any other supplier's you add from a quote), as used and with your house battery moving use into each "
+        "Your real half-hourly use priced at every tariff offered through a provider's API (today Octopus Energy; "
+        "any other provider with one is added the same way) and any you add from a quote, as used and with your house battery moving use into each "
         "tariff's cheap windows, ranked, with the best import and export to move to",
         category="energy",
         jobs=(),
         sdk=2,
         note="Worked out only when you press Work it out again on Energy → Tariffs. Needs the Octopus module's meter "
-        "readings (the account number and API key). Octopus's tariffs are public; other suppliers' are typed in by hand",
+        "readings (the account number and API key). Tariffs come from every provider with a public API (today Octopus "
+        "Energy); other suppliers' are typed in by hand",
         tabs=(("energy", "tariffs", "/tariffs", "Tariffs"),),
         routers=("app.modules.tariffs.api:router", "app.modules.tariffs.page:page_router"),
         prefixes=("/v1/tariffs", "/tariffs"),
