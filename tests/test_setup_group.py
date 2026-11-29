@@ -1,5 +1,6 @@
 """Pages keep the frequently used parts first: blocks marked `data-setup` (settings, logins, adding things) are moved
 into one folded "Setup and settings" group at the bottom by a script added in one place (pagestyle.themed)."""
+
 from __future__ import annotations
 
 import re
@@ -30,7 +31,9 @@ def test_the_pages_that_have_setup_say_so(pages: dict[str, str]) -> None:
 def test_the_group_script_is_added_once_and_last(path: str, pages: dict[str, str]) -> None:
     html = pages[path]
     assert html.count(SETUP_JS) == 1
-    assert html.count("</body>") == 1 and html.index(SETUP_JS) > html.index("<main"), "the script runs after the page is built"
+    assert html.count("</body>") == 1 and html.index(SETUP_JS) > html.index("<main"), (
+        "the script runs after the page is built"
+    )
 
 
 @pytest.mark.parametrize("path", sorted(WITH_SETUP))

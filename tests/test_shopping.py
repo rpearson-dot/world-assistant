@@ -59,7 +59,10 @@ def test_price_items_totals_and_the_cheaper_shop() -> None:
         ("sainsburys", "Milk"): {"products": [P("s-milk", 1.50)], "error": None},
         ("ocado", "Milk"): {"products": [P("o-milk", 1.45)], "error": None},
         ("sainsburys", "Eggs"): {"products": [P("s-eggs", 2.00)], "error": None},
-        ("ocado", "Eggs"): {"products": [P("o-eggs", 2.40), P("o-eggs-cheap", 1.90)], "error": None},
+        ("ocado", "Eggs"): {
+            "products": [P("o-eggs", 2.40), P("o-eggs-cheap", 1.90)],
+            "error": None,
+        },
         ("sainsburys", "Saffron"): {"products": [P("s-saff", 3.00)], "error": None},
         ("ocado", "Saffron"): {"products": [], "error": "blocked"},
         ("ocado", "name o-eggs-cheap"): {"products": [P("o-eggs-cheap", 1.85)], "error": None},
@@ -68,16 +71,32 @@ def test_price_items_totals_and_the_cheaper_shop() -> None:
     rows = S.price_items(items, ["sainsburys", "ocado"], found, usual)
     milk, eggs, saff = rows
     assert milk["quantity"] == 2 and milk["retailers"]["sainsburys"]["line"] == 3.0
-    assert eggs["retailers"]["ocado"]["why"] == "usual" and eggs["retailers"]["ocado"]["line"] == 1.90  # from the first search
-    assert saff["retailers"]["ocado"]["choice"] is None and saff["retailers"]["ocado"]["error"] == "blocked"
+    assert (
+        eggs["retailers"]["ocado"]["why"] == "usual" and eggs["retailers"]["ocado"]["line"] == 1.90
+    )  # from the first search
+    assert (
+        saff["retailers"]["ocado"]["choice"] is None
+        and saff["retailers"]["ocado"]["error"] == "blocked"
+    )
     t = S.totals(rows, ["sainsburys", "ocado"])
-    assert t["by_retailer"]["sainsburys"] == {"label": "Sainsbury's", "total": 8.0, "items": 3, "missing": 0, "like_for_like": 5.0}
+    assert t["by_retailer"]["sainsburys"] == {
+        "label": "Sainsbury's",
+        "total": 8.0,
+        "items": 3,
+        "missing": 0,
+        "like_for_like": 5.0,
+    }
     assert t["by_retailer"]["ocado"]["total"] == 4.8 and t["by_retailer"]["ocado"]["missing"] == 1
     assert t["compared_items"] == 2 and t["cheaper"] == "ocado" and t["saving"] == 0.2
 
 
 def test_totals_with_one_retailer_or_a_tie_names_no_winner() -> None:
-    row = {"retailers": {"sainsburys": {"choice": P("a", 1.0), "line": 1.0}, "ocado": {"choice": P("b", 1.0), "line": 1.0}}}
+    row = {
+        "retailers": {
+            "sainsburys": {"choice": P("a", 1.0), "line": 1.0},
+            "ocado": {"choice": P("b", 1.0), "line": 1.0},
+        }
+    }
     assert S.totals([row], ["sainsburys", "ocado"])["cheaper"] is None
     assert S.totals([row], ["sainsburys"])["cheaper"] is None
 
@@ -125,14 +144,22 @@ async def test_kitchenowl_is_called_with_the_token(wired: dict[str, str]) -> Non
     assert seen == [("http://kitchenowl:8080/api/household/1/shoppinglist", "Bearer ko-token")]
 
 
-@pytest.mark.parametrize(("status", "code", "words"), [(401, 409, "refused the token"), (500, 502, "HTTP 500")])
-async def test_kitchenowl_errors_say_what_to_do(wired: dict[str, str], status: int, code: int, words: str) -> None:
+@pytest.mark.parametrize(
+    ("status", "code", "words"), [(401, 409, "refused the token"), (500, 502, "HTTP 500")]
+)
+async def test_kitchenowl_errors_say_what_to_do(
+    wired: dict[str, str], status: int, code: int, words: str
+) -> None:
     with pytest.raises(HTTPException) as e:
-        await S.kitchenowl_get("/api/household", httpx.MockTransport(lambda r: httpx.Response(status, json={})))
+        await S.kitchenowl_get(
+            "/api/household", httpx.MockTransport(lambda r: httpx.Response(status, json={}))
+        )
     assert e.value.status_code == code and words in e.value.detail
 
 
-async def test_not_installed_or_no_token_is_409_not_a_crash(monkeypatch: pytest.MonkeyPatch, wired: dict[str, str]) -> None:
+async def test_not_installed_or_no_token_is_409_not_a_crash(
+    monkeypatch: pytest.MonkeyPatch, wired: dict[str, str]
+) -> None:
     wired.pop("kitchenowl_token")
     with pytest.raises(HTTPException) as e:
         await S.kitchenowl_get("/api/household")
@@ -155,17 +182,28 @@ async def test_kitchenowl_unreachable_is_a_503_with_a_reason(wired: dict[str, st
     assert e.value.status_code == 503 and "container" in e.value.detail
 
 
-async def test_the_supermarket_service_gets_its_token_and_its_errors_come_through(wired: dict[str, str]) -> None:
+async def test_the_supermarket_service_gets_its_token_and_its_errors_come_through(
+    wired: dict[str, str],
+) -> None:
     seen = []
 
     def answer(req: httpx.Request) -> httpx.Response:
-        seen.append((req.method, str(req.url), req.headers["authorization"], json.loads(req.content or b"null")))
+        seen.append(
+            (
+                req.method,
+                str(req.url),
+                req.headers["authorization"],
+                json.loads(req.content or b"null"),
+            )
+        )
         if req.url.path == "/login/code":
             return httpx.Response(401, json={"error": "Sainsbury's did not accept that code."})
         return httpx.Response(200, json={"results": []})
 
     t = httpx.MockTransport(answer)
-    assert await S.service("POST", "/compare", {"items": [{"query": "milk"}]}, transport=t) == {"results": []}
+    assert await S.service("POST", "/compare", {"items": [{"query": "milk"}]}, transport=t) == {
+        "results": []
+    }
     assert seen[0][:3] == ("POST", "http://wa-supermarket:7876/compare", "Bearer sm-token")
     with pytest.raises(HTTPException) as e:
         await S.service("POST", "/login/code", {"code": "000000"}, transport=t)
@@ -173,7 +211,9 @@ async def test_the_supermarket_service_gets_its_token_and_its_errors_come_throug
 
 
 async def test_a_service_failure_is_a_502_with_its_message(wired: dict[str, str]) -> None:
-    t = httpx.MockTransport(lambda r: httpx.Response(504, json={"error": "Ocado search took longer than 25 s"}))
+    t = httpx.MockTransport(
+        lambda r: httpx.Response(504, json={"error": "Ocado search took longer than 25 s"})
+    )
     with pytest.raises(HTTPException) as e:
         await S.service("GET", "/slots?provider=ocado", transport=t)
     assert e.value.status_code == 502 and "25 s" in e.value.detail
@@ -186,12 +226,19 @@ def test_every_address_the_shopping_page_calls_is_a_real_route() -> None:
     from app.main import app
     from app.modules.shopping.shopping_page import PAGE
 
-    routes = [(_re.sub(r"\{[^}]+\}", "[^/]+", path), {m.upper() for m in ops}) for path, ops in app.openapi()["paths"].items()]
-    calls = _re.findall(r"api\('(GET|PUT|POST|DELETE)', '(/v1/[^']*)'(?: \+ \w+(?: \+ '([^']*)')?)?", PAGE)
+    routes = [
+        (_re.sub(r"\{[^}]+\}", "[^/]+", path), {m.upper() for m in ops})
+        for path, ops in app.openapi()["paths"].items()
+    ]
+    calls = _re.findall(
+        r"api\('(GET|PUT|POST|DELETE)', '(/v1/[^']*)'(?: \+ \w+(?: \+ '([^']*)')?)?", PAGE
+    )
     assert len(calls) >= 12
     for method, path, tail in calls:
         url = path.split("?")[0] + ("x" + tail if path.endswith("/") else "")
-        assert any(_re.fullmatch(p, url) and method in m for p, m in routes), f"{method} {url} is not a route"
+        assert any(_re.fullmatch(p, url) and method in m for p, m in routes), (
+            f"{method} {url} is not a route"
+        )
 
 
 def test_basket_items_are_the_chosen_products_and_quantities_at_that_retailer() -> None:
@@ -199,9 +246,16 @@ def test_basket_items_are_the_chosen_products_and_quantities_at_that_retailer() 
         {"name": "Milk", "quantity": 2, "retailers": {"ocado": {"choice": P("o-milk", 1.4)}, "sainsburys": {"choice": None}}},
         {"name": "Eggs", "quantity": 1, "retailers": {"ocado": {"choice": None}, "sainsburys": {"choice": P("s-eggs", 2.0)}}},
     ]}  # fmt: skip
-    assert S.basket_items(last, "ocado") == [{"id": "o-milk", "name": "name o-milk", "quantity": 2, "item": "Milk"}]
-    assert S.basket_items(last, "sainsburys") == [{"id": "s-eggs", "name": "name s-eggs", "quantity": 1, "item": "Eggs"}]
-    assert S.basket_items(None, "ocado") == [] and S.basket_items({"retailers": ["ocado"], "items": []}, "sainsburys") == []
+    assert S.basket_items(last, "ocado") == [
+        {"id": "o-milk", "name": "name o-milk", "quantity": 2, "item": "Milk"}
+    ]
+    assert S.basket_items(last, "sainsburys") == [
+        {"id": "s-eggs", "name": "name s-eggs", "quantity": 1, "item": "Eggs"}
+    ]
+    assert (
+        S.basket_items(None, "ocado") == []
+        and S.basket_items({"retailers": ["ocado"], "items": []}, "sainsburys") == []
+    )
 
 
 def test_a_retailer_refusing_the_basket_reads_as_log_in_first() -> None:
@@ -231,18 +285,28 @@ def test_the_shopping_page_script_compiles(tmp_path: Any) -> None:
 
 
 def test_an_order_covers_items_by_the_product_chosen_or_by_the_same_name() -> None:
-    items = [{"key": "ko:1", "name": "Milk"}, {"key": "ko:2", "name": "Free range eggs"}, {"key": "ko:3", "name": "Saffron"}]
+    items = [
+        {"key": "ko:1", "name": "Milk"},
+        {"key": "ko:2", "name": "Free range eggs"},
+        {"key": "ko:3", "name": "Saffron"},
+    ]
     order = {"items": [{"product_id": "s-milk", "name": "Sainsbury's Semi Skimmed 4 pints"},
                        {"product_id": "x", "name": "Free-range eggs"}]}  # fmt: skip
     products = {"ko:1": {"s-milk"}, "ko:3": {"s-saff"}}
     assert S.match_order(order, items, products) == [
         {"key": "ko:1", "name": "Milk", "how": "product"},
-        {"key": "ko:2", "name": "Free range eggs", "how": "name"},  # punctuation and case do not matter
+        {
+            "key": "ko:2",
+            "name": "Free range eggs",
+            "how": "name",
+        },  # punctuation and case do not matter
     ]
     assert S.match_order({"items": []}, items, products) == []
 
 
-async def test_removing_items_asks_kitchenowl_once_for_all_of_them(wired: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_removing_items_asks_kitchenowl_once_for_all_of_them(
+    wired: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     async def settings(request: Any) -> dict[str, Any]:
         return {"household_id": 1, "list_id": 7, "retailers": ["ocado"]}
 
@@ -253,15 +317,20 @@ async def test_removing_items_asks_kitchenowl_once_for_all_of_them(wired: dict[s
         seen.append((req.method, req.url.path, json.loads(req.content)))
         return httpx.Response(200, json={"msg": "DONE"})
 
-    n = await S.remove_items(object(), ["ko:12", "ko:3", "ko:12", "bad", "ko:x"], transport=httpx.MockTransport(answer))  # type: ignore[arg-type]
+    n = await S.remove_items(
+        object(), ["ko:12", "ko:3", "ko:12", "bad", "ko:x"], transport=httpx.MockTransport(answer)
+    )  # type: ignore[arg-type]
     assert n == 2
-    assert seen == [("DELETE", "/api/shoppinglist/7/items", {"items": [{"item_id": 3}, {"item_id": 12}]})]
+    assert seen == [
+        ("DELETE", "/api/shoppinglist/7/items", {"items": [{"item_id": 3}, {"item_id": 12}]})
+    ]
     assert await S.remove_items(object(), [], transport=httpx.MockTransport(answer)) == 0  # type: ignore[arg-type]
     assert len(seen) == 1  # nothing to remove: nothing sent
 
 
 def _req_with_matches(rows: list[tuple[Any, ...]]) -> Any:
     """A request whose shopping_match query returns these (item_key, retailer, product, item_name) rows."""
+
     async def rows_coro() -> list[tuple[Any, ...]]:
         return rows
 
@@ -269,19 +338,33 @@ def _req_with_matches(rows: list[tuple[Any, ...]]) -> Any:
     async def connect() -> Any:
         yield SimpleNamespace(execute=lambda *a, **k: rows_coro())
 
-    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=SimpleNamespace(connect=connect))))
+    return SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(engine=SimpleNamespace(connect=connect)))
+    )
 
 
 async def test_usual_for_items_finds_by_key_or_by_name_so_it_survives_a_reindex() -> None:
     rows = [
         ("ko:1", "ocado", {"id": "o-milk", "name": "Ocado Milk"}, "Milk"),
-        ("ko:99", "ocado", {"id": "o-eggs", "name": "Ocado Eggs"}, "Eggs"),  # Eggs was ticked off; re-added as ko:2
-        ("ko:2", "ocado", {"id": "o-eggs-new", "name": "Ocado Eggs 12"}, "Eggs"),  # a fresher confirm wins by name
+        (
+            "ko:99",
+            "ocado",
+            {"id": "o-eggs", "name": "Ocado Eggs"},
+            "Eggs",
+        ),  # Eggs was ticked off; re-added as ko:2
+        (
+            "ko:2",
+            "ocado",
+            {"id": "o-eggs-new", "name": "Ocado Eggs 12"},
+            "Eggs",
+        ),  # a fresher confirm wins by name
     ]
     items = [{"key": "ko:1", "name": "Milk"}, {"key": "ko:2", "name": "Eggs"}]
     usual = await S.usual_for_items(_req_with_matches(rows), items)
-    assert usual[("ko:1", "ocado")]["id"] == "o-milk"       # matched by key
-    assert usual[("ko:2", "ocado")]["id"] == "o-eggs-new"   # exact key match wins over the older name row
+    assert usual[("ko:1", "ocado")]["id"] == "o-milk"  # matched by key
+    assert (
+        usual[("ko:2", "ocado")]["id"] == "o-eggs-new"
+    )  # exact key match wins over the older name row
 
     # With no exact key row for the re-added item, the usual is still found by name (the point of the fix).
     usual2 = await S.usual_for_items(_req_with_matches(rows[:2]), items)

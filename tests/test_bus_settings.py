@@ -29,7 +29,9 @@ class _Engine:
         yield object()
 
 
-def _client(monkeypatch: pytest.MonkeyPatch, trackers: dict[str, dict[str, Any]]) -> tuple[TestClient, dict[str, Any]]:
+def _client(
+    monkeypatch: pytest.MonkeyPatch, trackers: dict[str, dict[str, Any]]
+) -> tuple[TestClient, dict[str, Any]]:
     saved: dict[str, Any] = {}
 
     async def list_trackers(conn: Any, only_enabled: bool = False) -> list[dict[str, Any]]:
@@ -51,28 +53,57 @@ def _client(monkeypatch: pytest.MonkeyPatch, trackers: dict[str, dict[str, Any]]
     return TestClient(app), saved
 
 
-def test_the_deadline_can_be_changed_and_only_the_config_is_touched(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_deadline_can_be_changed_and_only_the_config_is_touched(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     client, saved = _client(monkeypatch, {"main": dict(CFG)})
     r = client.post("/v1/bus/settings", json={"deadline": "08:30"}).json()
     assert r["ok"] is True and r["tracker"] == "main" and r["deadline"] == "08:30"
-    assert saved["main"]["deadline"] == "08:30" and saved["main"]["earliest"] == "07:00" and saved["main"]["line"] == "213"
+    assert (
+        saved["main"]["deadline"] == "08:30"
+        and saved["main"]["earliest"] == "07:00"
+        and saved["main"]["line"] == "213"
+    )
 
 
 def test_blank_fields_from_home_assistant_are_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
     client, saved = _client(monkeypatch, {"main": dict(CFG)})
-    r = client.post("/v1/bus/settings", json={"deadline": "", "earliest": "06:45", "show_until": ""}).json()
-    assert r["ok"] is True and saved["main"]["earliest"] == "06:45" and saved["main"]["deadline"] == "08:10"
-    assert client.post("/v1/bus/settings", json={"deadline": "", "earliest": "", "show_until": ""}).json()["ok"] is False
+    r = client.post(
+        "/v1/bus/settings", json={"deadline": "", "earliest": "06:45", "show_until": ""}
+    ).json()
+    assert (
+        r["ok"] is True
+        and saved["main"]["earliest"] == "06:45"
+        and saved["main"]["deadline"] == "08:10"
+    )
+    assert (
+        client.post(
+            "/v1/bus/settings", json={"deadline": "", "earliest": "", "show_until": ""}
+        ).json()["ok"]
+        is False
+    )
 
 
-def test_bad_times_and_ambiguous_trackers_get_a_message_not_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_bad_times_and_ambiguous_trackers_get_a_message_not_an_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     client, saved = _client(monkeypatch, {"main": dict(CFG)})
-    assert client.post("/v1/bus/settings", json={"deadline": "06:00"}).json()["message"].startswith("the earliest time")
+    assert (
+        client.post("/v1/bus/settings", json={"deadline": "06:00"})
+        .json()["message"]
+        .startswith("the earliest time")
+    )
     assert not saved
     assert client.post("/v1/bus/settings", json={"deadline": "25:99"}).status_code == 422
     client, _ = _client(monkeypatch, {"a": dict(CFG), "b": dict(CFG)})
     r = client.post("/v1/bus/settings", json={"deadline": "08:30"}).json()
     assert r["ok"] is False and "a, b" in r["message"]
-    assert client.post("/v1/bus/settings", json={"tracker": "zzz", "deadline": "08:30"}).json()["ok"] is False
+    assert (
+        client.post("/v1/bus/settings", json={"tracker": "zzz", "deadline": "08:30"}).json()["ok"]
+        is False
+    )
     empty, _ = _client(monkeypatch, {})
-    assert "no bus tracker" in empty.post("/v1/bus/settings", json={"deadline": "08:30"}).json()["message"]
+    assert (
+        "no bus tracker"
+        in empty.post("/v1/bus/settings", json={"deadline": "08:30"}).json()["message"]
+    )

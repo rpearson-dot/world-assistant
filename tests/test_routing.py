@@ -89,7 +89,9 @@ async def test_client_errors() -> None:
     c = ValhallaClient("http://v", transport=httpx.MockTransport(down))
     with pytest.raises(RoutingError, match="unreachable"):
         await c.route((51, 0), (52, 0))
-    c2 = ValhallaClient("http://v", transport=httpx.MockTransport(lambda _r: httpx.Response(400, text="bad")))
+    c2 = ValhallaClient(
+        "http://v", transport=httpx.MockTransport(lambda _r: httpx.Response(400, text="bad"))
+    )
     with pytest.raises(RoutingError, match="HTTP 400"):
         await c2.route((51, 0), (52, 0))
     await c.aclose()
@@ -100,7 +102,15 @@ async def test_client_errors() -> None:
 
 VERSIONS = Path(__file__).parent.parent / "migrations" / "versions"
 NAMES = ["0003_nh_storage", "0006_places_trips", "0008_trip_routes"]
-TABLES = ["trip", "place", "nh_sign_message", "nh_sign", "nh_event_corridor", "nh_event", "nh_corridor"]
+TABLES = [
+    "trip",
+    "place",
+    "nh_sign_message",
+    "nh_sign",
+    "nh_event_corridor",
+    "nh_event",
+    "nh_corridor",
+]
 
 
 def _migrate(direction: str) -> None:
@@ -150,7 +160,8 @@ async def test_build_trips_creates_corridor_and_tags_events(engine: AsyncEngine)
 
     route_pts = [(51.30, -0.499), (51.32, -0.499), (50.82, -0.14)]
     client = ValhallaClient(
-        "http://v", transport=httpx.MockTransport(lambda _r: httpx.Response(200, json=body(encode(route_pts))))
+        "http://v",
+        transport=httpx.MockTransport(lambda _r: httpx.Response(200, json=body(encode(route_pts)))),
     )
     out = (await build_trips(engine, client, []))[0]
     await client.aclose()
@@ -160,5 +171,7 @@ async def test_build_trips_creates_corridor_and_tags_events(engine: AsyncEngine)
     corridors = await load_corridors(engine)
     assert [c.id for c in corridors] == ["trip-home-to-bri"]
     async with engine.connect() as conn:
-        trip = (await conn.execute(text("SELECT corridor_id, roads, route_built_at FROM trip"))).one()
+        trip = (
+            await conn.execute(text("SELECT corridor_id, roads, route_built_at FROM trip"))
+        ).one()
         assert trip[0] == "trip-home-to-bri" and trip[1] == ["M23"] and trip[2] is not None

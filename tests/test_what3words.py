@@ -30,9 +30,21 @@ class Redis:
 
 
 def test_three_words_are_recognised() -> None:
-    for text in ("filled.count.soap", "///filled.count.soap", " ///Filled.Count.Soap ", "w3w: filled.count.soap"):
+    for text in (
+        "filled.count.soap",
+        "///filled.count.soap",
+        " ///Filled.Count.Soap ",
+        "w3w: filled.count.soap",
+    ):
         assert W.words_in(text) == "filled.count.soap", text
-    for text in ("KT17 1AA", "filled.count", "a.b.c.d", "filled count soap", "", "www.example.com/x"):
+    for text in (
+        "KT17 1AA",
+        "filled.count",
+        "a.b.c.d",
+        "filled count soap",
+        "",
+        "www.example.com/x",
+    ):
         assert W.words_in(text) is None, text
 
 
@@ -47,11 +59,18 @@ async def test_both_ways_with_the_key_in_a_header_and_only_one_way_counted() -> 
     got = await W.to_words(51.334312, -0.267801, key="k", transport=t)
     assert got == {"words": "filled.count.soap", "lat": 51.334312, "lon": -0.267801, "nearest": "Epsom, Surrey",
                    "country": "GB", "map": "https://w3w.co/filled.count.soap"}  # fmt: skip
-    assert asked[0].url.path == "/v3/convert-to-3wa" and asked[0].url.params["coordinates"] == "51.334312,-0.267801"
-    assert asked[0].headers["X-Api-Key"] == "k" and "key" not in asked[0].url.params  # never in the address
+    assert (
+        asked[0].url.path == "/v3/convert-to-3wa"
+        and asked[0].url.params["coordinates"] == "51.334312,-0.267801"
+    )
+    assert (
+        asked[0].headers["X-Api-Key"] == "k" and "key" not in asked[0].url.params
+    )  # never in the address
     redis = Redis()
     place = await W.to_place("///filled.count.soap", redis, key="k", limit=2, transport=t)
-    assert (place["lat"], place["lon"]) == (51.334312, -0.267801) and asked[1].url.params["words"] == "filled.count.soap"
+    assert (place["lat"], place["lon"]) == (51.334312, -0.267801) and asked[1].url.params[
+        "words"
+    ] == "filled.count.soap"
     assert await W.used_this_month(redis) == 1
     await W.to_place("filled.count.soap", redis, key="k", limit=2, transport=t)
     with pytest.raises(W.What3WordsError, match="this month's 2 three-word look-ups are used"):
@@ -89,7 +108,12 @@ async def test_here_shows_the_words_and_takes_them(monkeypatch: pytest.MonkeyPat
 
     async def to_place(words: str, redis: Any = None, **kw: Any) -> dict[str, Any]:
         if words.strip("/") == "index.home.raft":
-            return {"words": "index.home.raft", "lat": 51.52, "lon": -0.19, "nearest": "Bayswater, London"}
+            return {
+                "words": "index.home.raft",
+                "lat": 51.52,
+                "lon": -0.19,
+                "nearest": "Bayswater, London",
+            }
         if words.strip("/") == "table.lamp.post":
             return {"words": "table.lamp.post", "lat": 40.7, "lon": -74.0, "nearest": "New York"}
         raise W.What3WordsError("what3words does not know that (bad words)")
@@ -111,7 +135,9 @@ async def test_here_shows_the_words_and_takes_them(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(H, "gather", gathered)
     req2: Any = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=None, redis=None)))
     await H.here(req2, lat=None, lon=None, postcode=None, words="///index.home.raft", parts=None)
-    await H.here(req2, lat=None, lon=None, postcode="index.home.raft", words=None, parts=None)  # in the postcode box
+    await H.here(
+        req2, lat=None, lon=None, postcode="index.home.raft", words=None, parts=None
+    )  # in the postcode box
     assert got == [(51.52, -0.19), (51.52, -0.19)]
     with pytest.raises(HTTPException, match="outside Great Britain \\(near New York\\)"):
         await H.here(req2, lat=None, lon=None, postcode=None, words="table.lamp.post", parts=None)
@@ -130,7 +156,9 @@ async def test_without_a_key_here_has_no_words(monkeypatch: pytest.MonkeyPatch) 
     assert (await H.gather(req, 51.3343, -0.2678))["what3words"] is None
 
 
-async def test_after_a_refusal_it_waits_before_asking_again(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_after_a_refusal_it_waits_before_asking_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """As what3words answered on 7 November 2026 (the free plan, the very first request)."""
     W._refused.clear()
     asked: list[str] = []

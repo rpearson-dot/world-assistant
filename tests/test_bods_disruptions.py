@@ -41,7 +41,12 @@ SX = b"""<?xml version="1.0" encoding="UTF-8"?>
 def test_a_situation_is_read() -> None:
     first, second = parse_situations(SX)
     assert (first.number, first.publisher, first.summary, first.reason, first.planned) == (
-        "abc-1", "Leicestershire County Council", "Measham Road closed", "roadworks", True)
+        "abc-1",
+        "Leicestershire County Council",
+        "Measham Road closed",
+        "roadworks",
+        True,
+    )
     assert first.lines == ["19A"] and first.operators == ["DIAM"]
     assert first.stops == ["2600NWL1001", "2600NWL1002"] and first.places == [(52.684, -1.536)]
     assert (first.starts, first.ends) == ("2026-10-20T00:00:00Z", "2026-11-01T23:59:00Z")
@@ -69,15 +74,21 @@ async def test_the_first_address_with_data_is_used_and_the_others_reported() -> 
         seen.append(req.url.path)
         assert req.url.params["api_key"] == "k"
         if req.url.path.startswith("/api/"):
-            return httpx.Response(404, headers={"content-type": "text/html"}, content=b"<html>no</html>")
+            return httpx.Response(
+                404, headers={"content-type": "text/html"}, content=b"<html>no</html>"
+            )
         return httpx.Response(200, content=SX)
 
     url, body, tries = await fetch("k", httpx.AsyncClient(transport=httpx.MockTransport(answer)))
     assert url.endswith("/disruptions/download/") and body == SX
-    assert tries == ["https://data.bus-data.dft.gov.uk/api/v1/siri-sx/: HTTP 404, text/html, 15 bytes"]
+    assert tries == [
+        "https://data.bus-data.dft.gov.uk/api/v1/siri-sx/: HTTP 404, text/html, 15 bytes"
+    ]
 
     def nothing(req: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, headers={"content-type": "text/html"}, content=b"<html>sign in</html>")
+        return httpx.Response(
+            200, headers={"content-type": "text/html"}, content=b"<html>sign in</html>"
+        )
 
     with pytest.raises(BodsError, match="no disruptions address answered"):
         await fetch("k", httpx.AsyncClient(transport=httpx.MockTransport(nothing)))

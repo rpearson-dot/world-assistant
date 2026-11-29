@@ -56,12 +56,18 @@ def polls_on(monkeypatch: pytest.MonkeyPatch) -> Any:
 async def test_empty_tables_are_loaded_at_once_and_only_once(polls_on: None) -> None:
     redis = FakeRedis()
     ctx = {"engine": FakeEngine({"fuel_station"}), "redis": redis}
-    assert await worker.first_loads(ctx) == ["naptan_sync", "railcodes_sync", "codepoint_sync"]  # stations are already there
+    assert await worker.first_loads(ctx) == [
+        "naptan_sync",
+        "railcodes_sync",
+        "codepoint_sync",
+    ]  # stations are already there
     assert await worker.first_loads(ctx) == []  # a restart does not queue them again
 
 
 @pytest.mark.asyncio
-async def test_switched_off_polls_and_unreadable_tables_are_left_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_switched_off_polls_and_unreadable_tables_are_left_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("WA_NAPTAN_POLL_ENABLED", "true")
     monkeypatch.delenv("WA_FUEL_POLL_ENABLED", raising=False)
     monkeypatch.delenv("WA_CODEPOINT_POLL_ENABLED", raising=False)
@@ -72,6 +78,9 @@ async def test_switched_off_polls_and_unreadable_tables_are_left_alone(monkeypat
         monkeypatch.setenv("WA_CODEPOINT_POLL_ENABLED", "true")
         get_settings.cache_clear()
         ctx = {"engine": FakeEngine({"missing"}), "redis": FakeRedis()}
-        assert await worker.first_loads(ctx) == ["naptan_sync", "railcodes_sync"]  # the postcode table could not be read
+        assert await worker.first_loads(ctx) == [
+            "naptan_sync",
+            "railcodes_sync",
+        ]  # the postcode table could not be read
     finally:
         get_settings.cache_clear()

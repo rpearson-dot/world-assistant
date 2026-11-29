@@ -19,11 +19,15 @@ def test_discovery_has_expiry_unique_ids_and_only_set_fields() -> None:
     dev = Device("pollen", "Pollen", [Sensor("a", "A", 1, unit="min"), Sensor("b", "B", "x")])
     msgs = ha.discovery("wa", "homeassistant", dev, 900)
     assert [m[0] for m in msgs] == [
-        "homeassistant/sensor/wa_pollen_a/config", "homeassistant/sensor/wa_pollen_b/config"]
+        "homeassistant/sensor/wa_pollen_a/config",
+        "homeassistant/sensor/wa_pollen_b/config",
+    ]
     a, b = (json.loads(m[1]) for m in msgs)
     assert all(m[2] for m in msgs) and a["expire_after"] == 900
     assert a["unit_of_measurement"] == "min" and "unit_of_measurement" not in b
-    assert a["state_topic"] == "wa/pollen/a" and a["json_attributes_topic"] == "wa/pollen/a/attributes"
+    assert (
+        a["state_topic"] == "wa/pollen/a" and a["json_attributes_topic"] == "wa/pollen/a/attributes"
+    )
     assert a["default_entity_id"] == "sensor.wa_pollen_a" and a["object_id"] == "wa_pollen_a"
     assert a["device"]["identifiers"] == ["world_assistant_pollen"]
 
@@ -31,7 +35,9 @@ def test_discovery_has_expiry_unique_ids_and_only_set_fields() -> None:
 def test_timestamp_sensors_render_a_blank_to_unknown() -> None:
     # An empty payload is "Invalid state message" for a timestamp/date sensor; a value_template turns blank into
     # unknown so "nothing scheduled" is quiet. Other sensors get no template.
-    dev = Device("energy", "Energy", [Sensor("t", "T", None, device_class="timestamp"), Sensor("n", "N", 5)])
+    dev = Device(
+        "energy", "Energy", [Sensor("t", "T", None, device_class="timestamp"), Sensor("n", "N", 5)]
+    )
     t, n = (json.loads(m[1]) for m in ha.discovery("wa", "homeassistant", dev, 900))
     assert t["value_template"] == "{{ value if value else none }}"
     assert "value_template" not in n
@@ -44,21 +50,42 @@ def test_states_are_retained_and_none_is_empty() -> None:
 
 
 def test_removals_clear_the_config() -> None:
-    assert ha.removals("homeassistant", "d", ["a"]) == [("homeassistant/sensor/wa_d_a/config", "", True)]
+    assert ha.removals("homeassistant", "d", ["a"]) == [
+        ("homeassistant/sensor/wa_d_a/config", "", True)
+    ]
 
 
 def _st(i: str, lat: float, lon: float, pence: float) -> dict[str, Any]:
-    return {"id": i, "name": f"S{i}", "brand": "B", "postcode": "AB1", "lat": lat, "lon": lon, "pence": pence}
+    return {
+        "id": i,
+        "name": f"S{i}",
+        "brand": "B",
+        "postcode": "AB1",
+        "lat": lat,
+        "lon": lon,
+        "pence": pence,
+    }
 
 
 def test_fuel_device_is_nationwide_tiles_without_a_home() -> None:
-    stations = [_st("1", 51.51, -0.12, 140.0), _st("2", 51.52, -0.11, 132.9), _st("3", 55.95, -3.19, 138.0)]
+    stations = [
+        _st("1", 51.51, -0.12, 140.0),
+        _st("2", 51.52, -0.11, 132.9),
+        _st("3", 55.95, -3.19, 138.0),
+    ]
     d = ha_publish.fuel_device({"E10": stations, "B7_STANDARD": []})
     by = {s.key: s for s in d.sensors}
     nat = by["national_e10"]
-    assert nat.state == 138.0 and nat.attributes["cheapest_pence"] == 132.9 and nat.attributes["stations"] == 3
+    assert (
+        nat.state == 138.0
+        and nat.attributes["cheapest_pence"] == 132.9
+        and nat.attributes["stations"] == 3
+    )
     tiles = [s for s in d.sensors if s.key.startswith("tile_e10_")]
-    assert sorted(t.state for t in tiles) == [1, 2]  # London pair share a tile; Edinburgh has its own
+    assert sorted(t.state for t in tiles) == [
+        1,
+        2,
+    ]  # London pair share a tile; Edinburgh has its own
     london = next(t for t in tiles if t.state == 2)
     assert [r["pence"] for r in london.attributes["stations"]] == [132.9, 140.0]  # cheapest first
     assert "-" not in london.key and london.attributes["size_deg"] == 0.5
@@ -108,16 +135,29 @@ async def test_collect_asks_for_nothing_location_specific_and_skips_failures() -
         body = bodies.get(req.url.path)
         return httpx.Response(200, json=body) if body is not None else httpx.Response(503)
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://api") as c:
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url="http://api"
+    ) as c:
         devices = await ha_publish.collect(c)
-    assert [d.id for d in devices] == ["trains", "roads"]  # fuel 503s; the dead board and map are skipped
+    assert [d.id for d in devices] == [
+        "trains",
+        "roads",
+    ]  # fuel 503s; the dead board and map are skipped
     paths = {p for p, _ in seen}
-    assert not paths & {"/v1/places", "/v1/pollen/near", "/v1/events/near"}  # HA fetches those itself
-    assert not any({"lat", "lon", "place"} & set(q) for _, q in seen)  # and we never send a location
+    assert not paths & {
+        "/v1/places",
+        "/v1/pollen/near",
+        "/v1/events/near",
+    }  # HA fetches those itself
+    assert not any(
+        {"lat", "lon", "place"} & set(q) for _, q in seen
+    )  # and we never send a location
 
 
 @pytest.mark.asyncio
-async def test_ha_sync_publishes_discovery_once_then_state_only(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_ha_sync_publishes_discovery_once_then_state_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     sent: list[list[mqtt.Message]] = []
 
     async def fake_publish(msgs: list[mqtt.Message], conf: object = None) -> bool:
@@ -136,8 +176,11 @@ async def test_ha_sync_publishes_discovery_once_then_state_only(monkeypatch: pyt
             return httpx.Response(200, json={"corridors": [], "events_live": []})
         return httpx.Response(503)
 
-    monkeypatch.setattr(ha_publish.httpx, "AsyncClient",
-                        lambda **kw: real(transport=httpx.MockTransport(handler), base_url="http://api"))
+    monkeypatch.setattr(
+        ha_publish.httpx,
+        "AsyncClient",
+        lambda **kw: real(transport=httpx.MockTransport(handler), base_url="http://api"),
+    )
     notes: dict[str, str] = {}
 
     class FakeRedis:
@@ -159,7 +202,9 @@ async def test_ha_sync_publishes_discovery_once_then_state_only(monkeypatch: pyt
 
 
 @pytest.mark.asyncio
-async def test_no_broker_means_home_assistant_is_simply_off(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_no_broker_means_home_assistant_is_simply_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Home Assistant is optional: with no WA_MQTT_HOST nothing is attempted and nothing is logged as failing."""
     monkeypatch.delenv("WA_MQTT_HOST", raising=False)
     from app.config import get_settings
@@ -199,11 +244,13 @@ def test_roads_device_publishes_event_tiles() -> None:
 
 def test_image_entity_discovery_and_base64_state() -> None:
     dev = Device("pollen", "Pollen", [], [ha.Image("map", "Pollen map", b"<svg/>")])
-    (topic, payload, retain), = ha.image_discovery("wa", "homeassistant", dev)
+    ((topic, payload, retain),) = ha.image_discovery("wa", "homeassistant", dev)
     cfg = json.loads(payload)
     assert topic == "homeassistant/image/wa_pollen_map/config" and retain
     assert cfg["image_topic"] == "wa/pollen/map" and cfg["image_encoding"] == "b64"
-    assert cfg["default_entity_id"] == "image.wa_pollen_map" and cfg["content_type"] == "image/svg+xml"
+    assert (
+        cfg["default_entity_id"] == "image.wa_pollen_map" and cfg["content_type"] == "image/svg+xml"
+    )
     assert ha.image_states("wa", dev) == [("wa/pollen/map", "PHN2Zy8+", True)]  # base64 of "<svg/>"
 
 
@@ -213,15 +260,24 @@ def test_a_picture_is_sent_once_until_it_changes() -> None:
             "allergens": []}]  # fmt: skip
 
     def run(points: list[dict[str, Any]]) -> list[mqtt.Message]:
-        return ha_publish.messages([ha_publish.pollen_device(points)], with_discovery=False, expire_after=900, sent_images=sent)
+        return ha_publish.messages(
+            [ha_publish.pollen_device(points)],
+            with_discovery=False,
+            expire_after=900,
+            sent_images=sent,
+        )
 
     def images(msgs: list[mqtt.Message]) -> list[mqtt.Message]:
         return [m for m in msgs if m[0].endswith("/map")]
 
     assert len(images(run(pts))) == 1
     assert images(run(pts)) == []  # unchanged: not re-sent
-    assert len(images(run([{**pts[0], "allergy_risk_label": ["high"]}]))) == 1  # changed: sent again
-    assert any(m[0].startswith("world_assistant/pollen/tile_") for m in run(pts))  # the tile sensors still go every time
+    assert (
+        len(images(run([{**pts[0], "allergy_risk_label": ["high"]}]))) == 1
+    )  # changed: sent again
+    assert any(
+        m[0].startswith("world_assistant/pollen/tile_") for m in run(pts)
+    )  # the tile sensors still go every time
 
 
 def test_pollen_points_keep_their_position_off_the_map() -> None:
@@ -241,7 +297,15 @@ def test_an_oversized_tile_is_split_so_attributes_stay_under_the_recorder_limit(
     import json
 
     events = [
-        {"id": str(i), "kind": "roadworks", "detail": "x" * 400, "roads": ["M6"], "lat": 54.6, "lon": -3.2, "pts": [[54.6, -3.2]] * 6}
+        {
+            "id": str(i),
+            "kind": "roadworks",
+            "detail": "x" * 400,
+            "roads": ["M6"],
+            "lat": 54.6,
+            "lon": -3.2,
+            "pts": [[54.6, -3.2]] * 6,
+        }
         for i in range(80)
     ]
     d = ha_publish.roads_device({"corridors": []}, events)
@@ -250,10 +314,21 @@ def test_an_oversized_tile_is_split_so_attributes_stay_under_the_recorder_limit(
     assert sum(t.state for t in tiles) == 80
     assert all(len(json.dumps(t.attributes)) < 16384 for t in tiles)
     stations = [
-        {"lat": 51.5, "lon": -0.1, "pence": 140 + i % 9, "name": "S" * 40, "brand": "B" * 20, "postcode": "SW1A 1AA"}
+        {
+            "lat": 51.5,
+            "lon": -0.1,
+            "pence": 140 + i % 9,
+            "name": "S" * 40,
+            "brand": "B" * 20,
+            "postcode": "SW1A 1AA",
+        }
         for i in range(400)
     ]
-    fuel = [s for s in ha_publish.fuel_device({"e10": stations}).sensors if s.key.startswith("tile_e10_")]
+    fuel = [
+        s
+        for s in ha_publish.fuel_device({"e10": stations}).sensors
+        if s.key.startswith("tile_e10_")
+    ]
     assert len(fuel) > 1 and sum(s.state for s in fuel) == 400
     assert all(len(json.dumps(s.attributes)) < 16384 for s in fuel)
 
@@ -266,7 +341,9 @@ def test_old_prices_are_listed_with_their_age_but_do_not_move_the_national_media
     assert nat.state == 150.0 and nat.attributes["stations"] == 1 and nat.attributes["listed"] == 2
     tile = next(s for s in d.sensors if s.key.startswith("tile_e10_"))
     assert [r["age_h"] for r in tile.attributes["stations"]] == [200.0, 3.0]
-    assert all(set(r) == set(ha_publish.STATION_KEYS) for r in tile.attributes["stations"])  # no ids or flags
+    assert all(
+        set(r) == set(ha_publish.STATION_KEYS) for r in tile.attributes["stations"]
+    )  # no ids or flags
 
 
 def test_bus_tracker_publishes_the_days_answer_even_outside_the_polling_window() -> None:
@@ -278,8 +355,14 @@ def test_bus_tracker_publishes_the_days_answer_even_outside_the_polling_window()
               "summary": "The last bus got there at 07:52."}  # fmt: skip
     d = ha_publish.bus_device("main", [{"key": "home", "label": "Home stop"}], target, None)
     by = {s.key: s for s in d.sensors}
-    assert d.id == "bus_main" and ha.unique_id(d.id, "last_bus") == "wa_bus_main_last_bus"  # same ids as before
-    assert by["last_bus"].state == "07:52" and by["hits_today"].state == 2 and by["pending_slots"].state == 1
+    assert (
+        d.id == "bus_main" and ha.unique_id(d.id, "last_bus") == "wa_bus_main_last_bus"
+    )  # same ids as before
+    assert (
+        by["last_bus"].state == "07:52"
+        and by["hits_today"].state == 2
+        and by["pending_slots"].state == 1
+    )
     assert by["summary"].state.startswith("The last bus") and by["active_buses"].state == 0
     assert by["next_home"].state is None  # nothing live outside the window
 
@@ -297,10 +380,15 @@ def test_bus_chance_follows_the_bus_that_is_actually_next_and_goes_quiet_after_t
     target = {"day": "2026-10-21", "deadline": "08:10", "board": "board", "hits": [], "pending": ["07:23", "07:46"],
               "scheduled": ["07:23", "07:46"], "summary": "No bus yet.",
               "outlook": {"relevant": True, "slots": slots, "days_recorded": 10}}  # fmt: skip
-    live = {"active": [], "next": {"board": [{"minutes": 20, "expected": "2026-10-21T06:45:00Z"}]}}  # 07:45 local
+    live = {
+        "active": [],
+        "next": {"board": [{"minutes": 20, "expected": "2026-10-21T06:45:00Z"}]},
+    }  # 07:45 local
     d = ha_publish.bus_device("main", [{"key": "board", "label": "Worcester Park"}], target, live)
     by = {s.key: s for s in d.sensors}
-    assert by["chance"].state == 50 and by["chance"].attributes["bus"] == "07:46"  # the 07:46, not the earlier one
+    assert (
+        by["chance"].state == 50 and by["chance"].attributes["bus"] == "07:46"
+    )  # the 07:46, not the earlier one
     assert by["next_board"].state == 20
     quiet = {**target, "outlook": {"relevant": False, "reason": "after 08:00", "slots": []}}
     by = {s.key: s for s in ha_publish.bus_device("main", [], quiet, None).sensors}
@@ -331,7 +419,9 @@ def test_bus_ended_early_sensor_lists_today_with_place_and_time() -> None:
     by = {s.key: s for s in ha_publish.bus_device("main", [], None, None, None, ended).sensors}
     sensor = by["ended_early"]
     assert sensor.state == 1
-    assert sensor.attributes["today"] == ["07:41 turned back at Malden Road (4 stops short), next seen at Worcester Park 07:55"]
+    assert sensor.attributes["today"] == [
+        "07:41 turned back at Malden Road (4 stops short), next seen at Worcester Park 07:55"
+    ]
     assert ha_publish.bus_device("main", [], None, None, None, {"days": []}).sensors[0].state == 0
 
 
@@ -342,23 +432,51 @@ async def test_collecting_a_bus_tracker_end_to_end_survives_a_failing_log() -> N
         if path == "/v1/bus/trackers":
             return httpx.Response(200, json=[{"id": "main", "enabled": True}])
         if path == "/v1/bus/trackers/main":
-            return httpx.Response(200, json={"config": {"stops": [{"key": "board", "label": "Worcester Park"}], "target": {"board": "board"}}})
+            return httpx.Response(
+                200,
+                json={
+                    "config": {
+                        "stops": [{"key": "board", "label": "Worcester Park"}],
+                        "target": {"board": "board"},
+                    }
+                },
+            )
         if path.endswith("/target"):
-            return httpx.Response(200, json={"day": "2026-10-21", "deadline": "08:10", "board": "board", "hits": [], "pending": [],
-                                             "scheduled": [], "summary": "x", "outlook": {"relevant": False, "reason": "weekend", "slots": []}})
+            return httpx.Response(
+                200,
+                json={
+                    "day": "2026-10-21",
+                    "deadline": "08:10",
+                    "board": "board",
+                    "hits": [],
+                    "pending": [],
+                    "scheduled": [],
+                    "summary": "x",
+                    "outlook": {"relevant": False, "reason": "weekend", "slots": []},
+                },
+            )
         if path.endswith("/live"):
-            return httpx.Response(200, json={"active": [], "next": {"board": [{"minutes": 5, "towards": "Kingston"}]}})
+            return httpx.Response(
+                200, json={"active": [], "next": {"board": [{"minutes": 5, "towards": "Kingston"}]}}
+            )
         if path.endswith("/log"):
             return httpx.Response(500)
         if path.endswith("/terminations"):
             return httpx.Response(200, json={"days": []})
         return httpx.Response(404)
 
-    async with httpx.AsyncClient(base_url="http://api", transport=httpx.MockTransport(handler)) as c:
+    async with httpx.AsyncClient(
+        base_url="http://api", transport=httpx.MockTransport(handler)
+    ) as c:
         devices = await ha_publish.collect(c)
     bus = next(d for d in devices if d.id == "bus_main")
     keys = {s.key for s in bus.sensors}
-    assert {"chance", "ended_early", "next_board", "active_buses"} <= keys  # the log failing only drops the record
+    assert {
+        "chance",
+        "ended_early",
+        "next_board",
+        "active_buses",
+    } <= keys  # the log failing only drops the record
     assert "record" not in keys
 
 

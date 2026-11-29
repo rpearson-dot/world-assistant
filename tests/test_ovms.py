@@ -20,8 +20,16 @@ NOW = datetime(2026, 11, 14, 8, 0, tzinfo=UTC)
 
 
 def test_topics_under_the_prefix() -> None:
-    assert parse.topic("ovms/rob/HV66BZD/metric/v/b/soc", "ovms/+/+/") == ("HV66BZD", "metric", "v.b.soc")
-    assert parse.topic("ovms/rob/HV66BZD/notify/alert/charge.stopped", "ovms/+/+/") == ("HV66BZD", "notify", "alert/charge.stopped")
+    assert parse.topic("ovms/rob/HV66BZD/metric/v/b/soc", "ovms/+/+/") == (
+        "HV66BZD",
+        "metric",
+        "v.b.soc",
+    )
+    assert parse.topic("ovms/rob/HV66BZD/notify/alert/charge.stopped", "ovms/+/+/") == (
+        "HV66BZD",
+        "notify",
+        "alert/charge.stopped",
+    )
     assert parse.topic("ovms/rob/HV66BZD/event", "ovms/rob/HV66BZD/") == ("HV66BZD", "event", "")
     assert parse.topic("ovms/other/X/metric/v/b/soc", "ovms/rob/+/") is None
     assert parse.topic("ovms/rob/HV66BZD/client/x/command/1", "ovms/+/+/") is None
@@ -30,12 +38,21 @@ def test_topics_under_the_prefix() -> None:
 def test_base_prefix_for_commands() -> None:
     # the concrete prefix a car publishes under, worked out through + wildcards, is where commands are sent
     assert parse.base_prefix("ovms/rob/HV66BZD/metric/v/b/soc", "ovms/+/+/") == "ovms/rob/HV66BZD/"
-    assert parse.base_prefix("ovms/rob/HV66BZD/notify/alert/x", "ovms/rob/HV66BZD/") == "ovms/rob/HV66BZD/"
+    assert (
+        parse.base_prefix("ovms/rob/HV66BZD/notify/alert/x", "ovms/rob/HV66BZD/")
+        == "ovms/rob/HV66BZD/"
+    )
     assert parse.base_prefix("other/a/b/metric/x", "ovms/+/+/") is None
     from app.modules.ovms import commands
-    assert commands.charge_cmd(True) == "charge start" and commands.charge_cmd(False) == "charge stop"
+
+    assert (
+        commands.charge_cmd(True) == "charge start" and commands.charge_cmd(False) == "charge stop"
+    )
     assert commands.climate_cmd(True) == "climatecontrol on"
-    assert commands.lock_cmd(True, "1234") == "lock 1234" and commands.lock_cmd(False, "1234") == "unlock 1234"
+    assert (
+        commands.lock_cmd(True, "1234") == "lock 1234"
+        and commands.lock_cmd(False, "1234") == "unlock 1234"
+    )
 
 
 def test_display_soc_prefers_the_dashboard_value() -> None:
@@ -59,12 +76,23 @@ def test_warnings_from_the_cars_metrics() -> None:
     assert keys == {"12v": "12 V battery low (11.57 V)", "doors": "Open while parked: boot", "unlocked": "Unlocked while parked",
                     "handbrake": "Handbrake off while parked", "soc": "Battery at 12%"}  # fmt: skip
     # driving: nothing about doors, locks or the handbrake
-    driving = {**parked, "v.e.on": ("yes", NOW), "v.b.12v.voltage.alert": ("no", NOW), "v.b.soc": ("60", NOW)}
+    driving = {
+        **parked,
+        "v.e.on": ("yes", NOW),
+        "v.b.12v.voltage.alert": ("no", NOW),
+        "v.b.soc": ("60", NOW),
+    }
     assert parse.warnings(driving, NOW) == []
     quiet = {"v.b.soc": ("60", NOW - timedelta(hours=7))}
     assert [w["key"] for w in parse.warnings(quiet, NOW)] == ["quiet"]
     s = parse.summary({**parked, "v.b.range.est": ("120", NOW), "v.c.charging": ("no", NOW)})
-    assert (s["soc"], s["range_km"], s["locked"], s["charging"], s["volts_12v"]) == (12.0, 120.0, False, False, 11.57)
+    assert (s["soc"], s["range_km"], s["locked"], s["charging"], s["volts_12v"]) == (
+        12.0,
+        120.0,
+        False,
+        False,
+        11.57,
+    )
 
 
 @pytest.fixture
@@ -77,7 +105,11 @@ def db() -> Iterator[str]:
     with sync.begin() as conn:
         for t in ("ovms_notice", "ovms_metric_log", "ovms_metric", "app_setting", "notify_log"):
             conn.execute(text(f"DROP TABLE IF EXISTS {t}"))
-        conn.execute(text("CREATE TABLE app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"))
+        conn.execute(
+            text(
+                "CREATE TABLE app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"
+            )
+        )
         with Operations.context(MigrationContext.configure(conn)):
             mig.upgrade()
     yield URL  # type: ignore[misc]
@@ -88,7 +120,9 @@ def db() -> Iterator[str]:
 
 
 @pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
-def test_messages_are_recorded_and_warnings_sent_once(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_messages_are_recorded_and_warnings_sent_once(
+    db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import NullPool
 
@@ -106,20 +140,36 @@ def test_messages_are_recorded_and_warnings_sent_once(db: str, monkeypatch: pyte
         L = listener.Listener()
         L.engine = engine
         pre = "ovms/+/+/"
-        for t, v in [("v/e/on", b"no"), ("v/e/locked", b"no"), ("v/b/soc", b"81"), ("v/b/soc", b"80"), ("x/nl/whatever", b"1")]:
+        for t, v in [
+            ("v/e/on", b"no"),
+            ("v/e/locked", b"no"),
+            ("v/b/soc", b"81"),
+            ("v/b/soc", b"80"),
+            ("x/nl/whatever", b"1"),
+        ]:
             await L._message(f"ovms/rob/HV66BZD/metric/{t}", v, pre)
-        await L._message("ovms/rob/HV66BZD/notify/alert/charge.stopped", b"Charging stopped: interrupted", pre)
+        await L._message(
+            "ovms/rob/HV66BZD/notify/alert/charge.stopped", b"Charging stopped: interrupted", pre
+        )
         await L._flush()
         await L._message("ovms/rob/HV66BZD/metric/v/b/soc", b"79", pre)
         await L._flush()  # the same warning again: not sent again
         async with engine.connect() as c:
-            assert (await c.execute(text("SELECT value FROM ovms_metric WHERE metric = 'v.b.soc'"))).scalar() == "79"
-            assert (await c.execute(text("SELECT count(*) FROM ovms_metric WHERE metric = 'x.nl.whatever'"))).scalar() == 1
+            assert (
+                await c.execute(text("SELECT value FROM ovms_metric WHERE metric = 'v.b.soc'"))
+            ).scalar() == "79"
+            assert (
+                await c.execute(
+                    text("SELECT count(*) FROM ovms_metric WHERE metric = 'x.nl.whatever'")
+                )
+            ).scalar() == 1
             # the history keeps only the listed metrics; soc's second change is within a minute, so waits
-            assert (await c.execute(text("SELECT metric, value FROM ovms_metric_log ORDER BY id"))).all() == [
-                ("v.e.on", "no"), ("v.e.locked", "no"), ("v.b.soc", "80")]
+            assert (
+                await c.execute(text("SELECT metric, value FROM ovms_metric_log ORDER BY id"))
+            ).all() == [("v.e.on", "no"), ("v.e.locked", "no"), ("v.b.soc", "80")]
             assert (await c.execute(text("SELECT kind, subtype, text FROM ovms_notice"))).all() == [
-                ("alert", "charge.stopped", "Charging stopped: interrupted")]
+                ("alert", "charge.stopped", "Charging stopped: interrupted")
+            ]
         await engine.dispose()
 
     asyncio.run(go())

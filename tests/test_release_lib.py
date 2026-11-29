@@ -25,10 +25,14 @@ esac
 """
 
 
-def _run(tmp: Path, files_ver: str, image: str | None, checkout: bool = True, **env: str) -> tuple[int, str, str, str]:
+def _run(
+    tmp: Path, files_ver: str, image: str | None, checkout: bool = True, **env: str
+) -> tuple[int, str, str, str]:
     proj = tmp / "proj"
     (proj / "scripts").mkdir(parents=True, exist_ok=True)
-    (proj / "scripts" / "lib-release.sh").write_text((ROOT / "scripts" / "lib-release.sh").read_text())
+    (proj / "scripts" / "lib-release.sh").write_text(
+        (ROOT / "scripts" / "lib-release.sh").read_text()
+    )
     (proj / "pyproject.toml").write_text(f'[project]\nname = "wa"\nversion = "{files_ver}"\n')
     if checkout:
         (proj / ".git").mkdir(exist_ok=True)
@@ -39,7 +43,13 @@ def _run(tmp: Path, files_ver: str, image: str | None, checkout: bool = True, **
     (bin_ / "docker").chmod(0o755 | stat.S_IEXEC)
     t = tmp / "t"
     t.mkdir(exist_ok=True)
-    full = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "T": str(t), "NEW_REF": NEW, **env}
+    full = {
+        **os.environ,
+        "PATH": f"{bin_}:{os.environ['PATH']}",
+        "T": str(t),
+        "NEW_REF": NEW,
+        **env,
+    }
     if image:
         full["WA_IMAGE"] = image
     else:
@@ -77,4 +87,6 @@ def test_a_bad_signature_changes_nothing(tmp_path: Path) -> None:
 def test_building_from_the_folder_or_a_plain_copy_is_not_touched(tmp_path: Path) -> None:
     assert _run(tmp_path, "0.23.0", None)[0] == 0  # no WA_IMAGE: the files are the version
     code, out, _, calls = _run(tmp_path / "copy", "0.23.0", OLD, checkout=False)
-    assert code == 0 and out == "" and calls == ""  # a copy's files do not say which release they are
+    assert (
+        code == 0 and out == "" and calls == ""
+    )  # a copy's files do not say which release they are

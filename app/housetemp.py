@@ -9,6 +9,8 @@ each counts:
 - A reading older than `stale_min` (default 45 minutes), or outside 5 to 35 °C, is left out.
 - A sensor more than `outlier_c` (default 4 °C) from the median of the others counts for a quarter: one odd reading cannot
   move the house.
+- A sensor that is offline may be replaced by what it usually reads at this hour (app/sensorhealth.py), at half weight and
+  marked estimated, so one dead battery does not stop the house temperature.
 - Fewer than `min_sensors` (default 2) usable readings gives no whole-house temperature: one room is not the house.
 
 - A sensor can say where it is (`floor`, `area`), and carry an `offset_c` (this sensor reads 1 °C warm: -1). Sensors in the
@@ -45,6 +47,9 @@ class Sample:
     area: str = ""  # the room, as Home Assistant has it
     floor: str = ""
     offset_c: float = 0.0  # added to the reading
+    estimate: str = (
+        ""  # set when the reading is a stand-in for an offline sensor: what it is based on
+    )
 
 
 def combine(samples: list[Sample], opts: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -75,6 +80,8 @@ def combine(samples: list[Sample], opts: dict[str, Any] | None = None) -> dict[s
             notes.append(f"{abs(s.c - mid):.1f}°C from the others")  # type: ignore[operator]
         if s.offset_c:
             notes.append(f"{s.offset_c:+.1f}°C correction")
+        if s.estimate:
+            notes.append(s.estimate)
         key = f"{s.floor}/{s.area}" if s.area else f"sensor/{s.id}"
         r = rooms.setdefault(
             key,
@@ -94,7 +101,11 @@ def combine(samples: list[Sample], opts: dict[str, Any] | None = None) -> dict[s
             floors.setdefault(r["floor"], []).append(r)
     floor_rows = [{"floor": f, "c": round(sum(x["c"] * x["weight"] for x in rs) / sum(x["weight"] for x in rs), 1),
                    "rooms": len(rs)} for f, rs in floors.items()]  # fmt: skip
-    extra = {"rooms": room_rows, "floors": floor_rows}
+    extra = {
+        "rooms": room_rows,
+        "floors": floor_rows,
+        "estimated": [u["name"] for u in used if "estimated" in u["note"]],
+    }
     wsum = sum(r["weight"] for r in room_rows)
     if len(ok) < int(o["min_sensors"]) or wsum <= 0:
         return {

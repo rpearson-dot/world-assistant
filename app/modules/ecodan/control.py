@@ -32,6 +32,7 @@ DEFAULTS: dict[str, Any] = {
     "floor_offsets": {},  # a correction per floor, °C added to every sensor on it (upstairs reads warm: -1.0)
     "unit_rooms": {},  # where an air conditioner's sensor is, by sample id: {id: {area, floor}}, so it counts with that room's sensors
     "running_weight": 0.4, "stale_min": 45, "outlier_c": 4.0, "min_sensors": 2,  # how the sensors are combined (app/housetemp.py)
+    "sensor_battery_low_pct": 10.0, "sensor_offline_alert_h": 6.0, "estimate_max_h": 48.0, "estimate_weight": 0.5,  # sensor health (app/sensorhealth.py)
 }  # fmt: skip
 
 
@@ -144,8 +145,20 @@ async def house_temp(engine: Any, st: dict[str, Any]) -> dict[str, Any]:
                 age = (
                     datetime.now(UTC) - datetime.fromisoformat(str(e["last_updated"]))
                 ).total_seconds() / 60
-            samples.append(H.Sample(x["entity"], x.get("name") or x["entity"], c, age, False, float(x.get("weight") or 1.0),
-                                    "Home Assistant", str(x.get("area") or ""), str(x.get("floor") or ""), float(x.get("offset_c") or 0.0)))  # fmt: skip
+            weight = float(x.get("weight") or 1.0)
+            note = ""
+            if c is None or age > float(
+                st["stale_min"]
+            ):  # offline: stand in with what it usually reads at this hour
+                from app.modules.ecodan import health
+
+                est = await health.estimate(
+                    engine, x["entity"], (age if age < 9000 else 9999.0) / 60, st
+                )
+                if est:
+                    c, age, weight, note = est["c"], 0.0, weight * est["weight"], est["note"]
+            samples.append(H.Sample(x["entity"], x.get("name") or x["entity"], c, age, False, weight,
+                                    "Home Assistant", str(x.get("area") or ""), str(x.get("floor") or ""), float(x.get("offset_c") or 0.0), note))  # fmt: skip
     for s in samples:  # then each floor's own correction
         s.offset_c += float((st.get("floor_offsets") or {}).get(s.floor) or 0.0) if s.floor else 0.0
     return H.combine(

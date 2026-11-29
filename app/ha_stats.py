@@ -5,7 +5,7 @@ Uses the address and token set in Settings → Home Assistant. Reading only."""
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import websockets
@@ -160,3 +160,32 @@ async def temperature_sensors(engine: Any) -> list[dict[str, Any]]:
     return temperature_sensors_from(
         got["states"], ents or [], devs or [], areas or [], floors or []
     )
+
+
+async def sensor_status(engine: Any, entities: list[str]) -> dict[str, dict[str, Any]]:
+    """For each Home Assistant sensor: its state, how long since it last said anything (minutes), and its battery (found
+    beside it, see app/sensorhealth.py). Sensors Home Assistant does not know are left out."""
+    from app import sensorhealth as SH
+
+    url, token = await access(engine)
+    got = await live_states(url, token)
+    if "error" in got:
+        raise HassError(got["error"])
+    (ents,) = await _ask(url, token, [{"type": "config/entity_registry/list"}])
+    by = {s.get("entity_id", ""): s for s in got["states"]}
+    now = datetime.now(UTC)
+    out: dict[str, dict[str, Any]] = {}
+    for eid in entities:
+        st = by.get(eid)
+        if not st:
+            continue
+        age = None
+        if st.get("last_updated"):
+            age = (now - datetime.fromisoformat(str(st["last_updated"]))).total_seconds() / 60
+        b = SH.battery_of(eid, by, ents or [])
+        out[eid] = {
+            "state": st.get("state"),
+            "age_min": age,
+            "battery": b and {"entity": b.entity, "level": b.level, "low": b.low},
+        }
+    return out

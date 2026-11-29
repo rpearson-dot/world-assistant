@@ -112,7 +112,10 @@ def test_sensors():
     assert keys["saving_session_now"].state == "on"
     assert keys["saving_session_next_start"].state is not None
     # the sample's Power Up ("boost") event is Free Electricity
-    assert keys["free_electricity_now"].state == "off" and keys["free_electricity_next_start"].state is not None
+    assert (
+        keys["free_electricity_now"].state == "off"
+        and keys["free_electricity_next_start"].state is not None
+    )
     assert session_sensors({}) == []
     dev = energy_device({"available": False, "sessions": s}, [])
     assert {x.key for x in dev.sensors} >= {"status", "saving_session_now"}
@@ -185,7 +188,11 @@ def test_retired_sensors_are_not_published_and_are_cleared():
     published = {x.key for x in session_sensors(sessions.summarise(rows(), NOW))}
     assert not published & set(RETIRED)
     msgs = ha.clear("wa", "homeassistant", "energy", RETIRED)
-    assert ("homeassistant/sensor/wa_energy_free_electricity_next_joined_start/config", "", True) in msgs
+    assert (
+        "homeassistant/sensor/wa_energy_free_electricity_next_joined_start/config",
+        "",
+        True,
+    ) in msgs
 
 
 def test_spoken_answer():
@@ -217,7 +224,6 @@ def test_spoken_answer():
     assert "Peak is 39.0p from 17:00" in text and "cheapest 3 hours" in text
 
 
-
 def _happy(code: str, start: datetime, joined: bool) -> dict:
     end = start + timedelta(hours=1)
     return {"id": code, "code": code, "startAt": start.isoformat(), "endAt": end.isoformat(), "devEvent": False,
@@ -231,7 +237,9 @@ def test_weekend_happy_hours_your_joined_hour_comes_first() -> None:
     from app.modules.octopus.ha import free_sensors
 
     day = datetime(2026, 10, 25, tzinfo=UTC)
-    events = [_happy(f"EVENT_{110 + h}_251026", day + timedelta(hours=h), h == 13) for h in range(7, 15)]
+    events = [
+        _happy(f"EVENT_{110 + h}_251026", day + timedelta(hours=h), h == 13) for h in range(7, 15)
+    ]
     data = {"savingSessions": {"events": events, "account": {"joinedEvents": [
         {"eventId": "EVENT_123_251026", "startAt": (day + timedelta(hours=13)).isoformat(),
          "endAt": (day + timedelta(hours=14)).isoformat(), "eventType": "WEEKEND_HAPPY_HOUR"}]}}}  # fmt: skip
@@ -240,19 +248,35 @@ def test_weekend_happy_hours_your_joined_hour_comes_first() -> None:
     for r in rows:
         r["event_type"] = "WEEKEND_HAPPY_HOUR"
     s = sessions.summarise(rows, datetime(2026, 10, 24, 9, tzinfo=UTC))
-    assert s["free"]["next"]["start"].startswith("2026-10-25T07:00") and s["free"]["next"]["type"] == "Weekend Happy Hour"
+    assert (
+        s["free"]["next"]["start"].startswith("2026-10-25T07:00")
+        and s["free"]["next"]["type"] == "Weekend Happy Hour"
+    )
     assert s["free"]["next_joined"]["start"].startswith("2026-10-25T13:00")
     assert s["saving"]["next"] is None
     sensors = {x.key: x for x in free_sensors(s["free"])}
     assert sensors["free_electricity_next_start"].state.startswith("2026-10-25T13:00")
     assert sensors["free_electricity_next_start"].attributes["joined"] is True
-    at_noon = sessions.summarise(rows, day + timedelta(hours=12, minutes=30))  # a Happy Hour, but not yours
+    at_noon = sessions.summarise(
+        rows, day + timedelta(hours=12, minutes=30)
+    )  # a Happy Hour, but not yours
     noon = {x.key: x for x in free_sensors(at_noon["free"])}
-    assert noon["free_electricity_now"].state == "off" and noon["free_electricity_now"].attributes["announced_now"]
+    assert (
+        noon["free_electricity_now"].state == "off"
+        and noon["free_electricity_now"].attributes["announced_now"]
+    )
     at_one = sessions.summarise(rows, day + timedelta(hours=13, minutes=30))
     assert {x.key: x.state for x in free_sensors(at_one["free"])}["free_electricity_now"] == "on"
-    said = sp.sentence({"available": True, "now": {"pence": 20.0, "band": "standard", "until": "2026-10-24T16:00:00+00:00"}, "next": None,
-                        "sessions": s}, ZoneInfoLondon(), datetime(2026, 10, 24, 9, tzinfo=UTC))
+    said = sp.sentence(
+        {
+            "available": True,
+            "now": {"pence": 20.0, "band": "standard", "until": "2026-10-24T16:00:00+00:00"},
+            "next": None,
+            "sessions": s,
+        },
+        ZoneInfoLondon(),
+        datetime(2026, 10, 24, 9, tzinfo=UTC),
+    )
     assert "13:00" in said and "Weekend Happy Hour" in said
 
 

@@ -16,27 +16,62 @@ ANSWERS: dict[str, Any] = {
     "/v1/places": [{"id": "home", "name": "Home", "kind": "home", "lat": 51.0, "lon": 0.0}],
     "/v1/food/hygiene": {"text": "Nearest rated: Corner Cafe: 5."},
     "/v1/crime": {"text": "4 crimes reported within a mile in September 2026."},
-    "/v1/postcodes/near": {"postcodes": [{"postcode": "KT17 1AA", "district": "Epsom and Ewell", "ward": "Town"}]},
-    "/v1/live-buses/departures": {"stops": [
-        {"id": "4000EP1", "name": "Epsom Station", "indicator": "Stop C", "km": 0.12, "buses": [
-            {"line": "406", "towards": "Kingston", "minutes": 4, "live": True},
-            {"line": "293", "towards": "Morden", "at": ["17:40", "18:10"], "live": False}]},
-        {"id": "4000EP2", "name": "High Street", "indicator": None, "km": 0.3, "buses": []}],
-        "loading": ["E16"], "no_timetable": []},
-    "/v1/bus-disruptions": {"disruptions": [{"summary": "Ashley Road closed", "lines": ["406", "E10"]}]},
+    "/v1/postcodes/near": {
+        "postcodes": [{"postcode": "KT17 1AA", "district": "Epsom and Ewell", "ward": "Town"}]
+    },
+    "/v1/live-buses/departures": {
+        "stops": [
+            {
+                "id": "4000EP1",
+                "name": "Epsom Station",
+                "indicator": "Stop C",
+                "km": 0.12,
+                "buses": [
+                    {"line": "406", "towards": "Kingston", "minutes": 4, "live": True},
+                    {"line": "293", "towards": "Morden", "at": ["17:40", "18:10"], "live": False},
+                ],
+            },
+            {"id": "4000EP2", "name": "High Street", "indicator": None, "km": 0.3, "buses": []},
+        ],
+        "loading": ["E16"],
+        "no_timetable": [],
+    },
+    "/v1/bus-disruptions": {
+        "disruptions": [{"summary": "Ashley Road closed", "lines": ["406", "E10"]}]
+    },
     "/v1/stations/near": {"stations": []},
     "/v1/floods/at": {"warnings": []},
     "/v1/environment/air": {"index": 3, "band": "Low", "worst": "PM2.5"},
-    "/v1/environment/rivers": {"rivers": [{"river": "Hogsmill", "state": "normal", "trend": "steady"}]},
-    "/v1/environment/flows": {"flows": [{"river": "Hogsmill", "station": "Ewell", "flow_m3s": 0.84, "state": "normal", "pct_of_mean": 92,
-                                         "trend": "falling"}]},
-    "/v1/environment/rain": {"gauges": [{"gauge": "Epsom", "km": 2.0, "last_hour_mm": 0.2, "last_24h_mm": 4.1}]},
+    "/v1/environment/rivers": {
+        "rivers": [{"river": "Hogsmill", "state": "normal", "trend": "steady"}]
+    },
+    "/v1/environment/flows": {
+        "flows": [
+            {
+                "river": "Hogsmill",
+                "station": "Ewell",
+                "flow_m3s": 0.84,
+                "state": "normal",
+                "pct_of_mean": 92,
+                "trend": "falling",
+            }
+        ]
+    },
+    "/v1/environment/rain": {
+        "gauges": [{"gauge": "Epsom", "km": 2.0, "last_hour_mm": 0.2, "last_24h_mm": 4.1}]
+    },
     "/v1/environment/tides": {"gauge": None},
     "/v1/environment/overflows": {"discharging": [{}], "recent": [], "count": 7},
-    "/v1/pollen/near": {"allergy_risk_label": ["Low"], "allergens": [{"name": "Grass", "levels": [0], "labels": ["None"]}]},
+    "/v1/pollen/near": {
+        "allergy_risk_label": ["Low"],
+        "allergens": [{"name": "Grass", "levels": [0], "labels": ["None"]}],
+    },
     "/v1/fuel/near": {"stations": [{"brand": "Tesco", "pence": 135.9, "distance_km": 1.6}]},
     "/v1/ev/sites": {"sites": [{"summary": "MOTO Cobham: 4 of 6 free."}]},
-    "/v1/events/near": {"events": [{"name": "Christmas market", "venue": "Market Place", "date": "Sat 7 Nov"}], "total": 1},
+    "/v1/events/near": {
+        "events": [{"name": "Christmas market", "venue": "Market Place", "date": "Sat 7 Nov"}],
+        "total": 1,
+    },
     "/v1/roads/tfl/at": {"disruptions": []},
 }
 
@@ -79,12 +114,23 @@ async def test_every_part_for_a_point(monkeypatch: pytest.MonkeyPatch) -> None:
     assert by["fuel"]["text"] == "Cheapest:\nTesco, 135.9p, 1.0 mile"
     assert by["chargers"]["text"] == "MOTO Cobham: 4 of 6 free."
     assert by["events"]["text"] == "Christmas market at Market Place, Sat 7 Nov"
-    assert by["stations"]["blank"] and by["roads"]["blank"]  # London-only, away from London: left off the page
-    assert by["power"]["off"] and not by["power"]["ok"]  # switched off says so, and the rest still came
-    assert not by["tides"]["ok"] and "503" in by["tides"]["text"] and by["tides"]["status"] == "no_answer"  # a failing source, in words
+    assert (
+        by["stations"]["blank"] and by["roads"]["blank"]
+    )  # London-only, away from London: left off the page
+    assert (
+        by["power"]["off"] and not by["power"]["ok"]
+    )  # switched off says so, and the rest still came
+    assert (
+        not by["tides"]["ok"]
+        and "503" in by["tides"]["text"]
+        and by["tides"]["status"] == "no_answer"
+    )  # a failing source, in words
     q = dict(seen)
     assert q["/v1/power/cuts"]["postcode"] == "KT17 1AA" and q["/v1/fuel/near"]["lat"] == "51.3343"
-    assert q["/v1/live-buses/departures"]["radius_m"] == "400" and q["/v1/bus-disruptions"]["within_km"] == "2"
+    assert (
+        q["/v1/live-buses/departures"]["radius_m"] == "400"
+        and q["/v1/bus-disruptions"]["within_km"] == "2"
+    )
     assert q["/v1/environment/air"]["lon"] == "-0.2678"
 
 
@@ -102,7 +148,10 @@ async def test_the_tool_takes_a_point_or_a_postcode(monkeypatch: pytest.MonkeyPa
     req.app = fake_app(seen)
     req.app.state.engine = None
     r = await M.here_tool(req, {"postcode": "KT17 1AA", "about": "air,fuel"})
-    assert r["text"] == "Around KT17 1AA, Epsom and Ewell. Air quality: Index 3 (low), worst PM2.5. Fuel (E10): Cheapest:\nTesco, 135.9p, 1.0 mile"
+    assert (
+        r["text"]
+        == "Around KT17 1AA, Epsom and Ewell. Air quality: Index 3 (low), worst PM2.5. Fuel (E10): Cheapest:\nTesco, 135.9p, 1.0 mile"
+    )
     from app.assistant_base import ToolError
 
     with pytest.raises(ToolError, match="outside Great Britain"):
@@ -124,7 +173,9 @@ def test_the_page_script_compiles_and_calls_real_routes(tmp_path: Any) -> None:
         assert p.rstrip("/") in paths, p
 
 
-async def test_a_part_that_never_answers_does_not_hold_up_the_rest(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_part_that_never_answers_does_not_hold_up_the_rest(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     import asyncio
 
     seen: list[tuple[str, dict[str, str]]] = []
@@ -133,7 +184,12 @@ async def test_a_part_that_never_answers_does_not_hold_up_the_rest(monkeypatch: 
     req: Any = SimpleNamespace(app=slow)
     d = await asyncio.wait_for(H.gather(req, 51.3343, -0.2678), 5)
     by = {p["part"]: p for p in d["parts"]}
-    assert by["fuel"]["slow"] and not by["fuel"]["ok"] and "ask again" in by["fuel"]["text"] and by["fuel"]["status"] == "no_answer"
+    assert (
+        by["fuel"]["slow"]
+        and not by["fuel"]["ok"]
+        and "ask again" in by["fuel"]["text"]
+        and by["fuel"]["status"] == "no_answer"
+    )
     assert by["air"]["ok"] and d["area"]["postcode"] == "KT17 1AA"
 
 
@@ -142,7 +198,11 @@ async def test_a_postcode_instead_of_a_point(monkeypatch: pytest.MonkeyPatch) ->
     from app.modules.codepoint import postcodes
 
     async def find(engine: Any, value: str) -> Located | None:
-        return Located("KT17 1AA", 51.3343, -0.2678) if value.replace(" ", "").upper() == "KT171AA" else None
+        return (
+            Located("KT17 1AA", 51.3343, -0.2678)
+            if value.replace(" ", "").upper() == "KT171AA"
+            else None
+        )
 
     async def gathered(request: Any, lat: float, lon: float, *a: Any, **kw: Any) -> dict[str, Any]:
         return {"lat": lat, "lon": lon, "area": None, "parts": []}
@@ -183,7 +243,9 @@ def test_what_a_failed_part_means() -> None:
     assert H.status_of(504, "") == "no_answer"
 
 
-async def test_the_stream_sends_the_head_then_each_part_as_it_answers(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_the_stream_sends_the_head_then_each_part_as_it_answers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     import asyncio
     import json
 
@@ -191,8 +253,14 @@ async def test_the_stream_sends_the_head_then_each_part_as_it_answers(monkeypatc
     monkeypatch.setattr(H, "STREAM_PART_S", 0.3)
     req: Any = SimpleNamespace(app=fake_app(seen, hang="/v1/fuel/near"))
     lines = [json.loads(b) async for b in H.stream(req, 51.3343, -0.2678)]
-    assert lines[0]["type"] == "head" and lines[0]["area"]["postcode"] == "KT17 1AA" and len(lines[0]["parts"]) == len(H.PARTS)
+    assert (
+        lines[0]["type"] == "head"
+        and lines[0]["area"]["postcode"] == "KT17 1AA"
+        and len(lines[0]["parts"]) == len(H.PARTS)
+    )
     parts = [x for x in lines if x["type"] == "part"]
     assert len(parts) == len(H.PARTS) and lines[-1] == {"type": "done"}
-    assert parts[-1]["part"] == "fuel" and parts[-1]["status"] == "no_answer"  # the slow one came last
+    assert (
+        parts[-1]["part"] == "fuel" and parts[-1]["status"] == "no_answer"
+    )  # the slow one came last
     assert asyncio  # used above

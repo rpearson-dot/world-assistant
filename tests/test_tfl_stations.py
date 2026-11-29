@@ -60,8 +60,20 @@ WIMBLEDON_HUB = {
          "lat": 51.4213, "lon": -0.2063, "modes": ["tram"], "lines": [{"name": "Tram"}]},
     ],
 }  # fmt: skip
-NOWHERE = {"naptanId": "940GZZLUXXX", "stopType": "NaptanMetroStation", "commonName": "No position", "lat": 0, "lon": 0}
-BUS = {"naptanId": "490000254W", "stopType": "NaptanPublicBusCoachTram", "commonName": "Waterloo", "lat": 51.5, "lon": -0.11}
+NOWHERE = {
+    "naptanId": "940GZZLUXXX",
+    "stopType": "NaptanMetroStation",
+    "commonName": "No position",
+    "lat": 0,
+    "lon": 0,
+}
+BUS = {
+    "naptanId": "490000254W",
+    "stopType": "NaptanPublicBusCoachTram",
+    "commonName": "Waterloo",
+    "lat": 51.5,
+    "lon": -0.11,
+}
 
 DISRUPTIONS = [
     {"atcoCode": "940GZZLUWLO", "stationAtcoCode": "940GZZLUWLO", "commonName": "Waterloo Underground Station",
@@ -77,10 +89,22 @@ DISRUPTIONS = [
 def test_stations_entrances_platforms_and_facilities() -> None:
     rows, parts = stations({"stopPoints": [WATERLOO, WIMBLEDON_HUB, NOWHERE, BUS]}, NOW)
     by = {r["id"]: r for r in rows}
-    assert set(by) == {"940GZZLUWLO", "940GZZLUWIM", "940GZZCRWIM"}  # no bus stop, nothing without a position
+    assert set(by) == {
+        "940GZZLUWLO",
+        "940GZZLUWIM",
+        "940GZZCRWIM",
+    }  # no bus stop, nothing without a position
     w = by["940GZZLUWLO"]
-    assert (w["name"], w["hub"], w["zone"], w["lines"]) == ("Waterloo", "HUBWAT", "1", ["Jubilee", "Northern"])
-    assert w["facilities"]["Facility"] == {"Lifts": "4", "Toilets": "yes"} and w["step_free"] == "AccessViaLift: Yes"
+    assert (w["name"], w["hub"], w["zone"], w["lines"]) == (
+        "Waterloo",
+        "HUBWAT",
+        "1",
+        ["Jubilee", "Northern"],
+    )
+    assert (
+        w["facilities"]["Facility"] == {"Lifts": "4", "Toilets": "yes"}
+        and w["step_free"] == "AccessViaLift: Yes"
+    )
     assert (w["entrances"], w["platforms"]) == (2, 1)
     plat = next(p for p in parts if p["kind"] == "platform")
     assert (plat["towards"], plat["lines"]) == ("Stratford", ["Jubilee"])
@@ -91,11 +115,20 @@ def test_stations_entrances_platforms_and_facilities() -> None:
 
 def test_closures_now() -> None:
     got = alerts(DISRUPTIONS, NOW)
-    assert [(a["station_id"], a["kind"]) for a in got] == [("940GZZLUWLO", "lift"), ("940GZZLUWIM", "escalator")]
-    assert got[0]["ends_at"] == datetime(2026, 10, 30, 23, 59, tzinfo=UTC) and got[0]["name"] == "Waterloo"
+    assert [(a["station_id"], a["kind"]) for a in got] == [
+        ("940GZZLUWLO", "lift"),
+        ("940GZZLUWIM", "escalator"),
+    ]
+    assert (
+        got[0]["ends_at"] == datetime(2026, 10, 30, 23, 59, tzinfo=UTC)
+        and got[0]["name"] == "Waterloo"
+    )
     assert alerts(DISRUPTIONS + DISRUPTIONS, NOW) == got  # the same closure twice is one
-    assert (alert_kind("Step-free access unavailable"), alert_kind("Entrance closed"), alert_kind("Busy")) == (
-        "step_free", "entrance", "other")
+    assert (
+        alert_kind("Step-free access unavailable"),
+        alert_kind("Entrance closed"),
+        alert_kind("Busy"),
+    ) == ("step_free", "entrance", "other")
     assert alerts({"not": "a list"}, NOW) == []
 
 
@@ -114,9 +147,13 @@ def test_the_graph_has_stations_lines_entrances_closures_and_hubs() -> None:
     assert ("INTERCHANGE", ("RailStation", "940GZZCRWIM"), ("RailStation", "940GZZLUWIM")) in rel
     assert ("NEAR", ("RailStation", "940GZZLUWIM"), ("Place", "home")) in rel
     assert sum(r.type == "AT" for r in g.rels) == 2
-    assert all(n.label in model.LABELS for n in g.nodes) and all(r.type in model.TYPES for r in g.rels)
+    assert all(n.label in model.LABELS for n in g.nodes) and all(
+        r.type in model.TYPES for r in g.rels
+    )
     platforms = [n for n in g.nodes if n.id.endswith("-P1")]
-    assert platforms == []  # platforms stay in Postgres (the API has them); the graph keeps entrances
+    assert (
+        platforms == []
+    )  # platforms stay in Postgres (the API has them); the graph keeps entrances
 
 
 @pytest.mark.parametrize("module", ["app.modules.tfl.tfl", "app.modules.graph.graph_page"])
@@ -127,7 +164,9 @@ def test_page_scripts_parse(module: str) -> None:
     page = importlib.import_module(module).PAGE
     script = re.search(r"<script>(.*)</script>", page, re.DOTALL)
     assert script
-    r = subprocess.run([node, "--check", "-"], input=script.group(1), capture_output=True, text=True, check=False)
+    r = subprocess.run(
+        [node, "--check", "-"], input=script.group(1), capture_output=True, text=True, check=False
+    )
     assert r.returncode == 0, r.stderr
 
 
@@ -146,7 +185,11 @@ def schema() -> Iterator[None]:
         conn.execute(text("CREATE TABLE place (id text primary key, name text, kind text, postcode text, lat float8, "
                           "lon float8, geog geography(Point, 4326) GENERATED ALWAYS AS "
                           "(ST_SetSRID(ST_MakePoint(lon, lat), 4326)::geography) STORED)"))  # fmt: skip
-        conn.execute(text("INSERT INTO place (id, name, kind, lat, lon) VALUES ('home', 'Home', 'home', 51.4205, -0.2070)"))
+        conn.execute(
+            text(
+                "INSERT INTO place (id, name, kind, lat, lon) VALUES ('home', 'Home', 'home', 51.4205, -0.2070)"
+            )
+        )
         with Operations.context(MigrationContext.configure(conn)):
             mig.upgrade()
     yield
@@ -157,7 +200,9 @@ def schema() -> Iterator[None]:
 
 
 @pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
-async def test_stored_and_asked_through_the_api_and_the_assistant(schema: None, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_stored_and_asked_through_the_api_and_the_assistant(
+    schema: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from app import assistant
     from app.config import get_settings
     from app.main import app
@@ -169,10 +214,16 @@ async def test_stored_and_asked_through_the_api_and_the_assistant(schema: None, 
     engine = create_async_engine(URL, poolclass=NullPool)  # type: ignore[arg-type]
     now = datetime.now(UTC)
     rows, parts = stations([WATERLOO, WIMBLEDON_HUB], now)
-    assert await sync.store_stations(engine, rows, parts) == {"stations": 3, "entrances": 2, "platforms": 1}
+    assert await sync.store_stations(engine, rows, parts) == {
+        "stations": 3,
+        "entrances": 2,
+        "platforms": 1,
+    }
     live = [{**d, "toDate": (now + timedelta(days=3)).isoformat()} for d in DISRUPTIONS[:2]]
     assert await sync.store_alerts(engine, alerts(live, now)) == {"closures": 2, "lifts": 1}
-    with pytest.raises(TflError, match="keeping the stored ones"):  # one station back instead of three
+    with pytest.raises(
+        TflError, match="keeping the stored ones"
+    ):  # one station back instead of three
         await sync.store_stations(engine, rows[:1], [])
 
     app.state.engine = engine
@@ -187,11 +238,17 @@ async def test_stored_and_asked_through_the_api_and_the_assistant(schema: None, 
     wim = c.get("/v1/stations/alerts?station=940GZZCRWIM", headers=H).json()
     assert [a["kind"] for a in wim["alerts"]] == ["escalator"] and wim["covered"] == ["940GZZCRWIM"]
     swr = c.get("/v1/stations/alerts?station=910GWORCSPK", headers=H).json()
-    assert swr["alerts"] == [] and swr["covered"] == []  # not TfL's: no lift data, and the page says so
+    assert (
+        swr["alerts"] == [] and swr["covered"] == []
+    )  # not TfL's: no lift data, and the page says so
     near = c.get("/v1/stations/near?km=1", headers=H).json()
     assert {s["id"] for s in near["stations"]} == {"940GZZLUWIM", "940GZZCRWIM"}
-    at = c.get("/v1/stations/near?km=1&lat=51.4205&lon=-0.2070", headers=H).json()  # a point, for Here
-    assert {s["id"] for s in at["stations"]} == {"940GZZLUWIM", "940GZZCRWIM"} and at["place"] == "here"
+    at = c.get(
+        "/v1/stations/near?km=1&lat=51.4205&lon=-0.2070", headers=H
+    ).json()  # a point, for Here
+    assert {s["id"] for s in at["stations"]} == {"940GZZLUWIM", "940GZZCRWIM"} and at[
+        "place"
+    ] == "here"
     assert c.get("/v1/stations/nope", headers=H).status_code == 404
     lifts = c.get("/v1/stations/alerts?lifts_only=true", headers=H).json()
     assert [a["station_id"] for a in lifts["alerts"]] == ["940GZZLUWLO"]
@@ -204,7 +261,10 @@ async def test_stored_and_asked_through_the_api_and_the_assistant(schema: None, 
     Req.app.state.engine = engine
     monkeypatch.setattr(assistant, "_available", lambda request: _all())
     said = await assistant.run_tool(Req(), "station", {"name": "Waterloo"})  # type: ignore[arg-type]
-    assert said["text"].startswith("Waterloo, zone 1: Jubilee, Northern.") and "faulty lift" in said["text"]
+    assert (
+        said["text"].startswith("Waterloo, zone 1: Jubilee, Northern.")
+        and "faulty lift" in said["text"]
+    )
     around = await assistant.run_tool(Req(), "station", {"km": 1})  # type: ignore[arg-type]
     assert "escalator" in around["text"] and "near home" in around["text"].lower()
     await engine.dispose()

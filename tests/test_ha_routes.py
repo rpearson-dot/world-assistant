@@ -59,7 +59,15 @@ def test_a_route_needs_two_different_british_ends() -> None:
 
 VERSIONS = Path(__file__).parent.parent / "migrations" / "versions"
 NAMES = ["0003_nh_storage", "0006_places_trips", "0008_trip_routes", "0017_ha_origin"]
-TABLES = ["trip", "place", "nh_sign_message", "nh_sign", "nh_event_corridor", "nh_event", "nh_corridor"]
+TABLES = [
+    "trip",
+    "place",
+    "nh_sign_message",
+    "nh_sign",
+    "nh_event_corridor",
+    "nh_event",
+    "nh_corridor",
+]
 
 
 def _migrate(direction: str) -> None:
@@ -125,40 +133,64 @@ async def test_adding_a_route_saves_both_ways_builds_them_and_removing_cleans_up
     assert all(r["distance_km"] == 100.4 for r in listing["routes"]) and listing["max"] == 4
     async with engine.connect() as conn:
         places = (await conn.execute(text("SELECT id, origin FROM place ORDER BY id"))).all()
-        corridors = [r[0] for r in await conn.execute(text("SELECT id FROM nh_corridor ORDER BY id"))]
+        corridors = [
+            r[0] for r in await conn.execute(text("SELECT id FROM nh_corridor ORDER BY id"))
+        ]
     assert places == [("ha-home", "home-assistant"), ("ha-work", "home-assistant")]
     assert corridors == ["trip-ha-home-to-work", "trip-ha-work-to-home"]
 
-    again = await ha_routes.add_route(_route(to_lat=51.6), req)  # the same ends again: updated, not doubled
+    again = await ha_routes.add_route(
+        _route(to_lat=51.6), req
+    )  # the same ends again: updated, not doubled
     assert again["ok"] is True and len((await ha_routes.list_routes(req))["routes"]) == 2
 
     gone = await ha_routes.delete_route(ha_routes.EndsIn(from_name="Home", to_name="Work"), req)
     assert gone["ok"] is True
     assert (await ha_routes.list_routes(req))["routes"] == []
     async with engine.connect() as conn:
-        assert (await conn.execute(text("SELECT count(*) FROM place"))).scalar_one() == 0  # nothing uses them
-        assert (await conn.execute(text("SELECT count(*) FROM nh_corridor"))).scalar_one() == 0  # the roads sensor goes too
-    assert (await ha_routes.delete_route(ha_routes.EndsIn(from_name="Home", to_name="Work"), req))["ok"] is False
+        assert (
+            await conn.execute(text("SELECT count(*) FROM place"))
+        ).scalar_one() == 0  # nothing uses them
+        assert (
+            await conn.execute(text("SELECT count(*) FROM nh_corridor"))
+        ).scalar_one() == 0  # the roads sensor goes too
+    assert (await ha_routes.delete_route(ha_routes.EndsIn(from_name="Home", to_name="Work"), req))[
+        "ok"
+    ] is False
 
 
 @needs_db
-async def test_the_cap_counts_each_direction_and_refuses_politely(engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_the_cap_counts_each_direction_and_refuses_politely(
+    engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _valhalla(monkeypatch)
     req = _request(engine)
     assert (await ha_routes.add_route(_route(), req))["ok"] is True  # 2 of 4
-    assert (await ha_routes.add_route(_route(to_name="School", to_lat=51.4), req))["ok"] is True  # 4 of 4
+    assert (await ha_routes.add_route(_route(to_name="School", to_lat=51.4), req))[
+        "ok"
+    ] is True  # 4 of 4
     refused = await ha_routes.add_route(_route(to_name="Gym", to_lat=51.45), req)
     assert refused["ok"] is False and "limit of 4" in refused["message"]
-    one_way = await ha_routes.delete_route(ha_routes.EndsIn(from_name="Home", to_name="School", both_ways=False), req)
+    one_way = await ha_routes.delete_route(
+        ha_routes.EndsIn(from_name="Home", to_name="School", both_ways=False), req
+    )
     assert one_way["ok"] is True  # frees one
-    assert (await ha_routes.add_route(_route(to_name="Gym", to_lat=51.45, both_ways=False), req))["ok"] is True
+    assert (await ha_routes.add_route(_route(to_name="Gym", to_lat=51.45, both_ways=False), req))[
+        "ok"
+    ] is True
 
 
 @needs_db
-async def test_places_made_on_the_web_pages_are_never_touched(engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_places_made_on_the_web_pages_are_never_touched(
+    engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _valhalla(monkeypatch)
     async with engine.begin() as conn:
-        await conn.execute(text("INSERT INTO place (id, name, kind, lat, lon) VALUES ('home','Home','home',51.3,-0.5)"))
+        await conn.execute(
+            text(
+                "INSERT INTO place (id, name, kind, lat, lon) VALUES ('home','Home','home',51.3,-0.5)"
+            )
+        )
     req = _request(engine)
     await ha_routes.add_route(_route(), req)
     await ha_routes.delete_route(ha_routes.EndsIn(from_name="Home", to_name="Work"), req)
@@ -167,9 +199,13 @@ async def test_places_made_on_the_web_pages_are_never_touched(engine: AsyncEngin
 
 
 @needs_db
-async def test_a_route_that_cannot_be_built_yet_is_still_saved(engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_route_that_cannot_be_built_yet_is_still_saved(
+    engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _valhalla(monkeypatch, up=False)
     req = _request(engine)
     out = await ha_routes.add_route(_route(), req)
-    assert out["ok"] is True and out["built"] is False and "could not be built yet" in out["message"]
+    assert (
+        out["ok"] is True and out["built"] is False and "could not be built yet" in out["message"]
+    )
     assert len((await ha_routes.list_routes(req))["routes"]) == 2

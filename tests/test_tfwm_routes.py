@@ -14,14 +14,20 @@ def _gtfs() -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr("agency.txt", "﻿agency_id,agency_name\nOP1,National Express West Midlands\n")
-        z.writestr("routes.txt", "route_id,agency_id,route_short_name,route_long_name,route_type\n"
-                                 "1153,OP1,907,Sutton Coldfield - Birmingham,3\n2001,OP1,X51,Cannock - Birmingham,3\n")
+        z.writestr(
+            "routes.txt",
+            "route_id,agency_id,route_short_name,route_long_name,route_type\n"
+            "1153,OP1,907,Sutton Coldfield - Birmingham,3\n2001,OP1,X51,Cannock - Birmingham,3\n",
+        )
     return buf.getvalue()
 
 
 def test_routes_txt_names_the_ids() -> None:
     routes = read_routes(_gtfs())
-    assert routes["1153"].short_name == "907" and routes["1153"].agency == "National Express West Midlands"
+    assert (
+        routes["1153"].short_name == "907"
+        and routes["1153"].agency == "National Express West Midlands"
+    )
     assert read_routes(io.BytesIO(_gtfs()))["2001"].short_name == "X51"
     with pytest.raises(zipfile.BadZipFile):
         read_routes(b"<html>sign in</html>")
@@ -36,7 +42,9 @@ def test_the_route_calling_at_the_lines_stops_wins() -> None:
     updates = [
         _trip("1153", [f"43000{i}" for i in range(6)]),
         _trip("1153", [f"43000{i}" for i in range(4, 10)]),  # its trips together cover the line
-        _trip("9999", ["430003", "430004"] + [f"4300X{i}" for i in range(20)]),  # a long route crossing it
+        _trip(
+            "9999", ["430003", "430004"] + [f"4300X{i}" for i in range(20)]
+        ),  # a long route crossing it
         _trip("", ["430001"]),
     ]
     best = match_by_stops(updates, line)
@@ -45,7 +53,9 @@ def test_the_route_calling_at_the_lines_stops_wins() -> None:
     assert match_by_stops(updates, {"nowhere"}) == []
 
 
-async def test_a_download_streams_to_a_file_and_says_why_it_failed(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_download_streams_to_a_file_and_says_why_it_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     import httpx
 
     from app.modules.tfwm.sources.tfwm import client as tc
@@ -55,7 +65,12 @@ async def test_a_download_streams_to_a_file_and_says_why_it_failed(monkeypatch: 
     def fake(**kw: object) -> httpx.AsyncClient:
         def answer(req: httpx.Request) -> httpx.Response:
             assert req.url.params["app_key"] == "k"
-            return httpx.Response(200, content=_gtfs()) if req.url.path.endswith(".zip") else httpx.Response(403)
+            return (
+                httpx.Response(200, content=_gtfs())
+                if req.url.path.endswith(".zip")
+                else httpx.Response(403)
+            )
+
         return real(transport=httpx.MockTransport(answer))
 
     monkeypatch.setattr(tc.httpx, "AsyncClient", fake)

@@ -157,7 +157,9 @@ def test_endpoint_without_key_is_503(monkeypatch: pytest.MonkeyPatch, tmp_path) 
     monkeypatch.setenv("API_TOKEN", "s3cret")
     monkeypatch.delenv("POLLEN_API_KEY", raising=False)
     monkeypatch.setattr(config, "SECRETS_DIR", tmp_path)
-    r = TestClient(app).get("/v1/pollen/near?place=home", headers={"Authorization": "Bearer s3cret"})
+    r = TestClient(app).get(
+        "/v1/pollen/near?place=home", headers={"Authorization": "Bearer s3cret"}
+    )
     assert r.status_code == 503
 
 

@@ -26,7 +26,9 @@ def code(m: object) -> str:
 @pytest.mark.parametrize("m", MODULES, ids=lambda m: m.id)
 def test_a_module_says_what_it_does_with_data(m: object) -> None:
     src, f = code(m), flow(m)
-    assert m.role in ("source", "processor", "output"), f"{m.id}: role is source, processor or output"  # type: ignore[attr-defined]
+    assert m.role in ("source", "processor", "output"), (
+        f"{m.id}: role is source, processor or output"
+    )  # type: ignore[attr-defined]
     gives, reads = " ".join(m.gives).lower(), " ".join(m.reads).lower()  # type: ignore[attr-defined]
     if re.search(r"notify\.send\(|send_many\(", src):
         assert "notifications" in gives, f"{m.id} sends notifications: say so in gives"  # type: ignore[attr-defined]

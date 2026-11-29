@@ -18,10 +18,20 @@ from app.modules.octopus.schedule import build
 yaml = pytest.importorskip("yaml")
 jinja2 = pytest.importorskip("jinja2")
 
-PLAN = yaml.safe_load((Path(__file__).parent.parent / "homeassistant/packages/wa_energy_plan.yaml").read_text())
+PLAN = yaml.safe_load(
+    (Path(__file__).parent.parent / "homeassistant/packages/wa_energy_plan.yaml").read_text()
+)
 LONDON = ZoneInfo("Europe/London")
 NOW = datetime(2026, 10, 24, 10, 0, tzinfo=LONDON)
-COSY = [(0, 4, 29.1), (4, 7, 14.3), (7, 13, 29.1), (13, 16, 14.3), (16, 19, 40.0), (19, 22, 29.1), (22, 24, 14.3)]
+COSY = [
+    (0, 4, 29.1),
+    (4, 7, 14.3),
+    (7, 13, 29.1),
+    (13, 16, 14.3),
+    (16, 19, 40.0),
+    (19, 22, 29.1),
+    (22, 24, 14.3),
+]
 GO = [(0, 0.5, 25.0), (0.5, 5.5, 8.5), (5.5, 24, 25.0)]
 
 
@@ -53,11 +63,14 @@ def _env(states: dict[str, Any], now: datetime = NOW) -> tuple[Any, dict[str, An
     from jinja2.sandbox import ImmutableSandboxedEnvironment  # as Home Assistant renders templates
 
     env = ImmutableSandboxedEnvironment()
-    as_dt = lambda v, default=None: datetime.fromisoformat(v) if isinstance(v, str) and v[:2] == "20" else default
+    as_dt = lambda v, default=None: (
+        datetime.fromisoformat(v) if isinstance(v, str) and v[:2] == "20" else default
+    )
     num = lambda v, d=0: float(v) if str(v).lstrip("-").replace(".", "", 1).isdigit() else d
     env.filters |= {"as_local": lambda d: d.astimezone(LONDON), "from_json": json.loads, "to_json": json.dumps,
                     "int": lambda v, d=0: int(num(v, d)), "float": num, "as_datetime": as_dt,
                     "timestamp_custom": lambda t, fmt="%Y-%m-%d %H:%M:%S": datetime.fromtimestamp(float(t), LONDON).strftime(fmt)}  # fmt: skip
+
     class _State:
         def __init__(self, eid: str) -> None:
             self.state = str(states.get(eid, "unknown"))
@@ -127,9 +140,18 @@ def test_cosy_comes_out_as_the_slots_the_inverter_already_has() -> None:
     assert [(s["start"], s["charge"]) for s in SCHED] == [("00:00", False), ("04:00", True), ("07:00", False),
                                                          ("13:00", True), ("16:00", False), ("22:00", True)]  # fmt: skip
     by = {s["n"]: s for s in SCHED}
-    assert (by[2]["cover_from"], by[2]["cover_to"], by[2]["load_hours"]) == ("07:00", "13:00", {"night": 0, "day": 6, "evening": 0})
-    assert by[4]["load_hours"]["evening"] == 6 and by[4]["solar_share"]["today"] > 0  # the afternoon sun after 16:00
-    assert by[6]["load_hours"] == {"night": 4, "day": 0, "evening": 0} and by[6]["solar_share"] == {"today": 0, "tomorrow": 0}
+    assert (by[2]["cover_from"], by[2]["cover_to"], by[2]["load_hours"]) == (
+        "07:00",
+        "13:00",
+        {"night": 0, "day": 6, "evening": 0},
+    )
+    assert (
+        by[4]["load_hours"]["evening"] == 6 and by[4]["solar_share"]["today"] > 0
+    )  # the afternoon sun after 16:00
+    assert by[6]["load_hours"] == {"night": 4, "day": 0, "evening": 0} and by[6]["solar_share"] == {
+        "today": 0,
+        "tomorrow": 0,
+    }
     assert by[2]["solar_share"]["tomorrow"] == pytest.approx(0.5)
 
 
@@ -140,13 +162,23 @@ def test_go_flux_agile_and_a_flat_tariff() -> None:
     assert next(s for s in go["slots"] if s["charge"])["cover_hours"] == 19.0
     starts = [s["start"] for s in go["slots"]]
     assert starts == sorted(starts) and starts[0] == "00:00"
-    flux = build(rates([(0, 2, 25.0), (2, 5, 15.0), (5, 16, 25.0), (16, 19, 35.0), (19, 24, 25.0)]), NOW, LONDON)
+    flux = build(
+        rates([(0, 2, 25.0), (2, 5, 15.0), (5, 16, 25.0), (16, 19, 35.0), (19, 24, 25.0)]),
+        NOW,
+        LONDON,
+    )
     assert flux["summary"] == "02:00-05:00"
     agile = [(h / 2, h / 2 + 0.5, p) for h, p in enumerate([20.0] * 8 + [9.0] * 4 + [20.0] * 14 + [5.0] * 4 + [30.0] * 6
                                                             + [20.0] * 4 + [8.0] * 2 + [21.0] * 2 + [7.0] * 4)]  # fmt: skip
     a = build(rates(agile), NOW, LONDON)
-    assert len(a["slots"]) == 6 and len(a["windows"]) == 3  # four cheap runs: the three cheapest kept
-    assert {w["start"] for w in a["windows"]} == {"13:00", "20:00", "22:00"}  # by price: 5p, 7p, 8p (not 04:00 at 9p)
+    assert (
+        len(a["slots"]) == 6 and len(a["windows"]) == 3
+    )  # four cheap runs: the three cheapest kept
+    assert {w["start"] for w in a["windows"]} == {
+        "13:00",
+        "20:00",
+        "22:00",
+    }  # by price: 5p, 7p, 8p (not 04:00 at 9p)
     flat = build(rates([(0, 24, 24.5)]), NOW, LONDON)
     assert flat["summary"] == "no cheap window" and not any(s["charge"] for s in flat["slots"])
     assert build([], NOW, LONDON)["available"] is False
@@ -155,16 +187,26 @@ def test_go_flux_agile_and_a_flat_tariff() -> None:
 def test_a_window_under_way_is_planned_for_today_and_free_hours_and_sessions_count() -> None:
     at_two = datetime(2026, 10, 24, 14, 0, tzinfo=LONDON)
     four = next(s for s in build(rates(COSY), at_two, LONDON)["slots"] if s["start"] == "13:00")
-    assert four["solar_share"]["today"] > 0  # covers today's 16:00-22:00, while today's window is still on
+    assert (
+        four["solar_share"]["today"] > 0
+    )  # covers today's 16:00-22:00, while today's window is still on
     free = [{"start": "2026-10-25T09:00:00+00:00", "end": "2026-10-25T10:00:00+00:00", "joined": True},
             {"start": "2026-10-25T08:00:00+00:00", "end": "2026-10-25T09:00:00+00:00", "joined": False}]  # fmt: skip
-    two = next(s for s in build(rates(COSY), NOW, LONDON, free=free)["slots"] if s["start"] == "04:00")
-    assert (two["cover_to"], two["cover_hours"], two["load_hours"]["day"]) == ("09:00", 2.0, 2.0)  # GMT from 25 October
+    two = next(
+        s for s in build(rates(COSY), NOW, LONDON, free=free)["slots"] if s["start"] == "04:00"
+    )
+    assert (two["cover_to"], two["cover_hours"], two["load_hours"]["day"]) == (
+        "09:00",
+        2.0,
+        2.0,
+    )  # GMT from 25 October
     session = [{"start": "2026-10-24T17:00:00+01:00", "end": "2026-10-24T18:00:00+01:00", "joined": True},
                {"start": "2026-10-25T05:00:00+00:00", "end": "2026-10-25T06:00:00+00:00", "joined": True}]  # fmt: skip
     plan = build(rates(COSY), NOW, LONDON, sessions=session)
     assert next(s for s in plan["slots"] if s["start"] == "13:00")["session"] is True
-    assert len(plan["warnings"]) == 1 and "Sun 05:00 falls in charging slot 2" in plan["warnings"][0]
+    assert (
+        len(plan["warnings"]) == 1 and "Sun 05:00 falls in charging slot 2" in plan["warnings"][0]
+    )
 
 
 def test_the_schedule_reaches_home_assistant() -> None:
@@ -172,8 +214,15 @@ def test_the_schedule_reaches_home_assistant() -> None:
 
     (s,) = schedule_sensor({"available": True, "summary": "04:00-07:00, 13:00-16:00, 22:00-00:00", "slots": SCHED,
                             "windows": [], "warnings": [], "tariff": "E-1R-COSY"})  # fmt: skip
-    assert (s.key, s.state, len(s.attributes["slots"])) == ("charge_schedule", "04:00-07:00, 13:00-16:00, 22:00-00:00", 6)
-    assert schedule_sensor({"available": False, "reason": "not enough rates"})[0].state == "unavailable"
+    assert (s.key, s.state, len(s.attributes["slots"])) == (
+        "charge_schedule",
+        "04:00-07:00, 13:00-16:00, 22:00-00:00",
+        6,
+    )
+    assert (
+        schedule_sensor({"available": False, "reason": "not enough rates"})[0].state
+        == "unavailable"
+    )
     assert schedule_sensor(None) == []
 
 
@@ -182,28 +231,50 @@ def test_the_schedule_reaches_home_assistant() -> None:
 
 def test_targets_from_the_schedule_and_the_house() -> None:
     t = {x["n"]: x for x in targets(SETTINGS | INVERTER)}
-    assert (t[6]["target"], t[2]["target"], t[4]["target"]) == (30, 35, 55)  # night 3 kWh; day 9 less solar; evening 15
+    assert (t[6]["target"], t[2]["target"], t[4]["target"]) == (
+        30,
+        35,
+        55,
+    )  # night 3 kWh; day 9 less solar; evening 15
     assert all(t[n]["target"] == 20 and not t[n]["charge"] for n in (1, 3, 5))  # the floor
-    big = {x["n"]: x for x in targets(SETTINGS | INVERTER | {"input_number.wa_evening_load_kw": "4.5"})}
+    big = {
+        x["n"]: x for x in targets(SETTINGS | INVERTER | {"input_number.wa_evening_load_kw": "4.5"})
+    }
     assert (big[4]["wanted"], big[4]["target"], big[4]["over"]) == (100, 80, True)
     # 13:00-16:00 can add only 37.5% (5 kW x 3 h of 40 kWh): the 04:00 window charges higher to start it at 62.5%
     assert (big[2]["wanted"], big[2]["carried"], big[2]["adds_up_to"]) == (75, True, 38)
     assert not {x["n"]: x for x in targets(SETTINGS | INVERTER)}[2]["carried"]
     joined = [dict(s, session=True) if s["n"] == 4 else s for s in SCHED]
-    four = {x["n"]: x for x in targets(SETTINGS | INVERTER | {"sensor.wa_energy_charge_schedule#slots": joined})}[4]
-    assert (four["wanted"], four["target"], four["session"]) == (75, 75, True)  # 20 + 10 extra + 17.7 kWh of 40 = 74
+    four = {
+        x["n"]: x
+        for x in targets(SETTINGS | INVERTER | {"sensor.wa_energy_charge_schedule#slots": joined})
+    }[4]
+    assert (four["wanted"], four["target"], four["session"]) == (
+        75,
+        75,
+        True,
+    )  # 20 + 10 extra + 17.7 kWh of 40 = 74
     assert targets(SETTINGS) == []  # no schedule yet
 
 
 def test_fill_mode_fills_to_the_health_max_but_leaves_room_for_solar() -> None:
     fill = SETTINGS | INVERTER | {"input_select.wa_charge_mode": "Fill (leave room for solar)"}
     t = {x["n"]: x for x in targets(fill)}
-    assert (t[2]["target"], t[4]["target"], t[6]["target"]) == (80, 80, 80)  # October: no solar to spare
+    assert (t[2]["target"], t[4]["target"], t[6]["target"]) == (
+        80,
+        80,
+        80,
+    )  # October: no solar to spare
     assert (t[2]["needed"], t[4]["needed"], t[6]["needed"]) == (35, 55, 30) and not t[4]["over"]
     # a bright day: 30 kWh tomorrow, half of it 07:00-13:00 (x 0.8 trust = 12 kWh) against 7.2 kWh used then
     sunny = {x["n"]: x for x in targets(fill | {"sensor.energy_production_tomorrow": "30.0"})}
-    assert (sunny[2]["solar_room"], sunny[2]["target"]) == (12, 65)  # 4.8 kWh of 40 left free for the sun
-    assert {x["n"]: x for x in targets(fill | {"input_select.wa_charge_mode": "unknown"})}[2]["target"] == 80  # the default
+    assert (sunny[2]["solar_room"], sunny[2]["target"]) == (
+        12,
+        65,
+    )  # 4.8 kWh of 40 left free for the sun
+    assert {x["n"]: x for x in targets(fill | {"input_select.wa_charge_mode": "unknown"})}[2][
+        "target"
+    ] == 80  # the default
     # what the house needs still wins, and still asks for a higher health max
     big = {x["n"]: x for x in targets(fill | {"input_number.wa_evening_load_kw": "4.5"})}
     assert (big[4]["needed"], big[4]["target"], big[4]["over"]) == (100, 80, True)
@@ -212,14 +283,20 @@ def test_fill_mode_fills_to_the_health_max_but_leaves_room_for_solar() -> None:
 def test_slot_check_against_the_schedule() -> None:
     check = sensor("wa_inverter_slot_check")
     assert render(check["state"], INVERTER) == "ok"
-    moved = INVERTER | {"text.office_inverter_time_slot_6_start": "23:00:00", "switch.office_inverter_time_slot_4_on": "off"}
+    moved = INVERTER | {
+        "text.office_inverter_time_slot_6_start": "23:00:00",
+        "switch.office_inverter_time_slot_4_on": "off",
+    }
     assert render(check["state"], moved) == "mismatch"
     assert words(check["attributes"]["problems"], moved) == ("slot 4 grid charge is off, the tariff wants on; "
                                                              "slot 6 starts 23:00, the tariff wants 22:00")  # fmt: skip
     borrowed = INVERTER | {"switch.office_inverter_time_slot_3_on": "on",
                            "input_text.wa_free_restore": json.dumps({"slot": 3, "cap": 10, "on": "off", "end": "x"})}  # fmt: skip
     assert render(check["state"], borrowed) == "ok"  # a free hour has borrowed slot 3
-    assert render(check["state"], {k: v for k, v in INVERTER.items() if not k.startswith("text.")}) == "unchecked"
+    assert (
+        render(check["state"], {k: v for k, v in INVERTER.items() if not k.startswith("text.")})
+        == "unchecked"
+    )
     assert render(check["state"], {}) == "no schedule"
 
 
@@ -232,7 +309,9 @@ def _plan_vars(states: dict[str, Any]) -> dict[str, Any]:
 
 def _changes(states: dict[str, Any]) -> dict[str, Any]:
     out = _plan_vars(states)
-    for k, tpl in next(x for x in auto("wa_energy_plan")["actions"] if "variables" in x)["variables"].items():
+    for k, tpl in next(x for x in auto("wa_energy_plan")["actions"] if "variables" in x)[
+        "variables"
+    ].items():
         out[k] = render(tpl, states, **out)
     return out
 
@@ -248,23 +327,36 @@ def test_the_plan_sets_targets_and_the_floor() -> None:
     assert (v["apply"], v["earlier"], v["later"], v["switches"]) == (True, [], [], [])
     assert [(x["n"], x["from"], x["to"]) for x in _changes(states)["changes"]] == [
         (1, 10, 20), (2, 80, 35), (3, 10, 20), (4, 70, 55), (5, 10, 20), (6, 80, 30)]  # fmt: skip
-    states |= {"input_text.wa_free_restore": json.dumps({"slot": 4, "cap": 70, "on": "on", "end": "x"})}
-    assert 4 not in [x["n"] for x in _changes(states)["changes"]]  # a free hour has slot 4: left alone
+    states |= {
+        "input_text.wa_free_restore": json.dumps({"slot": 4, "cap": 70, "on": "on", "end": "x"})
+    }
+    assert 4 not in [
+        x["n"] for x in _changes(states)["changes"]
+    ]  # a free hour has slot 4: left alone
 
 
 def test_slot_times_are_written_in_an_order_that_keeps_them_sorted() -> None:
     go = build(rates(GO), NOW, LONDON)["slots"]
     v = _plan_vars(SETTINGS | INVERTER | {"sensor.wa_energy_charge_schedule#slots": go})
     times = {n: INVERTER[f"text.office_inverter_time_slot_{n}_start"] for n in range(1, 7)}
-    for item in v["earlier"] + v["later"]:  # written one by one, the times stay in order at every step
+    for item in (
+        v["earlier"] + v["later"]
+    ):  # written one by one, the times stay in order at every step
         times[item["n"]] = item["start"]
         assert [times[n] for n in range(1, 7)] == sorted(times.values())
     assert [times[n] for n in range(1, 7)] == [s["start"] for s in go]
-    assert {(x["n"], x["on"]) for x in v["switches"]} == {(4, False), (6, False)}  # slot 2 charges on both
+    assert {(x["n"], x["on"]) for x in v["switches"]} == {
+        (4, False),
+        (6, False),
+    }  # slot 2 charges on both
 
 
 def _log(states: dict[str, Any]) -> str:
-    step = next(x for x in auto("wa_energy_plan")["actions"] if x.get("then") and x["then"][-1].get("action") == "logbook.log")
+    step = next(
+        x
+        for x in auto("wa_energy_plan")["actions"]
+        if x.get("then") and x["then"][-1].get("action") == "logbook.log"
+    )
     return words(step["then"][-1]["data"]["message"], states, **_changes(states))
 
 
@@ -289,13 +381,23 @@ def test_a_joined_free_hour_finds_its_slot_from_the_inverter() -> None:
     v: dict[str, Any] = {}
     for k, tpl in a["variables"].items():
         v[k] = render(tpl, SETTINGS | INVERTER | free, sunday, **v)
-    assert (v["slot"], v["target"], v["cap_now"], v["on_now"], v["joined"]) == (4, 80, 70, "on", True)
+    assert (v["slot"], v["target"], v["cap_now"], v["on_now"], v["joined"]) == (
+        4,
+        80,
+        70,
+        "on",
+        True,
+    )
     assert render(a["variables"]["slot"], INVERTER, sunday, start="2026-10-25T23:00:00+00:00") == 6
-    assert render(a["variables"]["slot"], INVERTER, sunday, start="2026-10-25T10:00:00+00:00") == 3  # mid-slot
+    assert (
+        render(a["variables"]["slot"], INVERTER, sunday, start="2026-10-25T10:00:00+00:00") == 3
+    )  # mid-slot
     cond = a["conditions"][0]["value_template"]
     assert render(cond, {}, joined=False, end="x", on_now="on", scheduled=False) is False
     assert render(cond, {}, joined=True, end="x", on_now="off", scheduled=False) is True
-    assert render(cond, {}, joined=True, end="x", on_now="off", scheduled=True) is False  # it has its own slot
+    assert (
+        render(cond, {}, joined=True, end="x", on_now="off", scheduled=True) is False
+    )  # it has its own slot
     assert v["scheduled"] is False  # Cosy: no room, so the slot is borrowed
 
 
@@ -311,12 +413,22 @@ def test_the_charge_rate_comes_from_the_inverter() -> None:
     rate = sensor("wa_battery_charge_rate")["state"]
     deye = {"number.office_inverter_grid_charge_current": "120.0", "number.office_inverter_battery_max_charge_current": "115.0",
             "sensor.office_inverter_battery_voltage": "52.7", "sensor.office_inverter_rated_power": "5000.0"}  # fmt: skip
-    assert render(rate, deye) == 4.8  # 115 A x 52.7 V = 6.1 kW, but the inverter is rated 5 kW; less 5%
-    assert render(rate, deye | {"sensor.office_inverter_rated_power": "8000"}) == 5.8  # 115 A (the battery's limit)
-    assert render(rate, {"input_number.wa_charge_kw": "3.6"}) == 3.6  # nothing readable: the setting
-    slow = SETTINGS | INVERTER | {"sensor.wa_battery_charge_rate": "2.0"}  # 2 kW: 22:00-00:00 adds only 10%
+    assert (
+        render(rate, deye) == 4.8
+    )  # 115 A x 52.7 V = 6.1 kW, but the inverter is rated 5 kW; less 5%
+    assert (
+        render(rate, deye | {"sensor.office_inverter_rated_power": "8000"}) == 5.8
+    )  # 115 A (the battery's limit)
+    assert (
+        render(rate, {"input_number.wa_charge_kw": "3.6"}) == 3.6
+    )  # nothing readable: the setting
+    slow = (
+        SETTINGS | INVERTER | {"sensor.wa_battery_charge_rate": "2.0"}
+    )  # 2 kW: 22:00-00:00 adds only 10%
     t = {x["n"]: x for x in targets(slow)}
-    assert t[6]["adds_up_to"] == 10 and t[4]["carried"] and t[4]["target"] > 55  # higher than at 5 kW
+    assert (
+        t[6]["adds_up_to"] == 10 and t[4]["carried"] and t[4]["target"] > 55
+    )  # higher than at 5 kW
 
 
 def test_the_schedule_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -360,13 +472,22 @@ def _outcome(states: dict[str, Any], at: datetime) -> tuple[dict[str, Any], list
 
 
 def _base(**extra: Any) -> dict[str, Any]:
-    st = SETTINGS | INVERTER | {"sensor.wa_energy_charge_schedule#windows": WINDOWS, "sensor.wa_battery_charge_rate": "4.8"}
+    st = (
+        SETTINGS
+        | INVERTER
+        | {
+            "sensor.wa_energy_charge_schedule#windows": WINDOWS,
+            "sensor.wa_battery_charge_rate": "4.8",
+        }
+    )
     st |= {"sensor.wa_charge_targets#slots": targets(st)}
     return st | extra
 
 
 def test_a_charging_window_says_whether_it_reached_its_target() -> None:
-    mark = json.dumps({"kind": "charge", "from": "13:00", "soc": 31, "imp": 100.0, "chg": 10.0, "pv": 5.0})
+    mark = json.dumps(
+        {"kind": "charge", "from": "13:00", "soc": 31, "imp": 100.0, "chg": 10.0, "pv": 5.0}
+    )
     st = _base(**{"input_text.wa_outcome_mark": mark, "sensor.office_inverter_battery_soc": "54",
                   "sensor.wa_grid_import_total": "110.5", "sensor.wa_battery_charge_total": "19.4",
                   "sensor.wa_solar_total": "6.0"})  # fmt: skip
@@ -383,13 +504,23 @@ def test_a_charging_window_says_whether_it_reached_its_target() -> None:
     v, _ = _outcome(st, at)
     for k, tpl in branch[0]["variables"].items():
         v[k] = render(tpl, st, at, **v)
-    assert "reached 45% (10% short; at 4.8 kW the window adds at most about 36%)." in words(branch[1]["data"]["message"], st, **v)
-    day = render(branch[2]["data"]["value"], st | {"input_text.wa_outcome_day": json.dumps({"imp": 95.0, "chg": 8, "pv": 1, "cheap": 2.0})}, at, **v)
+    assert "reached 45% (10% short; at 4.8 kW the window adds at most about 36%)." in words(
+        branch[1]["data"]["message"], st, **v
+    )
+    day = render(
+        branch[2]["data"]["value"],
+        st
+        | {"input_text.wa_outcome_day": json.dumps({"imp": 95.0, "chg": 8, "pv": 1, "cheap": 2.0})},
+        at,
+        **v,
+    )
     assert day["cheap"] == 12.5  # 2 earlier + 10.5 in this window
 
 
 def test_the_next_window_reports_the_stretch_before_it() -> None:
-    mark = json.dumps({"kind": "cover", "from": "16:00", "soc": 54, "imp": 110.5, "chg": 19.4, "pv": 6.0})
+    mark = json.dumps(
+        {"kind": "cover", "from": "16:00", "soc": 54, "imp": 110.5, "chg": 19.4, "pv": 6.0}
+    )
     st = _base(**{"input_text.wa_outcome_mark": mark, "sensor.office_inverter_battery_soc": "23", "input_number.wa_outcome_min_soc": "22.0",
                   "sensor.wa_grid_import_total": "110.8", "sensor.wa_battery_charge_total": "19.4", "sensor.wa_solar_total": "6.4"})  # fmt: skip
     at = datetime(2026, 10, 24, 22, 0, 5, tzinfo=LONDON)
@@ -399,9 +530,12 @@ def test_the_next_window_reports_the_stretch_before_it() -> None:
     for k, tpl in branch[0]["variables"].items():
         v[k] = render(tpl, st, at, **v)
     assert words(branch[1]["then"][0]["data"]["message"], st, **v) == (
-        "Between windows 16:00-22:00: lowest 22% (floor 20%), now 23%. Bought 0.3 kWh at dearer rates; solar 0.4 kWh.")
+        "Between windows 16:00-22:00: lowest 22% (floor 20%), now 23%. Bought 0.3 kWh at dearer rates; solar 0.4 kWh."
+    )
     v["low"] = 18
-    assert "lowest 18% (below the 20% floor)" in words(branch[1]["then"][0]["data"]["message"], st, **v)
+    assert "lowest 18% (below the 20% floor)" in words(
+        branch[1]["then"][0]["data"]["message"], st, **v
+    )
 
 
 def test_midnight_sums_up_the_day() -> None:
@@ -410,16 +544,35 @@ def test_midnight_sums_up_the_day() -> None:
                   "input_text.wa_outcome_day": json.dumps({"imp": 100.0, "chg": 12.0, "pv": 2.5, "cheap": 18.2})})  # fmt: skip
     at = datetime(2026, 10, 25, 0, 0, 5, tzinfo=LONDON)
     v, actions = _outcome(st, at)
-    assert v["ended"] == 3 and render(auto("wa_energy_outcome")["conditions"][0]["value_template"], st, at, **v) is True
+    assert (
+        v["ended"] == 3
+        and render(auto("wa_energy_outcome")["conditions"][0]["value_template"], st, at, **v)
+        is True
+    )
     branch = actions[2]["then"]
     day = render(branch[0]["variables"]["day"], st, at)
-    v |= {"day": day, **{k: render(t, st, at, **v, day=day) for k, t in branch[1]["then"][0]["variables"].items()}}
+    v |= {
+        "day": day,
+        **{
+            k: render(t, st, at, **v, day=day) for k, t in branch[1]["then"][0]["variables"].items()
+        },
+    }
     assert words(branch[1]["then"][1]["data"]["message"], st, **v) == (
         "Yesterday: bought 20.0 kWh from the grid, 18.2 kWh in cheap windows and 1.8 kWh outside them; the battery took "
-        "18.0 kWh; solar 6.5 kWh.")
-    assert render(branch[2]["data"]["value"], st, at, **v) == {"imp": 120.0, "chg": 30.0, "pv": 9.0, "ev": -1, "cheap": 0}
+        "18.0 kWh; solar 6.5 kWh."
+    )
+    assert render(branch[2]["data"]["value"], st, at, **v) == {
+        "imp": 120.0,
+        "chg": 30.0,
+        "pv": 9.0,
+        "ev": -1,
+        "cheap": 0,
+    }
 
 
 def test_nothing_is_logged_between_boundaries() -> None:
-    v, _ = _outcome(_base(**{"sensor.office_inverter_battery_soc": "50"}), datetime(2026, 10, 24, 14, 30, 5, tzinfo=LONDON))
+    v, _ = _outcome(
+        _base(**{"sensor.office_inverter_battery_soc": "50"}),
+        datetime(2026, 10, 24, 14, 30, 5, tzinfo=LONDON),
+    )
     assert render(auto("wa_energy_outcome")["conditions"][0]["value_template"], {}, **v) is False

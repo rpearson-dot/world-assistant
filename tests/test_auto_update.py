@@ -15,13 +15,20 @@ SCRIPT = ROOT / "scripts" / "auto-update.sh"
 
 
 def msg(*types: str) -> str:
-    body = "".join(f"- dependency-name: d{i}\n  update-type: version-update:semver-{t}\n" for i, t in enumerate(types))
+    body = "".join(
+        f"- dependency-name: d{i}\n  update-type: version-update:semver-{t}\n"
+        for i, t in enumerate(types)
+    )
     return f"Bump things\n\n---\nupdated-dependencies:\n{body}..."
 
 
 def sh(cmd: str, **env: str) -> str:
     out = subprocess.run(
-        ["bash", str(SCRIPT), cmd], env={**os.environ, **env}, capture_output=True, text=True, check=False
+        ["bash", str(SCRIPT), cmd],
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+        check=False,
     )
     return out.stdout.strip() or out.stderr.strip()
 
@@ -30,30 +37,125 @@ def sh(cmd: str, **env: str) -> str:
 @pytest.mark.parametrize(
     ("branch", "title", "types", "want"),
     [
-        ("dependabot/pip/requests-2.33.1", "deps: bump requests from 2.33.0 to 2.33.1", ("patch",), "merge"),
-        ("dependabot/pip/requests-2.34.0", "deps: bump requests from 2.33.0 to 2.34.0", ("minor",), "merge"),
-        ("dependabot/pip/requests-3.0.0", "deps: bump requests from 2.33.0 to 3.0.0", ("major",), "skip"),
-        ("dependabot/docker/python-3.12.9-slim", "build: bump python from 3.12.8-slim to 3.12.9-slim", ("patch",), "merge"),
-        ("dependabot/docker/python-3.13-slim", "build: bump python from 3.12-slim to 3.13-slim", ("minor",), "skip"),
-        ("dependabot/docker_compose/redis-7.4-alpine", "build: bump redis from 7.2-alpine to 7.4-alpine", ("patch",), "skip"),  # 7.2 -> 7.4 is minor, whatever it is called
-        ("dependabot/docker_compose/redis-7.4.1", "build: bump redis from 7.4.0 to 7.4.1", ("patch",), "merge"),
-        ("dependabot/docker_compose/redis-8-alpine", "build: bump redis from 7-alpine to 8-alpine", ("major",), "skip"),
+        (
+            "dependabot/pip/requests-2.33.1",
+            "deps: bump requests from 2.33.0 to 2.33.1",
+            ("patch",),
+            "merge",
+        ),
+        (
+            "dependabot/pip/requests-2.34.0",
+            "deps: bump requests from 2.33.0 to 2.34.0",
+            ("minor",),
+            "merge",
+        ),
+        (
+            "dependabot/pip/requests-3.0.0",
+            "deps: bump requests from 2.33.0 to 3.0.0",
+            ("major",),
+            "skip",
+        ),
+        (
+            "dependabot/docker/python-3.12.9-slim",
+            "build: bump python from 3.12.8-slim to 3.12.9-slim",
+            ("patch",),
+            "merge",
+        ),
+        (
+            "dependabot/docker/python-3.13-slim",
+            "build: bump python from 3.12-slim to 3.13-slim",
+            ("minor",),
+            "skip",
+        ),
+        (
+            "dependabot/docker_compose/redis-7.4-alpine",
+            "build: bump redis from 7.2-alpine to 7.4-alpine",
+            ("patch",),
+            "skip",
+        ),  # 7.2 -> 7.4 is minor, whatever it is called
+        (
+            "dependabot/docker_compose/redis-7.4.1",
+            "build: bump redis from 7.4.0 to 7.4.1",
+            ("patch",),
+            "merge",
+        ),
+        (
+            "dependabot/docker_compose/redis-8-alpine",
+            "build: bump redis from 7-alpine to 8-alpine",
+            ("major",),
+            "skip",
+        ),
         # whatever Dependabot calls it, a major change in the tag is never merged
-        ("dependabot/docker_compose/redis-8-alpine", "build: bump redis from 7-alpine to 8-alpine", ("patch",), "skip"),
-        ("dependabot/docker_compose/postgis-17", "build: bump postgis/postgis from 16-3.4 to 17-3.5", ("minor",), "skip"),
-        ("dependabot/docker_compose/postgis-3.5", "build: bump postgis/postgis from 16-3.4 to 16-3.5", ("patch",), "skip"),
+        (
+            "dependabot/docker_compose/redis-8-alpine",
+            "build: bump redis from 7-alpine to 8-alpine",
+            ("patch",),
+            "skip",
+        ),
+        (
+            "dependabot/docker_compose/postgis-17",
+            "build: bump postgis/postgis from 16-3.4 to 17-3.5",
+            ("minor",),
+            "skip",
+        ),
+        (
+            "dependabot/docker_compose/postgis-3.5",
+            "build: bump postgis/postgis from 16-3.4 to 16-3.5",
+            ("patch",),
+            "skip",
+        ),
         ("dependabot/docker_compose/x", "something odd", ("patch",), "skip"),
         # real Dependabot commits for image tags carry no update type: the tag numbers decide
-        ("dependabot/docker/python-3.12.9-slim", "build: bump python from 3.12.8-slim to 3.12.9-slim", (), "merge"),
-        ("dependabot/docker/python-3.13-slim", "build: bump python from 3.12-slim to 3.13-slim", (), "skip"),
-        ("dependabot/docker_compose/redis-8-alpine", "build: bump redis from 7-alpine to 8-alpine", (), "skip"),
-        ("dependabot/docker_compose/redis-7.4-alpine", "build: bump redis from 7.2-alpine to 7.4-alpine", (), "skip"),
-        ("dependabot/docker_compose/redis-7.2.5", "build: bump redis from 7.2.4 to 7.2.5", (), "merge"),
-        ("dependabot/docker_compose/redis-latest", "build: bump redis from latest to 7.2", (), "skip"),
-        ("dependabot/docker_compose/postgis-17", "build: bump postgis/postgis from 16-3.4 to 17-3.5", (), "skip"),
+        (
+            "dependabot/docker/python-3.12.9-slim",
+            "build: bump python from 3.12.8-slim to 3.12.9-slim",
+            (),
+            "merge",
+        ),
+        (
+            "dependabot/docker/python-3.13-slim",
+            "build: bump python from 3.12-slim to 3.13-slim",
+            (),
+            "skip",
+        ),
+        (
+            "dependabot/docker_compose/redis-8-alpine",
+            "build: bump redis from 7-alpine to 8-alpine",
+            (),
+            "skip",
+        ),
+        (
+            "dependabot/docker_compose/redis-7.4-alpine",
+            "build: bump redis from 7.2-alpine to 7.4-alpine",
+            (),
+            "skip",
+        ),
+        (
+            "dependabot/docker_compose/redis-7.2.5",
+            "build: bump redis from 7.2.4 to 7.2.5",
+            (),
+            "merge",
+        ),
+        (
+            "dependabot/docker_compose/redis-latest",
+            "build: bump redis from latest to 7.2",
+            (),
+            "skip",
+        ),
+        (
+            "dependabot/docker_compose/postgis-17",
+            "build: bump postgis/postgis from 16-3.4 to 17-3.5",
+            (),
+            "skip",
+        ),
         ("dependabot/pip/group", "deps: bump the group", ("patch", "minor"), "merge"),
         ("dependabot/pip/group", "deps: bump the group", ("patch", "major"), "skip"),
-        ("dependabot/github_actions/actions/checkout-7.0.2", "ci: bump actions/checkout from 7.0.1 to 7.0.2", ("patch",), "skip"),
+        (
+            "dependabot/github_actions/actions/checkout-7.0.2",
+            "ci: bump actions/checkout from 7.0.1 to 7.0.2",
+            ("patch",),
+            "skip",
+        ),
         ("feature/something", "x", ("patch",), "skip"),
         ("dependabot/npm_and_yarn/x", "x", ("patch",), "skip"),
     ],
@@ -64,10 +166,14 @@ def test_policy(branch: str, title: str, types: tuple[str, ...], want: str) -> N
 
 
 def test_python_libraries_need_update_metadata() -> None:
-    assert sh("decide", BRANCH="dependabot/pip/x", TITLE="x", MESSAGE="just a message").startswith("skip: no update type")
+    assert sh("decide", BRANCH="dependabot/pip/x", TITLE="x", MESSAGE="just a message").startswith(
+        "skip: no update type"
+    )
 
 
-@pytest.mark.parametrize(("tag", "want"), [("v0.5.0", "0.5.1"), ("v1.2.9", "1.2.10"), ("v10.0.0", "10.0.1")])
+@pytest.mark.parametrize(
+    ("tag", "want"), [("v0.5.0", "0.5.1"), ("v1.2.9", "1.2.10"), ("v10.0.0", "10.0.1")]
+)
 def test_next_version(tag: str, want: str) -> None:
     assert sh("next-version", TAG=tag) == want
 
@@ -141,13 +247,21 @@ def flow(tmp_path: Path):  # type: ignore[no-untyped-def]
             "AUTO_UPDATES": auto, "AUTO_RELEASE": release, "DRY_RUN": dry, "BASE_DIGEST": base_now, "POLL_SECONDS": "0",
             "CI_WAIT_SECONDS": "5",
         }  # fmt: skip
-        r = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=60, check=False)
+        r = subprocess.run(
+            ["bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=60, check=False
+        )
         return r, (sc / "calls.log").read_text().splitlines()
 
     return run
 
 
-PR_OK = (7, "sha7", "dependabot/pip/requests-2.33.1", msg("patch"), "deps: bump requests from 2.33.0 to 2.33.1")
+PR_OK = (
+    7,
+    "sha7",
+    "dependabot/pip/requests-2.33.1",
+    msg("patch"),
+    "deps: bump requests from 2.33.0 to 2.33.1",
+)
 
 
 def test_off_by_default(flow) -> None:  # type: ignore[no-untyped-def]
@@ -165,9 +279,17 @@ def test_merges_runs_ci_and_releases_next_patch(flow) -> None:  # type: ignore[n
 
 
 def test_unsafe_pr_is_left_alone_and_nothing_is_released(flow) -> None:  # type: ignore[no-untyped-def]
-    major = (8, "sha8", "dependabot/pip/requests-3.0.0", msg("major"), "deps: bump requests from 2.33.0 to 3.0.0")
+    major = (
+        8,
+        "sha8",
+        "dependabot/pip/requests-3.0.0",
+        msg("major"),
+        "deps: bump requests from 2.33.0 to 3.0.0",
+    )
     r, calls = flow(prs=[major])
-    assert "#8" in r.stdout and "needs a human look" in r.stdout and "Nothing to release" in r.stdout
+    assert (
+        "#8" in r.stdout and "needs a human look" in r.stdout and "Nothing to release" in r.stdout
+    )
     assert not any("workflow run" in c or "PUT" in c for c in calls)
 
 
@@ -196,26 +318,37 @@ def test_unchanged_base_image_and_no_prs_do_nothing(flow) -> None:  # type: igno
 
 def test_release_that_did_not_record_its_base_image_is_not_rebuilt(flow) -> None:  # type: ignore[no-untyped-def]
     r, calls = flow(base_recorded=None, base_now="anything")
-    assert "did not record its base image" in r.stdout and not any("workflow run" in c for c in calls)
+    assert "did not record its base image" in r.stdout and not any(
+        "workflow run" in c for c in calls
+    )
 
 
 def test_dry_run_changes_nothing(flow) -> None:  # type: ignore[no-untyped-def]
     r, calls = flow(prs=[PR_OK], dry="1")
-    assert "[dry run] would merge #7" in r.stdout and "[dry run] would: gh workflow run release.yml" in r.stdout
+    assert (
+        "[dry run] would merge #7" in r.stdout
+        and "[dry run] would: gh workflow run release.yml" in r.stdout
+    )
     assert not any("workflow run" in c or "PUT" in c for c in calls)
 
 
 def test_without_auto_release_it_merges_and_runs_ci_but_does_not_release(flow) -> None:  # type: ignore[no-untyped-def]
     r, calls = flow(prs=[PR_OK], release="")
     assert r.returncode == 0, r.stderr
-    assert "#7 dependabot/pip/requests-2.33.1: merged" in r.stdout and "release when you are ready" in r.stdout
+    assert (
+        "#7 dependabot/pip/requests-2.33.1: merged" in r.stdout
+        and "release when you are ready" in r.stdout
+    )
     assert any("workflow run ci.yml" in c for c in calls)
     assert not any("release.yml" in c for c in calls)
 
 
 def test_without_auto_release_a_changed_base_image_opens_one_issue(flow) -> None:  # type: ignore[no-untyped-def]
     _r, calls = flow(base_now="new", release="")
-    assert any(c.startswith("gh api -X POST repos/o/r/issues") and "base image has changed" in c for c in calls)
+    assert any(
+        c.startswith("gh api -X POST repos/o/r/issues") and "base image has changed" in c
+        for c in calls
+    )
     assert not any("release.yml" in c or "workflow run" in c for c in calls)
     again, calls2 = flow(
         base_now="new", release="",

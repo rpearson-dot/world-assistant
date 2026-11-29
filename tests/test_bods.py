@@ -55,16 +55,29 @@ HOME = (51.5074, -0.1278)
 
 def test_the_parser_reads_buses_ignoring_namespaces_and_dropping_ones_without_a_position() -> None:
     buses = parse_vehicles(SIRI)
-    assert [b["vehicle"] for b in buses] == ["LJ12ABC", "BUS2"]  # no position, and Null Island, are out
+    assert [b["vehicle"] for b in buses] == [
+        "LJ12ABC",
+        "BUS2",
+    ]  # no position, and Null Island, are out
     first = buses[0]
-    assert first["line"] == "213" and first["operator"] == "LUAS" and first["destination"] == "Kingston"
+    assert (
+        first["line"] == "213"
+        and first["operator"] == "LUAS"
+        and first["destination"] == "Kingston"
+    )
     assert first["bearing"] == 90.5 and (first["lat"], first["lon"]) == (51.508, -0.128)
     assert first["recorded_at"] == "2026-10-22T09:30:00+00:00"
     second = buses[1]
-    assert second["line"] == "X1" and second["bearing"] is None  # falls back to LineRef; no bearing given
+    assert (
+        second["line"] == "X1" and second["bearing"] is None
+    )  # falls back to LineRef; no bearing given
     assert second["recorded_at"].endswith("+00:00")  # a time with no offset is read as UTC
     assert first["occupancy"] == "seatsAvailable"  # optional in the feed, rarely published
-    assert first["occupancy_counts"] == {"SeatedOccupancy": 12, "SeatedCapacity": 40, "WheelchairCapacity": 1}
+    assert first["occupancy_counts"] == {
+        "SeatedOccupancy": 12,
+        "SeatedCapacity": 40,
+        "WheelchairCapacity": 1,
+    }
     assert second["occupancy"] is None and second["occupancy_counts"] == {}  # not shared
 
 
@@ -83,7 +96,9 @@ def test_the_box_is_longitude_first_and_contains_its_circle() -> None:
     box = box_around(*HOME, 5.0)
     assert box.min_lon < HOME[1] < box.max_lon and box.min_lat < HOME[0] < box.max_lat
     assert (box.max_lat - box.min_lat) / 2 == pytest.approx(5 / 111, rel=0.01)
-    assert (box.max_lon - box.min_lon) > (box.max_lat - box.min_lat)  # a degree of longitude is shorter here
+    assert (box.max_lon - box.min_lon) > (
+        box.max_lat - box.min_lat
+    )  # a degree of longitude is shorter here
     assert Box(-1.0, 52.0, 0.5, 53.0).param() == "-1.0000,52.0000,0.5000,53.0000"
 
 
@@ -99,7 +114,9 @@ async def test_the_key_goes_in_the_request_and_a_refusal_is_explained() -> None:
     assert seen["api_key"] == "KEY" and seen["boundingBox"].count(",") == 3
 
     for status, words in ((401, "refused the key"), (500, "HTTP 500")):
-        bad = httpx.AsyncClient(transport=httpx.MockTransport(lambda r, s=status: httpx.Response(s)))
+        bad = httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda r, s=status: httpx.Response(s))
+        )
         with pytest.raises(BodsError, match=words):
             await fetch_vehicles("KEY", box_around(*HOME, 1.0), bad)
     with pytest.raises(BodsError, match="not set"):
@@ -119,7 +136,9 @@ class FakeRedis:
         self.sets += 1
 
 
-async def test_a_second_look_within_thirty_seconds_does_not_call_bods(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_second_look_within_thirty_seconds_does_not_call_bods(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("BODS_API_KEY", "KEY")
     calls = []
 
@@ -137,7 +156,9 @@ async def test_a_second_look_within_thirty_seconds_does_not_call_bods(monkeypatc
     assert [b["vehicle"] for b in only] == ["BUS2"]  # the line filter ignores case
     tight = await bods.vehicles_near(redis, *HOME, 0.05)
     assert tight == []  # both are further than 50 m: the box is cut down to the circle
-    assert [b["vehicle"] for b in await bods.vehicles_near(redis, *HOME, 0.2)] == ["LJ12ABC"]  # 90 m away
+    assert [b["vehicle"] for b in await bods.vehicles_near(redis, *HOME, 0.2)] == [
+        "LJ12ABC"
+    ]  # 90 m away
 
 
 async def test_a_broken_cache_does_not_break_the_feature(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -156,7 +177,9 @@ async def test_a_broken_cache_does_not_break_the_feature(monkeypatch: pytest.Mon
     assert len(await bods.vehicles_near(Down(), *HOME, 5.0)) == 2
 
 
-def test_the_endpoint_asks_for_a_key_and_reports_bods_failures(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_endpoint_asks_for_a_key_and_reports_bods_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("API_TOKEN", "tok")
     app.state.redis = FakeRedis()
     c, h = TestClient(app), {"Authorization": "Bearer tok"}

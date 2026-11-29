@@ -27,7 +27,9 @@ def test_every_tool_has_app_intent_metadata() -> None:
             problems.append(f"kind={t.kind!r}")
         if problems:
             missing.append(f"{name}: {', '.join(problems)}")
-    assert not missing, "tools missing App-Intent metadata (title, summary, phrases, kind):\n" + "\n".join(missing)
+    assert not missing, (
+        "tools missing App-Intent metadata (title, summary, phrases, kind):\n" + "\n".join(missing)
+    )
 
 
 def test_a_phrase_slot_is_a_real_parameter() -> None:
@@ -50,5 +52,7 @@ def test_the_manifest_builds_and_is_stable() -> None:
         for cap in mod["capabilities"]:
             assert cap["kind"] in ("query", "action", "page", "feed")
             if cap["kind"] in ("query", "action"):
-                assert cap["intent"]["title"] and cap["intent"]["summary"], f"{cap['name']} has no intent title/summary"
+                assert cap["intent"]["title"] and cap["intent"]["summary"], (
+                    f"{cap['name']} has no intent title/summary"
+                )
                 assert cap["consume"]["mcp_tool"] == cap["name"]

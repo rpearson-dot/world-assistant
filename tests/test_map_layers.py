@@ -82,7 +82,9 @@ def schema() -> Iterator[None]:
                           "('f1', 'Near garage', :la, :lo, true), ('f2', 'Far garage', :fa, :fo, true), "
                           "('f3', 'No coordinates', NULL, NULL, false)"),
                      {"la": NEAR[0], "lo": NEAR[1], "fa": FAR[0], "fo": FAR[1]})  # fmt: skip
-        conn.execute(text("INSERT INTO fuel_price (node_id, fuel_type, pence) VALUES ('f1', 'E10', 139.9)"))
+        conn.execute(
+            text("INSERT INTO fuel_price (node_id, fuel_type, pence) VALUES ('f1', 'E10', 139.9)")
+        )
         conn.execute(text("INSERT INTO naptan_stop (atco, name, stop_type, kind, lat, lon, seen) VALUES "
                           "('bus-near', 'Near stop', 'BCT', 'bus_stop', :la, :lo, now()), "
                           "('rail-far', 'Far station', 'RLY', 'rail', :fa, :fo, now()), "
@@ -94,9 +96,13 @@ def schema() -> Iterator[None]:
                           "('over', 'Over area', 'London', ST_GeogFromText(:n))"),
                      {"n": "POLYGON((-0.14 51.50, -0.11 51.50, -0.11 51.52, -0.14 51.52, -0.14 51.50))",
                       "f": "POLYGON((-1.91 52.47, -1.88 52.47, -1.88 52.50, -1.91 52.50, -1.91 52.47))"})  # fmt: skip
-        conn.execute(text("INSERT INTO flood_warning (id, area, severity_level, severity, seen) VALUES "
-                          "('near', 'near', 2, 'Flood Warning', now()), ('far', 'far', 3, 'Flood Alert', now()), "
-                          "('over', 'over', 4, 'Gone', now())"))
+        conn.execute(
+            text(
+                "INSERT INTO flood_warning (id, area, severity_level, severity, seen) VALUES "
+                "('near', 'near', 2, 'Flood Warning', now()), ('far', 'far', 3, 'Flood Alert', now()), "
+                "('over', 'over', 4, 'Gone', now())"
+            )
+        )
         conn.execute(text("INSERT INTO ev_site (id, operator, name, lat, lon, seen) VALUES "
                           "('gridserve:near', 'gridserve', 'Near hub', :la, :lo, now()), "
                           "('gridserve:far', 'gridserve', 'Far hub', :fa, :fo, now())"),
@@ -134,7 +140,9 @@ async def test_every_layer_is_served_and_cut_to_the_radius(
 
         cat = c.get("/v1/map/layers", headers=h).json()["layers"]
         assert {x["id"] for x in cat} == set(map_layers.LAYERS)
-        assert next(x for x in cat if x["id"] == "fuel")["features"] == 2  # the one without coordinates is out
+        assert (
+            next(x for x in cat if x["id"] == "fuel")["features"] == 2
+        )  # the one without coordinates is out
 
         r = c.get(f"/v1/map/geojson?layers={ALL}&radius_km=5", headers=h)
         assert r.status_code == 200
@@ -150,8 +158,13 @@ async def test_every_layer_is_served_and_cut_to_the_radius(
         assert [f["properties"]["pence"] for f in lay["fuel"]["features"]] == [139.9]
         assert [f["properties"]["id"] for f in lay["stops"]["features"]] == ["bus-near"]
         flood = lay["floods"]["features"]
-        assert [f["properties"]["id"] for f in flood] == ["near"]  # in range, live; the ended one is out
-        assert flood[0]["geometry"]["type"] in ("Polygon", "MultiPolygon") and flood[0]["properties"]["level"] == 2
+        assert [f["properties"]["id"] for f in flood] == [
+            "near"
+        ]  # in range, live; the ended one is out
+        assert (
+            flood[0]["geometry"]["type"] in ("Polygon", "MultiPolygon")
+            and flood[0]["properties"]["level"] == 2
+        )
         assert [f["properties"]["label"] for f in lay["pollen"]["features"]] == ["low"]
         ev = lay["ev"]["features"]  # two boxes: one free (CCS and CHAdeMO leads), one out of order
         assert [(f["properties"]["name"], f["properties"]["total"], f["properties"]["working"], f["properties"]["free"],
@@ -165,11 +178,16 @@ async def test_every_layer_is_served_and_cut_to_the_radius(
         assert wide["centre"] is None
         assert len(wide["layers"]["places"]["features"]) == 2
         assert len(wide["layers"]["fuel"]["features"]) == 2
-        assert {f["properties"]["id"] for f in wide["layers"]["floods"]["features"]} == {"near", "far"}
+        assert {f["properties"]["id"] for f in wide["layers"]["floods"]["features"]} == {
+            "near",
+            "far",
+        }
         # across the country only stations are drawn: 400,000 bus stops would be a smear
         assert [f["properties"]["id"] for f in wide["layers"]["stops"]["features"]] == ["rail-far"]
 
-        spot = c.get("/v1/map/geojson?layers=places&lat=52.4862&lon=-1.8904&radius_km=3", headers=h).json()
+        spot = c.get(
+            "/v1/map/geojson?layers=places&lat=52.4862&lon=-1.8904&radius_km=3", headers=h
+        ).json()
         assert [f["properties"]["name"] for f in spot["layers"]["places"]["features"]] == ["Away"]
 
         assert c.get("/v1/map/geojson?layers=nope", headers=h).status_code == 422
@@ -197,7 +215,7 @@ def test_the_page_loads_no_third_party_script() -> None:
             head = part[: part.index(">")]
             for attr in ("src=", "href="):
                 if attr in head:
-                    url = head.split(attr)[1].strip("\"' ").split("\"")[0].split("'")[0]
+                    url = head.split(attr)[1].strip("\"' ").split('"')[0].split("'")[0]
                     assert url.startswith("/"), f"{attr}{url} is not served by this app"
 
 
@@ -213,7 +231,11 @@ def test_leaflet_is_served_and_the_mount_refuses_to_climb_out() -> None:
     c = TestClient(app)
     assert c.get("/static/vendor/leaflet/leaflet.js").status_code == 200
     assert c.get("/static/vendor/leaflet/leaflet.css").status_code == 200
-    for climb in ("/static/../config.py", "/static/vendor/../../config.py", "/static/../../etc/passwd"):
+    for climb in (
+        "/static/../config.py",
+        "/static/vendor/../../config.py",
+        "/static/../../etc/passwd",
+    ):
         assert c.get(climb).status_code == 404
 
 
@@ -245,23 +267,33 @@ async def test_live_buses_are_drawn_around_a_place_and_explain_themselves_when_a
 
         monkeypatch.setenv("BODS_API_KEY", "KEY")
 
-        async def fake(redis: object, lat: float, lon: float, radius_km: float, line: str | None = None) -> list[dict]:
+        async def fake(
+            redis: object, lat: float, lon: float, radius_km: float, line: str | None = None
+        ) -> list[dict]:
             return [{"vehicle": "B1", "line": "213", "operator": "X", "destination": "Kingston",
                      "direction": "out", "bearing": 90.0, "lat": NEAR[0], "lon": NEAR[1],
                      "recorded_at": "2026-10-22T09:00:00+00:00"}]  # fmt: skip
 
         monkeypatch.setattr("app.modules.bods.bods.vehicles_near", fake)
         r = c.get("/v1/map/geojson?layers=buses&radius_km=5", headers=h).json()
-        assert [f["properties"]["line"] for f in r["layers"]["buses"]["features"]] == ["213"] and not r["notes"]
+        assert [f["properties"]["line"] for f in r["layers"]["buses"]["features"]] == [
+            "213"
+        ] and not r["notes"]
 
         wide = c.get("/v1/map/geojson?layers=buses&everywhere=true", headers=h).json()
-        assert wide["layers"]["buses"]["features"] == [] and "around a place" in wide["notes"]["buses"]
+        assert (
+            wide["layers"]["buses"]["features"] == [] and "around a place" in wide["notes"]["buses"]
+        )
 
         async def broken(*a: object, **k: object) -> list[dict]:
-            raise __import__("app.modules.bods.sources.bods.client", fromlist=["BodsError"]).BodsError("the bus feed answered HTTP 500")
+            raise __import__(
+                "app.modules.bods.sources.bods.client", fromlist=["BodsError"]
+            ).BodsError("the bus feed answered HTTP 500")
 
         monkeypatch.setattr("app.modules.bods.bods.vehicles_near", broken)
         r = c.get("/v1/map/geojson?layers=buses,places&radius_km=5", headers=h)
-        assert r.status_code == 200 and "HTTP 500" in r.json()["notes"]["buses"]  # a BODS outage is a note
+        assert (
+            r.status_code == 200 and "HTTP 500" in r.json()["notes"]["buses"]
+        )  # a BODS outage is a note
     finally:
         await engine.dispose()

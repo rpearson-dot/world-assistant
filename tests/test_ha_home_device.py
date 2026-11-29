@@ -16,7 +16,11 @@ def test_home_device_has_temperatures_decision_and_shares():
     got = {s.key: s for s in d.sensors}
     assert got["house_temperature"].state == 20.4 and got["house_temperature"].unit == "°C"
     assert got["floor_ground_floor"].state == 20.1 and "floor_first" in got
-    assert got["car_charging_plan"].state == "wait" and got["share_car"].state == 2.0 and got["share_ecodan_hot_water"].unit == "kW"
+    assert (
+        got["car_charging_plan"].state == "wait"
+        and got["share_car"].state == 2.0
+        and got["share_ecodan_hot_water"].unit == "kW"
+    )
     assert got["planned_load_kw"].state == 3.0
 
 

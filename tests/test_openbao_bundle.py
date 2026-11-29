@@ -55,7 +55,9 @@ def test_openbao_compose_is_valid_and_private() -> None:
     doc = yaml.safe_load((ROOT / "docker-compose.openbao.yml").read_text())
     svc = doc["services"]["openbao"]
     assert "ports" not in svc
-    assert svc["entrypoint"] == ["bao"]  # the image's own entrypoint chowns and fails on Unraid shares
+    assert svc["entrypoint"] == [
+        "bao"
+    ]  # the image's own entrypoint chowns and fails on Unraid shares
     assert svc["image"].startswith("openbao/openbao:")
     un = doc["services"]["openbao-unseal"]
     assert "ports" not in un
@@ -71,8 +73,13 @@ def test_scripts_parse(script: str) -> None:
 def test_the_vault_stays_on_file_storage_until_it_is_upgraded() -> None:
     doc = yaml.safe_load((ROOT / "docker-compose.openbao.yml").read_text())
     svc = doc["services"]["openbao"]
-    assert svc["image"] == "openbao/openbao:${OPENBAO_VERSION:-2.6.5}"  # 2.7 cannot read file storage
-    assert svc["command"] == ["server", "-config=/openbao/config/${OPENBAO_CONFIG:-openbao.hcl}"]  # one file, not the folder
+    assert (
+        svc["image"] == "openbao/openbao:${OPENBAO_VERSION:-2.6.5}"
+    )  # 2.7 cannot read file storage
+    assert svc["command"] == [
+        "server",
+        "-config=/openbao/config/${OPENBAO_CONFIG:-openbao.hcl}",
+    ]  # one file, not the folder
     assert 'storage "file"' in (ROOT / "deploy/openbao/openbao.hcl").read_text()
     raft = (ROOT / "deploy/openbao/openbao-raft.hcl").read_text()
     migrate = (ROOT / "deploy/openbao/migrate-file-to-raft.hcl").read_text()

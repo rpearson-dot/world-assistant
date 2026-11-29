@@ -11,6 +11,7 @@ import pytest
 
 from app.ha_setup import PAGE as HA
 from app.modules.airstage.page import PAGE as AIRCON
+from app.modules.ecodan.page import PAGE as ECODAN
 from app.modules.energyflow import overview as flow_overview
 from app.modules.energyflow.page import PAGE as FLOW
 from app.modules.planner import overview as plan_overview
@@ -36,6 +37,7 @@ def _filled(page: str, mod: object | None = None) -> str:
         ("energyflow", _filled(FLOW, flow_overview)),
         ("aircon", AIRCON),
         ("ha", HA),
+        ("ecodan", ECODAN),
     ],
 )
 def test_the_page_script_parses(name: str, page: str, tmp_path: Path) -> None:

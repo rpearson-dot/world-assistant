@@ -47,7 +47,9 @@ def test_normalise_postcode() -> None:
 async def test_lookup_postcode_parses_result() -> None:
     def handler(req: httpx.Request) -> httpx.Response:
         assert req.url.path == "/postcodes/SW1A2AA"
-        return httpx.Response(200, json={"status": 200, "result": {"latitude": 51.50, "longitude": -0.12}})
+        return httpx.Response(
+            200, json={"status": 200, "result": {"latitude": 51.50, "longitude": -0.12}}
+        )
 
     got = await lookup_postcode("sw1a 2aa", transport=httpx.MockTransport(handler))
     assert got == Located("SW1A 2AA", 51.50, -0.12)
@@ -78,7 +80,10 @@ async def test_search_places_parses_filters_and_biases() -> None:
         ])  # fmt: skip
 
     hits = await search_places("the O2", near=(51.5, 0.0), transport=httpx.MockTransport(handler))
-    assert [h.label for h in hits] == ["The O2, Greenwich", "O2 Academy Brixton, Brixton"]  # abroad one dropped
+    assert [h.label for h in hits] == [
+        "The O2, Greenwich",
+        "O2 Academy Brixton, Brixton",
+    ]  # abroad one dropped
     assert hits[0].postcode == "SE10 0DX" and hits[0].kind == "attraction"
     assert seen["params"]["countrycodes"] == "gb" and "viewbox" in seen["params"]
 
@@ -89,7 +94,9 @@ async def test_search_places_error() -> None:
 
 
 async def test_reverse_postcode_is_best_effort() -> None:
-    ok = httpx.MockTransport(lambda _r: httpx.Response(200, json={"result": [{"postcode": "SE10 0DX"}]}))
+    ok = httpx.MockTransport(
+        lambda _r: httpx.Response(200, json={"result": [{"postcode": "SE10 0DX"}]})
+    )
     assert await reverse_postcode(51.5, 0.0, transport=ok) == "SE10 0DX"
     bad = httpx.MockTransport(lambda _r: httpx.Response(500))
     assert await reverse_postcode(51.5, 0.0, transport=bad) is None  # never raises
@@ -103,7 +110,9 @@ def test_places_search_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
         return [PlaceHit("The O2, Greenwich", 51.503, 0.0032, "SE10 0DX", "attraction")]
 
     monkeypatch.setattr("app.places.search_places", fake)
-    r = client.get("/v1/places/search", params={"q": "the O2 in london", "lat": 51.5, "lon": 0.0}, headers=AUTH)
+    r = client.get(
+        "/v1/places/search", params={"q": "the O2 in london", "lat": 51.5, "lon": 0.0}, headers=AUTH
+    )
     assert r.status_code == 200
     assert r.json() == [{"label": "The O2, Greenwich", "lat": 51.503, "lon": 0.0032,
                          "postcode": "SE10 0DX", "kind": "attraction"}]  # fmt: skip
@@ -119,18 +128,27 @@ def test_places_page_loads_without_token() -> None:
 def test_places_need_a_token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("API_TOKEN", "s3cret")
     assert client.get("/v1/places").status_code == 401
-    assert client.put("/v1/places/home", json={"name": "Home", "postcode": "SW1A 2AA"}).status_code == 401
+    assert (
+        client.put("/v1/places/home", json={"name": "Home", "postcode": "SW1A 2AA"}).status_code
+        == 401
+    )
 
 
 def test_place_validation(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("API_TOKEN", "s3cret")
     no_location = client.put("/v1/places/home", json={"name": "Home"}, headers=AUTH)
     assert no_location.status_code == 422
-    bad_kind = client.put("/v1/places/home", json={"name": "H", "postcode": "SW1A 2AA", "kind": "x"}, headers=AUTH)
+    bad_kind = client.put(
+        "/v1/places/home", json={"name": "H", "postcode": "SW1A 2AA", "kind": "x"}, headers=AUTH
+    )
     assert bad_kind.status_code == 422
-    outside = client.put("/v1/places/home", json={"name": "H", "lat": 10.0, "lon": 0.0}, headers=AUTH)
+    outside = client.put(
+        "/v1/places/home", json={"name": "H", "lat": 10.0, "lon": 0.0}, headers=AUTH
+    )
     assert outside.status_code == 422
-    bad_slug = client.put("/v1/places/Bad_ID", json={"name": "H", "lat": 52.0, "lon": -1.0}, headers=AUTH)
+    bad_slug = client.put(
+        "/v1/places/Bad_ID", json={"name": "H", "lat": 52.0, "lon": -1.0}, headers=AUTH
+    )
     assert bad_slug.status_code == 422
 
 
@@ -155,9 +173,7 @@ def schema() -> Iterator[None]:
 
 
 @pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
-async def test_places_and_trips_roundtrip(
-    schema: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_places_and_trips_roundtrip(schema: None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("API_TOKEN", "s3cret")
 
     async def fake_lookup(postcode: str) -> Located:
@@ -167,27 +183,56 @@ async def test_places_and_trips_roundtrip(
         return None
 
     monkeypatch.setattr("app.places.lookup_postcode", fake_lookup)
-    monkeypatch.setattr("app.places.reverse_postcode", no_reverse)  # a coords-only save won't hit the network
+    monkeypatch.setattr(
+        "app.places.reverse_postcode", no_reverse
+    )  # a coords-only save won't hit the network
     engine = create_async_engine(URL)  # type: ignore[arg-type]
     app.state.engine = engine
     try:
-        r = client.put("/v1/places/birmingham", json={"name": "Birmingham", "postcode": "sw1a2aa"}, headers=AUTH)
+        r = client.put(
+            "/v1/places/birmingham",
+            json={"name": "Birmingham", "postcode": "sw1a2aa"},
+            headers=AUTH,
+        )
         assert r.status_code == 200
         assert r.json()["postcode"] == "SW1A 2AA"
         assert r.json()["lat"] == 51.50
         # explicit coordinates win over the postcode's (dragged pin)
-        r = client.put("/v1/places/home", json={"name": "Home", "kind": "home", "lat": 51.3, "lon": -0.5}, headers=AUTH)
+        r = client.put(
+            "/v1/places/home",
+            json={"name": "Home", "kind": "home", "lat": 51.3, "lon": -0.5},
+            headers=AUTH,
+        )
         assert r.json()["lat"] == 51.3
         names = [p["id"] for p in client.get("/v1/places", headers=AUTH).json()]
         assert names == ["birmingham", "home"]
 
-        t = client.put("/v1/trips/home-birmingham", json={"from_place": "home", "to_place": "birmingham"}, headers=AUTH)
+        t = client.put(
+            "/v1/trips/home-birmingham",
+            json={"from_place": "home", "to_place": "birmingham"},
+            headers=AUTH,
+        )
         assert t.status_code == 200
         assert t.json()["name"] == "home to birmingham"
-        assert client.put("/v1/trips/x", json={"from_place": "home", "to_place": "home"}, headers=AUTH).status_code == 422
-        assert client.put("/v1/trips/y", json={"from_place": "home", "to_place": "nowhere"}, headers=AUTH).status_code == 422
+        assert (
+            client.put(
+                "/v1/trips/x", json={"from_place": "home", "to_place": "home"}, headers=AUTH
+            ).status_code
+            == 422
+        )
+        assert (
+            client.put(
+                "/v1/trips/y", json={"from_place": "home", "to_place": "nowhere"}, headers=AUTH
+            ).status_code
+            == 422
+        )
         # the same pair twice under another id is refused
-        assert client.put("/v1/trips/dup", json={"from_place": "home", "to_place": "birmingham"}, headers=AUTH).status_code == 422
+        assert (
+            client.put(
+                "/v1/trips/dup", json={"from_place": "home", "to_place": "birmingham"}, headers=AUTH
+            ).status_code
+            == 422
+        )
         assert len(client.get("/v1/trips", headers=AUTH).json()) == 1
 
         # deleting a place removes its trips

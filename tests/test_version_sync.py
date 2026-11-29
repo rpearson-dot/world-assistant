@@ -11,4 +11,5 @@ def test_pyproject_version_is_the_newest_changelog_version() -> None:
     assert project and newest
     assert project.group(1) == newest.group(1), (
         f"pyproject.toml says {project.group(1)} but the newest changelog heading is {newest.group(1)}: "
-        "a release PR bumps both")
+        "a release PR bumps both"
+    )

@@ -37,7 +37,9 @@ class Fake:
                                                  street("vehicle-crime", "On or near Park Road", "Awaiting court outcome")])  # fmt: skip
             return httpx.Response(200, json=[street("burglary", "x")] * 2)
         if p == "/locate-neighbourhood":
-            return httpx.Response(200, json={"force": "metropolitan", "neighbourhood": "E05000405N"})
+            return httpx.Response(
+                200, json={"force": "metropolitan", "neighbourhood": "E05000405N"}
+            )
         if p == "/metropolitan/E05000405N":
             return httpx.Response(200, json={"name": "Old Malden", "url_force": "https://www.met.police.uk/a/your-area/x",
                                              "contact_details": {"telephone": "020 8721 2614", "email": "x@met.police.uk"},
@@ -64,17 +66,23 @@ def test_a_summary_with_a_trend_and_the_police_team() -> None:
             return await C.look_up(51.39, -0.26, 3, client)
 
     d = asyncio.run(go())
-    assert d["month"] == "2026-09" and d["from"] == "2026-07" and d["total"] == 8 and d["latest"] == 4
+    assert (
+        d["month"] == "2026-09" and d["from"] == "2026-07" and d["total"] == 8 and d["latest"] == 4
+    )
     assert d["by_category"][0] == {"name": "Burglary", "count": 5} and d["per_month"] == 2.7
     assert d["outcomes"] == {"not recorded": 6, "no one dealt with": 1, "still open": 1}
     assert [t["total"] for t in d["trend"]] == [2, 2, 4]
     t = d["neighbourhood"]
     assert t["name"] == "Old Malden" and t["force_name"] == "Metropolitan Police Service"
     assert t["priorities"][0]["issue"] == "Vehicle crime & theft"  # newest first, as text
-    assert [e["title"] for e in t["events"]] == ["Cuppa with a copper"] and t["stations"][0]["name"] == "Kingston"
+    assert [e["title"] for e in t["events"]] == ["Cuppa with a copper"] and t["stations"][0][
+        "name"
+    ] == "Kingston"
     s = C.words(d)
-    assert s.startswith("In the 3 months to September 2026, 8 crimes were reported within a mile (about 2.7 a month; 4 in "
-                        "September): most burglary (5), anti-social behaviour (2), vehicle crime (1).")
+    assert s.startswith(
+        "In the 3 months to September 2026, 8 crimes were reported within a mile (about 2.7 a month; 4 in "
+        "September): most burglary (5), anti-social behaviour (2), vehicle crime (1)."
+    )
     assert "Old Malden" in s and "020 8721 2614" in s
     # asked again: from memory, not data.police.uk
     n = len(fake.calls)
@@ -104,7 +112,9 @@ def test_the_api_route_and_errors(monkeypatch: Any) -> None:
     monkeypatch.setenv("API_TOKEN", "s3cret")
     monkeypatch.setattr(C, "look_up", boom)
     c = TestClient(app)
-    r = c.get("/v1/crime", params={"lat": 51.4, "lon": -0.25}, headers={"Authorization": "Bearer s3cret"})
+    r = c.get(
+        "/v1/crime", params={"lat": 51.4, "lon": -0.25}, headers={"Authorization": "Bearer s3cret"}
+    )
     assert r.status_code == 502 and "HTTP 500" in r.json()["detail"]
     assert c.get("/v1/crime", headers={"Authorization": "Bearer s3cret"}).status_code == 422
 

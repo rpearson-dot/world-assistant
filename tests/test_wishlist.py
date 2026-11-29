@@ -38,7 +38,9 @@ LIDL = {"numFound": 2, "items": [
 ]}  # fmt: skip
 
 
-def shops(seen: list[str], aldi: Any = ALDI, lidl: Any = LIDL, status: int = 200) -> httpx.MockTransport:
+def shops(
+    seen: list[str], aldi: Any = ALDI, lidl: Any = LIDL, status: int = 200
+) -> httpx.MockTransport:
     def answer(req: httpx.Request) -> httpx.Response:
         seen.append(str(req.url))
         if status != 200:
@@ -61,11 +63,17 @@ def test_what_counts_as_the_thing_you_want() -> None:
     assert C.matches("Gardenline Kamado Ceramic Charcoal Grill", "Kamado BBQ")  # bbq ~ grill
     assert C.matches("Grillmeister Kamado Barbecue", "kamado bbq")
     assert not C.matches("Gardenline Kettle BBQ", "Kamado BBQ")
-    assert C.matches("Gardenline Kettle BBQ", "Kamado BBQ", must=["bbq"])  # must replaces the name's words
+    assert C.matches(
+        "Gardenline Kettle BBQ", "Kamado BBQ", must=["bbq"]
+    )  # must replaces the name's words
     assert not C.matches("Crivit Ski Gloves", "ski jacket")
     assert C.matches("Crivit Ladies' Ski Jacket", "ski jacket")
-    assert not C.matches("Gardenline Kamado Grill Cover", "Kamado BBQ")  # an accessory for it, not it
-    assert C.matches("Gardenline Kamado Grill Cover", "kamado cover")  # unless that is what you want
+    assert not C.matches(
+        "Gardenline Kamado Grill Cover", "Kamado BBQ"
+    )  # an accessory for it, not it
+    assert C.matches(
+        "Gardenline Kamado Grill Cover", "kamado cover"
+    )  # unless that is what you want
 
 
 async def test_aldi_and_lidl_are_read_whatever_their_shape() -> None:
@@ -78,12 +86,25 @@ async def test_aldi_and_lidl_are_read_whatever_their_shape() -> None:
     assert parse_qs(urlparse(seen[1]).query)["assortment"] == ["GB"]
     k = aldi[0]
     assert (k["name"], k["price"], k["on_sale"], k["status"], k["brand"]) == (
-        "Gardenline Kamado Ceramic Charcoal Grill", 299.99, "2026-11-12", "coming", "GARDENLINE")
-    assert k["url"] == "https://www.aldi.co.uk/product/gardenline-kamado-ceramic-charcoal-grill-000000000412345001"
+        "Gardenline Kamado Ceramic Charcoal Grill",
+        299.99,
+        "2026-11-12",
+        "coming",
+        "GARDENLINE",
+    )
+    assert (
+        k["url"]
+        == "https://www.aldi.co.uk/product/gardenline-kamado-ceramic-charcoal-grill-000000000412345001"
+    )
     assert aldi[1]["status"] == "sold out" and aldi[1]["price"] == 14.99
     assert aldi[2]["status"] == "listed"
     g = lidl[0]
-    assert (g["id"], g["price"], g["on_sale"], g["status"]) == ("100361234", 249.0, "2026-11-05", "on sale")
+    assert (g["id"], g["price"], g["on_sale"], g["status"]) == (
+        "100361234",
+        249.0,
+        "2026-11-05",
+        "on sale",
+    )
     assert g["url"] == "https://www.lidl.co.uk/p/grillmeister-kamado-barbecue/p100361234"
 
 
@@ -145,12 +166,16 @@ def test_the_kitchenowl_wishlist_is_checked_and_remembered(monkeypatch: pytest.M
         conn.execute(text("DROP TABLE IF EXISTS app_setting"))
         conn.execute(text("CREATE TABLE app_setting (key text primary key, value jsonb not null,"
                           " updated_at timestamptz not null default now())"))  # fmt: skip
-        conn.execute(text("""CREATE TABLE wishlist_seen (item_key text, retailer text, product_id text, item_name text not null,
+        conn.execute(
+            text("""CREATE TABLE wishlist_seen (item_key text, retailer text, product_id text, item_name text not null,
             name text not null, brand text, price numeric(10,2), url text, on_sale date, status text not null, availability text,
             first_seen timestamptz not null default now(), last_seen timestamptz not null default now(),
-            PRIMARY KEY (item_key, retailer, product_id))"""))
-        conn.execute(text("INSERT INTO app_setting (key, value) VALUES (:k, CAST(:v AS jsonb))"),
-                     {"k": S.SETTINGS_KEY, "v": json.dumps({"household_id": 9, "list_id": 1})})
+            PRIMARY KEY (item_key, retailer, product_id))""")
+        )
+        conn.execute(
+            text("INSERT INTO app_setting (key, value) VALUES (:k, CAST(:v AS jsonb))"),
+            {"k": S.SETTINGS_KEY, "v": json.dumps({"household_id": 9, "list_id": 1})},
+        )
     added: list[Any] = []
 
     async def ko_get(path: str, transport: Any = None) -> Any:
@@ -177,8 +202,14 @@ def test_the_kitchenowl_wishlist_is_checked_and_remembered(monkeypatch: pytest.M
         h = {"Authorization": "Bearer s3cret"}
         c = TestClient(app)
         r = c.get("/v1/wishlist", headers=h).json()
-        assert r["list"] == {"household_id": 9, "list_id": 2, "name": "Wishlist"}  # found by its name
-        assert [i["name"] for i in r["items"]] == ["Kamado BBQ", "Ski jacket"] and r["items"][0]["max_price"] == 280.0
+        assert r["list"] == {
+            "household_id": 9,
+            "list_id": 2,
+            "name": "Wishlist",
+        }  # found by its name
+        assert [i["name"] for i in r["items"]] == ["Kamado BBQ", "Ski jacket"] and r["items"][0][
+            "max_price"
+        ] == 280.0
         assert r["items"][0]["times_seen"] == 0 and r["last_check"] is None
 
         out = c.post("/v1/wishlist/check", headers=h).json()
@@ -186,7 +217,10 @@ def test_the_kitchenowl_wishlist_is_checked_and_remembered(monkeypatch: pytest.M
         k = next(i for i in out["items"] if i["name"] == "Kamado BBQ")
         # Aldi's £299.99 grill is over the £280 top; Lidl's £249 one counts, and is on sale now
         assert [(s["retailer"], s["status"]) for s in k["now"]] == [("lidl", "on sale")]
-        assert k["last_seen"]["name"] == "Grillmeister Kamado Barbecue" and k["last_on_sale"]["on_sale"] == "2026-11-05"
+        assert (
+            k["last_seen"]["name"] == "Grillmeister Kamado Barbecue"
+            and k["last_on_sale"]["on_sale"] == "2026-11-05"
+        )
         assert out["last_check"]["matched"] == 1
 
         # ticked off and made anew in KitchenOwl (a new id): its history comes back by name
@@ -195,8 +229,12 @@ def test_the_kitchenowl_wishlist_is_checked_and_remembered(monkeypatch: pytest.M
         assert again["items"][0]["times_seen"] == 1
         assert c.get("/v1/wishlist/ko:90/seen", headers=h).json()["seen"][0]["retailer"] == "lidl"
 
-        assert c.put("/v1/wishlist/settings", json={"list_id": 1}, headers=h).status_code == 422  # not the shopping list
-        c.post("/v1/wishlist/items", json={"name": "Air fryer", "description": "under £60"}, headers=h)
+        assert (
+            c.put("/v1/wishlist/settings", json={"list_id": 1}, headers=h).status_code == 422
+        )  # not the shopping list
+        c.post(
+            "/v1/wishlist/items", json={"name": "Air fryer", "description": "under £60"}, headers=h
+        )
         assert added == [("Air fryer", "under £60", 2)]
     finally:
         LISTS[1]["items"][0] = {"id": 77, "name": "Kamado BBQ", "description": "under £280"}
@@ -218,7 +256,11 @@ def test_home_assistant_says_what_is_coming() -> None:
                                         "status": "on sale", "on_sale": "2026-11-05", "url": "u"}]},
         {"name": "Ski jacket", "now": []}], "last_check": {"at": "2026-11-07T18:40:00+00:00"}})  # fmt: skip
     s = d.sensors[0]
-    assert s.state == 1 and s.attributes["items"][0]["wish"] == "Kamado BBQ" and s.attributes["wishes"] == ["Kamado BBQ", "Ski jacket"]
+    assert (
+        s.state == 1
+        and s.attributes["items"][0]["wish"] == "Kamado BBQ"
+        and s.attributes["wishes"] == ["Kamado BBQ", "Ski jacket"]
+    )
     with pytest.raises(ValueError):
         wishlist_device({"items": []})
 
@@ -261,5 +303,11 @@ def test_the_shops_are_asked_for_the_distinctive_words() -> None:
     assert W.search_words("Large garden grill set") == "garden"
     assert W.search_words("bbq") == "bbq"  # nothing distinctive: as it is
     today = W.uk_today()
-    shop_only = W.product("aldi", {"name": "Kamado Grill", "sku": "1", "price": {"amount": 29999}, "notForSale": True}, today)
-    assert shop_only and shop_only["status"] != "sold out"  # in shops only, not sold online: not sold out
+    shop_only = W.product(
+        "aldi",
+        {"name": "Kamado Grill", "sku": "1", "price": {"amount": 29999}, "notForSale": True},
+        today,
+    )
+    assert (
+        shop_only and shop_only["status"] != "sold out"
+    )  # in shops only, not sold online: not sold out

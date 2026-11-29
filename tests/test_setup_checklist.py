@@ -22,7 +22,12 @@ def settings(**kw: Any) -> Any:
 
 def run(status: str = "ok", minutes: int = 5, error: str | None = None) -> dict[str, Any]:
     t = NOW - timedelta(minutes=minutes)
-    return {"status": status, "started_at": t, "finished_at": t + timedelta(seconds=3), "error": error}
+    return {
+        "status": status,
+        "started_at": t,
+        "finished_at": t + timedelta(seconds=3),
+        "error": error,
+    }
 
 
 def test_a_source_without_its_key_is_not_set_up_and_says_where_to_get_one() -> None:
@@ -52,12 +57,20 @@ def test_tfl_works_without_a_key_but_better_with_one() -> None:
 
 
 def test_octopus_rates_need_only_a_tariff_code() -> None:
-    assert judge(BY_ID["octopus"], settings(octopus_tariff="E-1R-COSY-22-12-08-A"), {"energy": run()})["state"] == "ready"
+    assert (
+        judge(BY_ID["octopus"], settings(octopus_tariff="E-1R-COSY-22-12-08-A"), {"energy": run()})[
+            "state"
+        ]
+        == "ready"
+    )
 
 
 def test_sources_with_no_key_and_switches() -> None:
     assert judge(BY_ID["floods"], settings(), {"flood": run()})["state"] == "ready"
-    assert judge(BY_ID["floods"], settings(flood_poll_enabled=False), {"flood": run()})["state"] == "off"
+    assert (
+        judge(BY_ID["floods"], settings(flood_poll_enabled=False), {"flood": run()})["state"]
+        == "off"
+    )
     assert judge(BY_ID["naptan"], settings(), {})["state"] == "waiting"
 
 
@@ -65,7 +78,11 @@ def test_home_assistant_states() -> None:
     on, off = MqttConf("broker.lan", 8883, "wa", True), MqttConf("", 1883, "", False)
     assert home_assistant(settings(), None, off)["state"] == "off"
     waiting = home_assistant(settings(), None, on)
-    assert waiting["state"] == "waiting" and waiting["broker"] == "broker.lan:8883" and waiting["tls"] is True
+    assert (
+        waiting["state"] == "waiting"
+        and waiting["broker"] == "broker.lan:8883"
+        and waiting["tls"] is True
+    )
     ok = home_assistant(settings(), {"ok": True, "at": NOW.isoformat(), "sensors": 40}, on)
     assert ok["state"] == "ready" and ok["note"] == "40 sensors on broker.lan:8883, encrypted."
     bad = home_assistant(settings(), {"ok": False, "error": "OSError: refused"}, on)
@@ -82,4 +99,7 @@ def test_a_module_with_nothing_set_up_says_what_to_do_instead_of_starting() -> N
     waiting = {**run("skipped"), "result": {"not_set_up": "No charger has connected yet"}}
     row = judge(BY_ID["ocpp"], settings(), {"ocpp_watch": waiting})
     assert row["state"] == "missing" and row["note"] == "No charger has connected yet"
-    assert judge(BY_ID["ocpp"], settings(), {"ocpp_watch": {**run(), "result": {"sent": 0}}})["state"] == "ready"
+    assert (
+        judge(BY_ID["ocpp"], settings(), {"ocpp_watch": {**run(), "result": {"sent": 0}}})["state"]
+        == "ready"
+    )

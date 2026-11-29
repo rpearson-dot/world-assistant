@@ -85,7 +85,9 @@ def many(n: int, prefix: str = "S") -> list[dict[str, str]]:
 
 
 def test_read_rows_handles_a_bom_a_zip_and_skips_junk(tmp_path: Path) -> None:
-    plain = write_csv(tmp_path / "a.csv", [row(), row(ATCOCode="X", StopType="TXR"), row(ATCOCode="Y")])
+    plain = write_csv(
+        tmp_path / "a.csv", [row(), row(ATCOCode="X", StopType="TXR"), row(ATCOCode="Y")]
+    )
     assert [s["atco"] for s in sync.read_rows(plain)] == ["490001346C", "Y"]
 
     zipped = tmp_path / "b.zip"
@@ -122,11 +124,15 @@ async def test_a_load_stores_stops_and_a_later_load_replaces_them(
     monkeypatch.setattr(sync, "MIN_STOPS", 3)
     engine = create_async_engine(URL)  # type: ignore[arg-type]
     try:
-        first = write_csv(tmp_path / "1.csv", many(3) + [row(ATCOCode="S0", CommonName="duplicate")])
+        first = write_csv(
+            tmp_path / "1.csv", many(3) + [row(ATCOCode="S0", CommonName="duplicate")]
+        )
         assert await sync.load(engine, first) == {"stops": 3, "removed": 0}  # the repeat is ignored
 
         # next week: S0 renamed, S1 and S2 gone, two new stops
-        second = write_csv(tmp_path / "2.csv", [row(ATCOCode="S0", CommonName="Renamed")] + many(2, "N"))
+        second = write_csv(
+            tmp_path / "2.csv", [row(ATCOCode="S0", CommonName="Renamed")] + many(2, "N")
+        )
         later = datetime.now(UTC) + timedelta(seconds=5)
         assert await sync.load(engine, second, started=later) == {"stops": 3, "removed": 2}
         async with engine.connect() as conn:
@@ -137,15 +143,20 @@ async def test_a_load_stores_stops_and_a_later_load_replaces_them(
 
 
 @needs_db
-async def test_a_short_file_removes_nothing(schema: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_short_file_removes_nothing(
+    schema: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A truncated download must not wipe the register: it can add and update, never delete."""
     monkeypatch.setattr(sync, "MIN_STOPS", 3)
     engine = create_async_engine(URL)  # type: ignore[arg-type]
     try:
         await sync.load(engine, write_csv(tmp_path / "1.csv", many(3)))
         with pytest.raises(sync.IncompleteError):
-            await sync.load(engine, write_csv(tmp_path / "2.csv", many(1, "Z")),
-                            started=datetime.now(UTC) + timedelta(seconds=5))
+            await sync.load(
+                engine,
+                write_csv(tmp_path / "2.csv", many(1, "Z")),
+                started=datetime.now(UTC) + timedelta(seconds=5),
+            )
         async with engine.connect() as conn:
             assert (await conn.execute(text("SELECT count(*) FROM naptan_stop"))).scalar_one() == 4
     finally:
@@ -153,14 +164,20 @@ async def test_a_short_file_removes_nothing(schema: None, tmp_path: Path, monkey
 
 
 @needs_db
-def test_asking_for_stops_near_a_point(schema: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_asking_for_stops_near_a_point(
+    schema: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("API_TOKEN", "tok")
     engine = create_async_engine(URL)  # type: ignore[arg-type]
     here = {"Latitude": "51.5455", "Longitude": "-0.0553"}
-    rows = [row(ATCOCode="near", **here), row(ATCOCode="rail", StopType="RLY", **here),
-            row(ATCOCode="far", Latitude="52.4862", Longitude="-1.8904")]
+    rows = [
+        row(ATCOCode="near", **here),
+        row(ATCOCode="rail", StopType="RLY", **here),
+        row(ATCOCode="far", Latitude="52.4862", Longitude="-1.8904"),
+    ]
 
     import asyncio
+
     monkeypatch.setattr(sync, "MIN_STOPS", 1)
     asyncio.run(sync.load(engine, write_csv(tmp_path / "x.csv", rows)))
     asyncio.run(engine.dispose())
@@ -175,7 +192,9 @@ def test_asking_for_stops_near_a_point(schema: None, tmp_path: Path, monkeypatch
         assert {s["id"] for s in got} == {"near", "rail"}  # Birmingham is out
         assert all(s["km"] < 0.01 for s in got)
 
-        only_rail = c.get("/v1/stops/near?lat=51.5455&lon=-0.0553&radius_km=1&kind=rail", headers=h).json()
+        only_rail = c.get(
+            "/v1/stops/near?lat=51.5455&lon=-0.0553&radius_km=1&kind=rail", headers=h
+        ).json()
         assert [s["id"] for s in only_rail["stops"]] == ["rail"]
         assert c.get("/v1/stops/near?lat=51.5&lon=-0.1&kind=helipad", headers=h).status_code == 422
 

@@ -1,5 +1,6 @@
 """scripts/run-tests.sh --record writes a result to read afterwards. Docker is replaced by a stub that answers the
 few commands the script gives it, so this checks the script's own behaviour: the file, its verdict and the exit code."""
+
 from __future__ import annotations
 
 import os
@@ -38,14 +39,26 @@ def project(tmp_path: Path) -> Path:
 
 def run(project: Path, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
     e = {**os.environ, "PATH": f"{project / 'bin'}:{os.environ['PATH']}", **env}
-    return subprocess.run(["bash", "scripts/run-tests.sh", *args], check=False, cwd=project, env=e, text=True, capture_output=True, timeout=60)
+    return subprocess.run(
+        ["bash", "scripts/run-tests.sh", *args],
+        check=False,
+        cwd=project,
+        env=e,
+        text=True,
+        capture_output=True,
+        timeout=60,
+    )
 
 
 def test_a_passing_run_is_recorded(project: Path) -> None:
     r = run(project, "--record")
     assert r.returncode == 0, r.stderr
     text = (project / ".test-results" / "latest.txt").read_text()
-    assert text.startswith("World Assistant tests: PASSED") and "version 9.9.9" in text and "collected tests" in text
+    assert (
+        text.startswith("World Assistant tests: PASSED")
+        and "version 9.9.9" in text
+        and "collected tests" in text
+    )
 
 
 def test_a_failing_run_is_recorded_and_still_fails(project: Path) -> None:

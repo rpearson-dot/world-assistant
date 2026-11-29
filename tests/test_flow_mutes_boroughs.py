@@ -24,8 +24,17 @@ def test_how_a_flow_compares_with_the_usual() -> None:
     assert C.flow_band(0.5, st)["state"] == "low" and C.flow_band(1.0, st)["state"] == "normal"
     assert C.flow_band(2.0, st)["state"] == "high" and C.flow_band(3.0, st)["state"] == "very high"
     assert C.flow_band(1.0, None) == {"state": None, "pct_of_mean": None}
-    stations = [{"id": 2, "name": "x", "river": "Hogsmill", "lat": 51.4, "lon": -0.29, "ea_ref": None},
-                {"id": 3, "name": "y", "river": "Thames", "lat": 51.4001, "lon": -0.2901, "ea_ref": "9999TH"}]
+    stations = [
+        {"id": 2, "name": "x", "river": "Hogsmill", "lat": 51.4, "lon": -0.29, "ea_ref": None},
+        {
+            "id": 3,
+            "name": "y",
+            "river": "Thames",
+            "lat": 51.4001,
+            "lon": -0.2901,
+            "ea_ref": "9999TH",
+        },
+    ]
     assert C.nrfa_match(stations, "9999th", 0, 0, None)["id"] == 3  # type: ignore[index]  # by the station reference
     assert C.nrfa_match(stations, "1234", 51.4, -0.29, "Hogsmill River")["id"] == 2  # type: ignore[index]  # near, same river
     assert C.nrfa_match(stations, "1234", 50.0, 0.0, None) is None
@@ -58,7 +67,12 @@ def test_flows_near_with_the_usual_flows() -> None:
 
     d = asyncio.run(go())
     f = d["flows"][0]
-    assert f["flow_m3s"] == 2.1 and f["state"] == "high" and f["pct_of_mean"] == 210 and f["trend"] == "rising"
+    assert (
+        f["flow_m3s"] == 2.1
+        and f["state"] == "high"
+        and f["pct_of_mean"] == 210
+        and f["trend"] == "rising"
+    )
     assert f["nrfa"] == {"id": 39015, "name": "Hogsmill at Kingston"} and f["usual"]["q95"] == 0.4
     assert "National River Flow Archive" in d["source"] and d["note"] is None
 
@@ -68,7 +82,10 @@ def test_an_event_is_muted_by_name_or_word() -> None:
 
     m = {"names": ["Quiz Night"], "words": ["tribute"]}
     assert is_muted({"name": "quiz  night"}, m) == "the event"
-    assert is_muted({"name": "ABBA live", "description": "The best Abba Tribute act"}, m) == 'the word "tribute"'
+    assert (
+        is_muted({"name": "ABBA live", "description": "The best Abba Tribute act"}, m)
+        == 'the word "tribute"'
+    )
     assert is_muted({"name": "Christmas market", "venue": "Market Place"}, m) is None
     assert is_muted({"name": None}, {"names": [], "words": []}) is None
 
@@ -88,7 +105,11 @@ def test_mutes_saved_and_applied(monkeypatch: pytest.MonkeyPatch) -> None:
 
     eng = sa.create_engine(DB)  # type: ignore[arg-type]
     with eng.begin() as c:
-        c.execute(sa.text("CREATE TABLE IF NOT EXISTS app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"))
+        c.execute(
+            sa.text(
+                "CREATE TABLE IF NOT EXISTS app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"
+            )
+        )
         c.execute(sa.text("DELETE FROM app_setting WHERE key = 'events_mute'"))
     monkeypatch.setenv("API_TOKEN", "s3cret")
     app.state.engine = create_async_engine(DB, poolclass=NullPool)  # type: ignore[arg-type]
@@ -96,13 +117,26 @@ def test_mutes_saved_and_applied(monkeypatch: pytest.MonkeyPatch) -> None:
     cl.headers["Authorization"] = "Bearer s3cret"
     try:
         assert cl.get("/v1/events/mutes").json() == {"names": [], "words": []}
-        got = cl.put("/v1/events/mutes", json={"names": ["Quiz night", " "], "words": ["Tribute", "tribute"]}).json()
+        got = cl.put(
+            "/v1/events/mutes", json={"names": ["Quiz night", " "], "words": ["Tribute", "tribute"]}
+        ).json()
         assert got == {"names": ["Quiz night"], "words": ["tribute"]}
-        out = {"events": [{"name": "Quiz night"}, {"name": "Tribute to Queen"}, {"name": "Fireworks"}], "count": 3}
+        out = {
+            "events": [{"name": "Quiz night"}, {"name": "Tribute to Queen"}, {"name": "Fireworks"}],
+            "count": 3,
+        }
         kept = asyncio.run(E.apply_mutes(app.state.engine, out))
-        assert [e["name"] for e in kept["events"]] == ["Fireworks"] and kept["muted"] == 2 and kept["count"] == 1
+        assert (
+            [e["name"] for e in kept["events"]] == ["Fireworks"]
+            and kept["muted"] == 2
+            and kept["count"] == 1
+        )
         shown = asyncio.run(E.apply_mutes(app.state.engine, out, show=True))
-        assert [e.get("muted") for e in shown["events"]] == ["the event", 'the word "tribute"', None]
+        assert [e.get("muted") for e in shown["events"]] == [
+            "the event",
+            'the word "tribute"',
+            None,
+        ]
     finally:
         with eng.begin() as c:
             c.execute(sa.text("DELETE FROM app_setting WHERE key = 'events_mute'"))
@@ -117,7 +151,10 @@ def test_a_borough_against_its_neighbours(monkeypatch: pytest.MonkeyPatch) -> No
     A._pops.clear()
     CR._cache.clear()
     monkeypatch.setattr(CR, "GAP_S", 0)
-    square = {"type": "Polygon", "coordinates": [[[-0.3, 51.4], [-0.2, 51.4], [-0.2, 51.45], [-0.3, 51.45], [-0.3, 51.4]]]}
+    square = {
+        "type": "Polygon",
+        "coordinates": [[[-0.3, 51.4], [-0.2, 51.4], [-0.2, 51.45], [-0.3, 51.45], [-0.3, 51.4]]],
+    }
     areas = [{"name": "Kingston upon Thames", "code": "E09000021", "km2": 37.3, "here": True, "shape": square},
              {"name": "Richmond upon Thames", "code": "E09000027", "km2": 57.4, "here": False, "shape": square},
              {"name": "Merton", "code": "E09000024", "km2": 37.6, "here": False, "shape": square}]  # fmt: skip
@@ -139,7 +176,10 @@ def test_a_borough_against_its_neighbours(monkeypatch: pytest.MonkeyPatch) -> No
             code = ["E09000021", "E09000027", "E09000024"][len(posted) - 1]
             return httpx.Response(200, json=[{}] * per[code])
         if "nomisweb" in str(req.url):
-            assert req.url.params["geography"] == "E09000021,E09000027,E09000024" and req.url.params["c_age"] == "200"
+            assert (
+                req.url.params["geography"] == "E09000021,E09000027,E09000024"
+                and req.url.params["c_age"] == "200"
+            )
             return httpx.Response(200, json={"obs": [
                 {"geography": {"geogcode": "E09000021"}, "date": {"description": "2024"}, "obs_value": {"value": 170000}},
                 {"geography": {"geogcode": "E09000027"}, "date": {"description": "2024"}, "obs_value": {"value": 195000}},
@@ -153,7 +193,11 @@ def test_a_borough_against_its_neighbours(monkeypatch: pytest.MonkeyPatch) -> No
     d = asyncio.run(go())
     assert d and d["by"] == "per_1000" and d["months"] == ["2026-09"]
     names = [a["name"] for a in d["boroughs"]]
-    assert names == ["Kingston upon Thames", "Richmond upon Thames", "Merton"] and d["rank"] == 1 and d["of"] == 3
+    assert (
+        names == ["Kingston upon Thames", "Richmond upon Thames", "Merton"]
+        and d["rank"] == 1
+        and d["of"] == 3
+    )
     k = d["boroughs"][0]
     assert k["per_1000"] == round(1000 * 12 / 170000 * 1000, 1) and k["population"] == 170000
     assert A.words(d) == ("Kingston upon Thames: about 70.6 crimes a year per 1,000 residents, the lowest of 3 neighbouring boroughs "

@@ -25,7 +25,15 @@ from app.places import place_or_default
 URL = os.environ.get("WA_TEST_DATABASE_URL")
 VERSIONS = Path(__file__).parent.parent / "migrations" / "versions"
 MIGRATIONS = ["0003_nh_storage", "0006_places_trips"]
-TABLES = ["trip", "place", "nh_sign_message", "nh_sign", "nh_event_corridor", "nh_event", "nh_corridor"]
+TABLES = [
+    "trip",
+    "place",
+    "nh_sign_message",
+    "nh_sign",
+    "nh_event_corridor",
+    "nh_event",
+    "nh_corridor",
+]
 
 
 @pytest.fixture
@@ -63,13 +71,17 @@ async def test_default_prefers_kind_home_then_id_home_then_first(schema: None) -
         async with engine.begin() as conn:
             for pid, name, kind in (("aaa", "Aardvark", "other"), ("home", "My place", "other")):
                 await conn.execute(
-                    text("INSERT INTO place (id, name, kind, lat, lon) VALUES (:i, :n, :k, 51.0, -0.2)"),
+                    text(
+                        "INSERT INTO place (id, name, kind, lat, lon) VALUES (:i, :n, :k, 51.0, -0.2)"
+                    ),
                     {"i": pid, "n": name, "k": kind},
                 )
         assert await _ask(engine) == "home"  # the id "home" beats the first by name
         async with engine.begin() as conn:
             await conn.execute(
-                text("INSERT INTO place (id, name, kind, lat, lon) VALUES ('flat', 'Flat', 'home', 51.0, -0.2)")
+                text(
+                    "INSERT INTO place (id, name, kind, lat, lon) VALUES ('flat', 'Flat', 'home', 51.0, -0.2)"
+                )
             )
         assert await _ask(engine) == "flat"  # kind "home" beats everything
         assert await _ask(engine, "aaa") == "aaa"  # an explicit place is never replaced

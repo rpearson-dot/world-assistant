@@ -33,7 +33,9 @@ def test_parse_event_is_flat_and_computes_distance() -> None:
 
 def test_parse_event_survives_missing_and_odd_fields() -> None:
     e = parse_event({"id": 1, "venue": "not a dict", "link": "javascript:alert(1)", "date": None})
-    assert e["name"] is None and e["venue"] is None and e["url"] is None and e["distance_km"] is None
+    assert (
+        e["name"] is None and e["venue"] is None and e["url"] is None and e["distance_km"] is None
+    )
 
 
 async def test_search_sends_all_geo_params_together_and_the_key() -> None:
@@ -49,7 +51,9 @@ async def test_search_sends_all_geo_params_together_and_the_key() -> None:
             51.5074, -0.1278, radius_km=8, min_date=date(2026, 10, 21), max_date=date(2026, 10, 28),
             event_code="live", keyword=" jazz ", limit=500,
         )  # fmt: skip
-    assert seen["latitude"] == "51.50740" and seen["longitude"] == "-0.12780" and seen["radius"] == "5"
+    assert (
+        seen["latitude"] == "51.50740" and seen["longitude"] == "-0.12780" and seen["radius"] == "5"
+    )
     assert seen["minDate"] == "2026-10-21" and seen["maxDate"] == "2026-10-28"
     assert seen["eventcode"] == "LIVE" and seen["keyword"] == "jazz" and seen["limit"] == "100"
     assert seen["api_key"] == "KEY123"
@@ -115,7 +119,9 @@ async def test_assistant_events_text(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr("app.modules.events.tools.events_near", near)
     out = await assistant.run_tool(None, "events_near", {"place": "home", "type": "comedy"})  # type: ignore[arg-type]
-    assert "7 events near Home" in out["text"] and "Stand up at The Pub on 2026-10-24" in out["text"]
+    assert (
+        "7 events near Home" in out["text"] and "Stand up at The Pub on 2026-10-24" in out["text"]
+    )
     assert "and 5 more" in out["text"]
 
 
@@ -179,7 +185,9 @@ REAL = {
 
 def test_real_response_shape() -> None:
     e = parse_event(REAL, (51.5074, -0.1278))
-    assert e["type"] == "EXPER" and e["doors_open"] is None and e["availability"] == "Tickets on sale"
+    assert (
+        e["type"] == "EXPER" and e["doors_open"] is None and e["availability"] == "Tickets on sale"
+    )
     assert e["price"] == "£32.00 - £42.00" and 3 < e["distance_km"] < 4
 
 
@@ -192,7 +200,10 @@ def test_times_cancellations_and_selling_fast() -> None:
     assert parse_event({"startdate": "2026-10-24T19:30:00+00:00"})["doors_open"] == "19:30"
     assert parse_event({"openingtimes": {"doorsopen": "20:00"}})["doors_open"] == "20:00"
     assert parse_event({"cancelled": "1", "tickets": True})["availability"] == "Cancelled"
-    assert parse_event({"rescheduledDate": "2026-11-02"})["availability"] == "Rescheduled to 2026-11-02"
+    assert (
+        parse_event({"rescheduledDate": "2026-11-02"})["availability"]
+        == "Rescheduled to 2026-11-02"
+    )
     assert parse_event({"hotSeller": True, "tickets": True})["availability"] == "Selling fast"
     assert parse_event({"tickets": False})["availability"] is None
 

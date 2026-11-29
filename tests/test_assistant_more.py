@@ -41,6 +41,7 @@ REQ: Any = object()  # the tools only pass it on; every function that would use 
 
 def _conn_exec(execute: Any) -> Any:
     """A stand-in engine.connect(): an async context manager whose conn.execute is the given function."""
+
     @contextlib.asynccontextmanager
     async def cm() -> Any:
         yield SimpleNamespace(execute=execute)
@@ -55,7 +56,8 @@ def test_modules_with_an_api_are_encouraged_to_have_an_assistant_tool() -> None:
     missing = sorted(m.id for m in registry.modules() if m.routers and not m.core and not m.tools)
     if missing:
         warnings.warn(
-            "modules with an API but no assistant tool (add one in tools.py to reach MCP/Siri): " + ", ".join(missing),
+            "modules with an API but no assistant tool (add one in tools.py to reach MCP/Siri): "
+            + ", ".join(missing),
             stacklevel=2,
         )
     claimed = {t for m in registry.modules() for t in m.tools}
@@ -66,18 +68,29 @@ def test_modules_with_an_api_are_encouraged_to_have_an_assistant_tool() -> None:
 def test_each_tool_schema_is_well_formed(name: str) -> None:
     s = TOOLS[name].schema
     assert s["type"] == "object" and isinstance(s["properties"], dict)
-    assert set(s.get("required", [])) <= set(s["properties"]), "a required argument must be described"
+    assert set(s.get("required", [])) <= set(s["properties"]), (
+        "a required argument must be described"
+    )
     assert TOOLS[name].description.endswith((".", ")")), "descriptions are sentences"
 
 
-def test_mcp_reports_the_real_version_and_lists_the_new_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_mcp_reports_the_real_version_and_lists_the_new_tools(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("API_TOKEN", "tok")
     c = TestClient(app)
     h = {"Authorization": "Bearer tok"}
-    r = c.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}, headers=h).json()["result"]
+    r = c.post(
+        "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}, headers=h
+    ).json()["result"]
     assert r["serverInfo"]["version"] == VERSION and "send_to_basket" in r["instructions"]
     assert c.get("/openapi.json").json()["info"]["version"] == VERSION
-    tools = {t["name"] for t in c.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, headers=h).json()["result"]["tools"]}
+    tools = {
+        t["name"]
+        for t in c.post(
+            "/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, headers=h
+        ).json()["result"]["tools"]
+    }
     assert tools >= {"shopping", "add_to_list", "price_list", "send_to_basket", "floods_near", "road_disruptions_near",
                      "live_buses_near", "bus_disruptions", "stops_near", "connections", "postcode", "add_place", "add_trip"}  # fmt: skip
 
@@ -90,7 +103,9 @@ def at_home(monkeypatch: pytest.MonkeyPatch) -> None:
     for mod in _TOOL_MODULES:
         if hasattr(mod, "_point"):
             monkeypatch.setattr(mod, "_point", point)
-    monkeypatch.setattr("app.assistant_base._point", point)  # _locate, which the tools that take a postcode or point use
+    monkeypatch.setattr(
+        "app.assistant_base._point", point
+    )  # _locate, which the tools that take a postcode or point use
 
 
 PRICED = {
@@ -109,23 +124,36 @@ def test_price_text_says_each_total_and_the_cheaper_shop() -> None:
 
 async def test_shopping_reads_the_list_or_the_last_prices(monkeypatch: pytest.MonkeyPatch) -> None:
     async def items(request: Any) -> list[dict[str, Any]]:
-        return [{"key": "ko:1", "name": "Milk", "description": "2"}, {"key": "ko:2", "name": "Eggs", "description": ""}]
+        return [
+            {"key": "ko:1", "name": "Milk", "description": "2"},
+            {"key": "ko:2", "name": "Eggs", "description": ""},
+        ]
 
     async def get(request: Any, key: str) -> Any:
         return PRICED
 
     monkeypatch.setattr(S, "current_items", items)
     monkeypatch.setattr(S, "_get", get)
-    assert (await M.shopping_tool(REQ, {}))["text"] == "2 item(s) on the shopping list: Milk (2), Eggs."
-    assert (await M.shopping_tool(REQ, {"about": "prices"}))["text"].startswith("Priced at 06:10 UTC on 2026-11-05: Sainsbury's £42.10")
+    assert (await M.shopping_tool(REQ, {}))[
+        "text"
+    ] == "2 item(s) on the shopping list: Milk (2), Eggs."
+    assert (await M.shopping_tool(REQ, {"about": "prices"}))["text"].startswith(
+        "Priced at 06:10 UTC on 2026-11-05: Sainsbury's £42.10"
+    )
 
 
-async def test_add_to_list_takes_several_and_says_what_was_already_there(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_add_to_list_takes_several_and_says_what_was_already_there(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     seen: list[tuple[str, str]] = []
 
     async def add(request: Any, name: str, description: str = "") -> dict[str, Any]:
         seen.append((name, description))
-        return {"added": name != "eggs", "already": name == "eggs", "item": {"name": name.capitalize()}}
+        return {
+            "added": name != "eggs",
+            "already": name == "eggs",
+            "item": {"name": name.capitalize()},
+        }
 
     monkeypatch.setattr(S, "add_item", add)
     out = await M.add_to_list_tool(REQ, {"item": "milk, eggs and bread"})
@@ -137,7 +165,9 @@ async def test_add_to_list_takes_several_and_says_what_was_already_there(monkeyp
         await M.add_to_list_tool(REQ, {"item": " "})
 
 
-async def test_send_to_basket_says_what_happened_and_that_nothing_is_ordered(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_send_to_basket_says_what_happened_and_that_nothing_is_ordered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     async def send(retailer: str, request: Any) -> dict[str, Any]:
         assert retailer == "ocado"
         return {"results": [{"status": "added", "item": "Milk"}, {"status": "raised", "item": "Eggs"},
@@ -154,7 +184,9 @@ async def test_send_to_basket_says_what_happened_and_that_nothing_is_ordered(mon
         M._retailer({"retailer": "tesco"})
 
 
-async def test_floods_roads_buses_stops_and_postcodes_read_well(monkeypatch: pytest.MonkeyPatch, at_home: None) -> None:
+async def test_floods_roads_buses_stops_and_postcodes_read_well(
+    monkeypatch: pytest.MonkeyPatch, at_home: None
+) -> None:
     import app.modules.bods.bods
     import app.modules.codepoint.postcodes
     import app.modules.floods.floods
@@ -183,10 +215,19 @@ async def test_floods_roads_buses_stops_and_postcodes_read_well(monkeypatch: pyt
     monkeypatch.setattr(app.modules.bods.bods, "live", buses)
     monkeypatch.setattr(app.modules.naptan.stops, "near", stops)
     monkeypatch.setattr(app.modules.codepoint.postcodes, "near", pc_near)
-    assert (await M.floods_tool(REQ, {}))["text"] == "1 flood warning(s) cover Home: Flood alert for River Hogsmill."
-    assert "Works (closure) at A3 Kingston Road, 230 m away" in (await M.road_disruptions_tool(REQ, {}))["text"]
-    assert (await M.live_buses_tool(REQ, {}))["text"] == "1 bus(es) near Home now: 213 to Sutton, 0.2 miles away."
-    assert (await M.stops_tool(REQ, {}))["text"] == "Nearest stops to Home: Worcester Park (Stop G), 120 m."
+    assert (await M.floods_tool(REQ, {}))[
+        "text"
+    ] == "1 flood warning(s) cover Home: Flood alert for River Hogsmill."
+    assert (
+        "Works (closure) at A3 Kingston Road, 230 m away"
+        in (await M.road_disruptions_tool(REQ, {}))["text"]
+    )
+    assert (await M.live_buses_tool(REQ, {}))[
+        "text"
+    ] == "1 bus(es) near Home now: 213 to Sutton, 0.2 miles away."
+    assert (await M.stops_tool(REQ, {}))[
+        "text"
+    ] == "Nearest stops to Home: Worcester Park (Stop G), 120 m."
     assert (await M.postcode_tool(REQ, {}))["text"] == "The nearest postcode to Home is KT4 8AA."
 
 
@@ -201,21 +242,28 @@ async def test_add_place_with_coords_or_postcode(monkeypatch: pytest.MonkeyPatch
         return SimpleNamespace(first=lambda: None)
 
     monkeypatch.setattr("app.places.put_place", put_place)
-    req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
-        engine=SimpleNamespace(connect=_conn_exec(exists)))))
+    req = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(engine=SimpleNamespace(connect=_conn_exec(exists)))
+        )
+    )
     out = await M.add_place_tool(req, {"name": "Mum's", "lat": 51.4, "lon": -0.3})
     assert saved["lat"] == 51.4 and out["text"].startswith("Saved Mum's")
     assert M._slug("Mum's house!") == "mum-s-house"
 
 
-async def test_search_place_and_add_place_resolve_descriptions(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_search_place_and_add_place_resolve_descriptions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from app.geo import PlaceHit
 
     hits = [PlaceHit("The O2, Greenwich", 51.503, 0.0032, "SE10 0DX", "attraction"),
             PlaceHit("O2 Academy Brixton, Brixton", 51.4657, -0.115, None, "arts_centre")]  # fmt: skip
     calls: dict[str, Any] = {}
 
-    async def fake_search(q: str, *, near: Any = None, base_url: str = "", tried: Any = None) -> list[PlaceHit]:
+    async def fake_search(
+        q: str, *, near: Any = None, base_url: str = "", tried: Any = None
+    ) -> list[PlaceHit]:
         calls["q"], calls["near"] = q, near
         return hits if "o2" in q.lower() else []
 
@@ -224,13 +272,21 @@ async def test_search_place_and_add_place_resolve_descriptions(monkeypatch: pyte
     async def no_saved(sql: Any, params: Any) -> Any:  # nothing saved matches
         return SimpleNamespace(all=list)
 
-    nothing_saved = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
-        engine=SimpleNamespace(connect=_conn_exec(no_saved)))))
+    nothing_saved = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(engine=SimpleNamespace(connect=_conn_exec(no_saved)))
+        )
+    )
 
     # search_place: returns both candidates, biased by the caller's location
-    found = await M.search_place_tool(nothing_saved, {"query": "the O2 in London", "near_lat": 51.5, "near_lon": 0.0})
+    found = await M.search_place_tool(
+        nothing_saved, {"query": "the O2 in London", "near_lat": 51.5, "near_lon": 0.0}
+    )
     assert calls["near"] == (51.5, 0.0)
-    assert [c["label"] for c in found["data"]["candidates"]] == ["The O2, Greenwich", "O2 Academy Brixton, Brixton"]
+    assert [c["label"] for c in found["data"]["candidates"]] == [
+        "The O2, Greenwich",
+        "O2 Academy Brixton, Brixton",
+    ]
 
     # add_place with only a description and two matches: asks which, saves nothing
     ask = await M.add_place_tool(REQ, {"name": "the O2 in London"})
@@ -247,9 +303,14 @@ async def test_search_place_and_add_place_resolve_descriptions(monkeypatch: pyte
         return SimpleNamespace(first=lambda: None)
 
     monkeypatch.setattr("app.places.put_place", put_place)
-    monkeypatch.setattr("app.geo.search_places", lambda q, *, near=None, base_url="": _one(hits[:1]))
-    req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
-        engine=SimpleNamespace(connect=_conn_exec(none_exists)))))
+    monkeypatch.setattr(
+        "app.geo.search_places", lambda q, *, near=None, base_url="": _one(hits[:1])
+    )
+    req = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(engine=SimpleNamespace(connect=_conn_exec(none_exists)))
+        )
+    )
     out = await M.add_place_tool(req, {"name": "O2 arena"})
     assert saved["name"] == "The O2" and saved["lat"] == 51.503
     assert out["text"].startswith("Saved The O2")
@@ -262,7 +323,11 @@ async def _one(hits: list[Any]) -> list[Any]:
 @pytest.fixture
 def kitchenowl(monkeypatch: pytest.MonkeyPatch) -> list[httpx.Request]:
     monkeypatch.setenv("WA_KITCHENOWL_URL", "http://kitchenowl:8080")
-    monkeypatch.setattr(S, "read_secret", lambda name, default="": "ko-token" if name == "kitchenowl_token" else default)
+    monkeypatch.setattr(
+        S,
+        "read_secret",
+        lambda name, default="": "ko-token" if name == "kitchenowl_token" else default,
+    )
     get_settings.cache_clear()
 
     async def settings(request: Any) -> dict[str, Any]:
@@ -273,11 +338,15 @@ def kitchenowl(monkeypatch: pytest.MonkeyPatch) -> list[httpx.Request]:
     get_settings.cache_clear()
 
 
-async def test_add_item_reuses_the_list_and_posts_new_ones_by_name(kitchenowl: list[httpx.Request]) -> None:
+async def test_add_item_reuses_the_list_and_posts_new_ones_by_name(
+    kitchenowl: list[httpx.Request],
+) -> None:
     def answer(req: httpx.Request) -> httpx.Response:
         kitchenowl.append(req)
         if req.method == "GET":
-            return httpx.Response(200, json=[{"id": 7, "items": [{"id": 11, "name": "Milk", "description": ""}]}])
+            return httpx.Response(
+                200, json=[{"id": 7, "items": [{"id": 11, "name": "Milk", "description": ""}]}]
+            )
         return httpx.Response(200, json={"id": 12, "name": "Bread"})
 
     t = httpx.MockTransport(answer)
@@ -285,13 +354,22 @@ async def test_add_item_reuses_the_list_and_posts_new_ones_by_name(kitchenowl: l
     assert already["already"] and not already["added"]
     assert [r.method for r in kitchenowl] == ["GET"]  # nothing written for what is there
     new = await S.add_item(REQ, "  Bread ", "wholemeal", transport=t)
-    assert new == {"added": True, "already": False, "item": {"key": "ko:12", "name": "Bread", "description": "wholemeal"}}
+    assert new == {
+        "added": True,
+        "already": False,
+        "item": {"key": "ko:12", "name": "Bread", "description": "wholemeal"},
+    }
     post = kitchenowl[-1]
-    assert post.url.path == "/api/shoppinglist/7/add-item-by-name" and post.headers["authorization"] == "Bearer ko-token"
+    assert (
+        post.url.path == "/api/shoppinglist/7/add-item-by-name"
+        and post.headers["authorization"] == "Bearer ko-token"
+    )
     assert json.loads(post.content) == {"name": "Bread", "description": "wholemeal"}
 
 
-async def test_tick_off_takes_the_newest_orders_items_off_and_clear_needs_confirming(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_tick_off_takes_the_newest_orders_items_off_and_clear_needs_confirming(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     async def orders(retailer: str, request: Any) -> dict[str, Any]:
         return {"orders": [
             {"id": "2", "status": "PLACED", "total": 61, "slot_start": "2026-11-06T18:00:00Z",
@@ -311,9 +389,13 @@ async def test_tick_off_takes_the_newest_orders_items_off_and_clear_needs_confir
     monkeypatch.setattr(S, "tick_off", tick)
     monkeypatch.setattr(S, "clear_list", clear)
     said = (await M.orders_tool(REQ, {"retailer": "sainsburys"}))["text"]
-    assert said.startswith("Recent Sainsbury's orders: 2026-11-06, placed, £61.00, covers 2 item(s) on the list (Milk, Eggs)")
+    assert said.startswith(
+        "Recent Sainsbury's orders: 2026-11-06, placed, £61.00, covers 2 item(s) on the list (Milk, Eggs)"
+    )
     out = await M.tick_off_order_tool(REQ, {"retailer": "sainsburys"})
-    assert ticked == [["ko:1", "ko:2"]] and out["text"].startswith("Took 2 item(s) off the list, from the Sainsbury's order")
+    assert ticked == [["ko:1", "ko:2"]] and out["text"].startswith(
+        "Took 2 item(s) off the list, from the Sainsbury's order"
+    )
     await M.tick_off_order_tool(REQ, {"retailer": "sainsburys", "include_name_matches": False})
     assert ticked[-1] == ["ko:1"]
     nothing = await M.tick_off_order_tool(REQ, {"retailer": "sainsburys", "order": "1"})
@@ -374,35 +456,62 @@ def _bus_mocks(monkeypatch: pytest.MonkeyPatch, existing: list[str]) -> dict[str
     return got
 
 
-async def test_bus_setup_finds_the_direction_from_loose_stop_names(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_bus_setup_finds_the_direction_from_loose_stop_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     got = _bus_mocks(monkeypatch, ["main"])
     r = await M.bus_setup_tool(got["request"], {"line": "406", "board": "epsom station", "to": "Kingston",
                                                 "arrive_by": "8.30", "return_earliest": "17:00", "return_arrive_by": "1830"})  # fmt: skip
     b = got["body"]
-    assert (b.board, b.target, b.earliest, b.deadline, b.name, b.source) == ("E4", "K2", "07:30", "08:30", "bus-406", "tfl")
+    assert (b.board, b.target, b.earliest, b.deadline, b.name, b.source) == (
+        "E4",
+        "K2",
+        "07:30",
+        "08:30",
+        "bus-406",
+        "tfl",
+    )
     assert (b.return_earliest, b.return_deadline) == ("17:00", "18:30")
     assert r["text"].startswith("Tracking the 406 from Epsom Station to Kingston Cromwell Road Bus Station "
                                 "(towards Kingston Cromwell Road Bus Station), buses from 07:30, to arrive by 08:30")  # fmt: skip
     assert "The way back" in r["text"]
-    await M.bus_setup_tool(got["request"], {"line": "406", "board": "Tolworth", "to": "Epsom clock tower", "arrive_by": "09:00"})
+    await M.bus_setup_tool(
+        got["request"],
+        {"line": "406", "board": "Tolworth", "to": "Epsom clock tower", "arrive_by": "09:00"},
+    )
     assert (got["body"].board, got["body"].target) == ("T1", "E2")  # the other way
 
 
-async def test_bus_setup_lists_stops_and_says_what_is_wrong(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_bus_setup_lists_stops_and_says_what_is_wrong(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     got = _bus_mocks(monkeypatch, ["bus-406"])
     r = await M.bus_setup_tool(got["request"], {"line": "406"})
-    assert "Towards Epsom, Clock Tower: Kingston Cromwell Road Bus Station, Tolworth Broadway" in r["text"]
-    r = await M.bus_setup_tool(got["request"], {"line": "406", "board": "Surbiton", "to": "Epsom", "arrive_by": "08:00"})
+    assert (
+        "Towards Epsom, Clock Tower: Kingston Cromwell Road Bus Station, Tolworth Broadway"
+        in r["text"]
+    )
+    r = await M.bus_setup_tool(
+        got["request"], {"line": "406", "board": "Surbiton", "to": "Epsom", "arrive_by": "08:00"}
+    )
     assert r["text"].startswith("No stop on this line matches 'Surbiton'.") and "body" not in got
     with pytest.raises(ToolError, match="arrive by"):
-        await M.bus_setup_tool(got["request"], {"line": "406", "board": "Epsom Station", "to": "Kingston"})
+        await M.bus_setup_tool(
+            got["request"], {"line": "406", "board": "Epsom Station", "to": "Kingston"}
+        )
     with pytest.raises(ToolError, match="already exists"):  # never replaces one without being told
-        await M.bus_setup_tool(got["request"], {"line": "406", "board": "Epsom Station", "to": "Kingston", "arrive_by": "08:00"})
+        await M.bus_setup_tool(
+            got["request"],
+            {"line": "406", "board": "Epsom Station", "to": "Kingston", "arrive_by": "08:00"},
+        )
     await M.bus_setup_tool(got["request"], {"line": "406", "board": "Epsom Station", "to": "Kingston", "arrive_by": "08:00",
                                             "replace": True})  # fmt: skip
     assert got["body"].name == "bus-406"
     with pytest.raises(ToolError, match="time like"):
-        await M.bus_setup_tool(got["request"], {"line": "406", "board": "Epsom Station", "to": "Kingston", "arrive_by": "soon"})
+        await M.bus_setup_tool(
+            got["request"],
+            {"line": "406", "board": "Epsom Station", "to": "Kingston", "arrive_by": "soon"},
+        )
 
 
 async def test_search_place_looks_at_saved_places_first_and_says_what_it_tried(
@@ -410,7 +519,9 @@ async def test_search_place_looks_at_saved_places_first_and_says_what_it_tried(
 ) -> None:
     asked: list[str] = []
 
-    async def fake_search(q: str, *, near: Any = None, base_url: str = "", tried: Any = None) -> list[Any]:
+    async def fake_search(
+        q: str, *, near: Any = None, base_url: str = "", tried: Any = None
+    ) -> list[Any]:
         asked.append(q)
         if tried is not None:
             tried.extend([q, "O2, London"])
@@ -422,11 +533,18 @@ async def test_search_place_looks_at_saved_places_first_and_says_what_it_tried(
         row = SimpleNamespace(id="nana-s", name="Nana's", lat=51.4, lon=-0.3)
         return SimpleNamespace(all=lambda: [row])
 
-    req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
-        engine=SimpleNamespace(connect=_conn_exec(saved_rows)))))
+    req = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(engine=SimpleNamespace(connect=_conn_exec(saved_rows)))
+        )
+    )
     # an exact saved name answers at once: no outside lookup
     out = await M.search_place_tool(req, {"query": "Nana's"})
     assert "Already saved" in out["text"] and "nana-s" in out["text"] and asked == []
     # a partial match is shown beside the outside search, and a miss says what else was tried
     out = await M.search_place_tool(req, {"query": "nana"})
-    assert "Saved places that match" in out["text"] and "also tried 'O2, London'" in out["text"] and asked == ["nana"]
+    assert (
+        "Saved places that match" in out["text"]
+        and "also tried 'O2, London'" in out["text"]
+        and asked == ["nana"]
+    )

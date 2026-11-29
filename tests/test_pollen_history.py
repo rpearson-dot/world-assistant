@@ -61,7 +61,9 @@ def schema() -> Iterator[None]:
                 module = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(module)
                 module.upgrade()
-        conn.execute(text("INSERT INTO place (id, name, lat, lon) VALUES ('home', 'Home', 51.5074, -0.1278)"))
+        conn.execute(
+            text("INSERT INTO place (id, name, lat, lon) VALUES ('home', 'Home', 51.5074, -0.1278)")
+        )
     yield
     with sync.begin() as conn:
         for t in TABLES:
@@ -112,8 +114,14 @@ async def test_sync_job_stores_for_each_place_and_warms_cache(
             return parse_forecast(RAW, today)
 
     async with engine.begin() as conn:
-        await conn.execute(text("INSERT INTO place (id, name, lat, lon) VALUES ('work', 'Work', 51.5075, -0.1279)"))
-        await conn.execute(text("CREATE TABLE IF NOT EXISTS job_run (id serial primary key, job text, started_at timestamptz default now(), finished_at timestamptz, status text, detail text, error text)"))
+        await conn.execute(
+            text("INSERT INTO place (id, name, lat, lon) VALUES ('work', 'Work', 51.5075, -0.1279)")
+        )
+        await conn.execute(
+            text(
+                "CREATE TABLE IF NOT EXISTS job_run (id serial primary key, job text, started_at timestamptz default now(), finished_at timestamptz, status text, detail text, error text)"
+            )
+        )
     monkeypatch.setenv("POLLEN_API_KEY", "k")
     monkeypatch.setattr(pollen_history, "PollenClient", Fake)
 
@@ -132,7 +140,9 @@ async def test_sync_job_stores_for_each_place_and_warms_cache(
     redis = _FakeRedis()
     try:
         out = await pollen_history.pollen_sync({"engine": engine, "redis": redis})
-        assert out == {"places": 2, "values": 6} and calls["n"] == 1  # two places, one spot: one fetch
+        assert (
+            out == {"places": 2, "values": 6} and calls["n"] == 1
+        )  # two places, one spot: one fetch
         assert len(redis.d) == 1
     finally:
         async with engine.begin() as conn:
@@ -147,7 +157,13 @@ def test_history_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
         return "Home", 51.3, -0.2
 
     async def fake_history(engine: Any, place: str, today: date, days: int) -> dict[str, Any]:
-        return {"days": ["2026-10-21"], "total": [3.0], "allergy_risk": [None], "allergens": [], "days_recorded": 1}
+        return {
+            "days": ["2026-10-21"],
+            "total": [3.0],
+            "allergy_risk": [None],
+            "allergens": [],
+            "days_recorded": 1,
+        }
 
     monkeypatch.setattr(pollen, "place_row", fake_place)
     monkeypatch.setattr(pollen, "history", fake_history)
@@ -155,4 +171,9 @@ def test_history_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
     assert c.get("/v1/pollen/history?place=home").status_code == 401
     r = c.get("/v1/pollen/history?place=home&days=30", headers={"Authorization": "Bearer s3cret"})
     assert r.status_code == 200 and r.json()["total"] == [3.0] and r.json()["place"] == "Home"
-    assert c.get("/v1/pollen/history?place=home&days=91", headers={"Authorization": "Bearer s3cret"}).status_code == 422
+    assert (
+        c.get(
+            "/v1/pollen/history?place=home&days=91", headers={"Authorization": "Bearer s3cret"}
+        ).status_code
+        == 422
+    )

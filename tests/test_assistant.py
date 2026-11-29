@@ -215,9 +215,13 @@ async def test_a_read_client_runs_only_the_tools_that_read(monkeypatch: pytest.M
         return {"looks", "changes"}
 
     monkeypatch.setattr(assistant, "_available", everything)
-    monkeypatch.setitem(assistant.TOOLS, "looks", assistant.Tool("looks", "", {"type": "object"}, ok))
     monkeypatch.setitem(
-        assistant.TOOLS, "changes", assistant.Tool("changes", "", {"type": "object"}, ok, kind="action")
+        assistant.TOOLS, "looks", assistant.Tool("looks", "", {"type": "object"}, ok)
+    )
+    monkeypatch.setitem(
+        assistant.TOOLS,
+        "changes",
+        assistant.Tool("changes", "", {"type": "object"}, ok, kind="action"),
     )
     read = SimpleNamespace(state=SimpleNamespace(client_access="read"))
     assert (await assistant.run_tool(read, "looks", {}))["text"] == "done"  # type: ignore[arg-type]

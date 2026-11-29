@@ -95,7 +95,9 @@ class Box:
         subprocess.run([*git, "init", "-q", "-b", "main"], cwd=self.dir, check=True)
         subprocess.run([*git, "add", "scripts", "COMPOSE_REVISION"], cwd=self.dir, check=True)
         subprocess.run([*git, "commit", "-qm", "x"], cwd=self.dir, check=True)
-        return subprocess.run([*git, "rev-parse", "HEAD"], cwd=self.dir, capture_output=True, text=True, check=True).stdout.strip()
+        return subprocess.run(
+            [*git, "rev-parse", "HEAD"], cwd=self.dir, capture_output=True, text=True, check=True
+        ).stdout.strip()
 
     def dot_env(self, text: str) -> None:
         (self.dir / ".env").write_text(text)
@@ -158,13 +160,20 @@ def test_a_newer_release_is_backed_up_installed_and_reported(box: Box) -> None:
     assert any("app.backup create" in c for c in box.calls)
     assert f"WA_IMAGE={NEW}" in box.dot_env_text and "WA_API_PORT=8010" in box.dot_env_text
     rep = box.reports[-1]
-    assert rep["result"] == "updated" and rep["from_version"] == "0.5.0" and rep["to_version"] == "0.6.0"
+    assert (
+        rep["result"] == "updated"
+        and rep["from_version"] == "0.5.0"
+        and rep["to_version"] == "0.6.0"
+    )
 
 
 def test_the_signature_check_matches_the_repository_name_in_any_case(box: Box) -> None:
     box.run()
     verify = next(c for c in box.calls if c.startswith("docker run --rm -v"))
-    assert "(?i)https://github.com/rpearson-dot/world-assistant/.github/workflows/release.yml@.*" in verify
+    assert (
+        "(?i)https://github.com/rpearson-dot/world-assistant/.github/workflows/release.yml@.*"
+        in verify
+    )
 
 
 def test_a_bad_signature_is_refused_before_anything_changes(box: Box) -> None:
@@ -183,7 +192,9 @@ def test_a_release_needing_newer_compose_files_is_refused(box: Box) -> None:
 
 def test_a_failed_backup_changes_nothing(box: Box) -> None:
     broken = box.t.parent / "bin" / "docker"
-    broken.write_text(FAKE_DOCKER.replace('*"app.backup create"*) echo', '*"app.backup create"*) exit 1; echo'))
+    broken.write_text(
+        FAKE_DOCKER.replace('*"app.backup create"*) echo', '*"app.backup create"*) exit 1; echo')
+    )
     r = box.run()
     assert r.returncode == 1 and box.reports[-1]["result"] == "failed"
     assert not any(c.startswith("deploy") for c in box.calls)
@@ -220,16 +231,28 @@ def test_a_changed_schema_is_downgraded_before_rolling_back(box: Box) -> None:
 
 def test_if_the_downgrade_fails_it_stops_and_names_the_backup(box: Box) -> None:
     box.dot_env(f"WA_IMAGE={OLD}\n")
-    r = box.run(WA_IMAGE=OLD, DEPLOY_RESULTS="1,0", SCHEMA_BEFORE="0013", SCHEMA_AFTER="0014", FAKE_DOWNGRADE_FAIL="1")
+    r = box.run(
+        WA_IMAGE=OLD,
+        DEPLOY_RESULTS="1,0",
+        SCHEMA_BEFORE="0013",
+        SCHEMA_AFTER="0014",
+        FAKE_DOWNGRADE_FAIL="1",
+    )
     deploys = [c for c in box.calls if c.startswith("deploy")]
     assert r.returncode == 1 and len(deploys) == 1
-    assert box.reports[-1]["result"] == "failed" and "wa-20261021-040000.tar.gz" in box.reports[-1]["message"]
+    assert (
+        box.reports[-1]["result"] == "failed"
+        and "wa-20261021-040000.tar.gz" in box.reports[-1]["message"]
+    )
 
 
 def test_if_the_rollback_also_fails_it_says_so(box: Box) -> None:
     box.dot_env(f"WA_IMAGE={OLD}\n")
     box.run(WA_IMAGE=OLD, DEPLOY_RESULTS="1,1")
-    assert box.reports[-1]["result"] == "failed" and "wa-20261021-040000.tar.gz" in box.reports[-1]["message"]
+    assert (
+        box.reports[-1]["result"] == "failed"
+        and "wa-20261021-040000.tar.gz" in box.reports[-1]["message"]
+    )
 
 
 def test_dry_run_changes_and_reports_nothing(box: Box) -> None:
@@ -242,14 +265,24 @@ def test_dry_run_changes_and_reports_nothing(box: Box) -> None:
 
 def test_a_failed_pull_is_reported(box: Box) -> None:
     r = box.run(FAKE_PULL_FAIL="1")
-    assert r.returncode == 1 and box.reports[-1]["result"] == "failed" and "logged in" in box.reports[-1]["message"]
+    assert (
+        r.returncode == 1
+        and box.reports[-1]["result"] == "failed"
+        and "logged in" in box.reports[-1]["message"]
+    )
 
 
-def test_a_checkout_moves_to_the_release_tag_after_the_backup_and_before_the_deploy(box: Box) -> None:
+def test_a_checkout_moves_to_the_release_tag_after_the_backup_and_before_the_deploy(
+    box: Box,
+) -> None:
     head = box.make_checkout()
     r = box.run(NEW_REV="9")  # newer compose files are fine: the checkout will bring them
     assert r.returncode == 0, r.stdout + r.stderr
-    kinds = [c.split()[0] + (" " + c.split()[1] if c.startswith("sync") else "") for c in box.calls if c.split()[0] in ("sync", "deploy")]
+    kinds = [
+        c.split()[0] + (" " + c.split()[1] if c.startswith("sync") else "")
+        for c in box.calls
+        if c.split()[0] in ("sync", "deploy")
+    ]
     assert kinds == ["sync v0.6.0", "deploy"]
     backup = next(i for i, c in enumerate(box.calls) if "app.backup create" in c)
     sync = next(i for i, c in enumerate(box.calls) if c.startswith("sync"))
@@ -284,25 +317,39 @@ def test_a_dry_run_on_a_checkout_does_not_sync(box: Box) -> None:
 
 def test_every_minute_does_nothing_unless_update_now_was_pressed(box: Box) -> None:
     r = box.run("--if-requested", PENDING="false")
-    assert r.returncode == 0 and r.stdout == "" and box.calls == [c for c in box.calls if c.startswith("curl")]
+    assert (
+        r.returncode == 0
+        and r.stdout == ""
+        and box.calls == [c for c in box.calls if c.startswith("curl")]
+    )
     assert not (box.t / "claims").exists() and box.reports == []
-    assert box.run("--if-requested", FAKE_API_DOWN="1").returncode == 0  # the api restarting: try again next minute
+    assert (
+        box.run("--if-requested", FAKE_API_DOWN="1").returncode == 0
+    )  # the api restarting: try again next minute
 
 
 def test_update_now_is_claimed_then_runs_like_now_even_switched_off(box: Box) -> None:
     box.dot_env(f"WA_IMAGE={OLD}\n")
     r = box.run("--if-requested", PENDING="true", SWITCH="false", WA_IMAGE=OLD)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert (box.t / "claims").read_text().count("claimed") == 1 and "Update now was pressed" in r.stdout
+    assert (box.t / "claims").read_text().count(
+        "claimed"
+    ) == 1 and "Update now was pressed" in r.stdout
     assert box.reports[-1]["result"] == "updated" and any(c.startswith("deploy") for c in box.calls)
 
 
 def test_update_now_claimed_elsewhere_is_left_alone(box: Box) -> None:
     r = box.run("--if-requested", PENDING="true", FAKE_CLAIM_FAIL="1")
-    assert r.returncode == 0 and not any(c.startswith("docker") for c in box.calls) and box.reports == []
+    assert (
+        r.returncode == 0
+        and not any(c.startswith("docker") for c in box.calls)
+        and box.reports == []
+    )
 
 
-def test_the_nightly_run_also_refreshes_the_other_containers_but_update_now_does_not(box: Box) -> None:
+def test_the_nightly_run_also_refreshes_the_other_containers_but_update_now_does_not(
+    box: Box,
+) -> None:
     box.dot_env(f"WA_IMAGE={OLD}\n")
     assert box.run(WA_IMAGE=OLD).returncode == 0
     assert (box.t / "infra").read_text().count("infra") == 1
@@ -310,16 +357,25 @@ def test_the_nightly_run_also_refreshes_the_other_containers_but_update_now_does
     box.dot_env(f"WA_IMAGE={OLD}\n")
     assert box.run("--now", WA_IMAGE=OLD).returncode == 0 and not (box.t / "infra").exists()
     box.dot_env(f"WA_IMAGE={NEW}\n")
-    assert box.run(WA_IMAGE=NEW).returncode == 0 and (box.t / "infra").exists()  # already up to date: still checked
+    assert (
+        box.run(WA_IMAGE=NEW).returncode == 0 and (box.t / "infra").exists()
+    )  # already up to date: still checked
 
 
-def test_a_staged_update_that_failed_its_checks_leaves_the_old_version_and_its_database(box: Box) -> None:
+def test_a_staged_update_that_failed_its_checks_leaves_the_old_version_and_its_database(
+    box: Box,
+) -> None:
     sha = box.make_checkout()
     box.dot_env(f"WA_IMAGE={OLD}\n")
     r = box.run(WA_IMAGE=OLD, DEPLOY_RESULTS="3", SCHEMA_BEFORE="0047", SCHEMA_AFTER="0048")
     assert r.returncode == 1, r.stdout + r.stderr
-    assert box.reports[-1]["result"] == "rolled_back" and "answering throughout" in box.reports[-1]["message"]
-    assert not any("alembic downgrade" in c for c in box.calls)  # the old version runs on the added parts
+    assert (
+        box.reports[-1]["result"] == "rolled_back"
+        and "answering throughout" in box.reports[-1]["message"]
+    )
+    assert not any(
+        "alembic downgrade" in c for c in box.calls
+    )  # the old version runs on the added parts
     assert len([c for c in box.calls if c.startswith("deploy")]) == 1  # nothing to start again
     assert f"WA_IMAGE={OLD}" in box.dot_env_text and any(c == f"sync {sha}" for c in box.calls)
 
@@ -327,13 +383,19 @@ def test_a_staged_update_that_failed_its_checks_leaves_the_old_version_and_its_d
 def test_a_staged_update_that_did_not_finish_is_reported_not_undone(box: Box) -> None:
     box.dot_env(f"WA_IMAGE={OLD}\n")
     r = box.run(WA_IMAGE=OLD, DEPLOY_RESULTS="4")
-    assert r.returncode == 1 and box.reports[-1]["result"] == "failed" and "is running and answering" in box.reports[-1]["message"]
+    assert (
+        r.returncode == 1
+        and box.reports[-1]["result"] == "failed"
+        and "is running and answering" in box.reports[-1]["message"]
+    )
     assert len([c for c in box.calls if c.startswith("deploy")]) == 1
 
 
 def test_the_nightly_update_waits_while_the_car_charges(box: Box) -> None:
     r = box.run(HELD="true")
     assert r.returncode == 75 and "Holding the nightly update: the car is charging" in r.stdout
-    assert box.reports[-1]["result"] == "held" and not any(c.startswith(("docker pull", "deploy")) for c in box.calls)
+    assert box.reports[-1]["result"] == "held" and not any(
+        c.startswith(("docker pull", "deploy")) for c in box.calls
+    )
     box.run("--now", HELD="true")  # Update now is not held: you asked for it
     assert box.reports[-1]["result"] != "held"
