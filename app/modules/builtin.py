@@ -822,6 +822,7 @@ BUILTIN: tuple[Module, ...] = (
         provides={
             "assistant.tools": "app.modules.ecodan.tools:TOOLS",
             "planner.loads": "app.modules.ecodan.control:provider",
+            "ecodan.energy_hours": "app.modules.ecodan.energy:hours",
         },
     ),
     Module(

@@ -25,6 +25,7 @@ router = APIRouter(
 KEY = "energyflow.settings"
 DEFAULTS: dict[str, Any] = {"statistics": {k: "" for k in flow.KEYS}}
 FIRST_DAYS, REFRESH_DAYS = 60, 3
+MELCLOUD = "melcloud"  # in place of a Home Assistant statistic: the Ecodan's own counters (only for the heat pump)
 
 
 def _json(v: Any) -> Any:
@@ -60,6 +61,8 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     if bad:
         raise HTTPException(422, f"not a part of the flow: {', '.join(bad)}")
     st = {"statistics": {k: (body.statistics.get(k) or "").strip() for k in flow.KEYS}}
+    if any(v == MELCLOUD and k != "heat_pump" for k, v in st["statistics"].items()):
+        raise HTTPException(422, "the Ecodan's own counters can only be the heat pump")
     async with request.app.state.engine.begin() as conn:
         await conn.execute(text(
             "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
@@ -168,7 +171,17 @@ async def sync(engine: Any, days: int | None = None) -> dict[str, Any]:
     failed: dict[str, str] = {}
     for key, stat in chosen.items():
         try:
-            for at, kwh in await hourly_kwh(engine, stat, start, end):
+            if stat == MELCLOUD:  # the heat pump's own counters, not a Home Assistant statistic
+                from app.modules import registry
+
+                pull = registry.provider("ecodan.energy_hours")
+                if pull is None:
+                    failed[key] = "the Heat pump (Ecodan) module is off"
+                    continue
+                series = await pull(engine, start, end)
+            else:
+                series = await hourly_kwh(engine, stat, start, end)
+            for at, kwh in series:
                 rows.append({"h": at, "k": key, "v": kwh})
         except HassError as exc:
             failed[key] = str(exc)[:100]

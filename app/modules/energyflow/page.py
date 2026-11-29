@@ -91,8 +91,9 @@ async function pick(r) {
     const lab = el('label', PARTS[key]), sel = document.createElement('select'); sel.dataset.key = key;
     sel.append(new Option('(not used)', ''));
     const cur = (r.statistics || {})[key] || '';
+    if (key === 'heat_pump') sel.append(new Option('The heat pump itself (Ecodan, via MELCloud)', 'melcloud'));
     list.forEach(x => sel.append(new Option(x.name + ' — ' + x.id, x.id)));
-    if (cur && !list.some(x => x.id === cur)) sel.append(new Option(cur, cur));
+    if (cur && cur !== 'melcloud' && !list.some(x => x.id === cur)) sel.append(new Option(cur, cur));
     sel.value = cur; lab.append(sel); box.append(lab);
   });
 }

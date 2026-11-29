@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.81.3] - 2026-11-29
+
+### Added
+- Energy flow: the Heat pump can take its electricity from the Ecodan's own consumption counters (MELCloud) instead of a Home Assistant statistic. Choose "The heat pump itself (Ecodan, via MELCloud)" under Which Home Assistant statistics. The counters run up through the day, so WA turns them into hourly kWh. The flow and the planner's tariff comparison both use those hours. Only for the heat pump.
+
 ## [0.81.2] - 2026-11-29
 
 ### Fixed

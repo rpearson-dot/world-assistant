@@ -82,6 +82,7 @@ POINTS: dict[str, str] = {
     "corridors.rematch": "async (engine) -> None: match stored events to every corridor again",
     "planner.loads": "async (engine, ctx) -> list of Load: the flexible loads a module offers the planner (need, floor, draw, quiet hours)",
     "energy.hours": "async (engine, days) -> list of {hour, car, heat_pump, house, solar_to_battery, grid_import, grid_export}: each hour's non-solar demand by target, in kWh (the energy flow's split)",
+    "ecodan.energy_hours": "async (engine, start, end) -> list of (hour start, kWh): the heat pump's own electricity use by the hour, from its consumption counters (MELCloud), [] when it has none",
     "inverter.now": "async (engine) -> dict | None: the newest inverter reading (pv_w, grid_w positive for import, battery_w positive for discharge, load_w, soc, age_min), None when there is none or it is stale",
     "inverter.daily": "async (engine, start, end, tz) -> {iso day: kWh the panels made}: from the inverter's own counter, for the days from start up to end",
     "heating.controller": "async (engine) -> dict or None: the thermostat that controls the whole house ({device, name, ambient_c, setpoint_c, mode, eco, hvac, online}), as flagged on the Heating page",
