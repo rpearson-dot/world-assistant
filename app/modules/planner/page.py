@@ -72,6 +72,8 @@ p.hint { margin: 7px 0 0; }
       <label>Keep the car charging while spare is at least (W) <input id="solar_stop_w" type="number" min="0" max="20000"></label>
     </div>
     <label class="chk"><input id="export_is_negative" type="checkbox"> <span>Export shows as a negative figure on the grid-power entity</span></label>
+    <label class="chk"><input id="use_inverter" type="checkbox"> <span>Take the battery level and grid power from the <strong>inverter</strong> (the Inverter page) instead of these entities</span></label>
+    <p class="dim small" id="invline"></p>
   </fieldset>
   <fieldset class="fset"><legend>Sharing power between loads</legend>
     <p class="dim small">The two limits, and how the car, battery and other loads share what is left. See the design in the project docs.</p>
@@ -107,7 +109,7 @@ async function api(path, opts) {
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const when = s => new Date(s).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const NS = 'http://www.w3.org/2000/svg', svg = (tag, at) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); return e; };
-const FIELDS = ['demand_statistic', 'demand_days', 'evening_from', 'evening_to', 'battery_entity', 'grid_entity', 'export_is_negative', 'solar_start_w', 'solar_stop_w', 'act', 'inverter_kw', 'mains_fuse_a', 'mains_margin_pct', 'phases', 'car_kw', 'weight_car', 'weight_battery', 'weight_water', 'weight_aircon', 'cold_below_c', 'taper_from_soc', 'warm_factor_pct'];
+const FIELDS = ['demand_statistic', 'demand_days', 'evening_from', 'evening_to', 'battery_entity', 'grid_entity', 'export_is_negative', 'solar_start_w', 'solar_stop_w', 'use_inverter', 'act', 'inverter_kw', 'mains_fuse_a', 'mains_margin_pct', 'phases', 'car_kw', 'weight_car', 'weight_battery', 'weight_water', 'weight_aircon', 'cold_below_c', 'taper_from_soc', 'warm_factor_pct'];
 function scatter(days, fit) {
   const s = $('sc'); s.replaceChildren(); if (!days.length) return;
   const xs = days.map(d => d.evening_degree_hours), ys = days.map(d => d.evening_kwh);
@@ -126,6 +128,10 @@ async function load() {
     const [c, st] = await Promise.all([api('/v1/planner/charging?days=7'), api('/v1/planner/settings')]);
     const l = c.latest;
     $('wa').textContent = l ? l.plan : 'no decision yet'; $('why').textContent = l ? l.why + ' (' + when(l.at) + ')' : 'The first comes within five minutes of the worker starting.';
+    const iv = l && l.inputs && l.inputs.inverter;
+    $('invline').textContent = !iv ? '' : typeof iv === 'string' ? 'Inverter: ' + iv + '.' :
+      'Latest check: the inverter says battery ' + (iv.soc != null ? Math.round(iv.soc) + '%' : '–') + ', ' + (iv.export_w != null ? (iv.export_w >= 0 ? 'exporting ' : 'importing ') + Math.abs(Math.round(iv.export_w)) + ' W' : 'grid –') +
+      '; Home Assistant says ' + (iv.ha_soc != null ? Math.round(iv.ha_soc) + '%' : '–') + ', ' + (iv.ha_export_w != null ? Math.round(iv.ha_export_w) + ' W exported' : 'no grid entity') + '. ' + (iv.used ? 'The inverter figures are being used.' : 'Not used yet: tick the box once they agree.');
     $('mode').textContent = (c.act ? 'World Assistant is acting on this (in Auto).' : 'Decide-only: World Assistant works out the plan but does not act — turn on "Control the car charger" in Settings to let it.') + (l && l.acted ? ' Last: ' + l.acted + '.' : '');
     FIELDS.forEach(k => { const e = $(k); if (!e || k === 'demand_statistic') return; if (e.type === 'checkbox') e.checked = !!st[k]; else e.value = st[k] ?? ''; });
     try {

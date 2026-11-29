@@ -75,6 +75,8 @@ POINTS: dict[str, str] = {
     "corridors.rematch": "async (engine) -> None: match stored events to every corridor again",
     "planner.loads": "async (engine, ctx) -> list of Load: the flexible loads a module offers the planner (need, floor, draw, quiet hours)",
     "energy.hours": "async (engine, days) -> list of {hour, car, heat_pump, house, solar_to_battery, grid_import, grid_export}: each hour's non-solar demand by target, in kWh (the energy flow's split)",
+    "inverter.now": "async (engine) -> dict | None: the newest inverter reading (pv_w, grid_w positive for import, battery_w positive for discharge, load_w, soc, age_min), None when there is none or it is stale",
+    "inverter.daily": "async (engine, start, end, tz) -> {iso day: kWh the panels made}: from the inverter's own counter, for the days from start up to end",
     "house.temps": "async (engine) -> list of Sample: room temperature readings a module offers toward the whole-house temperature",
     "rail.stations": "async (engine, name, ref) -> stations: National Rail stations by name, nearest to ref first",
     "events.search": "async (request, name, lat, lon, ...) -> events: what is on near a point",
