@@ -39,9 +39,10 @@ PAGE = """<!doctype html>
   <p class="dim small" id="note"></p></div>
 
 <details class="card"><summary>Which data sources</summary>
-  <p class="dim small">Pick where each part's energy comes from: a Home Assistant energy statistic (a running kWh total),
-  or, for the car and the heat pump, World Assistant's own record of the charger or the Ecodan. Leave any blank: the house
-  use is worked out from the others if you do not pick one, and the car and heat pump are simply left out.</p>
+  <p class="dim small">Where each part's energy comes from. By default World Assistant's own records: the inverter for
+  solar, grid, battery and the house, the charger for the car and the Ecodan for the heat pump. Choose a Home Assistant
+  energy statistic (a running kWh total) to use that instead, or "not used" to leave a part out. With no house figure,
+  the house use is worked out from the others.</p>
   <div class="pick" id="pick"></div>
   <div class="bar"><button id="save" class="primary" type="button">Save</button> <span id="smsg" class="dim small"></span></div></details>
 
@@ -90,12 +91,12 @@ async function pick(r) {
   try { list = (await api('/v1/energyflow/statistics')).statistics; } catch (e) { $('smsg').textContent = e.message; }
   Object.keys(PARTS).forEach(key => {
     const lab = el('label', PARTS[key]), sel = document.createElement('select'); sel.dataset.key = key;
-    sel.append(new Option('(not used)', ''));
+    const own = (r.defaults || {})[key];
+    sel.append(new Option(own ? 'World Assistant: ' + own : '(not used)', ''));
+    if (own) sel.append(new Option('(not used)', 'none'));
     const cur = (r.statistics || {})[key] || '';
-    if (key === 'heat_pump') sel.append(new Option('The heat pump itself (Ecodan, via MELCloud)', 'melcloud'));
-    if (key === 'car') sel.append(new Option('The charger itself (OCPP sessions)', 'ocpp'));
-    list.forEach(x => sel.append(new Option(x.name + ' — ' + x.id, x.id)));
-    if (cur && cur !== 'melcloud' && cur !== 'ocpp' && !list.some(x => x.id === cur)) sel.append(new Option(cur, cur));
+    list.forEach(x => sel.append(new Option('Home Assistant: ' + x.name + ' — ' + x.id, x.id)));
+    if (cur && cur !== 'none' && !list.some(x => x.id === cur)) sel.append(new Option(cur, cur));
     sel.value = cur; lab.append(sel); box.append(lab);
   });
 }
@@ -114,7 +115,7 @@ async function load() {
 $('save').onclick = async () => {
   const statistics = {}; document.querySelectorAll('#pick select').forEach(s => statistics[s.dataset.key] = s.value);
   try { await api('/v1/energyflow/settings', { method: 'PUT', body: JSON.stringify({ statistics }) });
-    await api('/v1/energyflow/refresh', { method: 'POST' }); $('smsg').textContent = 'Saved; reading Home Assistant now.'; await load(); }
+    await api('/v1/energyflow/refresh', { method: 'POST' }); $('smsg').textContent = 'Saved; reading the sources now.'; await load(); }
   catch (e) { $('smsg').textContent = e.message; }
 };
 $('days').onchange = $('go').onclick = load;

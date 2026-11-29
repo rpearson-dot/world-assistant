@@ -14,7 +14,7 @@ Through the cloud, read about every five minutes; the inverter must be connected
 | Endpoints | `/v1/sunsynk`, `/sunsynk` |
 | Scheduled jobs | `sunsynk_sync` |
 | Assistant tools | `solar_battery` |
-| Plugs into | `assistant.tools`, `inverter.now`, `inverter.daily` |
+| Plugs into | `assistant.tools`, `inverter.now`, `inverter.daily`, `inverter.energy_hours` |
 
 ## Files
 

@@ -242,7 +242,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/energyflow` | Source-to-target links for the last `days` days, and which parts are set up. |
 | GET | `/v1/energyflow/history` | Today hour by hour (solar, battery, grid, kWh) and each earlier day's share of the house's power by source. |
 | POST | `/v1/energyflow/refresh` | Refresh |
-| GET | `/v1/energyflow/settings` | Get Settings  |
+| GET | `/v1/energyflow/settings` | The choice for each part ("" is World Assistant's own record where it has one, "none" leaves it out), and what the blank choice means for each part. |
 | PUT | `/v1/energyflow/settings` | Which data source is each part of the flow: a Home Assistant energy statistic, "ocpp" for the car or "melcloud" for the heat pump (blank to leave one out). |
 | GET | `/v1/energyflow/statistics` | Home Assistant's energy statistics (running kWh totals) to choose from. |
 

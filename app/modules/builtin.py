@@ -896,6 +896,7 @@ BUILTIN: tuple[Module, ...] = (
             "assistant.tools": "app.modules.sunsynk.tools:TOOLS",
             "inverter.now": "app.modules.sunsynk.provide:now",
             "inverter.daily": "app.modules.sunsynk.provide:daily",
+            "inverter.energy_hours": "app.modules.sunsynk.provide:energy_hours",
         },
     ),
     Module(
