@@ -100,6 +100,6 @@ async def place(engine: Any) -> list[dict[str, Any]]:
         from app import rooms
 
         await rooms.sync(engine)
-    except Exception:  # noqa: BLE001 - the placement is done; the Rooms page has its own update button
+    except Exception:
         log.info("rooms: could not refresh after placing devices", exc_info=True)
     return [{k: v for k, v in s.items() if k not in ("device_id", "area_id")} for s in steps]

@@ -735,7 +735,7 @@ async def areas(request: Request) -> dict[str, Any]:
         return {"devices": await ha_areas.place(request.app.state.engine)}
     except HassError as exc:
         raise HTTPException(502, str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001 - no token saved, or Home Assistant not reachable
+    except Exception as exc:  # no token saved, or Home Assistant not reachable
         raise HTTPException(
             409, f"Needs Home Assistant's address and token (Live checks below): {exc}"[:200]
         ) from exc

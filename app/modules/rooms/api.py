@@ -31,8 +31,8 @@ async def _names(engine: Any) -> dict[str, str]:
         try:
             for d in await fn(engine):
                 out[d["identifier"]] = d["name"]
-        except Exception:  # noqa: BLE001 - a module without its devices just shows fewer names
-            continue
+        except Exception:
+            log.info("module %s: ha.devices failed", _mid, exc_info=True)  # it just shows fewer device names
     return out
 
 
@@ -52,7 +52,7 @@ async def sync(request: Request) -> dict[str, Any]:
     """Refresh the rooms from Home Assistant (needs its address and token on the Home Assistant page)."""
     try:
         return await rooms.sync(request.app.state.engine)
-    except Exception as exc:  # noqa: BLE001 - no token, or Home Assistant not reachable
+    except Exception as exc:
         raise HTTPException(409, f"Could not read Home Assistant: {exc}"[:200]) from exc
 
 
@@ -156,7 +156,7 @@ async def valves(request: Request) -> dict[str, Any]:
     cfg = await control_settings(request.app.state.engine)
     try:
         return {"control": cfg, "rooms": await preview(request.app.state.engine, cfg)}
-    except Exception as exc:  # noqa: BLE001 - no Home Assistant token, or not reachable
+    except Exception as exc:
         raise HTTPException(409, f"Could not read Home Assistant: {exc}"[:200]) from exc
 
 
@@ -194,7 +194,7 @@ async def step(engine: Any) -> dict[str, Any]:
             try:
                 await ha_stats.set_target(engine, v["entity"], v["want_c"])
                 changed += 1
-            except Exception as exc:  # noqa: BLE001 - logged; the next run tries again
+            except Exception as exc:
                 ok, detail = False, str(exc)[:200]
             async with engine.begin() as conn:
                 await conn.execute(text(
