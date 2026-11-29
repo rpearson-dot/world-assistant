@@ -117,6 +117,12 @@ async def accuracy(request: Request, days: int = 14) -> dict[str, Any]:
         if f is not None and m is not None:
             errs.append(abs(f - m))
     out["typical_miss_kwh"] = round(sum(errs) / len(errs), 1) if errs else None
+    if len(made) < max(2, len(kept) // 2):  # most days have a forecast but no reading: say why, instead of a table of dashes
+        first = min(made) if made else None
+        out["note"] = (f"Home Assistant holds readings for {stat} on only {len(made)} of the last {len(kept)} forecast days"
+                       + (f" (the first is {first})" if first else "")
+                       + ". The statistic is probably new, or was renamed or recreated; the comparison fills in as it records. "
+                         "If your panels have a longer-running statistic, choose it below.")  # fmt: skip
     return out
 
 

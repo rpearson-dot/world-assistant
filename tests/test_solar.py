@@ -124,3 +124,42 @@ def test_a_fetch_is_kept_with_tomorrows_figure() -> None:
         sync.dispose()
     assert "/estimate/51.3300/-0.2700/35/0/4.2?time=iso8601" in asked[0]
     assert out["periods"] > 30 and out["tomorrow_kwh"] == out["day_ahead"] and out["today_kwh"] == round(2 * out["tomorrow_kwh"], 2)
+
+
+def test_accuracy_explains_a_mostly_empty_table(monkeypatch) -> None:
+    """Many forecast days but a statistic with one day of history: the answer says so instead of leaving dashes unexplained."""
+    import asyncio
+    from datetime import UTC, date, datetime
+    from types import SimpleNamespace
+
+    from app import ha_stats
+    from app.modules.solar import api as S
+
+    today = datetime.now(S._tz()).date()
+    days = [(today - __import__("datetime").timedelta(days=i), 1.8) for i in range(1, 10)]
+
+    class Conn:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def execute(self, q, p=None):
+            return SimpleNamespace(all=lambda: days, scalar=lambda: None)
+
+    async def fake_settings(conn):
+        return {"pv_statistic": "sensor.pv_total", "planes": []}
+
+    async def fake_choices(engine):
+        return [{"id": "sensor.pv_total", "name": "PV"}]
+
+    async def fake_hourly(engine, stat, start, end):
+        return [(datetime.combine(today - __import__("datetime").timedelta(days=1), datetime.min.time(), tzinfo=UTC), 0.6)]
+
+    monkeypatch.setattr(S, "settings", fake_settings)
+    monkeypatch.setattr(ha_stats, "energy_statistics", fake_choices)
+    monkeypatch.setattr(ha_stats, "hourly_kwh", fake_hourly)
+    req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=SimpleNamespace(connect=lambda: Conn()))))
+    out = asyncio.run(S.accuracy(req, 14))
+    assert "only 1 of the last 9" in out["note"] and date.fromisoformat(out["days"][-1]["day"])

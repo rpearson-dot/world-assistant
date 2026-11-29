@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Fixed
+
+- Solar → "How far off it has been": when Home Assistant has readings for only a few of the forecast days (a new or renamed
+  statistic), the page now says so, with how many days it has and from when, instead of a table of dashes.
+
 ## [0.79.0] - 2026-11-29
 
 Also includes 0.78.0, 0.78.1 and 0.78.2 below, which were not released separately.
