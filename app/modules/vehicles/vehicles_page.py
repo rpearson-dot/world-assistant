@@ -186,10 +186,10 @@ function draw() {
       }
       const cid = car.id;
       const ctl = el('div', null, 'acts');
-      ctl.append(button(car.charging ? 'Stop charge' : 'Start charge', () => run(() => api('POST', '/v1/ovms/' + encodeURIComponent(cid) + '/charge', { on: !car.charging }), $('cmsg'))));
-      ctl.append(button('Climate on', () => run(() => api('POST', '/v1/ovms/' + encodeURIComponent(cid) + '/climate', { on: true }), $('cmsg'))));
-      ctl.append(button('Climate off', () => run(() => api('POST', '/v1/ovms/' + encodeURIComponent(cid) + '/climate', { on: false }), $('cmsg'))));
-      ctl.append(button(car.locked === false ? 'Lock' : 'Unlock', () => { const pin = prompt((car.locked === false ? 'Lock' : 'Unlock') + ' the car — enter its PIN'); if (pin) run(() => api('POST', '/v1/ovms/' + encodeURIComponent(cid) + '/lock', { lock: car.locked === false, pin }), $('cmsg')); }));
+      ctl.append(button(car.charging ? 'Stop charge' : 'Start charge', () => cmd('/v1/ovms/' + encodeURIComponent(cid) + '/charge', { on: !car.charging })));
+      ctl.append(button('Climate on', () => cmd('/v1/ovms/' + encodeURIComponent(cid) + '/climate', { on: true })));
+      ctl.append(button('Climate off', () => cmd('/v1/ovms/' + encodeURIComponent(cid) + '/climate', { on: false })));
+      ctl.append(button(car.locked === false ? 'Lock' : 'Unlock', () => { const pin = prompt((car.locked === false ? 'Lock' : 'Unlock') + ' the car — enter its PIN'); if (pin) cmd('/v1/ovms/' + encodeURIComponent(cid) + '/lock', { lock: car.locked === false, pin }); }));
       body.append(el('div', 'Controls (OVMS, over MQTT)', 'dim'), ctl);
       const md = el('details'); md.append(el('summary', 'All metrics from the car'));
       const mbox = el('div', null, 'metrics'); md.append(mbox);
@@ -241,8 +241,13 @@ function reset() {
   $('vmsg').textContent = ''; showType(false);
 }
 function closeForm() { reset(); parkForm(); $('addbtn').hidden = false; }
+const cmd = (path, body) => run(async () => {  // a car command: show what the car said, or why it did not
+  const r = await api('POST', path, body);
+  $('cmsg').className = r.ok ? 'dim' : 'err';
+  $('cmsg').textContent = r.ok ? 'Sent' + (r.response ? ': ' + r.response : '.') : 'The car did not do that: ' + r.error;
+}, $('cmsg'));
 async function run(fn, out = msg) {
-  msg.textContent = ''; vmsg.textContent = ''; $('cmsg').textContent = '';
+  msg.textContent = ''; vmsg.textContent = ''; $('cmsg').textContent = ''; $('cmsg').className = 'err';
   try { await fn(); await load(); } catch (e) { out.textContent = e.message; }
 }
 const num = id => { const v = $(id).value; return v === '' ? null : Number(v); };

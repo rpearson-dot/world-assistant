@@ -92,6 +92,8 @@ class ControlIn(BaseModel):
     house_target_c: float = 20.0
     preheat_tolerance_c: float = 1.0
     house_sensors: list[dict[str, Any]] = []
+    floor_offsets: dict[str, float] = {}
+    unit_rooms: dict[str, dict[str, str]] = {}
     running_weight: float = 0.4
     stale_min: int = 45
     outlier_c: float = 4.0
@@ -107,6 +109,44 @@ async def house(request: Request) -> dict[str, Any]:
     async with request.app.state.engine.connect() as conn:
         st = await control.settings(conn)
     return await control.house_temp(request.app.state.engine, st)
+
+
+@router.get("/sensors")
+async def sensors(request: Request) -> dict[str, Any]:
+    """The picker for the whole-house temperature: every Home Assistant temperature sensor with its room and floor, which
+    are ticked (with their weight and correction), and the air conditioners' own sensors, so each can be given a room."""
+    import inspect
+
+    from app.ha_stats import HassError, temperature_sensors
+    from app.modules import registry
+    from app.modules.ecodan import control
+
+    engine = request.app.state.engine
+    async with engine.connect() as conn:
+        st = await control.settings(conn)
+    out: dict[str, Any] = {"sensors": [], "units": [], "floor_offsets": st["floor_offsets"]}
+    try:
+        found = await temperature_sensors(engine)
+    except HassError as exc:
+        found, out["error"] = [], str(exc)
+    except Exception as exc:  # noqa: BLE001 - shown on the page
+        found, out["error"] = [], f"Home Assistant: {exc}"[:200]
+    kept = {x["entity"]: x for x in st["house_sensors"]}
+    for f in found:
+        k = kept.pop(f["entity"], None)
+        out["sensors"].append({**f, "ticked": k is not None, "weight": (k or {}).get("weight", 1.0), "offset_c": (k or {}).get("offset_c", 0.0)})
+    for k in kept.values():  # ticked before but not found now (offline, or Home Assistant not read): keep them, with what was saved
+        out["sensors"].append({"entity": k["entity"], "name": k.get("name") or k["entity"], "c": None, "age_min": None, "area": k.get("area", ""),
+                               "floor": k.get("floor", ""), "level": None, "ticked": True, "weight": k.get("weight", 1.0), "offset_c": k.get("offset_c", 0.0)})  # fmt: skip
+    for mid, fn in registry.provided("house.temps"):
+        try:
+            got = fn(engine)
+            for s in list(await got if inspect.isawaitable(got) else got or []):
+                where = st["unit_rooms"].get(s.id) or {}
+                out["units"].append({"id": s.id, "name": s.name, "c": s.c, "area": where.get("area", ""), "floor": where.get("floor", "")})
+        except Exception:
+            log.warning("module %s: house.temps failed", mid, exc_info=True)
+    return out
 
 
 @router.get("/control")
@@ -133,13 +173,18 @@ async def put_control(request: Request, body: ControlIn) -> dict[str, Any]:
     if not 10 <= body.house_target_c <= 26 or not 0.1 <= body.running_weight <= 1 or not 1 <= body.min_sensors <= 12:
         raise HTTPException(422, "target 10-26 °C, running weight 0.1-1, minimum sensors 1-12")
     sensors = []
-    for x in body.house_sensors[:12]:
+    for x in body.house_sensors[:60]:
         ent = str(x.get("entity") or "").strip()
         if ent and not ent.startswith("sensor."):
             raise HTTPException(422, f"{ent}: a Home Assistant temperature sensor is sensor.something")
         if ent:
-            sensors.append({"entity": ent, "name": str(x.get("name") or "")[:40], "weight": max(0.5, min(2.0, float(x.get("weight") or 1.0)))})
+            sensors.append({"entity": ent, "name": str(x.get("name") or "")[:60], "weight": max(0.5, min(2.0, float(x.get("weight") or 1.0))),
+                            "offset_c": max(-5.0, min(5.0, float(x.get("offset_c") or 0.0))),
+                            "area": str(x.get("area") or "").strip()[:60], "floor": str(x.get("floor") or "").strip()[:60]})  # fmt: skip
     body.house_sensors = sensors
+    body.floor_offsets = {str(k)[:60]: max(-5.0, min(5.0, float(v))) for k, v in list(body.floor_offsets.items())[:12] if float(v)}
+    body.unit_rooms = {str(k)[:60]: {"area": str(v.get("area") or "").strip()[:60], "floor": str(v.get("floor") or "").strip()[:60]}
+                       for k, v in list(body.unit_rooms.items())[:20] if v.get("area")}  # fmt: skip
     st = {**body.model_dump(), "behaviours": {k: bool(body.behaviours.get(k)) for k in control.DEFAULTS["behaviours"]}}
     async with request.app.state.engine.begin() as conn:
         await conn.execute(text(

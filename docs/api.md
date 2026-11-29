@@ -219,6 +219,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/ecodan/history` | A heat pump's readings over a day/week/month, for charting (tank, flow/return, outdoor, hot-water boost). |
 | GET | `/v1/ecodan/house` | The whole-house temperature: the air conditioners' room sensors (counted less while a unit runs) and the Home Assistant sensors you tag, with each reading's weight and anything left out. |
 | POST | `/v1/ecodan/refresh` | Read the heat pump now (uses one of MELCloud's sparse allowed calls). |
+| GET | `/v1/ecodan/sensors` | The picker for the whole-house temperature: every Home Assistant temperature sensor with its room and floor, which are ticked (with their weight and correction), and the air conditioners' own sensors, so each can be given a room. |
 | GET | `/v1/ecodan/settings` | Get Settings  |
 | PUT | `/v1/ecodan/settings` | How many heating zones to show: Auto reads it from the unit; 1 or 2 overrides it. Optional zone names. |
 
@@ -398,6 +399,8 @@ pages themselves hold no data: each one calls these endpoints.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/v1/nest` | Each thermostat as it stands, and whether the Google keys are set. |
+| POST | `/v1/nest/connect` | Finish the one-time setup: trade the pasted code for a refresh token, then keep the four keys. Nothing secret is returned or logged. |
+| POST | `/v1/nest/connect/link` | The Google consent link for these two values (nothing is stored yet). |
 | GET | `/v1/nest/history` | A thermostat's readings over a day/week/month, for charting (room temp, target, humidity, heating on/off). |
 | POST | `/v1/nest/refresh` | Read the thermostat now. |
 
@@ -641,7 +644,7 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/sunsynk/config/refresh` | Refresh Config |
 | GET | `/v1/sunsynk/history` | History |
 | POST | `/v1/sunsynk/refresh` | Refresh |
-| PUT | `/v1/sunsynk/settings` | Which cloud (Sunsynk, or Inteless for a Deye) and the inverter serial number(s), from the Sunsynk app (the inverter's details) or its label. |
+| PUT | `/v1/sunsynk/settings` | Which cloud (Sunsynk, or Inteless for a Deye), the mode and the power limit. The login and the inverter's serial number (the key sunsynk_serial) are on the Keys page. |
 | PUT | `/v1/sunsynk/slots` | Check a change to the charge/discharge slots. In shadow mode (the default) it is checked and recorded as what would be sent, and never sent. In act mode with `send` true it is sent: a fresh read, the change, the whole timer group written back, then a read to confirm it applied. Every attempt is kept (`sunsynk_write`). Never more than one write every ten minutes. |
 | GET | `/v1/sunsynk/writes` | Every change attempted: what, by whom, and the outcome. |
 

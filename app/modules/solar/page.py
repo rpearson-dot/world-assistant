@@ -37,7 +37,7 @@ table.t td.n, table.t th.n { text-align: right; } #planes input { width: 100%; m
 <div class="card"><h2>Hour by hour</h2>
   <svg class="bars" id="bars" viewBox="0 0 600 180" role="img" aria-label="Expected kWh each hour, today then tomorrow"></svg>
   <p class="dim small">Expected kWh in each hour: today, then tomorrow. From forecast.solar, refreshed every hour.</p></div>
-<div class="card"><h2>How far off it has been</h2><p id="accsay" class="dim">Loading…</p><table class="t" id="acc"></table></div>
+<div class="card"><h2>How far off it has been</h2><p id="accsay" class="dim">Loading…</p><p id="accnote" class="dim small"></p><table class="t" id="acc"></table></div>
 <details class="card" id="setbox"><summary>Your arrays</summary>
   <p class="dim small">One row for each set of panels facing the same way at the same tilt. Direction is a compass bearing:
   180 south, 90 east, 270 west. Tilt is degrees from flat. Size is the array's peak kW (kWp).</p>
@@ -92,7 +92,7 @@ async function load() {
     sel.replaceChildren(el('option', '(choose)')); sel.firstChild.value = '';
     (a.choices || []).forEach(o => { const x = el('option', o.name + ' (' + o.id + ')'); x.value = o.id; sel.append(x); });
     sel.value = a.statistic || st.pv_statistic || '';
-    const t = $('acc'); t.replaceChildren();
+    const t = $('acc'); t.replaceChildren(); $('accnote').textContent = a.note || '';
     if (a.error) $('accsay').textContent = a.error;
     else if (!a.days.length) $('accsay').textContent = 'Nothing to compare yet: each day is forecast the evening before, so the first comparison is the day after tomorrow.';
     else {

@@ -34,9 +34,21 @@ PAGE = """<!doctype html>
 <p id="msg" class="err"></p>
 
 <div class="card" id="none" hidden><div class="say">The Nest isn't connected yet.</div>
-  <p class="dim">Add the Google Smart Device Management keys on the <a href="/keys">Keys page</a>:
-  <code>nest_project_id</code>, <code>nest_client_id</code>, <code>nest_client_secret</code>, <code>nest_refresh_token</code>.
-  They come from the one-time Google Device Access setup.</p></div>
+  <p class="dim">Do the one-time Google Device Access setup, then connect it here. You need the Device Access project ID
+  and the OAuth client ID and secret.</p></div>
+
+<div class="card" id="connect"><h2>Connect Nest</h2>
+  <div class="row"><label>Project ID <input id="cp" autocomplete="off" placeholder="from console.nest.google.com/device-access"></label>
+    <label>OAuth client ID <input id="cc" autocomplete="off"></label>
+    <label>OAuth client secret <input id="cs" type="password" autocomplete="off"></label></div>
+  <p><button id="clink" type="button">1. Make the Google link</button> <a id="curl" href="#" target="_blank" rel="noopener" hidden>Open it and allow access</a></p>
+  <p class="dim small">Choose your Google account and your Nest home, then allow. Your browser ends up on a google.com page that may look
+  blank or say it can't be reached: that is expected. Copy the whole address from the address bar and paste it here.</p>
+  <div class="row"><label>Address you landed on <input id="cpaste" autocomplete="off" placeholder="https://www.google.com/?code=..."></label></div>
+  <p><button id="cgo" class="primary" type="button">2. Connect</button></p>
+  <p id="cmsg" class="err"></p>
+  <p class="dim small">Before this, set the OAuth consent screen to <b>In production</b>: in Testing, Google ends the connection after
+  7 days. If it stays in Testing, add your own Google account under Test users.</p></div>
 
 <section id="view" hidden>
 <div id="cards"></div>
@@ -123,7 +135,7 @@ async function load() {
   try {
     data = await api('/v1/nest');
     const have = data.thermostats.length > 0;
-    $('none').hidden = have || data.configured; $('view').hidden = !have;
+    $('none').hidden = have || data.configured; $('connect').hidden = data.configured; $('view').hidden = !have;
     if (!have) { if (data.configured) msg.textContent = 'Connected, but no thermostat has reported yet.'; return; }
     const keep = $('dev').value;
     $('dev').replaceChildren(...data.thermostats.map(t => new Option(t.name, t.device)));
@@ -132,6 +144,24 @@ async function load() {
   } catch (e) { msg.textContent = e.message; }
 }
 $('dev').onchange = $('days').onchange = () => drawChart();
+async function post(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let d = {}; try { d = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Could not do that (' + r.status + ')');
+  return d;
+}
+$('clink').onclick = async () => {
+  $('cmsg').textContent = '';
+  try { const d = await post('/v1/nest/connect/link', { project_id: $('cp').value, client_id: $('cc').value });
+    $('curl').href = d.url; $('curl').hidden = false; }
+  catch (e) { $('cmsg').textContent = e.message; }
+};
+$('cgo').onclick = async () => {
+  $('cmsg').textContent = '';
+  try { await post('/v1/nest/connect', { project_id: $('cp').value, client_id: $('cc').value, client_secret: $('cs').value, pasted: $('cpaste').value });
+    $('cs').value = ''; $('cpaste').value = ''; $('cmsg').textContent = 'Connected. The thermostat appears within five minutes.'; $('cmsg').className = 'dim'; load(); }
+  catch (e) { $('cmsg').className = 'err'; $('cmsg').textContent = e.message; }
+};
 $('go').onclick = load;
 load();
 setInterval(() => { if (!document.hidden && data) load(); }, 60000);

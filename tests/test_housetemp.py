@@ -29,3 +29,21 @@ def test_an_outlier_among_three_or_more_counts_a_quarter() -> None:
 def test_tagged_sensors_weigh_by_their_weight() -> None:
     r = combine([Sample("a", "A", 18.0, weight=1.0), Sample("b", "B", 22.0, weight=2.0)])
     assert r["c"] == 20.7
+
+
+def test_sensors_in_one_room_count_as_one_room():
+    from app.housetemp import Sample, combine
+
+    out = combine([Sample("a", "Lounge 1", 20.0, area="Lounge", floor="Down"), Sample("b", "Lounge 2", 20.0, area="Lounge", floor="Down"),
+                   Sample("c", "Lounge 3", 20.0, area="Lounge", floor="Down"), Sample("d", "Bed", 18.0, area="Bedroom", floor="Up")])  # fmt: skip
+    assert out["c"] == 19.0  # two rooms, not three sensors against one
+    assert {f["floor"]: f["c"] for f in out["floors"]} == {"Down": 20.0, "Up": 18.0}
+    assert len(out["rooms"]) == 2
+
+
+def test_offset_corrects_a_sensor_and_unplaced_sensors_stand_alone():
+    from app.housetemp import Sample, combine
+
+    out = combine([Sample("a", "Warm", 21.0, offset_c=-1.0), Sample("b", "Plain", 19.0)])
+    assert out["c"] == 19.5
+    assert [u["c"] for u in out["used"]] == [20.0, 19.0] and len(out["rooms"]) == 2

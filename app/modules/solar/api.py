@@ -6,6 +6,7 @@ really made (from Home Assistant's long-term statistics) so its accuracy is know
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -19,6 +20,8 @@ from app.auth import require_token
 from app.config import get_settings
 from app.jobs import tracked
 from app.modules.solar import fsolar
+
+log = logging.getLogger("wa.solar")
 
 router = APIRouter(prefix="/v1/solar", tags=["solar"], dependencies=[Depends(require_token)])
 KEY = "solar.settings"
@@ -81,6 +84,20 @@ async def solar(request: Request) -> dict[str, Any]:
     return {**await summary(request.app.state.engine), "planes": st["planes"]}
 
 
+async def _inverter_days(engine: Any, start: Any, end: Any, tz: Any) -> dict[str, float]:
+    """What the panels made each day by the inverter's own counter, when the inverter module is on."""
+    from app.modules import registry
+
+    fn = registry.provider("inverter.daily")
+    if fn is None:
+        return {}
+    try:
+        return dict(await fn(engine, start, end, tz))
+    except Exception:  # optional
+        log.warning("inverter.daily failed", exc_info=True)
+        return {}
+
+
 @router.get("/accuracy")
 async def accuracy(request: Request, days: int = 14) -> dict[str, Any]:
     """Each recent day: the total forecast the evening before, and what the panels made (Home Assistant's
@@ -96,20 +113,33 @@ async def accuracy(request: Request, days: int = 14) -> dict[str, Any]:
             "SELECT day, day_ahead_kwh FROM solar_day WHERE day >= :d AND day < :t ORDER BY day"),
             {"d": today - timedelta(days=days), "t": today})).all()}  # fmt: skip
     out: dict[str, Any] = {"statistic": st["pv_statistic"], "days": []}
+    inv = await _inverter_days(request.app.state.engine, today - timedelta(days=days), today, tz)
+    made: dict[str, float] = {}
     try:
         choices = await hass.energy_statistics(request.app.state.engine)
     except Exception as exc:  # noqa: BLE001 - shown on the page
-        return {**out, "error": f"Home Assistant: {exc}", "forecast_only": kept}
+        if not inv:
+            return {**out, "error": f"Home Assistant: {exc}", "forecast_only": kept}
+        choices = []
     out["choices"] = choices
     stat = st["pv_statistic"] or next((c["id"] for c in choices if any(w in c["id"].lower() for w in ("pv", "solar"))), "")
-    if not stat:
+    if not stat and not inv:
         return {**out, "error": "choose the statistic that is your panels' total output", "forecast_only": kept}
     out["statistic"] = stat
-    start = _day_bounds(today - timedelta(days=days), tz)[0]
-    made: dict[str, float] = {}
-    for at, kwh in await hass.hourly_kwh(request.app.state.engine, stat, start, _day_bounds(today, tz)[0]):
-        k = at.astimezone(tz).date().isoformat()
-        made[k] = made.get(k, 0.0) + kwh
+    if stat:
+        start = _day_bounds(today - timedelta(days=days), tz)[0]
+        try:
+            for at, kwh in await hass.hourly_kwh(request.app.state.engine, stat, start, _day_bounds(today, tz)[0]):
+                k = at.astimezone(tz).date().isoformat()
+                made[k] = made.get(k, 0.0) + kwh
+        except Exception as exc:  # noqa: BLE001 - the inverter may still cover it
+            if not inv:
+                return {**out, "error": f"Home Assistant: {exc}", "forecast_only": kept}
+    filled = [d for d in inv if d not in made]  # days Home Assistant has no figure for: the inverter's own counter
+    for d in filled:
+        made[d] = inv[d]
+    if filled:
+        out["inverter_days"] = len(filled)
     errs = []
     for d in sorted(set(kept) | set(made)):
         f, m = kept.get(d), made.get(d)
@@ -117,6 +147,12 @@ async def accuracy(request: Request, days: int = 14) -> dict[str, Any]:
         if f is not None and m is not None:
             errs.append(abs(f - m))
     out["typical_miss_kwh"] = round(sum(errs) / len(errs), 1) if errs else None
+    if len(made) < max(2, len(kept) // 2):  # most days have a forecast but no reading: say why, instead of a table of dashes
+        first = min(made) if made else None
+        out["note"] = (f"Home Assistant holds readings for {stat or "the panels"} on only {len(made)} of the last {len(kept)} forecast days"
+                       + (f" (the first is {first})" if first else "")
+                       + ". The statistic is probably new, or was renamed or recreated; the comparison fills in as it records. "
+                         "If your panels have a longer-running statistic, choose it below.")  # fmt: skip
     return out
 
 

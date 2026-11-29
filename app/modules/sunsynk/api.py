@@ -25,6 +25,8 @@ from app.modules.sunsynk import cloud
 log = logging.getLogger("wa.sunsynk")
 router = APIRouter(prefix="/v1/sunsynk", tags=["sunsynk"], dependencies=[Depends(require_token)])
 KEYS = ("sunsynk_email", "sunsynk_password")
+SERIAL_KEY = "sunsynk_serial"  # one serial, or several separated by commas (kept with the other keys)
+SERIAL_RE = re.compile(r"[A-Za-z0-9-]{6,24}")
 SETTINGS_KEY = "sunsynk.settings"
 DEFAULTS: dict[str, Any] = {"server": "sunsynk", "serials": [], "mode": "shadow", "max_power_w": 5000}
 COLS = ("pv_w", "grid_w", "battery_w", "load_w", "inverter_w", "soc", "battery_v", "battery_temp_c", "pv_today_kwh",
@@ -40,7 +42,16 @@ def _creds() -> dict[str, str]:
 async def settings(conn: Any) -> dict[str, Any]:
     v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": SETTINGS_KEY})).scalar()
     v = json.loads(v) if isinstance(v, str) else v
-    return {**DEFAULTS, **(v or {})}
+    out = {**DEFAULTS, **(v or {})}
+    keyed = serials_from_key()
+    if keyed:  # the serial lives with the keys; one saved by an older version is only used while the key is empty
+        out["serials"] = keyed
+    return out
+
+
+def serials_from_key() -> list[str]:
+    parts = re.split(r"[,\s;]+", read_secret(SERIAL_KEY) or "")
+    return [x for x in parts if SERIAL_RE.fullmatch(x)][:4]
 
 
 async def latest(conn: Any) -> list[dict[str, Any]]:
@@ -78,27 +89,19 @@ async def state(request: Request) -> dict[str, Any]:
 
 class SettingsIn(BaseModel):
     server: str = "sunsynk"
-    serials: list[str] = Field(default_factory=list, max_length=4)
     mode: str = "shadow"  # shadow: every change is checked and recorded, never sent. act: Send really writes to the inverter
     max_power_w: int = Field(5000, ge=500, le=30000)  # the most a slot's power may be set to (the inverter's rating)
 
 
 @router.put("/settings")
 async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
-    """Which cloud (Sunsynk, or Inteless for a Deye) and the inverter serial number(s), from the Sunsynk app (the
-    inverter's details) or its label."""
+    """Which cloud (Sunsynk, or Inteless for a Deye), the mode and the power limit. The login and the inverter's serial
+    number (the key sunsynk_serial) are on the Keys page."""
     if body.server not in cloud.SERVERS:
         raise HTTPException(422, f"server is one of: {', '.join(cloud.SERVERS)}")
-    serials = []
-    for s in body.serials:
-        s = s.strip()
-        if s:
-            if not re.fullmatch(r"[A-Za-z0-9-]{6,24}", s):
-                raise HTTPException(422, f"{s}: a serial number is letters and digits")
-            serials.append(s)
     if body.mode not in ("shadow", "act"):
         raise HTTPException(422, "mode is shadow or act")
-    st = {"server": body.server, "serials": serials, "mode": body.mode, "max_power_w": body.max_power_w}
+    st = {"server": body.server, "mode": body.mode, "max_power_w": body.max_power_w}
     async with request.app.state.engine.begin() as conn:
         await conn.execute(text(
             "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
@@ -266,7 +269,7 @@ async def sync(engine: Any, client: httpx.AsyncClient | None = None) -> dict[str
     if not all(creds.values()):
         return {"not_set_up": "Sunsynk login not set (Keys page: sunsynk_email, sunsynk_password)"}
     if not st["serials"]:
-        return {"not_set_up": "No inverter serial number yet (Energy → Inverter)"}
+        return {"not_set_up": "No inverter serial number yet (Keys page: sunsynk_serial)"}
     own = client is None
     client = client or httpx.AsyncClient(headers={"User-Agent": "WorldAssistant"})
     got: dict[str, dict[str, Any]] = {}
