@@ -9,7 +9,7 @@ and for the web app in a browser on your tailnet, no token is needed ([security]
 pages themselves hold no data: each one calls these endpoints.
 
 
-**Areas:** [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [discovery](#discovery) · [ecodan](#ecodan) · [energy](#energy) · [energyflow](#energyflow) · [environment](#environment) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
+**Areas:** [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [discovery](#discovery) · [ecodan](#ecodan) · [energy](#energy) · [energyflow](#energyflow) · [environment](#environment) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [rooms](#rooms) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
 
 
 ## airstage
@@ -323,6 +323,7 @@ pages themselves hold no data: each one calls these endpoints.
 | DELETE | `/v1/ha/api` | Forget Api |
 | GET | `/v1/ha/api` | Get Api |
 | PUT | `/v1/ha/api` | Home Assistant's address and a long-lived token (Profile > Security), for live checks in Find my setup. The token is kept in the keys folder, readable only by World Assistant, and never shown again. |
+| POST | `/v1/ha/areas` | Put the air conditioners and the thermostat in the rooms Home Assistant already has, by closest name. A device that already has a room is never moved; a weak or tied match is left and reported. |
 | POST | `/v1/ha/discover` | Read Home Assistant's setup over the saved Samba share, check it, and keep the result (GET /v1/ha/inventory). |
 | GET | `/v1/ha/files/{kind}/{name}` | File |
 | GET | `/v1/ha/inventory` | What the last "Find my setup" found (empty until it has run). |
@@ -402,10 +403,13 @@ pages themselves hold no data: each one calls these endpoints.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/v1/nest` | Each thermostat as it stands, and whether the Google keys are set. |
+| POST | `/v1/nest/command` | Change the thermostat: its mode, the heat target (°C) or Eco. Sent now; the reason is returned if Google refuses. |
 | POST | `/v1/nest/connect` | Finish the one-time setup: trade the pasted code for a refresh token, then keep the four keys. Nothing secret is returned or logged. |
 | POST | `/v1/nest/connect/link` | The Google consent link for these two values (nothing is stored yet). |
 | GET | `/v1/nest/history` | A thermostat's readings over a day/week/month, for charting (room temp, target, humidity, heating on/off). |
+| PUT | `/v1/nest/main` | Flag this thermostat as the one that controls the whole house. |
 | POST | `/v1/nest/refresh` | Read the thermostat now. |
+| GET | `/v1/nest/warmup` | How long the room takes to reach `target` (°C), from this thermostat's own heating history, and when to start to be there by `by` (HH:MM today, or tomorrow if that has passed). |
 
 ## network
 
@@ -556,6 +560,16 @@ pages themselves hold no data: each one calls these endpoints.
 |---|---|---|
 | GET | `/v1/roads/tfl` | Every current or scheduled disruption, unplanned first, worst first. |
 | GET | `/v1/roads/tfl/at` | Disruptions within `radius_m` of a point, nearest first. |
+
+## rooms
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/v1/rooms` | Every room, floor by floor, with its quiet hours and which air conditioners and thermostats are in it. |
+| PUT | `/v1/rooms/control` | Switch radiator valve control on or off. Off by default; on, World Assistant sets each valve in a room that has a target (slowly, in half-degree steps). |
+| POST | `/v1/rooms/sync` | Refresh the rooms from Home Assistant (needs its address and token on the Home Assistant page). |
+| GET | `/v1/rooms/valves` | The radiator valves by room, with what each would be set to. Read-only; control is switched on separately. |
+| PUT | `/v1/rooms/{area_id}` | A room's settings: quiet hours (the plan never starts or changes its air conditioners in them; a unit's own quiet hours win) and its target temperature (for the radiator valves). Both are replaced by what is sent. |
 
 ## settings
 

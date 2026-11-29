@@ -1,26 +1,29 @@
 # Nest thermostat (`nest`)
 
-Your Nest's room temperature, humidity, target and whether it is calling for heat, read through Google's Smart Device Management API and kept — read-only, for the heating picture.
+Your Nest's room temperature, humidity, target and whether it is calling for heat, read through Google's Smart Device Management API and kept; and its mode, heat target and Eco, which you can change here and from Home Assistant.
 
-A one-time Google Device Access setup ($5) mints the four keys for the Keys page. Tracking only, no control
+A one-time Google Device Access setup ($5) mints the four keys for the Keys page. Changes go straight to the thermostat
 
 | | |
 |---|---|
 | Role | Source: fetches from outside |
 | Reads | the Nest thermostat (Google Smart Device Management API) |
-| Gives | Home Assistant: room temperature, humidity, target and a heating binary sensor |
+| Gives | Home Assistant: the thermostat as a climate entity, with room temperature, humidity, target and a heating binary sensor |
+| **Controls** | the Nest thermostat: its mode, heat target and Eco (from the page or Home Assistant) |
 | Keys | `nest_project_id`, `nest_client_id`, `nest_client_secret`, `nest_refresh_token` |
 | Endpoints | `/v1/nest`, `/nest` |
 | Scheduled jobs | `nest_sync` |
 | Assistant tools | `nest_status` |
-| Plugs into | `assistant.tools` |
+| Plugs into | `assistant.tools`, `startup`, `shutdown`, `ha.entities`, `ha.resend`, `ha.devices`, `heating.controller` |
 
 ## Files
 
 - `__init__.py`: Nest thermostat, read-only, through Google's Smart Device Management API.
 - `api.py`: The Nest thermostat (/v1/nest, the In the home → Heating tab): room temperature, humidity, the target, the mode and whether it is calling for heat, read...
-- `page.py`: The Nest page (/nest, In the home → Heating): each thermostat's room temperature, target, humidity, mode and whether it is calling for heat, with a history...
+- `ha.py`: The Nest in Home Assistant, over MQTT, as a climate entity (climate.wa_nest_<device>): the mode (heat, off, and cool or heat/cool when the thermostat has...
+- `page.py`: The Nest page (/nest, In the home → Heating): each thermostat's room temperature, target, humidity, mode and whether it is calling for heat, with controls...
 - `sdm.py`: Google Smart Device Management (SDM): reading a Nest thermostat.
 - `tools.py`: The assistant's tool for this module, served over MCP (/mcp) and to Siri (/v1/ask).
+- `warmup.py`: How long the house takes to warm: learned from the Nest's own history (every reading says whether it was heating), not from a figure Google gives (it...
 
 _Written by `scripts/module-readmes.py` from the module's declaration (app/modules/builtin.py) and its files; run it after changing either._

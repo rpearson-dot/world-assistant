@@ -244,3 +244,12 @@ async def resend(engine: Any) -> None:
     async with engine.connect() as conn:
         us, last = await api.units(conn), await api.latest(conn)
     await publish(engine, us, {k: v["state"] for k, v in last.items() if v.get("state")})
+
+
+async def devices(engine: Any) -> list[dict[str, str]]:
+    """Each unit's Home Assistant device, to be put in the room its name matches (`ha.devices`)."""
+    from app.modules.airstage import api
+
+    async with engine.connect() as conn:
+        us = await api.units(conn)
+    return [{"identifier": f"world_assistant_aircon_{u['id']}", "name": u["name"]} for u in us]

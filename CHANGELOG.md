@@ -4,6 +4,43 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-11-29
+
+### Added
+
+- **One Climate page.** Heating, the heat pump and air conditioning are now sections of a single Climate page, each
+  showing its state in its title and opening and closing as you like (what is open is remembered). Their own pages still
+  work, and open on their own from each section.
+- **Nest control.** The Heating page can now change the thermostat: its mode, the heat target and Eco. Changes go
+  straight to the thermostat (no shadow stage) and every one is logged with Google's reply. Eco is turned off first
+  when a target or mode needs it, because Google refuses those while Eco is on. The page lists what the thermostat can
+  do (modes, Eco, fan) and what Google does not offer (its schedule and Home/Away; Eco is the nearest thing).
+- **Which thermostat controls the whole house.** A tick on the Heating page flags it (the only thermostat is the
+  main one by default). Other modules read it through a new `heating.controller` service (its temperature, target,
+  mode, Eco and whether it is heating), so the planner and heat pump can work from the thermostat that is in charge.
+- **Put devices in their rooms.** A button on the Home Assistant tab puts each air conditioner and the Nest in the
+  Home Assistant room whose name is closest to theirs (a misspelling or a missing apostrophe still matches). A device
+  that already has a room is never moved, and a weak or tied match is left and reported. Needs the Home Assistant
+  address and token.
+- **Rooms.** A new Rooms page under In the home copies Home Assistant's floors and rooms into World Assistant and shows
+  which air conditioners and thermostats are in each. Each room can have quiet hours (a start and an end time); an air
+  conditioner without quiet hours of its own uses its room's, so the plan never starts or changes it then. Home
+  Assistant stays the source of truth for the rooms: the copy is refreshed from it and never written back. "Put devices
+  in their rooms" refreshes it too.
+- **Radiator valves, prepared.** Thermostatic valves in Home Assistant (climate entities other than World
+  Assistant's own) are found with their room and battery. Each room can have a target temperature, and an on/off switch
+  on the Rooms page lets World Assistant set the valves: coarsely (opened two degrees when the room is more than half a
+  degree below target, eased off when above, otherwise at the target), at most hourly, judged by the room's own sensors,
+  because a heat pump system is slow and steady. Radiators ignore quiet hours. Low valve batteries are reported weekly
+  through ntfy. Each room's temperature, target and valve state are recorded every ten minutes so each room's behaviour
+  can be learned later.
+- **Time to temperature.** Google gives no such figure, so it is learned from the thermostat's own heating history
+  (median rise per hour over 45 days of heating runs, once three runs exist): "about N minutes to reach 21 °C" and,
+  given a time, when to start.
+- **The Nest in Home Assistant as a climate** (`climate.wa_nest_<device>`): mode, target, an Eco preset, heating
+  or idle, room temperature and humidity, on the same device as the existing sensors. Changes made in Home Assistant
+  are sent to the thermostat. It is checked by Find my setup and can be sent again from the Home Assistant tab.
+
 ## [0.80.1] - 2026-11-29
 
 ### Added

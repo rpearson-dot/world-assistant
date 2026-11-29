@@ -1,4 +1,4 @@
-"""In the home (/home): the hub for the house, in two areas — Climate control (the thermostat, the heat pump and the
+"""In the home (/home): the hub for the house, in areas — Climate control (the thermostat, the heat pump and the
 air conditioning) and Networking (the devices, Pi-hole and the UniFi gateway). Each card links to its area and shows a
 one-line state. Holds no data; it reads each area's API and builds nothing from it but counts."""
 
@@ -62,6 +62,12 @@ async function load() {
     box.append(card('/climate', 'Climate control', bits.length ? (t && t.hvac === 'HEATING' ? 'Heating' : (running.length ? 'Cooling / on' : 'Idle')) : 'Set up',
       bits.length ? bits.join(' · ') : 'Thermostat, heat pump and air conditioning', anyOn));
   } catch (e) { box.append(card('/climate', 'Climate control', '–', 'Thermostat, heat pump and air conditioning')); }
+  // Rooms
+  try {
+    const rr = (await get('/v1/rooms')).rooms || [], quiet = rr.filter(x => x.present && x.quiet && x.quiet.length).length;
+    box.append(card('/rooms', 'Rooms', rr.length ? rr.length + ' rooms' : 'Set up',
+      rr.length ? (quiet ? quiet + ' with quiet hours' : 'No quiet hours set') : 'Rooms from Home Assistant, with quiet hours', rr.length > 0));
+  } catch (e) { box.append(card('/rooms', 'Rooms', '–', 'Rooms from Home Assistant, with quiet hours')); }
   // Networking
   try {
     const net = await get('/v1/network/devices'), devs = net.devices || [];

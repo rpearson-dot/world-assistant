@@ -724,6 +724,23 @@ async def resend(request: Request) -> dict[str, Any]:
     return {"sent": sent}
 
 
+@router.post("/areas")
+async def areas(request: Request) -> dict[str, Any]:
+    """Put the air conditioners and the thermostat in the rooms Home Assistant already has, by closest name. A device
+    that already has a room is never moved; a weak or tied match is left and reported."""
+    from app import ha_areas
+    from app.ha_stats import HassError
+
+    try:
+        return {"devices": await ha_areas.place(request.app.state.engine)}
+    except HassError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - no token saved, or Home Assistant not reachable
+        raise HTTPException(
+            409, f"Needs Home Assistant's address and token (Live checks below): {exc}"[:200]
+        ) from exc
+
+
 async def provided_ids(request: Request) -> set[str] | None:
     """The unique ids of every sensor and image the last publish sent (None until one has been recorded)."""
     from app.ha_publish import published_keys

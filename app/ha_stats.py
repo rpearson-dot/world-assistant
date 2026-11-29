@@ -189,3 +189,32 @@ async def sensor_status(engine: Any, entities: list[str]) -> dict[str, dict[str,
             "battery": b and {"entity": b.entity, "level": b.level, "low": b.low},
         }
     return out
+
+
+async def radiators(engine: Any) -> dict[str, Any]:
+    """The radiator valves in Home Assistant (its climate entities other than World Assistant's own), with their room,
+    and each room's temperature sensors, for deciding what the valves should do."""
+    from app import radiators as R
+
+    url, token = await access(engine)
+    got = await live_states(url, token)
+    if "error" in got:
+        raise HassError(got["error"])
+    ents, devs, areas = await _ask(url, token, [{"type": "config/entity_registry/list"}, {"type": "config/device_registry/list"},
+                                                {"type": "config/area_registry/list"}])  # fmt: skip
+    try:
+        (floors,) = await _ask(url, token, [{"type": "config/floor_registry/list"}])
+    except HassError:
+        floors = []
+    valves = R.valves_from(got["states"], ents or [], devs or [], areas or [], floors or [])
+    sensors = temperature_sensors_from(
+        got["states"], ents or [], devs or [], areas or [], floors or []
+    )
+    return {"valves": valves, "sensors": sensors}
+
+
+async def set_target(engine: Any, entity_id: str, c: float) -> None:
+    """Set a climate entity's target temperature (a Home Assistant service call)."""
+    url, token = await access(engine)
+    await _ask(url, token, [{"type": "call_service", "domain": "climate", "service": "set_temperature",
+                             "target": {"entity_id": entity_id}, "service_data": {"temperature": c}}])  # fmt: skip

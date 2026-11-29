@@ -264,6 +264,7 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
   <div class="row"><button id="disc" class="primary" type="button">Find my setup</button><span id="discmsg" class="dim"></span></div>
   <ul id="checks" class="checks-list"></ul>
   <div class="row" id="resendbox" hidden><button id="resendgo" type="button">Send again</button><span id="resendmsg" class="dim"></span></div>
+  <div class="row" id="areabox"><button id="areago" type="button">Put devices in their rooms</button><span id="areamsg" class="dim"></span></div>
   <div class="row" id="leftbox" hidden><button id="leftgo" type="button">Remove leftovers</button><span id="leftmsg" class="dim"></span></div>
   <details id="discmore"><summary>What was found</summary><div id="found" class="dim"></div></details>
   <div id="zonebox" hidden><h3>Zones and places</h3>
@@ -634,6 +635,15 @@ $('copylove').onclick = () => copyText($('lovelace').textContent).then(() => $('
 
 $('go').onclick = load;
 $('base').oninput = () => { baseTyped = true; secrets(); };
+$('areago').onclick = async () => {
+  $('areamsg').textContent = 'Working...';
+  try {
+    const rr = await fetch('/v1/ha/areas', { method: 'POST', headers: hdr() }), r = await rr.json();
+    if (!rr.ok) throw new Error(r.detail || rr.status);
+    const say = d => d.name + ': ' + (d.status === 'set' ? 'now in ' + d.area : d.status === 'has area' ? 'already has a room' : d.status === 'left' ? 'left (' + d.why + ')' : d.status);
+    $('areamsg').textContent = r.devices.length ? r.devices.map(say).join('; ') : 'Nothing to place.';
+  } catch (e) { $('areamsg').textContent = e.message; }
+};
 $('resendgo').onclick = async () => {
   $('resendmsg').textContent = 'Sending…';
   try { const r = await fetch('/v1/ha/resend', { method: 'POST', headers: hdr() }), d = await r.json();

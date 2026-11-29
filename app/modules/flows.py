@@ -149,7 +149,20 @@ FLOWS: dict[str, dict[str, Any]] = {
     "nest": {
         "role": "source",
         "reads": ("the Nest thermostat (Google Smart Device Management API)",),
-        "gives": (f"{HA}: room temperature, humidity, target and a heating binary sensor",),
+        "gives": (
+            f"{HA}: the thermostat as a climate entity, with room temperature, humidity, target and a heating binary sensor",
+        ),
+        "controls": (
+            "the Nest thermostat: its mode, heat target and Eco (from the page or Home Assistant)",
+        ),
+    },
+    "rooms": {
+        "role": "processor",
+        "reads": (f"{HA}: floors, rooms, devices, room temperature sensors and radiator valves",),
+        "gives": ("notifications: radiator valve batteries",),
+        "controls": (
+            "the radiator valves in Home Assistant: their target temperature, a couple of degrees at a time and at most hourly (an on/off switch on the Rooms page)",
+        ),
     },
     "ecodan": {
         "role": "source",

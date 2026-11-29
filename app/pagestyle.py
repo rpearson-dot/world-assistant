@@ -163,16 +163,17 @@ SECTIONS = {"shopping": (("shopping", "/shopping", "List"), ("wishlist", "/wishl
             "environment": (("environment", "/environment", "Air"), ("pollen", "/pollen", "Pollen"),
                             ("floods", "/environment/floods", "Floods and rivers"), ("env-tides", "/environment/tides", "Tides"),
                             ("env-overflows", "/environment/overflows", "Overflows")),
-            # Two areas of "In the home", each its own page with the related modules as tabs (seeded here in the order
+            # Areas of "In the home", each its own page with the related modules as tabs (seeded here in the order
             # they should read; a tab whose module is off is dropped by _subnav. Their top-bar entry stays "In the home"
             # through PARENT below).
             "climate": (("climate", "/climate", "Overview"), ("nest", "/nest", "Heating"),
                         ("ecodan", "/ecodan", "Heat pump"), ("aircon", "/aircon", "Air conditioning")),
             "networking": (("networking", "/networking", "Overview"), ("network", "/network", "Devices"),
                            ("pihole", "/pihole", "Pi-hole"), ("unifi", "/unifi", "Ubiquiti"),
-                           ("discovery", "/discovery", "Discovery"))}  # fmt: skip
+                           ("discovery", "/discovery", "Discovery")),
+            "rooms": (("rooms", "/rooms", "Rooms"),)}  # fmt: skip
 # A section that is a sub-area of a menu page: its pages keep that page lit in the top bar.
-PARENT = {"climate": "home", "networking": "home"}
+PARENT = {"climate": "home", "networking": "home", "rooms": "home"}
 # The tabs a module declares (Module.tabs) join their section; a section that had none starts with its menu page,
 # whose label becomes the first tab ("Tracker" for the buses).
 _FIRST = {"bus": "Tracker", "home": "Overview", "logs": "Overview"}
@@ -211,8 +212,25 @@ def _switched_on(pid: str) -> bool:
         return True
 
 
+# Sections whose pages are folded into one page (Climate): they keep the top bar lit but show no tabs of their own.
+NO_TABS = {"climate"}
+
+# What a page shows when another page embeds it (?embed=1): no menu and no title, and it tells the page around it how tall
+# it is, so the Climate page can show several pages as sections.
+EMBED = (
+    "<style>.appbar,.sheet,nav.subtabs,main>h1{display:none!important}body.app{padding-top:0!important}"
+    "main{padding-top:0!important;margin-top:0!important}</style>"
+    "<script>(function(){function h(){try{parent.postMessage({wa_h:document.documentElement.offsetHeight,"
+    "p:location.pathname},location.origin)}catch(e){}}"
+    "addEventListener('load',h);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body);"
+    "setInterval(h,1500)})()</script>"
+)
+
+
 def _subnav(here: str) -> str:
     sec = SECTION_OF.get(here)
+    if sec in NO_TABS:
+        return ""
     parts = [
         p for p in SECTIONS.get(sec or "", ()) if p[0] == sec or p[0] == here or _switched_on(p[0])
     ]
@@ -284,6 +302,8 @@ def themed(page: str, here: str, request: HTTPConnection | None = None) -> str:
     ) + _subnav(here)
     if request is not None and page_without_token(request):
         nav += PAGE_SNIPPET
+    if request is not None and request.query_params.get("embed") == "1":
+        nav = EMBED
     page = page.replace("</head>", HEAD + "</head>", 1).replace("<body>", '<body class="app">', 1)
     page = page.replace(
         'content="width=device-width, initial-scale=1"',
