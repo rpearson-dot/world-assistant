@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.80.0] - 2026-11-29
+
 ### Added
 
 - **A new Planner page.** Gauges for the house battery, the car (with its target), hot water, the house temperature and
