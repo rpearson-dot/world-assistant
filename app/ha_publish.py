@@ -452,6 +452,38 @@ def food_device(data: dict[str, Any]) -> Device:
     ])  # fmt: skip
 
 
+def home_device(house: dict[str, Any] | None, charging: dict[str, Any] | None, loads: dict[str, Any] | None) -> Device:
+    """What World Assistant works out about the house, for dashboards. Read-only: nothing here changes a setting. The
+    whole-house temperature and each floor's, the car charging decision, and each flexible load's share of the power."""
+    sensors: list[Sensor] = []
+    if house:
+        sensors.append(Sensor("house_temperature", "House temperature", house.get("c"), icon="mdi:home-thermometer", unit="°C",
+                              device_class="temperature", state_class="measurement",
+                              attributes={"why": house.get("why"), "sensors_used": len(house.get("used") or []),
+                                          "left_out": house.get("left_out") or [], "rooms": house.get("rooms") or []}))  # fmt: skip
+        for f in house.get("floors") or []:
+            sensors.append(Sensor(f"floor_{slug(f['floor'])}", f"{f['floor']} temperature", f.get("c"), icon="mdi:thermometer",
+                                  unit="°C", device_class="temperature", state_class="measurement",
+                                  attributes={"rooms": f.get("rooms")}))  # fmt: skip
+    latest = (charging or {}).get("latest")
+    if latest:
+        sensors.append(Sensor("car_charging_plan", "Car charging decision", latest.get("plan"), icon="mdi:ev-station",
+                              attributes={"why": latest.get("why"), "home_assistant_plan": latest.get("ha_plan"),
+                                          "at": latest.get("at"), "acting": (charging or {}).get("act")}))  # fmt: skip
+    if loads:
+        sensors.append(Sensor("planned_load_kw", "Planned flexible load", loads.get("total_kw"), icon="mdi:flash", unit="kW",
+                              device_class="power", state_class="measurement",
+                              attributes={"window": loads.get("window"), "extra_kw": loads.get("extra_kw"), "cap_kw": loads.get("cap_kw")}))  # fmt: skip
+        for ld in loads.get("loads") or []:
+            sensors.append(Sensor(f"share_{slug(ld['id'])}", f"{ld['name']} share", ld.get("kw"), icon="mdi:flash", unit="kW",
+                                  device_class="power", state_class="measurement",
+                                  attributes={"wants_kw": ld.get("wants_kw"), "reason": ld.get("reason"), "why": ld.get("why"),
+                                              "quiet": ld.get("quiet"), "enabled": ld.get("enabled")}))  # fmt: skip
+    if not sensors:
+        raise ValueError("nothing to say about the house yet")
+    return Device("home", "World Assistant home", sensors)
+
+
 def vehicle_checks_device(data: dict[str, Any]) -> Device:
     """Each vehicle's MOT and tax due dates (as days left), with warnings."""
     vs = data.get("vehicles") or []
@@ -640,7 +672,16 @@ async def collect(c: httpx.AsyncClient) -> list[Device]:
     async def vehicle_checks() -> Device:
         return vehicle_checks_device(await _get(c, "/v1/vehicle-checks"))
 
-    for name, build in (("environment", environment), ("wishlist", wishlist), ("outdoors", outdoors), ("food", food), ("vehicle_checks", vehicle_checks), ("ev", ev), ("trips", trips), ("energy", energy), ("power", power), ("pollen", pollen), ("fuel", fuel), ("trains", trains), ("roads", roads), ("events", events), ("bus", bus)):
+    async def home() -> Device:
+        async def part(path: str, **params: Any) -> dict[str, Any] | None:
+            try:  # each part is optional: a module that is off just leaves its sensors out
+                return await _get(c, path, **params)
+            except (httpx.HTTPError, ValueError):
+                return None
+
+        return home_device(await part("/v1/ecodan/house"), await part("/v1/planner/charging", days=1), await part("/v1/planner/loads"))
+
+    for name, build in (("home", home), ("environment", environment), ("wishlist", wishlist), ("outdoors", outdoors), ("food", food), ("vehicle_checks", vehicle_checks), ("ev", ev), ("trips", trips), ("energy", energy), ("power", power), ("pollen", pollen), ("fuel", fuel), ("trains", trains), ("roads", roads), ("events", events), ("bus", bus)):
         await attempt(name, build)
     return devices
 

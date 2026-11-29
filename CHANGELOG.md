@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+
+- **A read-only "World Assistant home" device in Home Assistant.** For dashboards: the whole-house temperature and each
+  floor's, the car charging decision with its reason, the total planned flexible load and each load's share of the
+  power. Nothing in it changes a setting.
+
 ## [0.79.1] - 2026-11-29
 
 ### Added
