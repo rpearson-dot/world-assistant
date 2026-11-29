@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 - Solar → "How far off it has been": when Home Assistant has readings for only a few of the forecast days (a new or renamed
   statistic), the page now says so, with how many days it has and from when, instead of a table of dashes.
+### Added
+
+- **Connect Nest from its page.** Enter the Device Access project ID and the OAuth client ID and secret, open the Google
+  link WA makes, allow access, then paste back the google.com address you land on. WA trades the code for the refresh
+  token and keeps all four keys, so nothing is copied by hand. The page reminds you to put the consent screen "In
+  production" (in Testing, Google ends the connection after 7 days).
 
 ## [0.79.0] - 2026-11-29
 

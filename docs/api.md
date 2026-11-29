@@ -398,6 +398,8 @@ pages themselves hold no data: each one calls these endpoints.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/v1/nest` | Each thermostat as it stands, and whether the Google keys are set. |
+| POST | `/v1/nest/connect` | Finish the one-time setup: trade the pasted code for a refresh token, then keep the four keys. Nothing secret is returned or logged. |
+| POST | `/v1/nest/connect/link` | The Google consent link for these two values (nothing is stored yet). |
 | GET | `/v1/nest/history` | A thermostat's readings over a day/week/month, for charting (room temp, target, humidity, heating on/off). |
 | POST | `/v1/nest/refresh` | Read the thermostat now. |
 
