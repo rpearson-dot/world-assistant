@@ -26,7 +26,14 @@ router = APIRouter(prefix="/v1/setup", tags=["status"], dependencies=[Depends(re
 
 # States, best first: ready (working), limited (works, better with a key), waiting (set up, no run yet),
 # off (turned off here), missing (needs a key or a step), failing (set up, but the last run failed).
-READY, LIMITED, WAITING, OFF, MISSING, FAILING = "ready", "limited", "waiting", "off", "missing", "failing"
+READY, LIMITED, WAITING, OFF, MISSING, FAILING = (
+    "ready",
+    "limited",
+    "waiting",
+    "off",
+    "missing",
+    "failing",
+)
 
 
 # A data source on this list is a module (app/modules). The row for each comes from its declaration.
@@ -66,7 +73,9 @@ def judge(src: Source, s: Settings, runs: dict[str, dict[str, Any]]) -> dict[str
                            "link": src.link, "note": src.note, "missing_keys": missing,
                            "keys": list(src.keys) + list(src.more_keys), "any_key": src.any_key, "key_optional": src.key_optional}  # fmt: skip
     mine = [runs[j] for j in src.jobs if j in runs]
-    last_ok = max((r["finished_at"] for r in mine if r["status"] == "ok" and r["finished_at"]), default=None)
+    last_ok = max(
+        (r["finished_at"] for r in mine if r["status"] == "ok" and r["finished_at"]), default=None
+    )
     out["last_ok"] = last_ok.isoformat() if isinstance(last_ok, datetime) else last_ok
     if src.switch and not getattr(s, src.switch, True):
         out["state"] = OFF
@@ -75,7 +84,11 @@ def judge(src: Source, s: Settings, runs: dict[str, dict[str, Any]]) -> dict[str
         out["state"] = MISSING
         return out
     latest = max(mine, key=lambda r: r["started_at"], default=None)
-    waiting_for = (latest.get("result") or {}).get("not_set_up") if latest and isinstance(latest.get("result"), dict) else None
+    waiting_for = (
+        (latest.get("result") or {}).get("not_set_up")
+        if latest and isinstance(latest.get("result"), dict)
+        else None
+    )
     if latest and latest["status"] == "error":
         out["state"], out["error"] = FAILING, (latest.get("error") or "")[:300]
     elif waiting_for:  # it runs, but there is nothing to do until something is set up
@@ -89,7 +102,9 @@ def judge(src: Source, s: Settings, runs: dict[str, dict[str, Any]]) -> dict[str
     return out
 
 
-def home_assistant(s: Settings, last: dict[str, Any] | None, conf: MqttConf | None = None) -> dict[str, Any]:
+def home_assistant(
+    s: Settings, last: dict[str, Any] | None, conf: MqttConf | None = None
+) -> dict[str, Any]:
     conf = conf or from_env(s)
     out: dict[str, Any] = {"id": "ha", "name": "Home Assistant (MQTT)", "link": "/settings#mqtt",
                            "unlocks": "Sensors and ready-made dashboards in Home Assistant",
@@ -99,10 +114,14 @@ def home_assistant(s: Settings, last: dict[str, Any] | None, conf: MqttConf | No
         out["note"] = "No broker set: add it under Settings > MQTT."
     elif not last:
         out["state"] = WAITING
-        out["note"] = f"Publishing to {conf.host}:{conf.port}" + (" (encrypted)." if conf.tls else ".")
+        out["note"] = f"Publishing to {conf.host}:{conf.port}" + (
+            " (encrypted)." if conf.tls else "."
+        )
     elif last.get("ok"):
         out["state"], out["last_ok"] = READY, last.get("at")
-        out["note"] = f"{last.get('sensors', 0)} sensors on {conf.host}:{conf.port}" + (", encrypted." if conf.tls else ".")
+        out["note"] = f"{last.get('sensors', 0)} sensors on {conf.host}:{conf.port}" + (
+            ", encrypted." if conf.tls else "."
+        )
     else:
         out["state"], out["error"] = FAILING, last.get("error") or "could not reach the broker"
     return out
@@ -127,7 +146,11 @@ async def checklist(request: Request) -> dict[str, Any]:
         rows = (await conn.execute(text(
             "SELECT DISTINCT ON (job) job, started_at, finished_at, status, error, result FROM job_run "
             "ORDER BY job, started_at DESC"))).mappings().all()  # fmt: skip
-        home = (await conn.execute(text("SELECT count(*) FROM place WHERE kind = 'home' OR id = 'home'"))).scalar_one()
+        home = (
+            await conn.execute(
+                text("SELECT count(*) FROM place WHERE kind = 'home' OR id = 'home'")
+            )
+        ).scalar_one()
     runs = {r["job"]: dict(r) for r in rows}
     try:
         raw = await request.app.state.redis.get(HA_LAST_KEY)
@@ -143,7 +166,11 @@ async def checklist(request: Request) -> dict[str, Any]:
     def row(x: Source) -> dict[str, Any]:
         r = judge(x, s, runs)
         r["module"], r["enabled"], r["category"] = True, x.id in on, x.category
-        r["page"] = x.link if x.link.startswith("/") else next((p for p in x.prefixes if not p.startswith("/v1")), None)
+        r["page"] = (
+            x.link
+            if x.link.startswith("/")
+            else next((p for p in x.prefixes if not p.startswith("/v1")), None)
+        )
         r["needed_by"] = [m.name for m in mods if m.id in on and x.id in m.needs]
         r["flow"] = flow(x)
         if not r["enabled"]:
@@ -162,7 +189,13 @@ async def checklist(request: Request) -> dict[str, Any]:
     ]  # fmt: skip
     from app.modules.model import CATEGORIES
 
-    return {"local": is_local(request, request.method), "you": you, "keys": keyed, "free": free, "categories": CATEGORIES}
+    return {
+        "local": is_local(request, request.method),
+        "you": you,
+        "keys": keyed,
+        "free": free,
+        "categories": CATEGORIES,
+    }
 
 
 @router.get("")

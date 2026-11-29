@@ -52,7 +52,9 @@ async def _json(client: httpx.AsyncClient, url: str, params: dict[str, Any] | No
     if hit and time.monotonic() - hit[0] < CACHE_S:
         return hit[1]
     try:
-        r = await client.get(url, params=params, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+        r = await client.get(
+            url, params=params, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
+        )
     except httpx.HTTPError as exc:
         raise EnvError(f"{_host(url)} did not answer ({type(exc).__name__})") from exc
     if r.status_code >= 400:
@@ -71,7 +73,10 @@ def _host(url: str) -> str:
 
 def km_between(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     p1, p2 = math.radians(lat1), math.radians(lat2)
-    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    a = (
+        math.sin((p2 - p1) / 2) ** 2
+        + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    )
     return 6371.0 * 2 * math.asin(min(1.0, math.sqrt(a)))
 
 
@@ -120,7 +125,9 @@ def daqi(pollutant: str, value: float) -> int:
 
 
 def daqi_band(index: int) -> str:
-    return "Low" if index <= 3 else "Moderate" if index <= 6 else "High" if index <= 9 else "Very high"
+    return (
+        "Low" if index <= 3 else "Moderate" if index <= 6 else "High" if index <= 9 else "Very high"
+    )
 
 
 def pollutant_of(label: str) -> str | None:
@@ -133,7 +140,11 @@ def pollutant_of(label: str) -> str | None:
         return "o3"
     if "2.5" in s or "pm25" in s:
         return "pm25"
-    if re.search(r"pm\s*10\b", s) or re.search(r"<\s*10\s*µ?m", s) or "particulate matter < 10" in s:
+    if (
+        re.search(r"pm\s*10\b", s)
+        or re.search(r"<\s*10\s*µ?m", s)
+        or "particulate matter < 10" in s
+    ):
         return "pm10"
     return None
 
@@ -194,26 +205,52 @@ async def air_near(client: httpx.AsyncClient, lat: float, lon: float, km: float 
         pt = station_point(f)
         sid = (f.get("properties") or {}).get("id")
         if pt and sid is not None:
-            placed.append((km_between(lat, lon, *pt), str(sid), (f.get("properties") or {}).get("label") or str(sid), pt))
+            placed.append(
+                (
+                    km_between(lat, lon, *pt),
+                    str(sid),
+                    (f.get("properties") or {}).get("label") or str(sid),
+                    pt,
+                )
+            )
     placed.sort()  # nearest first; no arbitrary radius — the closest stations are used however far they are, and each
-    nearest_km = round(placed[0][0], 1) if placed else None  # reading carries its own station_km so the distance shows
+    nearest_km = (
+        round(placed[0][0], 1) if placed else None
+    )  # reading carries its own station_km so the distance shows
     readings: dict[str, dict[str, Any]] = {}
     for dist, sid, label, pt in placed[:10]:
         if len(readings) == len(POLLUTANTS):
             break
         series = await _json(client, f"{UKAIR}/timeseries", {"station": sid, "expanded": "true"})
         for ts in series if isinstance(series, list) else []:
-            label_ = ((ts.get("parameters") or {}).get("phenomenon") or {}).get("label") or ts.get("label") or ""
+            label_ = (
+                ((ts.get("parameters") or {}).get("phenomenon") or {}).get("label")
+                or ts.get("label")
+                or ""
+            )
             p = pollutant_of(label_)
             last = ts.get("lastValue") or {}
             when, value = _when(last.get("timestamp")), _num(last.get("value"))
-            if not p or p in readings or when is None or value is None or now - when > timedelta(hours=6):
+            if (
+                not p
+                or p in readings
+                or when is None
+                or value is None
+                or now - when > timedelta(hours=6)
+            ):
                 continue
             mean = value
             if MEAN_HOURS[p] > 1:
                 span = f"PT{MEAN_HOURS[p]}H/{now.strftime('%Y-%m-%dT%H:%M:%SZ')}"
-                vals = _values(await _json(client, f"{UKAIR}/timeseries/{ts['id']}/getData", {"timespan": span}), str(ts["id"]))
-                if len(vals) >= max(1, MEAN_HOURS[p] * 3 // 4):  # Defra wants 75% of the hours for a mean
+                vals = _values(
+                    await _json(
+                        client, f"{UKAIR}/timeseries/{ts['id']}/getData", {"timespan": span}
+                    ),
+                    str(ts["id"]),
+                )
+                if len(vals) >= max(
+                    1, MEAN_HOURS[p] * 3 // 4
+                ):  # Defra wants 75% of the hours for a mean
                     mean = sum(v for _, v in vals) / len(vals)
             readings[p] = {
                 "pollutant": POLLUTANTS[p], "value": round(value, 1), "mean": round(mean, 1), "mean_hours": MEAN_HOURS[p],
@@ -221,8 +258,11 @@ async def air_near(client: httpx.AsyncClient, lat: float, lon: float, km: float 
                 "station": label, "station_km": round(dist, 1), "station_lat": pt[0], "station_lon": pt[1],
             }  # fmt: skip
     if not readings:
-        note = (f"the nearest station is {nearest_km:g} km away and has no reading from the last six hours"
-                if nearest_km is not None else "no station has reported a reading in the last six hours")
+        note = (
+            f"the nearest station is {nearest_km:g} km away and has no reading from the last six hours"
+            if nearest_km is not None
+            else "no station has reported a reading in the last six hours"
+        )
         return {"index": None, "band": None, "readings": {}, "nearest_km": nearest_km, "source": UKAIR_ATTRIBUTION,
                 "note": note}  # fmt: skip
     top = max(readings.values(), key=lambda r: r["index"])
@@ -237,8 +277,12 @@ def _https(url: str) -> str:
     return url.replace("http://", "https://", 1)
 
 
-async def _stations(client: httpx.AsyncClient, lat: float, lon: float, km: float, **filters: str) -> list[dict[str, Any]]:
-    data = await _json(client, f"{EA}/id/stations", {"lat": lat, "long": lon, "dist": km, "_limit": 50, **filters})
+async def _stations(
+    client: httpx.AsyncClient, lat: float, lon: float, km: float, **filters: str
+) -> list[dict[str, Any]]:
+    data = await _json(
+        client, f"{EA}/id/stations", {"lat": lat, "long": lon, "dist": km, "_limit": 50, **filters}
+    )
     out = []
     for s in (data or {}).get("items") or []:
         slat, slon = _num(s.get("lat")), _num(s.get("long"))
@@ -259,8 +303,14 @@ def _measures(station: dict[str, Any]) -> list[dict[str, Any]]:
     return m if isinstance(m, list) else [m] if isinstance(m, dict) else []
 
 
-async def _recent(client: httpx.AsyncClient, measure: str, since: datetime) -> list[tuple[datetime, float]]:
-    data = await _json(client, _https(measure) + "/readings", {"since": since.strftime("%Y-%m-%dT%H:%M:%SZ"), "_sorted": "", "_limit": 500})
+async def _recent(
+    client: httpx.AsyncClient, measure: str, since: datetime
+) -> list[tuple[datetime, float]]:
+    data = await _json(
+        client,
+        _https(measure) + "/readings",
+        {"since": since.strftime("%Y-%m-%dT%H:%M:%SZ"), "_sorted": "", "_limit": 500},
+    )
     out = []
     for r in (data or {}).get("items") or []:
         t, v = _when(r.get("dateTime")), _num(r.get("value"))
@@ -346,7 +396,9 @@ async def nrfa_stations(client: httpx.AsyncClient) -> list[dict[str, Any]]:
     return out
 
 
-def nrfa_match(stations: list[dict[str, Any]], ref: str, lat: float, lon: float, river: str | None) -> dict[str, Any] | None:
+def nrfa_match(
+    stations: list[dict[str, Any]], ref: str, lat: float, lon: float, river: str | None
+) -> dict[str, Any] | None:
     """The NRFA station for an EA flow gauge: the same station reference, else the nearest within 2 km (on the same
     river, when both say)."""
     ref = (ref or "").upper()
@@ -358,7 +410,12 @@ def nrfa_match(stations: list[dict[str, Any]], ref: str, lat: float, lon: float,
         d = km_between(lat, lon, s["lat"], s["lon"])
         if d > 2:
             continue
-        if river and s.get("river") and river.split()[0].lower() not in str(s["river"]).lower() and str(s["river"]).split()[0].lower() not in river.lower():
+        if (
+            river
+            and s.get("river")
+            and river.split()[0].lower() not in str(s["river"]).lower()
+            and str(s["river"]).split()[0].lower() not in river.lower()
+        ):
             continue
         if best is None or d < best[0]:
             best = (d, s)
@@ -404,7 +461,13 @@ async def flows_near(client: httpx.AsyncClient, lat: float, lon: float, km: floa
         value, when = _num(latest.get("value")), _when(latest.get("dateTime"))
         rec = await _recent(client, m["@id"], now - timedelta(hours=3)) if m.get("@id") else []
         river = d.get("riverName") or s.get("riverName")
-        st = nrfa_match(nrfa, s["stationReference"], _num(s.get("lat")) or lat, _num(s.get("long")) or lon, river)
+        st = nrfa_match(
+            nrfa,
+            s["stationReference"],
+            _num(s.get("lat")) or lat,
+            _num(s.get("long")) or lon,
+            river,
+        )
         out.append({
             "station": d.get("label") or s.get("label"), "river": river, "km": round(s["_km"], 1), "flow_m3s": value,
             "at": when.isoformat() if when else None, "unit": "m³/s",
@@ -423,9 +486,23 @@ async def rain_near(client: httpx.AsyncClient, lat: float, lon: float, km: float
     now = now or datetime.now(UTC)
     out = []
     for s in (await _stations(client, lat, lon, km, parameter="rainfall"))[:limit]:
-        m = next((m for m in _measures(s) if "rainfall" in str(m.get("parameter", "")) or "rainfall" in str(m.get("@id", ""))), None)
+        m = next(
+            (
+                m
+                for m in _measures(s)
+                if "rainfall" in str(m.get("parameter", "")) or "rainfall" in str(m.get("@id", ""))
+            ),
+            None,
+        )
         if not m or not m.get("@id"):
-            m = next((m for m in _measures(await _detail(client, s["stationReference"])) if m.get("parameter") == "rainfall"), None)
+            m = next(
+                (
+                    m
+                    for m in _measures(await _detail(client, s["stationReference"]))
+                    if m.get("parameter") == "rainfall"
+                ),
+                None,
+            )
         if not m or not m.get("@id"):
             continue
         rec = await _recent(client, m["@id"], now - timedelta(hours=24))
@@ -482,7 +559,10 @@ def _field(attrs: dict[str, Any], *names: str) -> Any:
 
 def overflow(attrs: dict[str, Any], lat: float, lon: float, now: datetime) -> dict[str, Any] | None:
     """One overflow as read here, or None without a location."""
-    olat, olon = _num(_field(attrs, "Latitude", "lat")), _num(_field(attrs, "Longitude", "lon", "long"))
+    olat, olon = (
+        _num(_field(attrs, "Latitude", "lat")),
+        _num(_field(attrs, "Longitude", "lon", "long")),
+    )
     if olat is None or olon is None:
         return None
     raw = _field(attrs, "Status", "AlertStatus")
@@ -532,7 +612,9 @@ async def overflows_near(client: httpx.AsyncClient, lat: float, lon: float, km: 
                 errors.append(f"{company}: {exc}")
                 break
             if not isinstance(data, dict) or "error" in data:
-                errors.append(f"{company}: {(data or {}).get('error', {}).get('message', 'unexpected answer') if isinstance(data, dict) else 'unexpected answer'}")
+                errors.append(
+                    f"{company}: {(data or {}).get('error', {}).get('message', 'unexpected answer') if isinstance(data, dict) else 'unexpected answer'}"
+                )
                 break
             feats = data.get("features") or []
             for f in feats:

@@ -23,10 +23,14 @@ from app.places import place_or_default
 
 log = logging.getLogger("wa.bods")
 
-router = APIRouter(prefix="/v1/live-buses", tags=["live buses"], dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/v1/live-buses", tags=["live buses"], dependencies=[Depends(require_token)]
+)
 
 CACHE_SECONDS = 10  # BODS refreshes positions every 10 seconds
-MAX_RADIUS_KM = 15.0  # a box this size around a city is a few thousand buses; wider is a slow, large reply
+MAX_RADIUS_KM = (
+    15.0  # a box this size around a city is a few thousand buses; wider is a slow, large reply
+)
 
 
 async def vehicles_near(
@@ -43,14 +47,20 @@ async def vehicles_near(
     if cached:
         vehicles = json.loads(cached)
     else:
-        vehicles = await fetch_vehicles(get_settings().bods_api_key, box_around(lat, lon, radius_km))
+        vehicles = await fetch_vehicles(
+            get_settings().bods_api_key, box_around(lat, lon, radius_km)
+        )
         try:
             await redis.set(key, json.dumps(vehicles), ex=CACHE_SECONDS)
         except (OSError, RedisError):
             log.warning("bus cache unavailable")
     for v in vehicles:
         v["km"] = round(haversine_km((lat, lon), (v["lat"], v["lon"])), 3)
-    near = [v for v in vehicles if v["km"] <= radius_km and (not line or (v["line"] or "").upper() == line.upper())]
+    near = [
+        v
+        for v in vehicles
+        if v["km"] <= radius_km and (not line or (v["line"] or "").upper() == line.upper())
+    ]
     return sorted(near, key=lambda v: v["km"])
 
 
@@ -68,7 +78,9 @@ async def live(
     if lat is None or lon is None:
         pid = await place_or_default(request, place)
         async with request.app.state.engine.connect() as conn:
-            row = (await conn.execute(text("SELECT lat, lon FROM place WHERE id = :p"), {"p": pid})).first()
+            row = (
+                await conn.execute(text("SELECT lat, lon FROM place WHERE id = :p"), {"p": pid})
+            ).first()
         if row is None:
             raise HTTPException(404, f"no place {pid!r}")
         lat, lon = row
@@ -78,7 +90,13 @@ async def live(
         vehicles = await vehicles_near(request.app.state.redis, lat, lon, radius_km, line)
     except BodsError as exc:
         raise HTTPException(502, str(exc)) from exc
-    return {"lat": lat, "lon": lon, "radius_km": radius_km, "count": len(vehicles), "buses": vehicles[:limit]}
+    return {
+        "lat": lat,
+        "lon": lon,
+        "radius_km": radius_km,
+        "count": len(vehicles),
+        "buses": vehicles[:limit],
+    }
 
 
 @router.get("/departures")
@@ -97,13 +115,28 @@ async def departures(
     from app.modules.naptan.stops import COLUMNS, _stop
 
     key = get_settings().bods_api_key
-    sql = (f"SELECT {COLUMNS}, {distance_km()} AS km FROM naptan_stop WHERE {within_sql()} AND kind = 'bus_stop' "
-           "ORDER BY km LIMIT :limit")
+    sql = (
+        f"SELECT {COLUMNS}, {distance_km()} AS km FROM naptan_stop WHERE {within_sql()} AND kind = 'bus_stop' "
+        "ORDER BY km LIMIT :limit"
+    )
     async with request.app.state.engine.connect() as conn:
-        near = [_stop(r, r.km) for r in (await conn.execute(text(sql), params(lat, lon, radius_m / 1000, limit=stops))).all()]
+        near = [
+            _stop(r, r.km)
+            for r in (
+                await conn.execute(text(sql), params(lat, lon, radius_m / 1000, limit=stops))
+            ).all()
+        ]
     if not near:
-        return {"stops": [], "lines": [], "loading": [], "no_timetable": [], "note": f"No bus stops within {radius_m:g} m."}
-    london = [s for s in near if str(s["id"]).startswith("490")]  # TfL's own stop ids: its countdowns are exact
+        return {
+            "stops": [],
+            "lines": [],
+            "loading": [],
+            "no_timetable": [],
+            "note": f"No bus stops within {radius_m:g} m.",
+        }
+    london = [
+        s for s in near if str(s["id"]).startswith("490")
+    ]  # TfL's own stop ids: its countdowns are exact
     rest = [s for s in near if s not in london]
     out: dict[str, Any] = {"stops": [], "lines": [], "loading": [], "no_timetable": [], "note": ""}
     if london:
@@ -134,7 +167,9 @@ async def _tfl_departures(request: Request, stops: list[dict[str, Any]]) -> list
 
     key = get_settings().tfl_app_key
     out = []
-    async with TflClient(key, limiter=SlidingWindowLimiter(request.app.state.redis, "tfl", 250 if key else 30)) as c:
+    async with TflClient(
+        key, limiter=SlidingWindowLimiter(request.app.state.redis, "tfl", 250 if key else 30)
+    ) as c:
         for s in stops:
             try:
                 rows = await c.get(f"/StopPoint/{s['id']}/Arrivals")

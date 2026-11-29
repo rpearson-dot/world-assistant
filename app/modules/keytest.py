@@ -19,6 +19,9 @@ async def run(module_id: str, s: Settings) -> dict[str, Any]:
     ref = m.provides.get("key.test") if m else None
     test = registry.import_string(ref) if ref else None
     if test is None:
-        return {"ok": None, "message": "There is no live test for this one yet; check its row on the Setup list."}
+        return {
+            "ok": None,
+            "message": "There is no live test for this one yet; check its row on the Setup list.",
+        }
     ok, message = await test(s)
     return {"ok": ok, "message": message}

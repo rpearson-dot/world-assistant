@@ -36,7 +36,9 @@ WAIT_S = 6.0  # the longest an answer waits for timetables still loading
 MAX_LINES = 8
 LINES_KM = 4.0  # buses this close say which lines run here
 
-_routes: dict[tuple[str, str], tuple[float, Route | None, str | None]] = {}  # (noc, line) -> (when, route, why not)
+_routes: dict[
+    tuple[str, str], tuple[float, Route | None, str | None]
+] = {}  # (noc, line) -> (when, route, why not)
 _loading: dict[tuple[str, str], asyncio.Task[None]] = {}
 
 
@@ -83,7 +85,11 @@ async def departures(engine: Any, api_key: str, lat: float, lon: float, stops: l
     box = box_around(lat, lon, LINES_KM)
     if vehicles is None:
         vehicles = await fetch_vehicles(api_key, box)
-    counts = Counter((str(v.get("operator") or ""), str(v.get("line") or "")) for v in vehicles if v.get("line") and v.get("operator"))
+    counts = Counter(
+        (str(v.get("operator") or ""), str(v.get("line") or ""))
+        for v in vehicles
+        if v.get("line") and v.get("operator")
+    )
     lines = [k for k, _ in counts.most_common(MAX_LINES)]
     for key in lines:
         if not _fresh(key) and key not in _loading:
@@ -108,9 +114,18 @@ async def departures(engine: Any, api_key: str, lat: float, lon: float, stops: l
         sids = sorted({x["id"] for xs in seq.values() for x in xs})
         async with engine.connect() as conn:
             coords = await store.stop_coords(conn, sids)
-        routes = {d: [B.Stop(x["id"], x["name"], *coords[x["id"]]) for x in xs if x["id"] in coords] for d, xs in seq.items()}
+        routes = {
+            d: [B.Stop(x["id"], x["name"], *coords[x["id"]]) for x in xs if x["id"] in coords]
+            for d, xs in seq.items()
+        }
         towards = {d: (xs[-1].name if xs else "") for d, xs in routes.items()}
-        live = [p for p in B.arrivals([v for v in vehicles if v.get("operator") == noc], routes, line, now_ts) if p["naptanId"] in wanted]
+        live = [
+            p
+            for p in B.arrivals(
+                [v for v in vehicles if v.get("operator") == noc], routes, line, now_ts
+            )
+            if p["naptanId"] in wanted
+        ]
         seen: set[tuple[str, str]] = set()
         for p in sorted(live, key=lambda p: p["timeToStation"]):
             by_stop[p["naptanId"]].append({"line": line, "towards": p.get("destinationName") or towards.get(p["direction"]),
@@ -119,10 +134,16 @@ async def departures(engine: Any, api_key: str, lat: float, lon: float, stops: l
             seen.add((p["naptanId"], p["direction"]))
         for d, xs in routes.items():
             for s in xs:
-                if s.sid in wanted and (s.sid, d) not in seen and s.sid != (xs[-1].sid if xs else None):
+                if (
+                    s.sid in wanted
+                    and (s.sid, d) not in seen
+                    and s.sid != (xs[-1].sid if xs else None)
+                ):
                     times = _next_times(route, s.sid, d, now)
                     if times:
-                        by_stop[s.sid].append({"line": line, "towards": towards[d], "at": times, "live": False})
+                        by_stop[s.sid].append(
+                            {"line": line, "towards": towards[d], "at": times, "live": False}
+                        )
     for v in by_stop.values():
         v.sort(key=lambda x: (not x["live"], x.get("minutes", 999), (x.get("at") or ["99:99"])[0]))
     return {"stops": [{**s, "buses": by_stop[s["id"]][:8]} for s in stops], "lines": [ln for _, ln in lines],

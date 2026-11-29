@@ -15,7 +15,10 @@ async def nest_status(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     async with request.app.state.engine.connect() as conn:
         cur = await latest(conn)
     if not cur:
-        return {"text": "There's no thermostat reading yet — the Nest keys may still need setting up on the Keys page.", "data": {"thermostats": []}}
+        return {
+            "text": "There's no thermostat reading yet — the Nest keys may still need setting up on the Keys page.",
+            "data": {"thermostats": []},
+        }
     bits = []
     for t in cur:
         part = t["name"]
@@ -32,8 +35,14 @@ async def nest_status(request: Request, args: dict[str, Any]) -> dict[str, Any]:
 
 
 TOOLS: list[Tool] = [
-    Tool("nest_status", "What the Nest thermostat shows: room temperature, the target, and whether it is heating now.",
-         {"type": "object", "properties": _props()}, nest_status,
-         title="Thermostat", summary="The Nest thermostat's room temperature, target, and whether it's heating.",
-         phrases=("what's the thermostat at", "is the heating on"), kind="query"),
+    Tool(
+        "nest_status",
+        "What the Nest thermostat shows: room temperature, the target, and whether it is heating now.",
+        {"type": "object", "properties": _props()},
+        nest_status,
+        title="Thermostat",
+        summary="The Nest thermostat's room temperature, target, and whether it's heating.",
+        phrases=("what's the thermostat at", "is the heating on"),
+        kind="query",
+    ),
 ]

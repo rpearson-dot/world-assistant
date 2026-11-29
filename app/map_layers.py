@@ -161,14 +161,19 @@ async def _signs(conn: Any, centre: Point | None, radius_km: float) -> list[dict
             for r in res]  # fmt: skip
 
 
-async def _fuel(conn: Any, centre: Point | None, radius_km: float, fuel: str) -> list[dict[str, Any]]:
+async def _fuel(
+    conn: Any, centre: Point | None, radius_km: float, fuel: str
+) -> list[dict[str, Any]]:
     res = await _near(
         conn,
         "SELECT s.node_id, s.brand_name, s.trading_name, s.postcode, s.lat, s.lon, s.is_motorway, "
         "s.is_supermarket, p.pence, p.last_updated "
         "FROM fuel_station s LEFT JOIN fuel_price p ON p.node_id = s.node_id AND p.fuel_type = :f "
         "WHERE s.coords_ok AND NOT s.permanent_closure",
-        centre, radius_km, alias="s", f=fuel,
+        centre,
+        radius_km,
+        alias="s",
+        f=fuel,
     )
     return [_point(r.lat, r.lon, {"id": r.node_id, "brand": r.brand_name, "name": r.trading_name,
                                   "postcode": r.postcode, "motorway": r.is_motorway,
@@ -193,8 +198,13 @@ async def _stops(conn: Any, centre: Point | None, radius_km: float) -> list[dict
         extra["types"] = list(registry.provider("naptan.station_types") or [])
     res = await _near(
         conn,
-        "SELECT atco, name, street, indicator, locality, kind, stop_type, lat, lon FROM naptan_stop" + where,
-        centre, radius_km, order="name", limit=STOPS_CAP if centre else None, **extra,
+        "SELECT atco, name, street, indicator, locality, kind, stop_type, lat, lon FROM naptan_stop"
+        + where,
+        centre,
+        radius_km,
+        order="name",
+        limit=STOPS_CAP if centre else None,
+        **extra,
     )
     return [_point(r.lat, r.lon, {"id": r.atco, "name": r.name, "street": r.street,
                                   "indicator": r.indicator, "locality": r.locality, "kind": r.kind,
@@ -216,7 +226,7 @@ async def _floods(conn: Any, centre: Point | None, radius_km: float) -> list[dic
         sql += f" AND ST_DWithin(a.geom, {POINT}, :radius_m)"
         args = {"lat": centre[0], "lon": centre[1], "radius_m": radius_km * 1000.0}
     out = []
-    for r in (await conn.execute(text(sql + " ORDER BY w.severity_level DESC"), args)):
+    for r in await conn.execute(text(sql + " ORDER BY w.severity_level DESC"), args):
         out.append(_feature(json.loads(r.shape), {
             "id": r.id, "name": r.label, "level": r.severity_level, "severity": r.severity,
             "message": r.message, "county": r.county, "river_or_sea": r.river_or_sea,
@@ -224,7 +234,9 @@ async def _floods(conn: Any, centre: Point | None, radius_km: float) -> list[dic
     return out
 
 
-async def _buses(request: Request, centre: Point | None, radius_km: float) -> tuple[list[dict[str, Any]], str | None]:
+async def _buses(
+    request: Request, centre: Point | None, radius_km: float
+) -> tuple[list[dict[str, Any]], str | None]:
     """Buses reporting a position right now, from BODS, around the centre only (the national feed is
     far too large to draw). Returns the features and, when there are none for a reason worth saying,
     why. A failure here must not take the rest of the map with it."""
@@ -245,7 +257,9 @@ async def _buses(request: Request, centre: Point | None, radius_km: float) -> tu
 
 
 async def _pollen(conn: Any, centre: Point | None, radius_km: float) -> list[dict[str, Any]]:
-    res = await _near(conn, "SELECT lat, lon, forecast, changed_at FROM pollen_grid", centre, radius_km)
+    res = await _near(
+        conn, "SELECT lat, lon, forecast, changed_at FROM pollen_grid", centre, radius_km
+    )
     out = []
     for r in res:
         label, level = pollen_level(r.forecast)
@@ -352,4 +366,3 @@ async def geojson(
 # For modules that draw a layer of their own (module SDK, docs/module-sdk.md)
 near_rows = _near
 point_feature = _point
-

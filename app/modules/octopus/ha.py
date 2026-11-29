@@ -24,7 +24,9 @@ def schedule_sensor(plan: dict[str, Any] | None) -> list[Sensor]:
                                "reason": plan.get("reason"), "computed_at": plan.get("computed_at")})]  # fmt: skip
 
 
-def energy_device(now: dict[str, Any], slots: list[dict[str, Any]], plan: dict[str, Any] | None = None) -> Device:
+def energy_device(
+    now: dict[str, Any], slots: list[dict[str, Any]], plan: dict[str, Any] | None = None
+) -> Device:
     extra = session_sensors(now.get("sessions") or {}) + schedule_sensor(plan)
     if not now.get("available"):
         return Device(

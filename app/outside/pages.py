@@ -39,7 +39,11 @@ async def _running(request: Request, mid: str) -> None:
     if not private_peer(request):
         raise HTTPException(403, "outside modules' pages open from the home network or the tailnet")
     async with request.app.state.engine.connect() as conn:
-        ok = (await conn.execute(text("SELECT 1 FROM xmod WHERE id = :i AND state = 'running'"), {"i": mid})).first()
+        ok = (
+            await conn.execute(
+                text("SELECT 1 FROM xmod WHERE id = :i AND state = 'running'"), {"i": mid}
+            )
+        ).first()
     if not ok:
         raise HTTPException(404, "no such running outside module")
 
@@ -50,7 +54,9 @@ async def module_page(request: Request, mid: str) -> str:
     return themed(PAGE, "settings", request)
 
 
-@page_router.api_route("/x/{mid}/frame/{path:path}", methods=["GET", "POST"], include_in_schema=False)
+@page_router.api_route(
+    "/x/{mid}/frame/{path:path}", methods=["GET", "POST"], include_in_schema=False
+)
 async def frame(request: Request, mid: str, path: str) -> Response:
     import httpx
 

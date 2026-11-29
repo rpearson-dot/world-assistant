@@ -41,10 +41,20 @@ async def devices(request: Request) -> dict[str, Any]:
 
 
 @router.get("/devices/{mac}")
-async def device(request: Request, mac: str, hours: int = Query(24, ge=1, le=24 * 30)) -> dict[str, Any]:
+async def device(
+    request: Request, mac: str, hours: int = Query(24, ge=1, le=24 * 30)
+) -> dict[str, Any]:
     """One device's timeline (newest first) and its most looked-up and most blocked domains."""
     async with request.app.state.engine.connect() as conn:
-        d = (await conn.execute(text("SELECT * FROM net_device WHERE mac = :m"), {"m": mac.lower()})).mappings().first()
+        d = (
+            (
+                await conn.execute(
+                    text("SELECT * FROM net_device WHERE mac = :m"), {"m": mac.lower()}
+                )
+            )
+            .mappings()
+            .first()
+        )
         if d is None:
             raise HTTPException(404, "no such device")
         ev = (await conn.execute(text(
@@ -53,7 +63,16 @@ async def device(request: Request, mac: str, hours: int = Query(24, ge=1, le=24 
         top = (await conn.execute(text(
             "SELECT dest, action, count(*) AS n FROM net_event WHERE mac = :m AND kind = 'dns' AND at > now() - make_interval(hours => :h) "
             "GROUP BY dest, action ORDER BY n DESC LIMIT 40"), {"m": mac.lower(), "h": hours})).mappings().all()  # fmt: skip
-        blocks = (await conn.execute(text("SELECT domain, added_at FROM net_block WHERE mac = :m ORDER BY domain"), {"m": mac.lower()})).mappings().all()
+        blocks = (
+            (
+                await conn.execute(
+                    text("SELECT domain, added_at FROM net_block WHERE mac = :m ORDER BY domain"),
+                    {"m": mac.lower()},
+                )
+            )
+            .mappings()
+            .all()
+        )
     return {"device": {**dict(d), "label": _label(dict(d))}, "events": [dict(e) for e in ev], "top": [dict(t) for t in top],
             "added_blocks": [dict(b) for b in blocks]}  # fmt: skip
 
@@ -65,7 +84,15 @@ async def firewall(request: Request, mac: str, days: int = Query(7, ge=1, le=30)
     from app.modules.network import firewall as fw
 
     async with request.app.state.engine.connect() as conn:
-        d = (await conn.execute(text("SELECT * FROM net_device WHERE mac = :m"), {"m": mac.lower()})).mappings().first()
+        d = (
+            (
+                await conn.execute(
+                    text("SELECT * FROM net_device WHERE mac = :m"), {"m": mac.lower()}
+                )
+            )
+            .mappings()
+            .first()
+        )
         if d is None:
             raise HTTPException(404, "no such device")
         rows = (await conn.execute(text(
@@ -100,7 +127,12 @@ class AliasIn(BaseModel):
 @router.put("/devices/{mac}/alias")
 async def alias(request: Request, mac: str, body: AliasIn) -> dict[str, Any]:
     async with request.app.state.engine.begin() as conn:
-        n = (await conn.execute(text("UPDATE net_device SET alias = nullif(:a, '') WHERE mac = :m"), {"a": body.alias.strip(), "m": mac.lower()})).rowcount
+        n = (
+            await conn.execute(
+                text("UPDATE net_device SET alias = nullif(:a, '') WHERE mac = :m"),
+                {"a": body.alias.strip(), "m": mac.lower()},
+            )
+        ).rowcount
     if not n:
         raise HTTPException(404, "no such device")
     return {"mac": mac.lower(), "alias": body.alias.strip() or None}
@@ -140,7 +172,11 @@ async def get_settings_(request: Request) -> dict[str, Any]:
 async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     """How long events are kept, and the new-device notification."""
     async with request.app.state.engine.begin() as conn:
-        st = {**await store.settings(conn), "keep_days": body.keep_days, "notify_new": body.notify_new}
+        st = {
+            **await store.settings(conn),
+            "keep_days": body.keep_days,
+            "notify_new": body.notify_new,
+        }
         await store.save_settings(conn, st)
     return st
 

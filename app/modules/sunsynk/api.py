@@ -25,10 +25,17 @@ from app.modules.sunsynk import cloud
 log = logging.getLogger("wa.sunsynk")
 router = APIRouter(prefix="/v1/sunsynk", tags=["sunsynk"], dependencies=[Depends(require_token)])
 KEYS = ("sunsynk_email", "sunsynk_password")
-SERIAL_KEY = "sunsynk_serial"  # one serial, or several separated by commas (kept with the other keys)
+SERIAL_KEY = (
+    "sunsynk_serial"  # one serial, or several separated by commas (kept with the other keys)
+)
 SERIAL_RE = re.compile(r"[A-Za-z0-9-]{6,24}")
 SETTINGS_KEY = "sunsynk.settings"
-DEFAULTS: dict[str, Any] = {"server": "sunsynk", "serials": [], "mode": "shadow", "max_power_w": 5000}
+DEFAULTS: dict[str, Any] = {
+    "server": "sunsynk",
+    "serials": [],
+    "mode": "shadow",
+    "max_power_w": 5000,
+}
 COLS = ("pv_w", "grid_w", "battery_w", "load_w", "inverter_w", "soc", "battery_v", "battery_temp_c", "pv_today_kwh",
         "load_today_kwh", "grid_import_today_kwh", "grid_export_today_kwh", "battery_charge_today_kwh",
         "battery_discharge_today_kwh", "grid_hz")  # fmt: skip
@@ -40,7 +47,11 @@ def _creds() -> dict[str, str]:
 
 
 async def settings(conn: Any) -> dict[str, Any]:
-    v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": SETTINGS_KEY})).scalar()
+    v = (
+        await conn.execute(
+            text("SELECT value FROM app_setting WHERE key = :k"), {"k": SETTINGS_KEY}
+        )
+    ).scalar()
     v = json.loads(v) if isinstance(v, str) else v
     out = {**DEFAULTS, **(v or {})}
     keyed = serials_from_key()
@@ -70,10 +81,21 @@ def say(r: dict[str, Any]) -> str:
     if r.get("load_w") is not None:
         bits.append(f"house {kw(r['load_w'])}")
     if r.get("grid_w") is not None:
-        bits.append(("importing " if r["grid_w"] > 50 else "exporting " if r["grid_w"] < -50 else "grid idle ") + (kw(r["grid_w"]) if abs(r["grid_w"]) > 50 else ""))
+        bits.append(
+            (
+                "importing "
+                if r["grid_w"] > 50
+                else "exporting "
+                if r["grid_w"] < -50
+                else "grid idle "
+            )
+            + (kw(r["grid_w"]) if abs(r["grid_w"]) > 50 else "")
+        )
     if r.get("battery_w") is not None and r.get("soc") is not None:
         d = "discharging" if r["battery_w"] > 50 else "charging" if r["battery_w"] < -50 else "idle"
-        bits.append(f"battery {r['soc']:.0f}% {d}" + (f" {kw(r['battery_w'])}" if d != "idle" else ""))
+        bits.append(
+            f"battery {r['soc']:.0f}% {d}" + (f" {kw(r['battery_w'])}" if d != "idle" else "")
+        )
     return ", ".join(b.strip() for b in bits)
 
 
@@ -84,13 +106,19 @@ async def state(request: Request) -> dict[str, Any]:
     now = datetime.now(UTC)
     units = [{**r, "age_min": round((now - r["at"]).total_seconds() / 60, 1), "text": say(r),
               "balance_w": cloud.balance_w(r)} for r in cur]  # fmt: skip
-    return {"configured": all(_creds().values()) and bool(st["serials"]), "settings": st, "units": units}
+    return {
+        "configured": all(_creds().values()) and bool(st["serials"]),
+        "settings": st,
+        "units": units,
+    }
 
 
 class SettingsIn(BaseModel):
     server: str = "sunsynk"
     mode: str = "shadow"  # shadow: every change is checked and recorded, never sent. act: Send really writes to the inverter
-    max_power_w: int = Field(5000, ge=500, le=30000)  # the most a slot's power may be set to (the inverter's rating)
+    max_power_w: int = Field(
+        5000, ge=500, le=30000
+    )  # the most a slot's power may be set to (the inverter's rating)
 
 
 @router.put("/settings")
@@ -114,11 +142,15 @@ async def _client(engine: Any, http: httpx.AsyncClient) -> tuple[cloud.Client, d
     async with engine.connect() as conn:
         st = await settings(conn)
     if not all(creds.values()) or not st["serials"]:
-        raise HTTPException(409, "the Sunsynk login or the inverter serial number is not set up yet")
+        raise HTTPException(
+            409, "the Sunsynk login or the inverter serial number is not set up yet"
+        )
     return cloud.Client(st["server"], creds["sunsynk_email"], creds["sunsynk_password"], http), st
 
 
-async def read_config(engine: Any, sn: str, http: httpx.AsyncClient | None = None) -> dict[str, Any]:
+async def read_config(
+    engine: Any, sn: str, http: httpx.AsyncClient | None = None
+) -> dict[str, Any]:
     """Read the inverter's settings from the cloud and keep them."""
     own = http is None
     http = http or httpx.AsyncClient(headers={"User-Agent": "WorldAssistant"})
@@ -146,9 +178,21 @@ async def get_config(request: Request, inverter: str | None = None) -> dict[str,
     async with request.app.state.engine.connect() as conn:
         st = await settings(conn)
         sn = inverter or (st["serials"][0] if st["serials"] else None)
-        row = (await conn.execute(text("SELECT at, settings FROM sunsynk_config WHERE inverter = :i"), {"i": sn})).first() if sn else None
+        row = (
+            (
+                await conn.execute(
+                    text("SELECT at, settings FROM sunsynk_config WHERE inverter = :i"), {"i": sn}
+                )
+            ).first()
+            if sn
+            else None
+        )
     if not row:
-        return {"inverter": sn, "config": None, "note": "not read yet: press Read the configuration"}
+        return {
+            "inverter": sn,
+            "config": None,
+            "note": "not read yet: press Read the configuration",
+        }
     return {"inverter": sn, "at": row[0], "config": config.view(row[1] if isinstance(row[1], dict) else json.loads(row[1])),
             "mode": st["mode"]}  # fmt: skip
 
@@ -206,7 +250,9 @@ async def put_slots(request: Request, body: SlotsIn, who: str = "page") -> dict[
     async with httpx.AsyncClient(headers={"User-Agent": "WorldAssistant"}) as http:
         c, _ = await _client(engine, http)
         try:
-            current = await cloud.read_settings(c, sn)  # fresh, so a change made in the app since is not undone
+            current = await cloud.read_settings(
+                c, sn
+            )  # fresh, so a change made in the app since is not undone
             plan = config.check(current, changes, int(st["max_power_w"]))
         except ValueError as exc:
             await record(f"refused: {exc}", None)
@@ -215,11 +261,24 @@ async def put_slots(request: Request, body: SlotsIn, who: str = "page") -> dict[
             raise HTTPException(502, f"Sunsynk: {exc}") from exc
         out: dict[str, Any] = {"inverter": sn, "updates": plan["updates"], "sent": False}
         if not body.send or st["mode"] != "act":
-            why = "checked only" if not body.send else "shadow mode: recorded, not sent (switch to Act on Energy → Inverter to send)"
-            await record(f"{'shadow: would send' if body.send else 'checked'}: {plan['updates']}", None)
+            why = (
+                "checked only"
+                if not body.send
+                else "shadow mode: recorded, not sent (switch to Act on Energy → Inverter to send)"
+            )
+            await record(
+                f"{'shadow: would send' if body.send else 'checked'}: {plan['updates']}", None
+            )
             return out | {"note": why}
         async with engine.connect() as conn:
-            last = (await conn.execute(text("SELECT max(at) FROM sunsynk_write WHERE inverter = :i AND applied IS NOT NULL"), {"i": sn})).scalar()
+            last = (
+                await conn.execute(
+                    text(
+                        "SELECT max(at) FROM sunsynk_write WHERE inverter = :i AND applied IS NOT NULL"
+                    ),
+                    {"i": sn},
+                )
+            ).scalar()
         if last and datetime.now(UTC) - last < timedelta(minutes=WRITE_GAP_MIN):
             await record("not sent: a write was made in the last ten minutes", None)
             raise HTTPException(429, f"the last change was less than {WRITE_GAP_MIN} minutes ago")
@@ -231,12 +290,21 @@ async def put_slots(request: Request, body: SlotsIn, who: str = "page") -> dict[
             await record(f"send failed: {exc}", False)
             raise HTTPException(502, f"Sunsynk: {exc}") from exc
     ok = config.confirmed(after, plan["updates"])
-    await record(f"sent {plan['updates']}; " + ("confirmed" if ok else "the inverter does not show it yet"), ok)
+    await record(
+        f"sent {plan['updates']}; " + ("confirmed" if ok else "the inverter does not show it yet"),
+        ok,
+    )
     async with engine.begin() as conn:
         await conn.execute(text(
             "INSERT INTO sunsynk_config (inverter, at, settings) VALUES (:i, now(), CAST(:s AS jsonb)) "
             "ON CONFLICT (inverter) DO UPDATE SET at = now(), settings = EXCLUDED.settings"), {"i": sn, "s": json.dumps(after)})  # fmt: skip
-    return out | {"sent": True, "confirmed": ok, "note": "applied" if ok else "sent, but a fresh read does not show it yet: check the Sunsynk app"}
+    return out | {
+        "sent": True,
+        "confirmed": ok,
+        "note": "applied"
+        if ok
+        else "sent, but a fresh read does not show it yet: check the Sunsynk app",
+    }
 
 
 @router.get("/writes")
@@ -259,7 +327,9 @@ async def history(request: Request, inverter: str, hours: int = 24) -> dict[str,
 
 @router.post("/refresh")
 async def refresh(request: Request) -> dict[str, Any]:
-    return await tracked(request.app.state.engine, "sunsynk_sync", lambda: sync(request.app.state.engine))
+    return await tracked(
+        request.app.state.engine, "sunsynk_sync", lambda: sync(request.app.state.engine)
+    )
 
 
 async def sync(engine: Any, client: httpx.AsyncClient | None = None) -> dict[str, Any]:
@@ -292,12 +362,18 @@ async def sync(engine: Any, client: httpx.AsyncClient | None = None) -> dict[str
                     "INSERT INTO sunsynk_reading (inverter, at, pv_w, grid_w, battery_w, load_w, inverter_w, soc, battery_v, battery_temp_c, pv_today_kwh, load_today_kwh, grid_import_today_kwh, grid_export_today_kwh, battery_charge_today_kwh, battery_discharge_today_kwh, grid_hz) "
                     "VALUES (:inverter, :at, :pv_w, :grid_w, :battery_w, :load_w, :inverter_w, :soc, :battery_v, :battery_temp_c, :pv_today_kwh, :load_today_kwh, :grid_import_today_kwh, :grid_export_today_kwh, :battery_charge_today_kwh, :battery_discharge_today_kwh, :grid_hz) ON CONFLICT (inverter, at) DO NOTHING"),
                     {"inverter": sn, "at": now, **{c: r.get(c) for c in COLS}})  # fmt: skip
-            await conn.execute(text("DELETE FROM sunsynk_reading WHERE at < now() - interval '400 days'"))
+            await conn.execute(
+                text("DELETE FROM sunsynk_reading WHERE at < now() - interval '400 days'")
+            )
     out: dict[str, Any] = {"inverters": len(got)}
     for sn in got:  # the configuration changes rarely: read it hourly
         try:
             async with engine.connect() as conn:
-                at = (await conn.execute(text("SELECT at FROM sunsynk_config WHERE inverter = :i"), {"i": sn})).scalar()
+                at = (
+                    await conn.execute(
+                        text("SELECT at FROM sunsynk_config WHERE inverter = :i"), {"i": sn}
+                    )
+                ).scalar()
             if at is None or now - at > timedelta(minutes=55):
                 await read_config(engine, sn, client if not own else None)
         except Exception as exc:  # noqa: BLE001 - the readings are kept regardless
@@ -336,7 +412,11 @@ async def ha_publish(engine: Any, got: dict[str, dict[str, Any]]) -> None:
     msgs: list[tuple[str, str, bool]] = []
     for sn, r in got.items():
         topic = f"{s.mqtt_topic_prefix}/sunsynk/{sn}/state"
-        dev = {"identifiers": [f"world_assistant_sunsynk_{sn}"], "name": f"Inverter {sn}", "manufacturer": "Sunsynk / Deye (via World Assistant)"}
+        dev = {
+            "identifiers": [f"world_assistant_sunsynk_{sn}"],
+            "name": f"Inverter {sn}",
+            "manufacturer": "Sunsynk / Deye (via World Assistant)",
+        }
         for key, name, unit, dclass, sclass in SENSORS:
             uid = f"wa_sunsynk_{sn}_{key}"
             cfg = {"name": name, "unique_id": uid, "default_entity_id": f"sensor.{uid}", "device": dev, "state_topic": topic,

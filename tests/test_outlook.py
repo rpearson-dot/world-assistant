@@ -77,3 +77,13 @@ def test_hot_water_kwh_from_degrees():
     st = {"tank_litres": 200, "hot_water_cop": 3.0}
     assert round(hot_water_kwh(40.0, 50.0, st), 2) == 0.78  # 10 degrees x 200 l x 1.163 Wh / COP 3
     assert hot_water_kwh(54.0, 50.0, st) == 0.0
+
+
+def test_efficiency_from_the_house_own_records() -> None:
+    from app.modules.planner.outlook_api import cop_from_days, round_trip
+
+    assert cop_from_days([(2.0, 6.4), (3.0, 9.3)]) == 3.14
+    assert cop_from_days([(0.5, 1.0)]) is None  # too little electricity to say
+    assert round_trip(100.0, 92.0) == 0.92
+    assert round_trip(5.0, 4.6) is None  # too little charged
+    assert round_trip(100.0, 120.0) is None  # no battery gives back more than it took

@@ -35,36 +35,126 @@ class Kind:
 
 
 KINDS: tuple[Kind, ...] = (
-    Kind("airstage", "a Fujitsu air conditioner (Airstage)", vendors=("fujitsu general",), names=("airstage", "fujitsu"),
-         domains=("fujitsu-general.com", "fglair.com", "airstagecloud.com"), module="airstage"),
-    Kind("charger", "an electric car charger", names=("evcp", "syncev", "charger", "wallbox", "zappi", "ohme", "easee"),
-         domains=("ampeco.tech", "syncev.co.uk", "myenergi.net", "ohme.io", "easee.cloud", "wall-box.com"), module="ocpp",
-         note="World Assistant can be its OCPP server"),
-    Kind("ovms", "a car's OVMS module", domains=("openvehicles.com",), names=("ovms",), module="ovms"),
-    Kind("inverter", "a solar inverter's Wi-Fi dongle (Sunsynk, Deye, Solis)", vendors=("espressif",), weak_vendor=True,
-         domains=("solarmanpv.com", "sunsynk.net", "deyecloud.com", "solarmanpv.cn", "soliscloud.com"),
-         note="read through Home Assistant's Sunsynk integration for now (decided 14 November)"),
-    Kind("tigo", "a Tigo Cloud Connect Advanced (the optimisers' gateway)", vendors=("tigo energy",), names=("tigo", "cca"),
-         domains=("tigoenergy.com",), note="no module yet: an outside module could read it on your network"),
-    Kind("home_assistant", "Home Assistant", names=("homeassistant", "home-assistant", "hassio"), domains=("home-assistant.io", "nabu.casa"),
-         note="World Assistant already talks to it (Settings → Home Assistant)"),
-    Kind("garmin", "a Garmin device", vendors=("garmin",), domains=("garmin.com", "garmin.cn"), module="bikes",
-         note="rides reach the bike garage through Garmin Connect"),
-    Kind("lg_tv", "an LG TV", vendors=("lg electronics", "lg innotek"), names=("lgwebos", "lg-tv", "webos"),
-         domains=("lgtvsdp.com", "lgsmartad.com", "lge.com", "lgappstv.com")),
-    Kind("samsung_tv", "a Samsung TV", names=("samsung-tv", "tizen"), domains=("samsungcloudsolution.com", "samsungotn.net", "samsungads.com"),
-         vendors=("samsung",), weak_vendor=True),
+    Kind(
+        "airstage",
+        "a Fujitsu air conditioner (Airstage)",
+        vendors=("fujitsu general",),
+        names=("airstage", "fujitsu"),
+        domains=("fujitsu-general.com", "fglair.com", "airstagecloud.com"),
+        module="airstage",
+    ),
+    Kind(
+        "charger",
+        "an electric car charger",
+        names=("evcp", "syncev", "charger", "wallbox", "zappi", "ohme", "easee"),
+        domains=(
+            "ampeco.tech",
+            "syncev.co.uk",
+            "myenergi.net",
+            "ohme.io",
+            "easee.cloud",
+            "wall-box.com",
+        ),
+        module="ocpp",
+        note="World Assistant can be its OCPP server",
+    ),
+    Kind(
+        "ovms", "a car's OVMS module", domains=("openvehicles.com",), names=("ovms",), module="ovms"
+    ),
+    Kind(
+        "inverter",
+        "a solar inverter's Wi-Fi dongle (Sunsynk, Deye, Solis)",
+        vendors=("espressif",),
+        weak_vendor=True,
+        domains=(
+            "solarmanpv.com",
+            "sunsynk.net",
+            "deyecloud.com",
+            "solarmanpv.cn",
+            "soliscloud.com",
+        ),
+        note="read through Home Assistant's Sunsynk integration for now (decided 14 November)",
+    ),
+    Kind(
+        "tigo",
+        "a Tigo Cloud Connect Advanced (the optimisers' gateway)",
+        vendors=("tigo energy",),
+        names=("tigo", "cca"),
+        domains=("tigoenergy.com",),
+        note="no module yet: an outside module could read it on your network",
+    ),
+    Kind(
+        "home_assistant",
+        "Home Assistant",
+        names=("homeassistant", "home-assistant", "hassio"),
+        domains=("home-assistant.io", "nabu.casa"),
+        note="World Assistant already talks to it (Settings → Home Assistant)",
+    ),
+    Kind(
+        "garmin",
+        "a Garmin device",
+        vendors=("garmin",),
+        domains=("garmin.com", "garmin.cn"),
+        module="bikes",
+        note="rides reach the bike garage through Garmin Connect",
+    ),
+    Kind(
+        "lg_tv",
+        "an LG TV",
+        vendors=("lg electronics", "lg innotek"),
+        names=("lgwebos", "lg-tv", "webos"),
+        domains=("lgtvsdp.com", "lgsmartad.com", "lge.com", "lgappstv.com"),
+    ),
+    Kind(
+        "samsung_tv",
+        "a Samsung TV",
+        names=("samsung-tv", "tizen"),
+        domains=("samsungcloudsolution.com", "samsungotn.net", "samsungads.com"),
+        vendors=("samsung",),
+        weak_vendor=True,
+    ),
     Kind("roku", "a Roku", vendors=("roku",), domains=("roku.com",)),
     Kind("sonos", "a Sonos speaker", vendors=("sonos",), domains=("sonos.com",)),
-    Kind("echo", "an Amazon Echo or Fire device", vendors=("amazon technologies",), names=("echo", "fire-tv", "firetv", "kindle"),
-         domains=("amazon-dss.com", "device-metrics-us.amazon.com", "fireoscaptiveportal.com")),
-    Kind("google", "a Google Nest or Chromecast", vendors=("google",), names=("chromecast", "nest", "google-home"),
-         domains=("clients3.google.com", "connectivitycheck.gstatic.com"), weak_vendor=True),
-    Kind("hue", "a Philips Hue bridge", vendors=("signify", "philips lighting"), domains=("meethue.com",)),
-    Kind("printer", "a printer", vendors=("hewlett packard", "brother industries", "seiko epson", "canon"), names=("printer", "hp", "brother", "epson"),
-         ports=(631, 9100)),
-    Kind("unifi", "a UniFi device", vendors=("ubiquiti",), names=("u6", "u7", "usw", "uap", "udr", "unifi")),
-    Kind("nas", "a NAS or server", names=("nas", "unraid", "synology", "truenas"), vendors=("synology",)),
+    Kind(
+        "echo",
+        "an Amazon Echo or Fire device",
+        vendors=("amazon technologies",),
+        names=("echo", "fire-tv", "firetv", "kindle"),
+        domains=("amazon-dss.com", "device-metrics-us.amazon.com", "fireoscaptiveportal.com"),
+    ),
+    Kind(
+        "google",
+        "a Google Nest or Chromecast",
+        vendors=("google",),
+        names=("chromecast", "nest", "google-home"),
+        domains=("clients3.google.com", "connectivitycheck.gstatic.com"),
+        weak_vendor=True,
+    ),
+    Kind(
+        "hue",
+        "a Philips Hue bridge",
+        vendors=("signify", "philips lighting"),
+        domains=("meethue.com",),
+    ),
+    Kind(
+        "printer",
+        "a printer",
+        vendors=("hewlett packard", "brother industries", "seiko epson", "canon"),
+        names=("printer", "hp", "brother", "epson"),
+        ports=(631, 9100),
+    ),
+    Kind(
+        "unifi",
+        "a UniFi device",
+        vendors=("ubiquiti",),
+        names=("u6", "u7", "usw", "uap", "udr", "unifi"),
+    ),
+    Kind(
+        "nas",
+        "a NAS or server",
+        names=("nas", "unraid", "synology", "truenas"),
+        vendors=("synology",),
+    ),
     Kind("phone", "a phone or tablet", names=("iphone", "ipad", "galaxy", "pixel", "android")),
     Kind("computer", "a computer", names=("macbook", "imac", "desktop", "laptop", "pc-")),
     Kind("pihole", "Pi-hole", names=("pihole", "pi-hole")),
@@ -85,7 +175,9 @@ def _ends(domain: str, ending: str) -> bool:
     return domain == ending or domain.endswith("." + ending)
 
 
-def identify(device: dict[str, Any], domains: list[str], ports: list[int], oui: dict[str, str]) -> dict[str, Any]:
+def identify(
+    device: dict[str, Any], domains: list[str], ports: list[int], oui: dict[str, str]
+) -> dict[str, Any]:
     """{kind, what, sure (likely | possibly), why, vendor} for one device, or kind None."""
     vendor = vendor_of(device["mac"], oui)
     v = (vendor or "").lower()
@@ -104,7 +196,9 @@ def identify(device: dict[str, Any], domains: list[str], ports: list[int], oui: 
             why.append(f"the router calls it {device.get('alias') or device.get('name')}")
             score += 2
         if k.ports and any(p in k.ports for p in ports):
-            why.append("it uses port " + ", ".join(str(p) for p in sorted(set(k.ports) & set(ports))))
+            why.append(
+                "it uses port " + ", ".join(str(p) for p in sorted(set(k.ports) & set(ports)))
+            )
             score += 1
         if score and (best is None or score > best[0]):
             best = (score, k, why)
@@ -115,19 +209,42 @@ def identify(device: dict[str, Any], domains: list[str], ports: list[int], oui: 
             "module": k.module, "note": k.note}  # fmt: skip
 
 
-def suggestion(found: dict[str, Any], device: dict[str, Any], enabled: set[str], looked_after: dict[str, set[str]],
-               names: dict[str, str], pages: dict[str, str]) -> dict[str, Any] | None:
+def suggestion(
+    found: dict[str, Any],
+    device: dict[str, Any],
+    enabled: set[str],
+    looked_after: dict[str, set[str]],
+    names: dict[str, str],
+    pages: dict[str, str],
+) -> dict[str, Any] | None:
     """What to do about a device: turn a module on, set it up for this device, nothing (already done), or a note."""
     mod = found.get("module")
     if not mod:
         return {"say": found["note"]} if found.get("note") else None
     label = names.get(mod, mod)
     if mod not in enabled:
-        return {"say": f"turn on {label} for it", "module": mod, "link": "/settings#setup", "state": "off"}
-    if device.get("ip") in looked_after.get(mod, set()) or device["mac"] in looked_after.get(mod, set()):
-        return {"say": f"{label} looks after it", "module": mod, "link": pages.get(mod), "state": "done"}
+        return {
+            "say": f"turn on {label} for it",
+            "module": mod,
+            "link": "/settings#setup",
+            "state": "off",
+        }
+    if device.get("ip") in looked_after.get(mod, set()) or device["mac"] in looked_after.get(
+        mod, set()
+    ):
+        return {
+            "say": f"{label} looks after it",
+            "module": mod,
+            "link": pages.get(mod),
+            "state": "done",
+        }
     addr = f": its address is {device['ip']}" if device.get("ip") else ""
-    return {"say": f"set it up in {label}{addr}", "module": mod, "link": pages.get(mod), "state": "set up"}
+    return {
+        "say": f"set it up in {label}{addr}",
+        "module": mod,
+        "link": pages.get(mod),
+        "state": "set up",
+    }
 
 
 def oui_rows(csv_text: str) -> list[tuple[str, str]]:

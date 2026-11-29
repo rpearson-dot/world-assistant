@@ -6,22 +6,34 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Added
 
-- **Planner outlook for today and tomorrow (`/v1/planner/outlook`).** Where things stand now (battery, car, rate, the
-  solar forecast, the evening's expected use), then for each of today and tomorrow either what is worth moving (what, when,
-  how much power, and the saving) or one plain reason nothing is, such as "No demand today: the car is already charged,
-  hot water is already at temperature" or "moving 4 kWh would save about 12 p, under your 30 p minimum". The car and hot
-  water are planned into their cheapest allowed hours (quiet hours respected, free sessions count as 0 p) and the saving is
-  measured against charging at once. The smallest saving worth moving a day's load for is a setting (30 p to start,
-  about £10 a month). The page redesign that shows it comes next.
-- **Anticipated saving, kept per day, added up by day, week, month and year (`/v1/planner/savings`).** Every 30 minutes
-  the outlook is worked out and the day's expected saving kept, per load. It is what the planner expects from the prices,
-  never what the bill shows.
-
-### Added
-
+- **A new Planner page.** Gauges for the house battery, the car (with its target), hot water, the house temperature and
+  solar; the rate now and next; Today and Tomorrow cards that either say what is worth moving, when and what it saves, or
+  one plain reason nothing is ("No demand": the car is already charged, hot water is at temperature, or the saving is under
+  your minimum); a 48-hour timeline of price, solar forecast and each load's planned run with quiet hours shaded; and the
+  expected saving by day, week, month and year. The settings sections are collapsed until opened.
+- **A new Energy flow page.** A picture of where energy comes from (solar, grid), where it is kept (house battery, car,
+  hot water, the house's warmth, each with its level, target and efficiency) and what uses it, as it is now, as planned for
+  the next cheap window, and as forecast for 12:00 tomorrow; then today hour by hour and the last two weeks' share by
+  source. The car's power comes from the charger and the heat pump's from its meter counter, so the house's use is split;
+  the heat pump's coefficient of performance and the battery's round-trip efficiency are measured from your own records
+  (over two and four weeks) once there is enough, otherwise typical figures are used and marked as assumed.
+- **Planner outlook for today and tomorrow (`/v1/planner/outlook`)**, **anticipated savings kept per day**
+  (`/v1/planner/savings`), **what is happening now for the flow** (`/v1/planner/live`) and **the energy history**
+  (`/v1/energyflow/history`). The smallest saving worth moving a day's load for is a setting (30 p to start, about £10 a
+  month). The saving is what the planner expects from the prices, never what the bill shows.
 - **A read-only "World Assistant home" device in Home Assistant.** For dashboards: the whole-house temperature and each
   floor's, the car charging decision with its reason, the total planned flexible load and each load's share of the
   power. Nothing in it changes a setting.
+- **The Home Assistant tab checks the air conditioners.** "Find my setup" now confirms each air conditioner's entity is in
+  Home Assistant (or says which are missing, with a "Send again" button). A module can offer its own entities to this
+  check.
+
+### Changed
+
+- **Air conditioning planning is simpler.** Groups are numbered 1 to 4; quiet hours are a start and an end time; each unit
+  always warms its room below one temperature (16 °C to start) and always cools it above another (27 °C), and the kW box is
+  gone. Quiet hours still hold a unit unless it is ticked to run quietly when its room needs it.
+- The air conditioners' Home Assistant status moved from the Air conditioning page to the Home Assistant tab.
 
 ## [0.79.1] - 2026-11-29
 

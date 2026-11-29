@@ -99,7 +99,11 @@ class Listener:
         if got is None:
             return
         vehicle, kind, name = got
-        value = payload.decode(errors="replace") if isinstance(payload, (bytes, bytearray)) else str(payload)
+        value = (
+            payload.decode(errors="replace")
+            if isinstance(payload, (bytes, bytearray))
+            else str(payload)
+        )
         now = datetime.now(UTC)
         if kind == "metric":
             self.latest[(vehicle, name)] = (value[:2000], now)
@@ -145,7 +149,10 @@ class Listener:
             if metric not in parse.KEEP:
                 continue
             last = self.logged.get((veh, metric))
-            if last is None or (last[0] != value and mono - last[1] >= (0 if parse.truthy(value) is not None else 60)):
+            if last is None or (
+                last[0] != value
+                and mono - last[1] >= (0 if parse.truthy(value) is not None else 60)
+            ):
                 logs.append((veh, metric, value, at))
                 self.logged[(veh, metric)] = (value, mono)
         new_prefixes = {v: p for v, p in self.prefixes.items() if self.saved_prefixes.get(v) != p}
@@ -179,7 +186,12 @@ async def check(engine: Any, vehicle: str) -> list[dict[str, Any]]:
         started = await store.warnings_now(conn, vehicle, [w["key"] for w in ws])
     for w in ws:
         if w["key"] in started and w["level"] != "info":
-            await _phone(engine, f"ovms:warn:{vehicle}:{w['key']}:{started[w['key']]}", "Car warning", f"{vehicle}: {w['text']}")
+            await _phone(
+                engine,
+                f"ovms:warn:{vehicle}:{w['key']}:{started[w['key']]}",
+                "Car warning",
+                f"{vehicle}: {w['text']}",
+            )
     return ws
 
 

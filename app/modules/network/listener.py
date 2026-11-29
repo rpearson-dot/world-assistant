@@ -37,7 +37,9 @@ class Syslog(asyncio.DatagramProtocol):
         self.queue: list[dict[str, Any]] = []
         self.charger_queue: list[dict[str, Any]] = []
         self.charger_ips: dict[str, str] = {}  # private address -> charge-point ID
-        self.charger_hosts: dict[str, str] = {}  # lower-cased host it names itself -> charge-point ID
+        self.charger_hosts: dict[
+            str, str
+        ] = {}  # lower-cased host it names itself -> charge-point ID
         self.dropped = 0
         self._second, self._count = 0, 0
 
@@ -172,7 +174,9 @@ async def flush(engine: Any, proto: Syslog) -> None:
         try:
             from app.modules import gate
 
-            if not await gate.is_enabled("unifi", engine):  # the UniFi gateway log switched off: nothing kept
+            if not await gate.is_enabled(
+                "unifi", engine
+            ):  # the UniFi gateway log switched off: nothing kept
                 continue
         except Exception:  # noqa: BLE001 - the choice cannot be read: keep, as everything is on then
             log.debug("could not read whether the UniFi gateway log is on; keeping")
@@ -195,7 +199,9 @@ async def main() -> None:
 
     engine = create_async_engine(get_settings().database_url, pool_size=2, max_overflow=1)
     proto = Syslog()
-    await asyncio.get_running_loop().create_datagram_endpoint(lambda: proto, local_addr=("0.0.0.0", PORT))
+    await asyncio.get_running_loop().create_datagram_endpoint(
+        lambda: proto, local_addr=("0.0.0.0", PORT)
+    )
     server = await asyncio.start_server(proto.handle_tcp, "0.0.0.0", PORT)
     log.info("listening for syslog on UDP and TCP %s", PORT)
     async with server:

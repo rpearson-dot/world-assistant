@@ -22,7 +22,9 @@ MAC = re.compile(r"(?i)\b([0-9a-f]{2}(?::[0-9a-f]{2}){5})\b")
 PRI = re.compile(r"^<\d{1,3}>")
 RFC5424 = re.compile(r"^1 (\S+) (\S+) (\S+) (\S+) (\S+) (-|\[.*?\]) ?(.*)$")
 RFC3164 = re.compile(r"^([A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d) (\S+) (.*)$")
-DHCP = re.compile(r"DHCP(ACK|OFFER|REQUEST|RELEASE|DISCOVER|INFORM)\(\S+\)\s+(\d+\.\d+\.\d+\.\d+)?\s*([0-9a-fA-F:]{17})\s*(\S+)?")
+DHCP = re.compile(
+    r"DHCP(ACK|OFFER|REQUEST|RELEASE|DISCOVER|INFORM)\(\S+\)\s+(\d+\.\d+\.\d+\.\d+)?\s*([0-9a-fA-F:]{17})\s*(\S+)?"
+)
 IPT = re.compile(r"\b(IN|OUT|MAC|SRC|DST|PROTO|SPT|DPT|LEN)=(\S*)")
 RULE = re.compile(r"\[([^\]]+)\]")
 BLOCKED = frozenset({"GRAVITY", "REGEX", "DENYLIST", "BLACKLIST", "EXTERNAL_BLOCKED_IP", "EXTERNAL_BLOCKED_NULL",
@@ -45,7 +47,9 @@ def strip_header(line: str) -> tuple[str, str | None]:
     if m:
         rest = m[3]
         tag = re.match(r"([\w./-]+)(?:\[\d+\])?:\s?(.*)$", rest)
-        if tag and tag[1] == "CEF":  # UniFi Network 9+ sends "host CEF:0|Ubiquiti|...": the CEF line, not a program
+        if (
+            tag and tag[1] == "CEF"
+        ):  # UniFi Network 9+ sends "host CEF:0|Ubiquiti|...": the CEF line, not a program
             return "CEF:" + tag[2], None
         return (tag[2], tag[1]) if tag else (rest, None)
     return s, None
@@ -57,7 +61,7 @@ def cef(msg: str) -> dict[str, Any] | None:
     if i < 0:
         return None
     parts, cur, esc = [], "", False
-    for ch in msg[i + 4:]:
+    for ch in msg[i + 4 :]:
         if esc:
             cur += ch
             esc = False
@@ -74,7 +78,14 @@ def cef(msg: str) -> dict[str, Any] | None:
     ext: dict[str, str] = {}
     for m in re.finditer(r"(\w+)=((?:\\=|[^=])*?)(?=\s+\w+=|$)", parts[7]):
         ext[m[1]] = m[2].replace("\\=", "=").strip()
-    return {"vendor": parts[1], "product": parts[2], "signature": parts[4], "name": parts[5], "severity": parts[6], "ext": ext}
+    return {
+        "vendor": parts[1],
+        "product": parts[2],
+        "signature": parts[4],
+        "name": parts[5],
+        "severity": parts[6],
+        "ext": ext,
+    }
 
 
 # Fields about the access point or switch a client is on (UNIFIconnectedToDeviceMac, ...), never the client itself

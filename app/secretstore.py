@@ -53,7 +53,9 @@ class Known:
 # Every secret the application can read. `check` reports on these; it never prints values.
 KNOWN: tuple[Known, ...] = (
     Known("api_token", True, "Bearer token for the API, pages, MCP and Siri endpoints"),
-    Known("postgres_password", True, "Database password (the database container also reads the file)"),
+    Known(
+        "postgres_password", True, "Database password (the database container also reads the file)"
+    ),
     Known("nh_subscription_key", False, "National Highways primary key"),
     Known("nh_subscription_key_secondary", False, "National Highways secondary key"),
     Known("fuel_finder_client_id", False, "Fuel Finder login"),
@@ -62,34 +64,100 @@ KNOWN: tuple[Known, ...] = (
     Known("nr_access_token", False, "National Rail (Rail Data Marketplace) consumer key"),
     Known("ticketmaster_api_key", False, "Ticketmaster Discovery API consumer key"),
     Known("skiddle_api_key", False, "Skiddle events API key"),
-    Known("datathistle_token", False, "Data Thistle events access token (lasts 30 days; renewed with the refresh token)"),
-    Known("datathistle_refresh_token", False, "Data Thistle refresh token (World Assistant renews both every 25 days)"),
-    Known("what3words_api_key", False, "what3words API key: the three words for a place on Here, and three words to a place"),
-    Known("octopus_api_key", False, "Octopus Energy API key (finds your tariff from the account number)"),
+    Known(
+        "datathistle_token",
+        False,
+        "Data Thistle events access token (lasts 30 days; renewed with the refresh token)",
+    ),
+    Known(
+        "datathistle_refresh_token",
+        False,
+        "Data Thistle refresh token (World Assistant renews both every 25 days)",
+    ),
+    Known(
+        "what3words_api_key",
+        False,
+        "what3words API key: the three words for a place on Here, and three words to a place",
+    ),
+    Known(
+        "octopus_api_key",
+        False,
+        "Octopus Energy API key (finds your tariff from the account number)",
+    ),
     Known("nest_project_id", False, "Nest (Google Device Access) Project ID"),
     Known("nest_client_id", False, "Nest (Google Cloud) OAuth client ID"),
     Known("nest_client_secret", False, "Nest (Google Cloud) OAuth client secret"),
-    Known("nest_refresh_token", False, "Nest (Google SDM) OAuth refresh token (minted once in the Device Access setup)"),
+    Known(
+        "nest_refresh_token",
+        False,
+        "Nest (Google SDM) OAuth refresh token (minted once in the Device Access setup)",
+    ),
     Known("melcloud_email", False, "MELCloud account email, for the Ecodan heat pump"),
     Known("melcloud_password", False, "MELCloud account password, for the Ecodan heat pump"),
-    Known("sunsynk_email", False, "Sunsynk (or Inteless, for Deye) cloud account email, for the inverter"),
-    Known("sunsynk_password", False, "Sunsynk (or Inteless) cloud account password, for the inverter"),
-    Known("sunsynk_serial", False, "Inverter serial number, from the Sunsynk app or its label (several: separate with commas)"),
-    Known("pihole_app_password", False, "Pi-hole app password, for the Network module (Pi-hole: Settings, Web interface / API)"),
-    Known("dvla_api_key", False, "DVLA Vehicle Enquiry Service key: each vehicle's tax and MOT status"),
-    Known("dvsa_mot_client_id", False, "DVSA MOT History \"Client ID\" (from DVSA's email)"),
-    Known("dvsa_mot_client_secret", False, "DVSA MOT History \"Client Secret\" (from DVSA's email; lasts two years)"),
-    Known("dvsa_mot_api_key", False, "DVSA MOT History \"API Key\": each vehicle's MOT tests and advisories"),
-    Known("dvsa_mot_scope_url", False, "DVSA MOT History \"ScopeURL\" (from DVSA's email; https://tapi.dvsa.gov.uk/.default when not set)"),
-    Known("dvsa_mot_token_url", False, "DVSA MOT History \"TokenURL\" (from DVSA's email: login.microsoftonline.com/...)"),
+    Known(
+        "sunsynk_email",
+        False,
+        "Sunsynk (or Inteless, for Deye) cloud account email, for the inverter",
+    ),
+    Known(
+        "sunsynk_password", False, "Sunsynk (or Inteless) cloud account password, for the inverter"
+    ),
+    Known(
+        "sunsynk_serial",
+        False,
+        "Inverter serial number, from the Sunsynk app or its label (several: separate with commas)",
+    ),
+    Known(
+        "pihole_app_password",
+        False,
+        "Pi-hole app password, for the Network module (Pi-hole: Settings, Web interface / API)",
+    ),
+    Known(
+        "dvla_api_key", False, "DVLA Vehicle Enquiry Service key: each vehicle's tax and MOT status"
+    ),
+    Known("dvsa_mot_client_id", False, 'DVSA MOT History "Client ID" (from DVSA\'s email)'),
+    Known(
+        "dvsa_mot_client_secret",
+        False,
+        'DVSA MOT History "Client Secret" (from DVSA\'s email; lasts two years)',
+    ),
+    Known(
+        "dvsa_mot_api_key",
+        False,
+        'DVSA MOT History "API Key": each vehicle\'s MOT tests and advisories',
+    ),
+    Known(
+        "dvsa_mot_scope_url",
+        False,
+        'DVSA MOT History "ScopeURL" (from DVSA\'s email; https://tapi.dvsa.gov.uk/.default when not set)',
+    ),
+    Known(
+        "dvsa_mot_token_url",
+        False,
+        'DVSA MOT History "TokenURL" (from DVSA\'s email: login.microsoftonline.com/...)',
+    ),
     Known("bods_api_key", False, "Bus Open Data Service key (live buses outside London)"),
     Known("tfwm_app_id", False, "Transport for West Midlands application ID"),
     Known("tfwm_app_key", False, "Transport for West Midlands application key"),
-    Known("ukpn_api_key", False, "UK Power Networks open data portal API key (power cuts, street works)"),
-    Known("gridserve_api_key", False, "GRIDSERVE open data API key (their EV chargers and whether they work)"),
-    Known("pollen_api_key", False, "Polleninformation (Austrian Pollen Information Service) API key"),
-    Known("kitchenowl_token", False, "KitchenOwl long-lived token (reads the family shopping list)"),
-    Known("sainsburys_email", False, "Sainsbury's login email (delivery slots on the Shopping page)"),
+    Known(
+        "ukpn_api_key",
+        False,
+        "UK Power Networks open data portal API key (power cuts, street works)",
+    ),
+    Known(
+        "gridserve_api_key",
+        False,
+        "GRIDSERVE open data API key (their EV chargers and whether they work)",
+    ),
+    Known(
+        "pollen_api_key", False, "Polleninformation (Austrian Pollen Information Service) API key"
+    ),
+    Known(
+        "kitchenowl_token", False, "KitchenOwl long-lived token (reads the family shopping list)"
+    ),
+    Known(
+        "sainsburys_email", False, "Sainsbury's login email (delivery slots on the Shopping page)"
+    ),
     Known("sainsburys_password", False, "Sainsbury's login password"),
     Known("ocado_email", False, "Ocado login email (delivery slots on the Shopping page)"),
     Known("ocado_password", False, "Ocado login password"),
@@ -208,14 +276,21 @@ def vault_merge(values: dict[str, str], token: str) -> int:
             current, version = {}, 0
         else:
             if r.status_code == 403:
-                raise SecretError("the vault refused that token (it needs to read and write the document)")
+                raise SecretError(
+                    "the vault refused that token (it needs to read and write the document)"
+                )
             r.raise_for_status()
             body = r.json()["data"]
-            current, version = dict(body.get("data") or {}), int((body.get("metadata") or {}).get("version") or 0)
+            current, version = (
+                dict(body.get("data") or {}),
+                int((body.get("metadata") or {}).get("version") or 0),
+            )
         w = client.post(url, headers={"X-Vault-Token": token},
                         json={"data": {**current, **values}, "options": {"cas": version}})  # fmt: skip
         if w.status_code == 403:
-            raise SecretError("the vault refused that token for writing (an admin or root token is needed)")
+            raise SecretError(
+                "the vault refused that token for writing (an admin or root token is needed)"
+            )
         if w.status_code == 400 and "check-and-set" in w.text:
             raise SecretError("the vault document changed while this was copying; try again")
         w.raise_for_status()
@@ -236,9 +311,7 @@ class CommandBackend:
             return None
         argv = [part.replace("{name}", name) for part in shlex.split(template)]
         try:
-            done = subprocess.run(
-                argv, capture_output=True, text=True, timeout=15, check=False
-            )
+            done = subprocess.run(argv, capture_output=True, text=True, timeout=15, check=False)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise SecretError(f"secrets command failed: {type(exc).__name__}") from exc
         if done.returncode != 0:
@@ -382,4 +455,3 @@ def report(directory: Path) -> list[dict[str, Any]]:
              "ok": source != "missing" or not k.required, "used_for": k.used_for}
         )  # fmt: skip
     return out
-

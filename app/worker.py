@@ -56,11 +56,15 @@ async def first_loads(ctx: dict[str, Any]) -> list[str]:
             continue
         try:
             async with ctx["engine"].connect() as conn:
-                empty = not (await conn.execute(text(f"SELECT EXISTS (SELECT 1 FROM {table})"))).scalar_one()
+                empty = not (
+                    await conn.execute(text(f"SELECT EXISTS (SELECT 1 FROM {table})"))
+                ).scalar_one()
         except Exception:  # a missing table (before migrations) must not stop the worker
             log.warning("could not check %s for a first load", table, exc_info=True)
             continue
-        if empty and await ctx["redis"].enqueue_job(job, _job_id=f"wa:first-load:{job}", _defer_by=30):
+        if empty and await ctx["redis"].enqueue_job(
+            job, _job_id=f"wa:first-load:{job}", _defer_by=30
+        ):
             queued.append(job)
     if queued:
         log.info("first start: loading %s now rather than tonight", ", ".join(queued))
@@ -70,7 +74,9 @@ async def first_loads(ctx: dict[str, Any]) -> list[str]:
 async def shutdown(ctx: dict[str, Any]) -> None:
     from app.modules import registry
 
-    for _, close in registry.provided("shutdown"):  # modules' own connections (the graph's Neo4j driver)
+    for _, close in registry.provided(
+        "shutdown"
+    ):  # modules' own connections (the graph's Neo4j driver)
         await close()
     await ctx["engine"].dispose()
     log.info("world-assistant worker stopping")
@@ -90,7 +96,9 @@ def _jobs() -> tuple[list[Any], list[Any]]:
         try:
             fn = gated(registry.import_string(job.func), module_id)
         except Exception:
-            log.warning("job %s of module %s could not be loaded", job.func, module_id, exc_info=True)
+            log.warning(
+                "job %s of module %s could not be loaded", job.func, module_id, exc_info=True
+            )
             continue
         functions.append(fn)
         if job.cron is not None:

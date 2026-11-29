@@ -59,7 +59,9 @@ SEARCH_KEEP = 3
 
 
 class SettingsIn(BaseModel):
-    list_id: int | None = Field(None, description="the KitchenOwl list to use; none: the one called Outdoors")
+    list_id: int | None = Field(
+        None, description="the KitchenOwl list to use; none: the one called Outdoors"
+    )
 
 
 class CheckIn(BaseModel):
@@ -68,7 +70,9 @@ class CheckIn(BaseModel):
 
 class ItemIn(BaseModel):
     name: str = Field(min_length=1, max_length=120, description="what you want, e.g. Two-man tent")
-    description: str = Field(default="", max_length=120, description="a product link, or e.g. under £300")
+    description: str = Field(
+        default="", max_length=120, description="a product link, or e.g. under £300"
+    )
 
 
 async def the_list(request: Request) -> tuple[int, int, str]:
@@ -116,7 +120,9 @@ async def overview(request: Request) -> dict[str, Any]:
     out = []
     for it in its:
         ps = await products(engine, it["key"])
-        pounds = [p for p in ps if p["price"] is not None and p.get("currency", "GBP") == "GBP"]  # like with like
+        pounds = [
+            p for p in ps if p["price"] is not None and p.get("currency", "GBP") == "GBP"
+        ]  # like with like
         liked = preferred()
         out.append({**it, "products": ps, "cheapest": min(p["price"] for p in pounds) if pounds else None,
                     "dropped": [p for p in ps if p["dropped"]],
@@ -127,7 +133,9 @@ async def overview(request: Request) -> dict[str, Any]:
 
 
 def preferred() -> set[str]:
-    return {x.strip().lower() for x in get_settings().outdoors_preferred_shops.split(",") if x.strip()}
+    return {
+        x.strip().lower() for x in get_settings().outdoors_preferred_shops.split(",") if x.strip()
+    }
 
 
 def shop_of(p: dict[str, Any]) -> str:
@@ -141,9 +149,16 @@ def searches() -> list[tuple[str, Any]]:
 
     s = get_settings()
     shops = [x.strip().lower() for x in s.outdoors_tradeinn_shops.split(",") if x.strip()]
-    sigma = [("sigma", partial(O.sigma_search, template=s.outdoors_sigma_search))] if s.outdoors_sigma else []
+    sigma = (
+        [("sigma", partial(O.sigma_search, template=s.outdoors_sigma_search))]
+        if s.outdoors_sigma
+        else []
+    )
     return [("gooutdoors", O.go_search), ("bikesy", O.bikesy_search), *sigma] + [
-        (f"tradeinn:{x}", partial(O.tradeinn_search, shop=x)) for x in shops if x in O.TRADEINN_SHOPS]
+        (f"tradeinn:{x}", partial(O.tradeinn_search, shop=x))
+        for x in shops
+        if x in O.TRADEINN_SHOPS
+    ]
 
 
 PRODUCT = {"gooutdoors": O.go_product, "decathlon": O.decathlon_product, "sigma": O.sigma_product}
@@ -168,7 +183,9 @@ async def read(client: httpx.AsyncClient, it: dict[str, Any], down: dict[str, st
         except C.ShopError as exc:
             errors.append(str(exc))
             failed_links.append((url, str(exc)))
-            if "no such page" not in str(exc):  # a dead link is that product's problem, not the shop's
+            if "no such page" not in str(
+                exc
+            ):  # a dead link is that product's problem, not the shop's
                 down[retailer] = str(exc)
         await asyncio.sleep(1)
     if not it["links"]:
@@ -176,7 +193,11 @@ async def read(client: httpx.AsyncClient, it: dict[str, Any], down: dict[str, st
             if source in down:
                 continue
             try:
-                found = [p for p in await search(client, it["name"]) if C.matches(p["name"], it["name"], it["must"])]
+                found = [
+                    p
+                    for p in await search(client, it["name"])
+                    if C.matches(p["name"], it["name"], it["must"])
+                ]
                 found.sort(key=lambda p: (p["price"] is None, p["price"] or 0))
                 got += [{**p, "pinned": False} for p in found[:SEARCH_KEEP]]
             except C.ShopError as exc:
@@ -190,17 +211,26 @@ async def read(client: httpx.AsyncClient, it: dict[str, Any], down: dict[str, st
     return got, errors, failed_links
 
 
-async def mark_failed(engine: AsyncEngine, it: dict[str, Any], failed: list[tuple[str, str]], now: datetime) -> None:
+async def mark_failed(
+    engine: AsyncEngine, it: dict[str, Any], failed: list[tuple[str, str]], now: datetime
+) -> None:
     """A followed product that could not be read keeps its last price, and says why and since when."""
     if not failed:
         return
     async with engine.begin() as conn:
         for url, why in failed:
-            await conn.execute(text("UPDATE outdoors_product SET error = :e, error_at = COALESCE(error_at, :now) "
-                                    "WHERE item_key = :k AND url = :u"), {"e": why[:300], "now": now, "k": it["key"], "u": url})
+            await conn.execute(
+                text(
+                    "UPDATE outdoors_product SET error = :e, error_at = COALESCE(error_at, :now) "
+                    "WHERE item_key = :k AND url = :u"
+                ),
+                {"e": why[:300], "now": now, "k": it["key"], "u": url},
+            )
 
 
-async def record(engine: AsyncEngine, it: dict[str, Any], got: list[dict[str, Any]], now: datetime) -> list[dict[str, Any]]:
+async def record(
+    engine: AsyncEngine, it: dict[str, Any], got: list[dict[str, Any]], now: datetime
+) -> list[dict[str, Any]]:
     """Store what was read; returns the products whose price fell."""
     drops = []
     async with engine.begin() as conn:
@@ -212,7 +242,14 @@ async def record(engine: AsyncEngine, it: dict[str, Any], got: list[dict[str, An
             was_price = float(old.price) if old and old.price is not None else None
             fell = price is not None and was_price is not None and price < was_price
             changed = price is not None and price != was_price
-            lows = [x for x in (price, float(old.lowest_price) if old and old.lowest_price is not None else None) if x is not None]
+            lows = [
+                x
+                for x in (
+                    price,
+                    float(old.lowest_price) if old and old.lowest_price is not None else None,
+                )
+                if x is not None
+            ]
             low = min(lows) if lows else None
             await conn.execute(text(
                 "INSERT INTO outdoors_product (item_key, retailer, product_id, item_name, name, brand, url, pinned, price, "
@@ -252,9 +289,18 @@ async def check(engine: AsyncEngine, client: httpx.AsyncClient, todo: list[dict[
         if errs:
             errors[it["name"]] = errs
     searched = any(not it["links"] for it in todo)
-    used = sorted(({s for s, _ in searches()} if searched else set()) | {r for it in todo for r, _ in it["links"]})
+    used = sorted(
+        ({s for s, _ in searches()} if searched else set())
+        | {r for it in todo for r, _ in it["links"]}
+    )
     sources = {s: ("failed: " + down[s]) if s in down else "ok" for s in used}
-    last = {"at": now.isoformat(), "items": len(todo), "drops": len(drops), "errors": errors or None, "sources": sources}
+    last = {
+        "at": now.isoformat(),
+        "items": len(todo),
+        "drops": len(drops),
+        "errors": errors or None,
+        "sources": sources,
+    }
     if record_last:
         await _put(engine, LAST_KEY, last)
     return {**last, "fell": drops}
@@ -275,9 +321,14 @@ async def get_outdoors_settings(request: Request) -> dict[str, Any]:
     out: dict[str, Any] = {"list_id": chosen, "default_name": DEFAULT_LIST, "lists": []}
     if st["household_id"]:
         lists = await S.kitchenowl_get(f"/api/household/{st['household_id']}/shoppinglist")
-        out["lists"] = [{"id": x["id"], "name": x.get("name", ""), "items": len(x.get("items") or [])} for x in lists]
+        out["lists"] = [
+            {"id": x["id"], "name": x.get("name", ""), "items": len(x.get("items") or [])}
+            for x in lists
+        ]
     try:
-        out["using"] = dict(zip(("household_id", "list_id", "name"), await the_list(request), strict=True))
+        out["using"] = dict(
+            zip(("household_id", "list_id", "name"), await the_list(request), strict=True)
+        )
     except HTTPException as exc:
         out["problem"] = exc.detail
     return out
@@ -288,7 +339,9 @@ async def put_outdoors_settings(request: Request, body: SettingsIn) -> dict[str,
     """Choose the KitchenOwl list to use (none: the one called Outdoors). Not the shopping list."""
     st = await S.load_settings(request)
     if body.list_id is not None and body.list_id == st["list_id"]:
-        raise HTTPException(422, "that is the shopping list: make a separate list for outdoor things")
+        raise HTTPException(
+            422, "that is the shopping list: make a separate list for outdoor things"
+        )
     await _put(request.app.state.engine, SETTINGS_KEY, {"list_id": body.list_id})
     return await get_outdoors_settings(request)
 
@@ -344,7 +397,9 @@ async def outdoors_check(ctx: dict[str, Any]) -> Any:
             return f"skipped: {exc.detail}"
         async with httpx.AsyncClient(timeout=TIMEOUT) as c:
             out = await check(ctx["engine"], c, its)
-        log.info("outdoors: %s items, %s drops, errors %s", out["items"], out["drops"], out["errors"])
+        log.info(
+            "outdoors: %s items, %s drops, errors %s", out["items"], out["drops"], out["errors"]
+        )
         return {k: v for k, v in out.items() if k != "fell"}
 
     return await tracked(ctx["engine"], "outdoors_check", run)
@@ -364,16 +419,28 @@ async def probe(arg: str) -> None:
                 else:
                     from functools import partial
 
-                    tradeinn = [(f"Tradeinn ({x})", partial(O.tradeinn_search, shop=x)) for x in ("trekkinn", "bikeinn")]
+                    tradeinn = [
+                        (f"Tradeinn ({x})", partial(O.tradeinn_search, shop=x))
+                        for x in ("trekkinn", "bikeinn")
+                    ]
                     sigma = ("Sigma Sports", O.sigma_search)
-                    for name, fn in (("GO Outdoors", O.go_search), ("Bikesy", O.bikesy_search), sigma, *tradeinn):
+                    for name, fn in (
+                        ("GO Outdoors", O.go_search),
+                        ("Bikesy", O.bikesy_search),
+                        sigma,
+                        *tradeinn,
+                    ):
                         print(f"\n-- {name}")
                         try:
                             got = await fn(c, arg)
-                            print(f"{len(got)} products; {sum(C.matches(p['name'], arg) for p in got)} have every word")
+                            print(
+                                f"{len(got)} products; {sum(C.matches(p['name'], arg) for p in got)} have every word"
+                            )
                             print(json.dumps(got[:6], indent=2, default=str))
                             print("-- raw, first 2500 characters:")
-                            print(json.dumps(await fn(c, arg, raw=True), indent=1, default=str)[:2500])
+                            print(
+                                json.dumps(await fn(c, arg, raw=True), indent=1, default=str)[:2500]
+                            )
                         except C.ShopError as exc:
                             print(f"FAILED: {exc}")
             except C.ShopError as exc:

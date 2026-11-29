@@ -32,21 +32,29 @@ from app.outside import github, policy
 from app.outside import manifest as M
 from app.version import VERSION
 
-router = APIRouter(prefix="/v1/outside", tags=["outside modules"], dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/v1/outside", tags=["outside modules"], dependencies=[Depends(require_token)]
+)
 SDK = 3
 GATE = "http://wa-modgate:8090"
 PROXY = "wa-modgate:8091"
 
 
 def wa_version() -> str:
-    return VERSION if M.VERSION.fullmatch(VERSION) else "999.0.0"  # a development build accepts any min_wa
+    return (
+        VERSION if M.VERSION.fullmatch(VERSION) else "999.0.0"
+    )  # a development build accepts any min_wa
 
 
 # --- the store ------------------------------------------------------------------------------------------------------
 
 
 async def row(conn: Any, mid: str) -> dict[str, Any] | None:
-    r = (await conn.execute(text("SELECT * FROM xmod WHERE id = :i"), {"i": mid})).mappings().first()
+    r = (
+        (await conn.execute(text("SELECT * FROM xmod WHERE id = :i"), {"i": mid}))
+        .mappings()
+        .first()
+    )
     return dict(r) if r else None
 
 
@@ -75,13 +83,25 @@ async def save(conn: Any, mid: str, **fields: Any) -> None:
         raise ValueError(f"not a column of xmod: {', '.join(sorted(unknown))}")
     sets, vals = [], {"i": mid}
     for k, v in fields.items():
-        if isinstance(v, (dict, list)) or k in ("manifest", "consent", "settings", "checks", "installed_checks", "candidate", "held", "warnings", "usage"):
+        if isinstance(v, (dict, list)) or k in (
+            "manifest",
+            "consent",
+            "settings",
+            "checks",
+            "installed_checks",
+            "candidate",
+            "held",
+            "warnings",
+            "usage",
+        ):
             sets.append(f"{k} = CAST(:{k} AS jsonb)")
             vals[k] = json.dumps(v, default=str) if v is not None else None
         else:
             sets.append(f"{k} = :{k}")
             vals[k] = v
-    await conn.execute(text(f"UPDATE xmod SET {', '.join(sets)}, updated_at = now() WHERE id = :i"), vals)
+    await conn.execute(
+        text(f"UPDATE xmod SET {', '.join(sets)}, updated_at = now() WHERE id = :i"), vals
+    )
 
 
 def summary(m: M.Manifest) -> dict[str, Any]:
@@ -106,8 +126,14 @@ def view(r: dict[str, Any]) -> dict[str, Any]:
                                                                                   bool(r.get("allow_vulnerable")))}  # fmt: skip
     held = r.get("held")
     if held:
-        out["held"] = {"tag": held.get("tag"), "reasons": held.get("reasons"), "since": held.get("since")}
-    out["needs_attention"] = bool(held) or bool(r.get("warnings")) or r.get("state") in ("failed", "stopped_limit")
+        out["held"] = {
+            "tag": held.get("tag"),
+            "reasons": held.get("reasons"),
+            "since": held.get("since"),
+        }
+    out["needs_attention"] = (
+        bool(held) or bool(r.get("warnings")) or r.get("state") in ("failed", "stopped_limit")
+    )
     return out
 
 
@@ -136,7 +162,9 @@ async def preview(request: Request, body: PreviewIn) -> dict[str, Any]:
     from app.modules import registry
 
     if registry.get(m.id) is not None:
-        raise HTTPException(409, f"{m.id} is the id of a built-in module: the module must use another id")
+        raise HTTPException(
+            409, f"{m.id} is the id of a built-in module: the module must use another id"
+        )
     ref = f"{m.image}@{rel['lock']['digest']}"
     async with request.app.state.engine.begin() as conn:
         have = await row(conn, m.id)
@@ -150,8 +178,16 @@ async def preview(request: Request, body: PreviewIn) -> dict[str, Any]:
             {"i": m.id, "r": m.repository, "t": rel["tag"], "v": m.version, "c": rel["commit"], "ref": ref,
              "m": json.dumps(m.to_json()), "at": rel["published_at"]})  # fmt: skip
         await save(conn, m.id, candidate={"licence": rel["licence"]})
-        await enqueue(conn, m.id, "check", {"ref": ref, "repository": m.repository, "tag": rel["tag"]}, "preview")
-        await event(conn, m.id, "preview", f"read {rel['tag']} from {m.repository}; checking its image")
+        await enqueue(
+            conn,
+            m.id,
+            "check",
+            {"ref": ref, "repository": m.repository, "tag": rel["tag"]},
+            "preview",
+        )
+        await event(
+            conn, m.id, "preview", f"read {rel['tag']} from {m.repository}; checking its image"
+        )
         return view(await row(conn, m.id) or {})
 
 
@@ -174,9 +210,15 @@ async def get_one(request: Request, mid: str) -> dict[str, Any]:
 
 
 class ConsentIn(BaseModel):
-    data: dict[str, Any] = Field(default_factory=dict)  # home_location: precision (or "none"); places: true/false ...
-    home_devices: dict[str, str] = Field(default_factory=dict)  # what it is: its address on the home network
-    allow_vulnerable: bool = False  # install despite high or critical findings, for this version only
+    data: dict[str, Any] = Field(
+        default_factory=dict
+    )  # home_location: precision (or "none"); places: true/false ...
+    home_devices: dict[str, str] = Field(
+        default_factory=dict
+    )  # what it is: its address on the home network
+    allow_vulnerable: bool = (
+        False  # install despite high or critical findings, for this version only
+    )
 
 
 def agreed(m: M.Manifest, body: ConsentIn) -> dict[str, Any]:
@@ -187,7 +229,11 @@ def agreed(m: M.Manifest, body: ConsentIn) -> dict[str, Any]:
     for k, asked in m.data.items():
         give = body.data.get(k)
         if k == "home_location":
-            if give in M.PRECISION and give != "none" and M.PRECISION.index(give) <= M.PRECISION.index(asked):
+            if (
+                give in M.PRECISION
+                and give != "none"
+                and M.PRECISION.index(give) <= M.PRECISION.index(asked)
+            ):
                 data[k] = give
         elif give is True:
             data[k] = True
@@ -199,7 +245,9 @@ def agreed(m: M.Manifest, body: ConsentIn) -> dict[str, Any]:
         try:
             ip = ipaddress.ip_address(addr.split(":")[0])
         except ValueError as exc:
-            raise HTTPException(422, f"{what}: an IP address on your home network, such as 10.0.2.50") from exc
+            raise HTTPException(
+                422, f"{what}: an IP address on your home network, such as 10.0.2.50"
+            ) from exc
         if not ip.is_private or ip.is_loopback:
             raise HTTPException(422, f"{what}: only an address on your home network")
         devices[what] = addr
@@ -246,8 +294,17 @@ async def install(request: Request, mid: str, body: ConsentIn) -> dict[str, Any]
         await save(conn, mid, consent=consent, state="installing", allow_vulnerable=body.allow_vulnerable,
                    installed_checks=r["checks"], candidate=None, message="starting its container")  # fmt: skip
         await start_job(conn, r, m, r["ref"], "install")
-        shared = [M.DATA[k] for k in consent["data"]] + [f"{k} at {v}" for k, v in consent["home_devices"].items()]
-        await event(conn, mid, "install", f"installing {r['tag']}; you agreed to share: " + (", ".join(shared) or "nothing personal"), consent)
+        shared = [M.DATA[k] for k in consent["data"]] + [
+            f"{k} at {v}" for k, v in consent["home_devices"].items()
+        ]
+        await event(
+            conn,
+            mid,
+            "install",
+            f"installing {r['tag']}; you agreed to share: "
+            + (", ".join(shared) or "nothing personal"),
+            consent,
+        )
         return view(await row(conn, mid) or {})
 
 
@@ -324,7 +381,13 @@ async def all_keys(request: Request) -> dict[str, Any]:
     from app.config import SECRETS_DIR
 
     async with request.app.state.engine.connect() as conn:
-        rows = (await conn.execute(text("SELECT id, manifest FROM xmod WHERE state NOT IN ('checking', 'previewed', 'refused')"))).all()
+        rows = (
+            await conn.execute(
+                text(
+                    "SELECT id, manifest FROM xmod WHERE state NOT IN ('checking', 'previewed', 'refused')"
+                )
+            )
+        ).all()
     out = []
     for mid, man in rows:
         for k, v in (man.get("keys") or {}).items():
@@ -346,7 +409,9 @@ async def approve(request: Request, mid: str, body: ApproveIn) -> dict[str, Any]
             raise HTTPException(409, "no update is waiting")
         held = r["held"]
         new = M.from_json(held["manifest"])
-        bad = policy.problems(new, policy.Checks.from_json(held.get("checks")), body.allow_vulnerable)
+        bad = policy.problems(
+            new, policy.Checks.from_json(held.get("checks")), body.allow_vulnerable
+        )
         if bad:
             raise HTTPException(409, "not installed: " + "; ".join(bad))
         await save(conn, mid, candidate={"tag": held["tag"], "commit": held["commit"], "ref": held["ref"], "manifest": held["manifest"],
@@ -380,7 +445,11 @@ async def runner_done(request: Request, jid: int, result: dict[str, Any]) -> dic
         if job is None:
             raise HTTPException(404, "no such running job")
         await handle(conn, dict(job), result)
-        await conn.execute(text("DELETE FROM xmod_job WHERE state = 'done' AND done_at < now() - interval '30 days'"))
+        await conn.execute(
+            text(
+                "DELETE FROM xmod_job WHERE state = 'done' AND done_at < now() - interval '30 days'"
+            )
+        )
     return {"ok": True}
 
 
@@ -400,7 +469,16 @@ async def handle(conn: Any, job: dict[str, Any], res: dict[str, Any]) -> None:
         bad = policy.problems(m, policy.Checks.from_json(checks))
         await save(conn, mid, checks=checks, checked_at=datetime.now(UTC), state="previewed",
                    message="checked: " + ("; ".join(bad) if bad else "nothing found"))  # fmt: skip
-        await event(conn, mid, "checked", "image checked" + (": " + "; ".join(bad) if bad else ": signed, attested, no high or critical findings"), res)
+        await event(
+            conn,
+            mid,
+            "checked",
+            "image checked"
+            + (
+                ": " + "; ".join(bad) if bad else ": signed, attested, no high or critical findings"
+            ),
+            res,
+        )
     elif kind == "check" and purpose == "rescan":
         await save(conn, mid, installed_checks={**(r.get("installed_checks") or {}), **{k: res.get(k) for k in ("high", "critical", "found")}},
                    checked_at=datetime.now(UTC))  # fmt: skip
@@ -409,16 +487,40 @@ async def handle(conn: Any, job: dict[str, Any], res: dict[str, Any]) -> None:
         cand = r.get("candidate") or {}
         checks = {**res, "licence": cand.get("licence")}
         new = M.from_json(cand["manifest"])
-        verdict, reasons = policy.update(m, new, policy.Checks.from_json(checks), bool(r["auto_update"]))
+        verdict, reasons = policy.update(
+            m, new, policy.Checks.from_json(checks), bool(r["auto_update"])
+        )
         if verdict == "install":
             await save(conn, mid, candidate={**cand, "checks": checks, "consent": {**(r["consent"] or {}), "limits": new.limits},
                                               "previous_ref": r["ref"]}, state="updating", message=f"installing {cand['tag']}")  # fmt: skip
             await start_job(conn, r, new, cand["ref"], "update")
             await event(conn, mid, "update", f"{cand['tag']} passed every check: installing it")
         else:
-            await save(conn, mid, held={**cand, "checks": checks, "reasons": reasons, "since": datetime.now(UTC).isoformat()}, candidate=None)
-            await event(conn, mid, "held", f"{cand['tag']} is waiting for you: " + "; ".join(reasons), reasons)
-            await attention(conn, mid, m.name, f"An update ({cand['tag']}) is waiting for you: " + "; ".join(reasons), f"held:{cand['tag']}")
+            await save(
+                conn,
+                mid,
+                held={
+                    **cand,
+                    "checks": checks,
+                    "reasons": reasons,
+                    "since": datetime.now(UTC).isoformat(),
+                },
+                candidate=None,
+            )
+            await event(
+                conn,
+                mid,
+                "held",
+                f"{cand['tag']} is waiting for you: " + "; ".join(reasons),
+                reasons,
+            )
+            await attention(
+                conn,
+                mid,
+                m.name,
+                f"An update ({cand['tag']}) is waiting for you: " + "; ".join(reasons),
+                f"held:{cand['tag']}",
+            )
         return
     elif kind == "start":
         ok = bool(res.get("running")) and not res.get("error")
@@ -430,25 +532,60 @@ async def handle(conn: Any, job: dict[str, Any], res: dict[str, Any]) -> None:
                            installed_checks=cand.get("checks"), candidate=None, state="running", message=None)  # fmt: skip
                 await event(conn, mid, "updated", f"now running {cand['tag']}")
                 if cand.get("previous_ref") and cand["previous_ref"] != cand["ref"]:
-                    await enqueue(conn, mid, "remove_image", {"refs": [cand["previous_ref"]]}, "tidy")
+                    await enqueue(
+                        conn, mid, "remove_image", {"refs": [cand["previous_ref"]]}, "tidy"
+                    )
             else:
-                await save(conn, mid, candidate=None, state="starting", message=f"{cand.get('tag')} did not start: going back")
+                await save(
+                    conn,
+                    mid,
+                    candidate=None,
+                    state="starting",
+                    message=f"{cand.get('tag')} did not start: going back",
+                )
                 await start_job(conn, r, m, r["ref"], "rollback")
-                await event(conn, mid, "rollback", f"{cand.get('tag')} did not start ({res.get('error') or 'not running'}): going back to {r['tag']}")
-                await attention(conn, mid, m.name, f"Its update to {cand.get('tag')} did not start, so it went back to {r['tag']}.", f"rollback:{cand.get('tag')}")
+                await event(
+                    conn,
+                    mid,
+                    "rollback",
+                    f"{cand.get('tag')} did not start ({res.get('error') or 'not running'}): going back to {r['tag']}",
+                )
+                await attention(
+                    conn,
+                    mid,
+                    m.name,
+                    f"Its update to {cand.get('tag')} did not start, so it went back to {r['tag']}.",
+                    f"rollback:{cand.get('tag')}",
+                )
         else:
             await save(conn, mid, state="running" if ok else "failed", message=None if ok else (res.get("error") or "it did not start"),
                        installed_at=r["installed_at"] or datetime.now(UTC))  # fmt: skip
-            await event(conn, mid, "started" if ok else "failed", "running" if ok else f"did not start: {res.get('error')}")
+            await event(
+                conn,
+                mid,
+                "started" if ok else "failed",
+                "running" if ok else f"did not start: {res.get('error')}",
+            )
     elif kind == "stop":
         await event(conn, mid, "stopped", "stopped")
     elif kind == "usage":
         await save(conn, mid, usage={**res, "at": datetime.now(UTC).isoformat()})
         lim = m.limits
         if res.get("storage_mb") is not None and res["storage_mb"] > lim["storage_mb"]:
-            await save(conn, mid, state="stopped_limit", message=f"stopped: it uses {res['storage_mb']} MB of storage, over its {lim['storage_mb']} MB")
+            await save(
+                conn,
+                mid,
+                state="stopped_limit",
+                message=f"stopped: it uses {res['storage_mb']} MB of storage, over its {lim['storage_mb']} MB",
+            )
             await enqueue(conn, mid, "stop", {"module": mid}, "limit")
-            await attention(conn, mid, m.name, f"Stopped: its storage ({res['storage_mb']} MB) went over its limit of {lim['storage_mb']} MB.", "limit")
+            await attention(
+                conn,
+                mid,
+                m.name,
+                f"Stopped: its storage ({res['storage_mb']} MB) went over its limit of {lim['storage_mb']} MB.",
+                "limit",
+            )
 
 
 async def refresh_warnings(conn: Any, mid: str) -> None:
@@ -463,7 +600,14 @@ async def refresh_warnings(conn: Any, mid: str) -> None:
         await save(conn, mid, warnings=w)
         new = [x for x in w if x not in (r.get("warnings") or [])]
         if new:
-            await attention(conn, mid, M.from_json(r["manifest"]).name, "Falling behind: " + "; ".join(new), "warn:" + hashlib.sha1("|".join(new).encode(), usedforsecurity=False).hexdigest()[:8])
+            await attention(
+                conn,
+                mid,
+                M.from_json(r["manifest"]).name,
+                "Falling behind: " + "; ".join(new),
+                "warn:"
+                + hashlib.sha1("|".join(new).encode(), usedforsecurity=False).hexdigest()[:8],
+            )
 
 
 async def attention(conn: Any, mid: str, name: str, body: str, key: str) -> None:
@@ -472,7 +616,14 @@ async def attention(conn: Any, mid: str, name: str, body: str, key: str) -> None
 
     engine = conn.engine
     try:
-        await notify.send(engine, "modules", f"x:{mid}:{key}", f"{name} needs your attention", body, click="/settings#outside")
+        await notify.send(
+            engine,
+            "modules",
+            f"x:{mid}:{key}",
+            f"{name} needs your attention",
+            body,
+            click="/settings#outside",
+        )
     except Exception:  # noqa: BLE001, S110 - the badge on its row still shows it
         pass
 
@@ -510,11 +661,23 @@ async def outside_daily(ctx: dict[str, Any]) -> Any:
                         ref = f"{new.image}@{rel['lock']['digest']}"
                         await save(conn, r["id"], candidate={"tag": rel["tag"], "commit": rel["commit"], "ref": ref,
                                                              "manifest": new.to_json(), "licence": rel["licence"]})  # fmt: skip
-                        await enqueue(conn, r["id"], "check", {"ref": ref, "repository": r["repository"], "tag": rel["tag"]}, "update")
+                        await enqueue(
+                            conn,
+                            r["id"],
+                            "check",
+                            {"ref": ref, "repository": r["repository"], "tag": rel["tag"]},
+                            "update",
+                        )
                         await event(conn, r["id"], "release", f"{rel['tag']} is out: checking it")
                         out["newer"].append(f"{r['id']} {rel['tag']}")
                     if datetime.now(UTC).weekday() == 6:
-                        await enqueue(conn, r["id"], "check", {"ref": r["ref"], "repository": r["repository"], "tag": r["tag"]}, "rescan")
+                        await enqueue(
+                            conn,
+                            r["id"],
+                            "check",
+                            {"ref": r["ref"], "repository": r["repository"], "tag": r["tag"]},
+                            "rescan",
+                        )
                     await refresh_warnings(conn, r["id"])
         return out
 
@@ -529,7 +692,11 @@ async def outside_usage(ctx: dict[str, Any]) -> Any:
 
     async def work() -> dict[str, Any]:
         async with engine.begin() as conn:
-            ids = (await conn.execute(text("SELECT id FROM xmod WHERE state = 'running'"))).scalars().all()
+            ids = (
+                (await conn.execute(text("SELECT id FROM xmod WHERE state = 'running'")))
+                .scalars()
+                .all()
+            )
             for mid in ids:
                 await enqueue(conn, mid, "usage", {"module": mid}, "hourly")
         return {"modules": len(ids)} if ids else {"not_set_up": "No outside modules running"}
@@ -559,4 +726,3 @@ async def removed(request: Request, mid: str) -> dict[str, Any]:
     if r is None:
         return {"state": "removing" if busy else "unknown"}
     return {"state": "removed", "at": r[0], "report": r[1]}
-

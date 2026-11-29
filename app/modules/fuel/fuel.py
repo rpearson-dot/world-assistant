@@ -73,7 +73,9 @@ async def near(
     radius_km: float = Query(5.0, gt=0, le=50),
     fuel: str = FUEL,
     limit: int = Query(10, ge=1, le=50),
-    max_age_hours: float | None = Query(48.0, ge=0, description="ignore prices older than this; 0 = any age"),
+    max_age_hours: float | None = Query(
+        48.0, ge=0, description="ignore prices older than this; 0 = any age"
+    ),
     brands: BRANDS = None,
     supermarkets: SUPERMARKETS = False,
     fill_litres: FILL = 40.0,
@@ -89,13 +91,27 @@ async def near(
         name = None
     try:
         hits = await near_point(
-            engine, lat, lon, radius_km=radius_km, fuel=fuel, limit=10_000, max_age_hours=max_age_hours or None
+            engine,
+            lat,
+            lon,
+            radius_km=radius_km,
+            fuel=fuel,
+            limit=10_000,
+            max_age_hours=max_age_hours or None,
         )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     return _out(
-        fuel, hits, brands=brands, supermarkets=supermarkets, fill_litres=fill_litres, limit=limit,
-        place=name, lat=lat, lon=lon, radius_km=radius_km,
+        fuel,
+        hits,
+        brands=brands,
+        supermarkets=supermarkets,
+        fill_litres=fill_litres,
+        limit=limit,
+        place=name,
+        lat=lat,
+        lon=lon,
+        radius_km=radius_km,
     )
 
 
@@ -103,7 +119,9 @@ async def near(
 async def everywhere(
     request: Request,
     fuel: str = FUEL,
-    max_age_hours: float | None = Query(48.0, ge=0, description="ignore prices older than this; 0 = any age"),
+    max_age_hours: float | None = Query(
+        48.0, ge=0, description="ignore prices older than this; 0 = any age"
+    ),
 ) -> dict[str, Any]:
     """Every station with a current price, nationwide and unranked (for Home Assistant to filter)."""
     code = canonical_fuel(fuel)
@@ -120,8 +138,12 @@ async def along(
     within_km: float = Query(2.0, gt=0, le=20),
     fuel: str = FUEL,
     limit: int = Query(10, ge=1, le=50),
-    max_age_hours: float | None = Query(48.0, ge=0, description="ignore prices older than this; 0 = any age"),
-    vehicle: str | None = Query(None, description="id of a vehicle: rank by net saving after the detour"),
+    max_age_hours: float | None = Query(
+        48.0, ge=0, description="ignore prices older than this; 0 = any age"
+    ),
+    vehicle: str | None = Query(
+        None, description="id of a vehicle: rank by net saving after the detour"
+    ),
     fill_litres: float = Query(30.0, gt=0, le=200, description="how much you would buy"),
     brands: BRANDS = None,
     supermarkets: SUPERMARKETS = False,
@@ -130,9 +152,14 @@ async def along(
     veh = await get_vehicle(request, vehicle) if vehicle else None
     if veh:
         if veh["kind"] == "ev":
-            raise HTTPException(422, "electric vehicles don't use fuel prices; see /v1/trips/{id}/cost")
+            raise HTTPException(
+                422, "electric vehicles don't use fuel prices; see /v1/trips/{id}/cost"
+            )
         if veh["fuel"] == "LPG":
-            raise HTTPException(422, "no station prices are published for LPG (Fuel Finder covers petrol and diesel)")
+            raise HTTPException(
+                422,
+                "no station prices are published for LPG (Fuel Finder covers petrol and diesel)",
+            )
         fuel = veh["fuel"]
     corridor = next(
         (c for c in await load_corridors(engine, only_enabled=False) if c.id == corridor_id), None
@@ -154,7 +181,9 @@ async def along(
     reference = statistics.median(h.pence for h in hits) if hits else 0.0
     names = [b for b in (brands or "").split(",") if b.strip()]
     chosen = select_brands(hits, names, supermarkets)
-    rows = [{**h.as_dict(), **net_saving_pence(h, reference, veh["mpg"], fill_litres)} for h in chosen]
+    rows = [
+        {**h.as_dict(), **net_saving_pence(h, reference, veh["mpg"], fill_litres)} for h in chosen
+    ]
     rows.sort(key=lambda r: -r["net_saving_p"])
     return {"fuel": fuel, "corridor": corridor.name, "within_km": within_km,
             "vehicle": veh["name"], "fill_litres": fill_litres,
@@ -179,14 +208,18 @@ async def summary(request: Request) -> dict[str, Any]:
             )
         ).one()
         by_fuel = (
-            await conn.execute(
-                text(
-                    "SELECT fuel_type, count(*) AS n, min(pence) AS lowest, "
-                    "round(avg(pence)::numeric, 1) AS average FROM fuel_price "
-                    "GROUP BY 1 ORDER BY 2 DESC"
+            (
+                await conn.execute(
+                    text(
+                        "SELECT fuel_type, count(*) AS n, min(pence) AS lowest, "
+                        "round(avg(pence)::numeric, 1) AS average FROM fuel_price "
+                        "GROUP BY 1 ORDER BY 2 DESC"
+                    )
                 )
             )
-        ).mappings().all()
+            .mappings()
+            .all()
+        )
     return {**dict(row._mapping), "by_fuel": [dict(r) for r in by_fuel]}
 
 

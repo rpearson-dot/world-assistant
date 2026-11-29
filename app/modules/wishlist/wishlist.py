@@ -49,12 +49,16 @@ SETTINGS_KEY = "wishlist_settings"
 DEFAULT_LIST = "Wishlist"
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 LIVE = ("coming", "on sale")
-PRICE = re.compile(r"(?:under|max(?:imum)?|up to|below|<)?\s*£\s*(\d+(?:\.\d{1,2})?)", re.IGNORECASE)
+PRICE = re.compile(
+    r"(?:under|max(?:imum)?|up to|below|<)?\s*£\s*(\d+(?:\.\d{1,2})?)", re.IGNORECASE
+)
 MUST = re.compile(r"must(?: have)?\s*:\s*([^;\n]+)", re.IGNORECASE)
 
 
 class SettingsIn(BaseModel):
-    list_id: int | None = Field(None, description="the KitchenOwl list to use; none: the one called Wishlist")
+    list_id: int | None = Field(
+        None, description="the KitchenOwl list to use; none: the one called Wishlist"
+    )
 
 
 class CheckIn(BaseModel):
@@ -63,7 +67,9 @@ class CheckIn(BaseModel):
 
 class WishIn(BaseModel):
     name: str = Field(min_length=1, max_length=120, description="what you want, e.g. Kamado BBQ")
-    description: str = Field(default="", max_length=120, description='e.g. "under £300" or "must: kamado"')
+    description: str = Field(
+        default="", max_length=120, description='e.g. "under £300" or "must: kamado"'
+    )
 
 
 def rules(description: str) -> tuple[list[str], float | None]:
@@ -77,7 +83,9 @@ def rules(description: str) -> tuple[list[str], float | None]:
 
 async def _setting(engine: AsyncEngine, key: str) -> Any:
     async with engine.connect() as conn:
-        v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})).scalar()
+        v = (
+            await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})
+        ).scalar()
     return json.loads(v) if isinstance(v, str) else v
 
 
@@ -88,16 +96,23 @@ async def _put(engine: AsyncEngine, key: str, value: Any) -> None:
                            {"k": key, "v": json.dumps(value)})  # fmt: skip
 
 
-async def find_list(request: Request, settings_key: str, default: str, page: str) -> tuple[int, int, str]:
+async def find_list(
+    request: Request, settings_key: str, default: str, page: str
+) -> tuple[int, int, str]:
     """(household id, list id, list name) of a KitchenOwl list World Assistant watches: the one chosen (saved under
     settings_key), or the shopping household's list called `default`."""
     st = await S.load_settings(request)
     if not st["household_id"]:
-        raise HTTPException(409, f"Set up the Shopping page first: the {default} list is in the same KitchenOwl household")
+        raise HTTPException(
+            409,
+            f"Set up the Shopping page first: the {default} list is in the same KitchenOwl household",
+        )
     lists = await S.kitchenowl_get(f"/api/household/{st['household_id']}/shoppinglist")
     chosen = (await _setting(request.app.state.engine, settings_key) or {}).get("list_id")
     hit = next((x for x in lists if x.get("id") == chosen), None) if chosen else None
-    hit = hit or next((x for x in lists if str(x.get("name", "")).strip().lower() == default.lower()), None)
+    hit = hit or next(
+        (x for x in lists if str(x.get("name", "")).strip().lower() == default.lower()), None
+    )
     if hit is None:
         raise HTTPException(409, f'No KitchenOwl list called "{default}" yet: add one in the KitchenOwl app, '
                                  f"or choose another list on the {page} page")  # fmt: skip
@@ -214,9 +229,14 @@ async def get_wishlist_settings(request: Request) -> dict[str, Any]:
     out: dict[str, Any] = {"list_id": chosen, "default_name": DEFAULT_LIST, "lists": []}
     if st["household_id"]:
         lists = await S.kitchenowl_get(f"/api/household/{st['household_id']}/shoppinglist")
-        out["lists"] = [{"id": x["id"], "name": x.get("name", ""), "items": len(x.get("items") or [])} for x in lists]
+        out["lists"] = [
+            {"id": x["id"], "name": x.get("name", ""), "items": len(x.get("items") or [])}
+            for x in lists
+        ]
     try:
-        out["using"] = dict(zip(("household_id", "list_id", "name"), await the_list(request), strict=True))
+        out["using"] = dict(
+            zip(("household_id", "list_id", "name"), await the_list(request), strict=True)
+        )
     except HTTPException as exc:
         out["problem"] = exc.detail
     return out
@@ -290,7 +310,12 @@ async def wishlist_check(ctx: dict[str, Any]) -> Any:
             return f"skipped: {exc.detail}"
         async with httpx.AsyncClient(timeout=TIMEOUT) as c:
             out = await check(ctx["engine"], c, its)
-        log.info("wishlist: %s wishes, %s matches, errors %s", out["wishes"], out["matched"], out["errors"])
+        log.info(
+            "wishlist: %s wishes, %s matches, errors %s",
+            out["wishes"],
+            out["matched"],
+            out["errors"],
+        )
         return {k: v for k, v in out.items() if k != "found"}
 
     return await tracked(ctx["engine"], "wishlist_check", run)
@@ -303,7 +328,9 @@ async def probe(query: str) -> None:
             print(f"\n== {C.NAMES[r]}: {query!r}")
             try:
                 got = await C.search(c, r, query)
-                print(f"{len(got)} products read; {sum(C.matches(p['name'], query) for p in got)} have every word")
+                print(
+                    f"{len(got)} products read; {sum(C.matches(p['name'], query) for p in got)} have every word"
+                )
                 print(json.dumps(got[:6], indent=2, default=str))
                 raw = await C.search(c, r, query, raw=True)
                 print(f"-- asked for {C.search_words(query)!r}; the first product exactly as sent:")

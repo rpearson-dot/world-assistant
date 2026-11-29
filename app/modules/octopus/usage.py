@@ -49,12 +49,16 @@ def readings(body: dict[str, Any]) -> list[dict[str, Any]]:
 async def account(client: httpx.AsyncClient, number: str, key: str) -> dict[str, Any]:
     r = await client.get(f"{BASE}/v1/accounts/{number}/", auth=(key, ""), timeout=30)
     if r.status_code in (401, 403):
-        raise OctopusError("Octopus refused the API key (check octopus_api_key and the account number)")
+        raise OctopusError(
+            "Octopus refused the API key (check octopus_api_key and the account number)"
+        )
     r.raise_for_status()
     return r.json()
 
 
-async def fetch(client: httpx.AsyncClient, key: str, mpan: str, serial: str, since: datetime, until: datetime) -> list[dict[str, Any]]:
+async def fetch(
+    client: httpx.AsyncClient, key: str, mpan: str, serial: str, since: datetime, until: datetime
+) -> list[dict[str, Any]]:
     url = f"{BASE}/v1/electricity-meter-points/{mpan}/meters/{serial}/consumption/"
     params: dict[str, Any] | None = {"period_from": since.astimezone(UTC).isoformat().replace("+00:00", "Z"),
                                      "period_to": until.astimezone(UTC).isoformat().replace("+00:00", "Z"),
@@ -81,8 +85,13 @@ def band(at: datetime, rates: list[tuple[datetime, datetime, float]]) -> float |
     return None
 
 
-def days(rows: list[dict[str, Any]], rates: list[tuple[datetime, datetime, float]], tz: Any,
-         dear_from: int = 16, dear_to: int = 19) -> list[dict[str, Any]]:
+def days(
+    rows: list[dict[str, Any]],
+    rates: list[tuple[datetime, datetime, float]],
+    tz: Any,
+    dear_from: int = 16,
+    dear_to: int = 19,
+) -> list[dict[str, Any]]:
     """Each day: kWh bought and sold, what was bought cost (where the rate is known), and the kWh bought in the dear
     hours (16:00 to 19:00 by default) and at each rate."""
     by: dict[str, dict[str, Any]] = {}
@@ -116,7 +125,9 @@ def since_for(last: datetime | None, now: datetime) -> datetime:
 # --- keeping them, and the job ------------------------------------------------------------------------------------
 
 
-async def rates_between(conn: Any, start: datetime, end: datetime) -> list[tuple[datetime, datetime, float]]:
+async def rates_between(
+    conn: Any, start: datetime, end: datetime
+) -> list[tuple[datetime, datetime, float]]:
     from sqlalchemy import text
 
     rows = (await conn.execute(text(
@@ -146,9 +157,13 @@ async def sync_usage(engine: Any, client: httpx.AsyncClient | None = None) -> di
                                            {"d": m["direction"]})).scalar()  # fmt: skip
                 first = (await conn.execute(text("SELECT min(interval_start) FROM energy_usage WHERE direction = :d"),
                                             {"d": m["direction"]})).scalar()  # fmt: skip
-            rows = await fetch(client, s.octopus_api_key, m["mpan"], m["serial"], since_for(last, now), now)
+            rows = await fetch(
+                client, s.octopus_api_key, m["mpan"], m["serial"], since_for(last, now), now
+            )
             year = now - timedelta(days=FIRST_DAYS)
-            if first is not None and first > year + timedelta(days=2):  # the year before what is kept
+            if first is not None and first > year + timedelta(
+                days=2
+            ):  # the year before what is kept
                 rows += await fetch(client, s.octopus_api_key, m["mpan"], m["serial"], year, first)
             if rows:
                 async with engine.begin() as conn:

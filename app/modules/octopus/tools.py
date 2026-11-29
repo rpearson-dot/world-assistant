@@ -28,14 +28,30 @@ async def energy_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     now = datetime.now(UTC)
     res = energy_summary.summarise(tariff, periods, now, min(max(hours, 0.5), 12))
     if not res["available"]:
-        raise ToolError("There are no electricity rates yet. Set up the Octopus account or tariff (docs/energy.md).")
-    res["sessions"] = energy_sessions.summarise(await energy_store.load_sessions(request.app.state.engine), now)
-    return {"text": energy_speech.sentence(res, ZoneInfo(get_settings().local_tz), now), "data": res}
+        raise ToolError(
+            "There are no electricity rates yet. Set up the Octopus account or tariff (docs/energy.md)."
+        )
+    res["sessions"] = energy_sessions.summarise(
+        await energy_store.load_sessions(request.app.state.engine), now
+    )
+    return {
+        "text": energy_speech.sentence(res, ZoneInfo(get_settings().local_tz), now),
+        "data": res,
+    }
 
 
 TOOLS: list[Tool] = [
-    Tool("electricity", "Electricity price now and next, the next cheap and peak times, the cheapest block of hours, and Saving Sessions.",
-         {"type": "object", "properties": _props(hours=("number", "length of the cheapest block, default 3"))}, energy_tool,
-         title="Electricity prices", summary="Electricity price now and next, the next cheap and peak times, and Saving Sessions.",
-         phrases=("what's electricity costing now", "when's the next cheap window"), kind="query"),
+    Tool(
+        "electricity",
+        "Electricity price now and next, the next cheap and peak times, the cheapest block of hours, and Saving Sessions.",
+        {
+            "type": "object",
+            "properties": _props(hours=("number", "length of the cheapest block, default 3")),
+        },
+        energy_tool,
+        title="Electricity prices",
+        summary="Electricity price now and next, the next cheap and peak times, and Saving Sessions.",
+        phrases=("what's electricity costing now", "when's the next cheap window"),
+        kind="query",
+    ),
 ]

@@ -59,7 +59,9 @@ async def status(request: Request) -> dict[str, Any]:
                 )
             )
         )
-        out["events_total"] = (await conn.execute(text("SELECT count(*) FROM nh_event"))).scalar_one()
+        out["events_total"] = (
+            await conn.execute(text("SELECT count(*) FROM nh_event"))
+        ).scalar_one()
         out["corridors"] = _rows(
             await conn.execute(
                 text(
@@ -178,7 +180,9 @@ def _sample(points: list[list[float]], n: int = 6) -> list[list[float]]:
 @router.get("/events/map")
 async def events_map(
     request: Request,
-    planned_days: int = Query(7, ge=0, le=60, description="planned works starting within this many days"),
+    planned_days: int = Query(
+        7, ge=0, le=60, description="planned works starting within this many days"
+    ),
 ) -> dict[str, Any]:
     """Every live road event nationwide with where it is, for a client that filters by its own
     location (Home Assistant). Unplanned events always; planned only if they start soon."""

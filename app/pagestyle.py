@@ -7,7 +7,9 @@ from starlette.requests import HTTPConnection
 from app import themes
 from app.localnet import PAGE_SNIPPET, page_without_token
 
-BASE_CSS = themes.css() + """
+BASE_CSS = (
+    themes.css()
+    + """
   [hidden] { display: none !important; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); background-image: var(--page); background-attachment: fixed; color: var(--ink); font: 15px/1.5 var(--font); }
@@ -106,6 +108,7 @@ BASE_CSS = themes.css() + """
   td button { padding: 3px 10px; font-size: 13px; }
   pre { background: var(--chip); padding: 12px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; border-radius: var(--radius-sm); }
 """
+)
 
 # Every page, in the order the navigation shows them. "main" ones are on the phone's bottom tab bar; the rest
 # are behind More. Icons are simple 24px line drawings, drawn here (no icon font, nothing from outside).
@@ -184,7 +187,9 @@ def _module_tabs() -> None:
             if section not in SECTIONS:
                 if section not in menu:
                     continue
-                SECTIONS[section] = ((section, menu[section][0], _FIRST.get(section, menu[section][1])),)
+                SECTIONS[section] = (
+                    (section, menu[section][0], _FIRST.get(section, menu[section][1])),
+                )
             if all(p != pid for p, _, _ in SECTIONS[section]):
                 SECTIONS[section] = (*SECTIONS[section], (pid, path, label))
 
@@ -208,12 +213,19 @@ def _switched_on(pid: str) -> bool:
 
 def _subnav(here: str) -> str:
     sec = SECTION_OF.get(here)
-    parts = [p for p in SECTIONS.get(sec or "", ()) if p[0] == sec or p[0] == here or _switched_on(p[0])]
+    parts = [
+        p for p in SECTIONS.get(sec or "", ()) if p[0] == sec or p[0] == here or _switched_on(p[0])
+    ]
     if len(parts) < 2:
         return ""  # nothing else in the section is on: no tabs
-    return f'<nav class="subtabs" aria-label="{sec.capitalize() if sec else ""}">' + "".join(
-        f'<a href="{path}"{' class="here" aria-current="page"' if pid == here else ""}>{label}</a>'
-        for pid, path, label in parts) + "</nav>"
+    return (
+        f'<nav class="subtabs" aria-label="{sec.capitalize() if sec else ""}">'
+        + "".join(
+            f'<a href="{path}"{' class="here" aria-current="page"' if pid == here else ""}>{label}</a>'
+            for pid, path, label in parts
+        )
+        + "</nav>"
+    )
 
 
 def _icon(name: str) -> str:
@@ -229,7 +241,8 @@ def _link(page: tuple[str, str, str, str, bool]) -> str:
 NAV = (
     '<header class="appbar"><a class="brand" href="/" aria-label="World Assistant">'
     '<img src="/static/app/icon-192.png" alt="" width="28" height="28"><span>World Assistant</span></a>'
-    '<nav class="tabs" aria-label="Pages">' + "".join(_link(p) for p in PAGES)
+    '<nav class="tabs" aria-label="Pages">'
+    + "".join(_link(p) for p in PAGES)
     + f'<button type="button" class="more" aria-expanded="false" aria-controls="sheet">{_icon("more")}<span>More</span>'
     "</button></nav></header>"
     '<div id="sheet" class="sheet" hidden><div class="sheet-grid">'
@@ -252,7 +265,9 @@ SETUP_JS = (
 )
 
 HEAD = (
-    '<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="' + themes.BRAND + '">'
+    '<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="'
+    + themes.BRAND
+    + '">'
     '<link rel="icon" href="/static/app/icon-192.png"><link rel="apple-touch-icon" href="/static/app/apple-touch-icon.png">'
     '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">'
     '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">'
@@ -264,14 +279,24 @@ def themed(page: str, here: str, request: HTTPConnection | None = None) -> str:
     """Fill the style, head and nav placeholders of a page. From the local network, the token box goes away."""
     sec = SECTION_OF.get(here, here)
     top = PARENT.get(sec, sec)
-    nav = NAV.replace(f'data-p="{top}"', f'class="here" aria-current="page" data-p="{top}"') + _subnav(here)
+    nav = NAV.replace(
+        f'data-p="{top}"', f'class="here" aria-current="page" data-p="{top}"'
+    ) + _subnav(here)
     if request is not None and page_without_token(request):
         nav += PAGE_SNIPPET
     page = page.replace("</head>", HEAD + "</head>", 1).replace("<body>", '<body class="app">', 1)
-    page = page.replace('content="width=device-width, initial-scale=1"', 'content="width=device-width, initial-scale=1, viewport-fit=cover"')
-    page = page.replace('content="width=device-width,initial-scale=1"', 'content="width=device-width, initial-scale=1, viewport-fit=cover"')
+    page = page.replace(
+        'content="width=device-width, initial-scale=1"',
+        'content="width=device-width, initial-scale=1, viewport-fit=cover"',
+    )
+    page = page.replace(
+        'content="width=device-width,initial-scale=1"',
+        'content="width=device-width, initial-scale=1, viewport-fit=cover"',
+    )
     if themes.SERVER != {"theme": themes.DEFAULT, "mode": "auto"}:
-        page = page.replace(themes.HEAD_SCRIPT, themes.head_script(themes.SERVER["theme"], themes.SERVER["mode"]), 1)
+        page = page.replace(
+            themes.HEAD_SCRIPT, themes.head_script(themes.SERVER["theme"], themes.SERVER["mode"]), 1
+        )
     if "data-setup" in page:
         page = page.replace("</body>", SETUP_JS + "</body>", 1)
     return page.replace("/*BASE_CSS*/", BASE_CSS).replace("<!--NAV-->", nav)

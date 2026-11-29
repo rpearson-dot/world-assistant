@@ -40,8 +40,11 @@ SCRATCH = "wa_restore_check"
 # --- the checks (pure where they can be) ------------------------------------------------------------------------
 
 
-def job_problems(runs: dict[str, list[tuple[datetime, str, str | None]]], now: datetime,
-                 off: set[str] | frozenset[str] = frozenset()) -> list[dict[str, str]]:
+def job_problems(
+    runs: dict[str, list[tuple[datetime, str, str | None]]],
+    now: datetime,
+    off: set[str] | frozenset[str] = frozenset(),
+) -> list[dict[str, str]]:
     """Jobs that have stopped (silent for much longer than they have ever been) or keep failing.
 
     runs: job -> its runs, oldest first, as (started, status, error). A job with fewer than six runs is too new to
@@ -52,7 +55,12 @@ def job_problems(runs: dict[str, list[tuple[datetime, str, str | None]]], now: d
             continue
         last3 = [r for r in rs if r[1] != "running"][-3:]
         if len(last3) == 3 and all(r[1] == "error" for r in last3):
-            out.append({"key": f"failing:{job}", "text": f"{job} has failed {len(last3)} times in a row: {(last3[-1][2] or '')[:160]}"})
+            out.append(
+                {
+                    "key": f"failing:{job}",
+                    "text": f"{job} has failed {len(last3)} times in a row: {(last3[-1][2] or '')[:160]}",
+                }
+            )
         if len(rs) < 6:
             continue
         gaps = [(b[0] - a[0]).total_seconds() for a, b in itertools.pairwise(rs)]
@@ -63,12 +71,23 @@ def job_problems(runs: dict[str, list[tuple[datetime, str, str | None]]], now: d
             out.append({"key": f"stopped:{job}", "text": f"{job} has not run since {rs[-1][0].astimezone():%H:%M %d %b} "
                                                          f"(it usually runs at least every {_dur(p90)})"})  # fmt: skip
         if rs[-1][1] == "running" and quiet > 7200:
-            out.append({"key": f"stuck:{job}", "text": f"{job} started {_dur(quiet)} ago and has not finished"})
+            out.append(
+                {
+                    "key": f"stuck:{job}",
+                    "text": f"{job} started {_dur(quiet)} ago and has not finished",
+                }
+            )
     return out
 
 
 def _dur(s: float) -> str:
-    return f"{round(s / 60)} min" if s < 5400 else f"{round(s / 3600, 1):g} h" if s < 172800 else f"{round(s / 86400)} days"
+    return (
+        f"{round(s / 60)} min"
+        if s < 5400
+        else f"{round(s / 3600, 1):g} h"
+        if s < 172800
+        else f"{round(s / 86400)} days"
+    )
 
 
 def disk_problems(paths: dict[str, str]) -> list[dict[str, str]]:
@@ -80,18 +99,35 @@ def disk_problems(paths: dict[str, str]) -> list[dict[str, str]]:
             continue
         pct = 100 * u.used / u.total if u.total else 0
         if pct >= DISK_FULL:
-            out.append({"key": f"disk:{label}", "text": f"The {label} disk is {pct:.0f}% full ({u.free / 1e9:.1f} GB free)"})
+            out.append(
+                {
+                    "key": f"disk:{label}",
+                    "text": f"The {label} disk is {pct:.0f}% full ({u.free / 1e9:.1f} GB free)",
+                }
+            )
     return out
 
 
-def backup_problems(newest: datetime | None, restore: dict[str, Any] | None, now: datetime) -> list[dict[str, str]]:
+def backup_problems(
+    newest: datetime | None, restore: dict[str, Any] | None, now: datetime
+) -> list[dict[str, str]]:
     out = []
     if newest is None:
         out.append({"key": "backup:none", "text": "There is no backup"})
     elif now - newest > BACKUP_OLD:
-        out.append({"key": "backup:old", "text": f"The newest backup is from {newest.astimezone():%d %b %H:%M}"})
+        out.append(
+            {
+                "key": "backup:old",
+                "text": f"The newest backup is from {newest.astimezone():%d %b %H:%M}",
+            }
+        )
     if restore and not restore.get("ok"):
-        out.append({"key": "restore:failed", "text": f"The last restore check failed: {restore.get('error') or restore.get('mismatches')}"})
+        out.append(
+            {
+                "key": "restore:failed",
+                "text": f"The last restore check failed: {restore.get('error') or restore.get('mismatches')}",
+            }
+        )
     return out
 
 
@@ -140,7 +176,11 @@ async def check(engine: Any, redis: Any) -> dict[str, Any]:
     problems += job_problems(await _runs(engine), now, await _off_jobs(engine))
     problems += disk_problems({"server": "/", "backups": "/backups"})
     async with engine.connect() as conn:
-        v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": RESTORE_KEY})).scalar()
+        v = (
+            await conn.execute(
+                text("SELECT value FROM app_setting WHERE key = :k"), {"k": RESTORE_KEY}
+            )
+        ).scalar()
         size = (await conn.execute(text("SELECT pg_database_size(current_database())"))).scalar()
     restore = json.loads(v) if isinstance(v, str) else v
     problems += backup_problems(_newest_backup(), restore, now)
@@ -164,7 +204,9 @@ class Watch:
         self.task: asyncio.Task[Any] | None = None
 
     async def start(self, app: Any) -> None:
-        self.task = asyncio.create_task(self._run(app.state.engine, app.state.redis), name="watchdog")
+        self.task = asyncio.create_task(
+            self._run(app.state.engine, app.state.redis), name="watchdog"
+        )
 
     async def stop(self) -> None:
         if self.task:
@@ -174,7 +216,9 @@ class Watch:
         await asyncio.sleep(90)  # let a starting stack settle first
         while True:
             try:
-                mine = await redis.get(LEASE) == self.me or await redis.set(LEASE, self.me, ex=EVERY_S * 2, nx=True)
+                mine = await redis.get(LEASE) == self.me or await redis.set(
+                    LEASE, self.me, ex=EVERY_S * 2, nx=True
+                )
                 if mine:
                     await redis.set(LEASE, self.me, ex=EVERY_S * 2)
                     out = await check(engine, redis)
@@ -203,7 +247,9 @@ async def watch(request: Request) -> dict[str, Any]:
 # --- the weekly restore check (worker) -----------------------------------------------------------------------
 
 
-def restore_check_sync(conninfo: str | None = None, directory: Path | None = None) -> dict[str, Any]:
+def restore_check_sync(
+    conninfo: str | None = None, directory: Path | None = None
+) -> dict[str, Any]:
     """Restore the newest backup into a scratch schema, compare row counts with the backup's, drop the schema."""
     import tarfile
 
@@ -234,16 +280,32 @@ def restore_check_sync(conninfo: str | None = None, directory: Path | None = Non
                     conn.execute(sql.SQL("CREATE TABLE {}.{} (LIKE {}.{} INCLUDING DEFAULTS)").format(
                         sql.Identifier(SCRATCH), sql.Identifier(t), sql.Identifier(src), sql.Identifier(t)))  # fmt: skip
             if "alembic_version" in have:
-                conn.execute(sql.SQL("INSERT INTO {}.alembic_version VALUES (%s)").format(sql.Identifier(SCRATCH)),
-                             (manifest.get("alembic_head"),))
+                conn.execute(
+                    sql.SQL("INSERT INTO {}.alembic_version VALUES (%s)").format(
+                        sql.Identifier(SCRATCH)
+                    ),
+                    (manifest.get("alembic_head"),),
+                )
             done = backup.restore(path, schema=SCRATCH, conninfo=ci, force=True)
         except Exception as exc:  # noqa: BLE001 - the check's answer
-            return {"ok": False, "backup": newest["name"], "error": f"{type(exc).__name__}: {exc}"[:400]}
+            return {
+                "ok": False,
+                "backup": newest["name"],
+                "error": f"{type(exc).__name__}: {exc}"[:400],
+            }
         finally:
-            conn.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(SCRATCH)))
+            conn.execute(
+                sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(SCRATCH))
+            )
     want = {t: v.get("rows") for t, v in manifest.get("tables", {}).items()}
     bad = {t: {"backup": want[t], "restored": done.get(t)} for t in want if done.get(t) != want[t]}
-    return {"ok": not bad, "backup": newest["name"], "tables": len(done), "rows": sum(done.values()), "mismatches": bad or None}
+    return {
+        "ok": not bad,
+        "backup": newest["name"],
+        "tables": len(done),
+        "rows": sum(done.values()),
+        "mismatches": bad or None,
+    }
 
 
 async def restore_check(ctx: dict[str, Any]) -> Any:
@@ -260,7 +322,15 @@ async def restore_check(ctx: dict[str, Any]) -> Any:
                 "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"),
                 {"k": RESTORE_KEY, "v": json.dumps(out, default=str)})  # fmt: skip
         if not out["ok"]:
-            await tell(engine, [{"key": "restore:failed", "text": f"The restore check failed: {out.get('error') or out.get('mismatches')}"}])
+            await tell(
+                engine,
+                [
+                    {
+                        "key": "restore:failed",
+                        "text": f"The restore check failed: {out.get('error') or out.get('mismatches')}",
+                    }
+                ],
+            )
         return out
 
     return await tracked(engine, "restore_check", work)

@@ -30,7 +30,9 @@ from app.auth import require_token
 from app.config import get_settings
 
 log = logging.getLogger(__name__)
-router = APIRouter(prefix="/v1/notify", tags=["notifications"], dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/v1/notify", tags=["notifications"], dependencies=[Depends(require_token)]
+)
 KEY = "notify"
 KINDS = {"bikes": "Bike batteries and parts due", "firmware": "Firmware changes",
          "environment": "Environment warnings", "home": "Car, charger and home (charger faults and restarts, car warnings)",
@@ -46,11 +48,17 @@ DEFAULTS: dict[str, Any] = {"enabled": True, "kinds": {"bikes": True, "firmware"
 async def settings(engine: AsyncEngine) -> dict[str, Any]:
     """The saved settings over the defaults; a topic is made (and saved) the first time."""
     async with engine.connect() as c:
-        row = (await c.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})).first()
+        row = (
+            await c.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})
+        ).first()
     v = row[0] if row else {}
     if isinstance(v, str):
         v = json.loads(v)
-    out = {**DEFAULTS, **(v or {}), "kinds": {**DEFAULTS["kinds"], **((v or {}).get("kinds") or {})}}
+    out = {
+        **DEFAULTS,
+        **(v or {}),
+        "kinds": {**DEFAULTS["kinds"], **((v or {}).get("kinds") or {})},
+    }
     if not out.get("topic"):
         out["topic"] = "wa-" + secrets.token_urlsafe(18).replace("_", "x").replace("-", "y")
         await _save(engine, out)
@@ -91,7 +99,9 @@ def quiet_until(st: dict[str, Any], now: datetime) -> datetime | None:
 
 async def sent(engine: AsyncEngine, key: str) -> bool:
     async with engine.connect() as c:
-        return (await c.execute(text("SELECT 1 FROM notify_log WHERE key = :k AND ok"), {"k": key})).first() is not None
+        return (
+            await c.execute(text("SELECT 1 FROM notify_log WHERE key = :k AND ok"), {"k": key})
+        ).first() is not None
 
 
 async def send(engine: AsyncEngine, kind: str, key: str, title: str, body: str, *, priority: int = 3,
@@ -106,7 +116,10 @@ async def send(engine: AsyncEngine, kind: str, key: str, title: str, body: str, 
         return {"sent": False, "why": "sent before"}
     url = get_settings().ntfy_url
     if not url:
-        return {"sent": False, "why": "no ntfy server: add docker-compose.tailscale.yml (docs/notifications.md)"}
+        return {
+            "sent": False,
+            "why": "no ntfy server: add docker-compose.tailscale.yml (docs/notifications.md)",
+        }
     headers = {"Title": _ascii(title), "Priority": str(5 if urgent else priority)}
     if tags:
         headers["Tags"] = ",".join(tags)
@@ -119,7 +132,9 @@ async def send(engine: AsyncEngine, kind: str, key: str, title: str, body: str, 
     client = client or httpx.AsyncClient(timeout=15)
     ok, err = False, None
     try:
-        r = await client.post(f"{url.rstrip('/')}/{st['topic']}", content=body.encode("utf-8"), headers=headers)
+        r = await client.post(
+            f"{url.rstrip('/')}/{st['topic']}", content=body.encode("utf-8"), headers=headers
+        )
         ok = r.status_code < 300
         err = None if ok else f"ntfy answered HTTP {r.status_code}: {r.text[:200]}"
     except httpx.HTTPError as exc:
@@ -201,7 +216,13 @@ async def test(request: Request) -> dict[str, Any]:
 @router.get("/log")
 async def get_log(request: Request) -> dict[str, Any]:
     async with request.app.state.engine.connect() as c:
-        rows = (await c.execute(text("SELECT key, kind, title, body, sent_at, ok, error FROM notify_log ORDER BY sent_at DESC LIMIT 30"))).all()
+        rows = (
+            await c.execute(
+                text(
+                    "SELECT key, kind, title, body, sent_at, ok, error FROM notify_log ORDER BY sent_at DESC LIMIT 30"
+                )
+            )
+        ).all()
     return {"sent": [{"key": r.key, "kind": r.kind, "title": r.title, "body": r.body, "at": r.sent_at.isoformat(), "ok": r.ok,
                       "error": r.error} for r in rows]}  # fmt: skip
 
@@ -223,8 +244,13 @@ async def check_steps(engine: Any, client: httpx.AsyncClient | None = None) -> d
     steps.append(_step("Notifications switched on", bool(st["enabled"]), "on" if st["enabled"] else
                        "Settings → Notifications: tick \"Send notifications\""))  # fmt: skip
     if not s.ntfy_url:
-        steps.append(_step("World Assistant knows its ntfy server", False,
-                           "no ntfy server: start the stack with docker-compose.tailscale.yml (docs/notifications.md)"))
+        steps.append(
+            _step(
+                "World Assistant knows its ntfy server",
+                False,
+                "no ntfy server: start the stack with docker-compose.tailscale.yml (docs/notifications.md)",
+            )
+        )
         return {"steps": steps, "subscribe": None}
     public = (s.ntfy_public_url or "").rstrip("/")
     host = urlsplit(public).hostname or ""
@@ -240,9 +266,21 @@ async def check_steps(engine: Any, client: httpx.AsyncClient | None = None) -> d
         try:
             r = await client.get(f"{base}/v1/health")
             healthy = r.status_code == 200 and (r.json() or {}).get("healthy") is True
-            steps.append(_step("World Assistant reaches its ntfy server", healthy, "healthy" if healthy else f"HTTP {r.status_code}"))
+            steps.append(
+                _step(
+                    "World Assistant reaches its ntfy server",
+                    healthy,
+                    "healthy" if healthy else f"HTTP {r.status_code}",
+                )
+            )
         except (httpx.HTTPError, ValueError) as exc:
-            steps.append(_step("World Assistant reaches its ntfy server", False, f"{type(exc).__name__}: is the ntfy container running?"))
+            steps.append(
+                _step(
+                    "World Assistant reaches its ntfy server",
+                    False,
+                    f"{type(exc).__name__}: is the ntfy container running?",
+                )
+            )
             return {"steps": steps, "subscribe": None}
         try:
             r = await client.get(f"{base}/v1/config")
@@ -260,9 +298,17 @@ async def check_steps(engine: Any, client: httpx.AsyncClient | None = None) -> d
         r = await client.post(f"{base}/{topic}", content=b"World Assistant: checking each step to your phone.",
                               headers={"Title": "Checking notifications", "Tags": "mag"})  # fmt: skip
         mid = (r.json() or {}).get("id") if r.status_code < 300 else None
-        steps.append(_step("A test message is accepted", bool(mid), f"message {mid}" if mid else f"HTTP {r.status_code}: {r.text[:120]}"))
+        steps.append(
+            _step(
+                "A test message is accepted",
+                bool(mid),
+                f"message {mid}" if mid else f"HTTP {r.status_code}: {r.text[:120]}",
+            )
+        )
         if mid:
-            r = await client.get(f"{base}/{topic}/json", params={"poll": "1", "since": str(int(now.timestamp()) - 5)})
+            r = await client.get(
+                f"{base}/{topic}/json", params={"poll": "1", "since": str(int(now.timestamp()) - 5)}
+            )
             kept = mid in r.text
             steps.append(_step("The server holds it for the phone", kept, "yes: a subscribed phone gets it" if kept else
                                "not found when asked for it again (the server's cache is off or full)"))  # fmt: skip

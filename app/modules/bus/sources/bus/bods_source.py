@@ -32,10 +32,14 @@ from app.modules.bods.sources.bods.txc import Route, TxcError, parse_txc
 from app.modules.bus.sources.bus.live import direction_of
 
 SPEED_MS = 4.5  # about 16 km/h door to door: a London bus with its stops
-MAX_OFF_ROUTE_M = 250.0  # a bus further than this from the route is not on it (a depot, a diversion)
+MAX_OFF_ROUTE_M = (
+    250.0  # a bus further than this from the route is not on it (a depot, a diversion)
+)
 HORIZON_S = 30 * 60  # predictions further away than this are not made, as TfL's feed does not
 STALE_S = 180  # a position older than this is not where the bus is now
-BEARING_TOLERANCE = 100.0  # degrees: a bus pointing further from the route's way than this is going the other way
+BEARING_TOLERANCE = (
+    100.0  # degrees: a bus pointing further from the route's way than this is going the other way
+)
 
 
 @dataclass(frozen=True)
@@ -60,7 +64,9 @@ def _angle_gap(a: float, b: float) -> float:
     return min(d, 360.0 - d)
 
 
-def place_on_route(stops: list[Stop], lat: float, lon: float, bearing: float | None) -> tuple[float, float, float] | None:
+def place_on_route(
+    stops: list[Stop], lat: float, lon: float, bearing: float | None
+) -> tuple[float, float, float] | None:
     """(metres along the route, distance from it, score) at the closest point of the stops joined up. A segment the bus
     is pointing away from counts as 1 km further, so a bus on the other carriageway is placed on the other way."""
     if len(stops) < 2:
@@ -77,7 +83,11 @@ def place_on_route(stops: list[Stop], lat: float, lon: float, bearing: float | N
             t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (seg * seg)))
             dist = math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy))
             heading = (math.degrees(math.atan2(dx, dy)) + 360.0) % 360.0
-            score = dist + (0.0 if bearing is None or _angle_gap(bearing, heading) <= BEARING_TOLERANCE else 1000.0)
+            score = dist + (
+                0.0
+                if bearing is None or _angle_gap(bearing, heading) <= BEARING_TOLERANCE
+                else 1000.0
+            )
             if best is None or score < best[0]:
                 best = (score, along + t * seg, dist)
         along += seg
@@ -123,7 +133,11 @@ def arrivals(
             if placed is None or placed[1] > MAX_OFF_ROUTE_M:
                 continue
             if best is None or placed[2] < best[0]:
-                best = (placed[2], d, placed[0])  # the way it is pointing wins when the destination did not say
+                best = (
+                    placed[2],
+                    d,
+                    placed[0],
+                )  # the way it is pointing wins when the destination did not say
         if best is None:
             continue
         _, d, along = best
@@ -144,12 +158,18 @@ def arrivals(
 RouteCheck = Callable[[Route], Awaitable[bool]]
 
 
-def near_check(coords_of: Callable[[list[str]], Awaitable[dict[str, tuple[float, float]]]], box: Box, margin_km: float = 10.0) -> RouteCheck:
+def near_check(
+    coords_of: Callable[[list[str]], Awaitable[dict[str, tuple[float, float]]]],
+    box: Box,
+    margin_km: float = 10.0,
+) -> RouteCheck:
     """A check that a timetable is for the route the buses are on: most of its stops that NaPTAN can place must
     lie in `box` (grown by `margin_km`). Line numbers repeat across Britain, so a name match alone proves nothing.
     With no stop placed at all there is nothing to judge by, so it passes."""
     pad_lat = margin_km / 111.0
-    pad_lon = margin_km / (111.0 * max(math.cos(math.radians((box.min_lat + box.max_lat) / 2)), 0.1))
+    pad_lon = margin_km / (
+        111.0 * max(math.cos(math.radians((box.min_lat + box.max_lat) / 2)), 0.1)
+    )
 
     async def check(route: Route) -> bool:
         sids = sorted({x["id"] for stops in route.sequences().values() for x in stops})
@@ -165,7 +185,11 @@ def near_check(coords_of: Callable[[list[str]], Awaitable[dict[str, tuple[float,
 
 
 async def load_route(
-    api_key: str, line: str, noc: str | None = None, box: Box | None = None, check: RouteCheck | None = None
+    api_key: str,
+    line: str,
+    noc: str | None = None,
+    box: Box | None = None,
+    check: RouteCheck | None = None,
 ) -> tuple[Route, str | None]:
     """Find the line's timetable on BODS through its operator (given, or read from the buses near `box`).
 
@@ -174,12 +198,17 @@ async def load_route(
     not where the buses are. Returns the route and the operator code that had it."""
     nocs = [noc] if noc else (await operators_of_line(api_key, line, box) if box else [])
     if not nocs:
-        raise BodsError(f"BODS has no operator for line {line!r}" + (" near there: no bus is running it now" if box else ": give its operator or a place"))
+        raise BodsError(
+            f"BODS has no operator for line {line!r}"
+            + (" near there: no bus is running it now" if box else ": give its operator or a place")
+        )
     tried: list[tuple[str, dict[str, Any]]] = []
     for n in nocs:
         tried += [(n, d) for d in await find_datasets(api_key, noc=n)]
     if not tried:
-        raise BodsError(f"BODS has no timetable files for {', '.join(nocs)} (some operators, such as TfL's bus companies, do not publish them)")
+        raise BodsError(
+            f"BODS has no timetable files for {', '.join(nocs)} (some operators, such as TfL's bus companies, do not publish them)"
+        )
     notes: list[str] = []
     for n, ds in tried:
         name = str(ds.get("name") or ds.get("id") or "a file")[:40]
@@ -201,21 +230,36 @@ async def load_route(
             if check is None or await check(route):
                 return route, n
             rejected += 1
-        notes.append(f"{name}: {len(bodies)} files name the line, {found} had it" + (", all rejected as not near the buses" if rejected else ""))
+        notes.append(
+            f"{name}: {len(bodies)} files name the line, {found} had it"
+            + (", all rejected as not near the buses" if rejected else "")
+        )
     why = "; ".join(notes[:5]) + (f"; and {len(notes) - 5} more" if len(notes) > 5 else "")
-    raise BodsError(f"BODS has no timetable for line {line!r}" + (" near there" if box else "") + (f" ({why})" if why else ""))
+    raise BodsError(
+        f"BODS has no timetable for line {line!r}"
+        + (" near there" if box else "")
+        + (f" ({why})" if why else "")
+    )
 
 
 class BodsLineClient:
     """The two calls the tracker makes of a timetable source (the stop order, the times at a stop), from BODS."""
 
-    def __init__(self, api_key: str, noc: str | None = None, box: Box | None = None, check: RouteCheck | None = None) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        noc: str | None = None,
+        box: Box | None = None,
+        check: RouteCheck | None = None,
+    ) -> None:
         self._key, self.noc, self._box, self._check = api_key, noc, box, check
         self._route: dict[str, Route] = {}
 
     async def route(self, line: str) -> Route:
         if line not in self._route:
-            self._route[line], found = await load_route(self._key, line, self.noc, self._box, self._check)
+            self._route[line], found = await load_route(
+                self._key, line, self.noc, self._box, self._check
+            )
             self.noc = self.noc or found
         return self._route[line]
 

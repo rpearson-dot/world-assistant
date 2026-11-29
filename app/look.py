@@ -20,14 +20,18 @@ from app import themes
 from app.auth import require_token
 
 log = logging.getLogger("wa.look")
-router = APIRouter(prefix="/v1/settings/look", tags=["settings"], dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/v1/settings/look", tags=["settings"], dependencies=[Depends(require_token)]
+)
 KEY = "look_default"
 
 
 async def load(engine: Any) -> None:
     try:
         async with engine.connect() as c:
-            v = (await c.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})).scalar()
+            v = (
+                await c.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})
+            ).scalar()
     except Exception:  # noqa: BLE001 - no database yet: Standard, following the device
         log.info("the default look could not be read: using Standard")
         return
@@ -49,7 +53,10 @@ async def get_look() -> dict[str, Any]:
 @router.put("")
 async def put_look(body: LookIn, request: Request) -> dict[str, Any]:
     if body.theme not in themes.THEMES or body.mode not in themes.MODES:
-        raise HTTPException(422, f"theme is one of {', '.join(themes.THEMES)}; mode one of {', '.join(themes.MODES)}")
+        raise HTTPException(
+            422,
+            f"theme is one of {', '.join(themes.THEMES)}; mode one of {', '.join(themes.MODES)}",
+        )
     async with request.app.state.engine.begin() as c:
         await c.execute(text("INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
                              "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"),

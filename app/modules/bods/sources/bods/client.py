@@ -22,7 +22,9 @@ from typing import Any
 import httpx
 
 BASE_URL = "https://data.bus-data.dft.gov.uk/api/v1/datafeed/"
-MAX_BYTES = 15 * 1024 * 1024  # a city's worth of buses is well under this; more means something is wrong
+MAX_BYTES = (
+    15 * 1024 * 1024
+)  # a city's worth of buses is well under this; more means something is wrong
 UK_LAT, UK_LON = (49.5, 61.0), (-8.7, 2.0)
 
 
@@ -76,7 +78,11 @@ def _time(value: str | None) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
-OCCUPANCY = {"full": "full", "standingavailable": "standingAvailable", "seatsavailable": "seatsAvailable"}
+OCCUPANCY = {
+    "full": "full",
+    "standingavailable": "standingAvailable",
+    "seatsavailable": "seatsAvailable",
+}
 # Counts some operators add (SIRI 2.0 / the BODS extension); kept when present, as numbers.
 OCCUPANCY_COUNTS = ("SeatedOccupancy", "SeatedCapacity", "WheelchairsOccupancy", "WheelchairCapacity",
                     "PushchairsOccupancy", "PushchairCapacity", "StandingOccupancy", "StandingCapacity")  # fmt: skip
@@ -115,10 +121,17 @@ def parse_vehicles(body: bytes) -> list[dict[str, Any]]:
         if _local(activity.tag) != "VehicleActivity":
             continue
         parts = _children(activity)
-        journey = _children(parts["MonitoredVehicleJourney"]) if "MonitoredVehicleJourney" in parts else {}
+        journey = (
+            _children(parts["MonitoredVehicleJourney"])
+            if "MonitoredVehicleJourney" in parts
+            else {}
+        )
         location = _children(journey["VehicleLocation"]) if "VehicleLocation" in journey else {}
         try:
-            lat, lon = float(_text(location.get("Latitude")) or ""), float(_text(location.get("Longitude")) or "")
+            lat, lon = (
+                float(_text(location.get("Latitude")) or ""),
+                float(_text(location.get("Longitude")) or ""),
+            )
         except ValueError:
             continue
         if not (UK_LAT[0] <= lat <= UK_LAT[1] and UK_LON[0] <= lon <= UK_LON[1]):
@@ -142,14 +155,18 @@ def parse_vehicles(body: bytes) -> list[dict[str, Any]]:
     return out
 
 
-async def fetch_vehicles(api_key: str, box: Box, client: httpx.AsyncClient | None = None) -> list[dict[str, Any]]:
+async def fetch_vehicles(
+    api_key: str, box: Box, client: httpx.AsyncClient | None = None
+) -> list[dict[str, Any]]:
     if not api_key:
         raise BodsError("the bods_api_key secret is not set")
     owned = client is None
     client = client or httpx.AsyncClient(timeout=20.0, follow_redirects=True)
     try:
         try:
-            response = await client.get(BASE_URL, params={"boundingBox": box.param(), "api_key": api_key})
+            response = await client.get(
+                BASE_URL, params={"boundingBox": box.param(), "api_key": api_key}
+            )
         except httpx.HTTPError as exc:
             raise BodsError(f"the bus feed could not be reached: {type(exc).__name__}") from exc
         if response.status_code in (401, 403):
@@ -166,7 +183,9 @@ DATASET_URL = "https://data.bus-data.dft.gov.uk/api/v1/dataset/"
 MAX_DATASETS = 100  # timetable datasets listed per operator (one page; operators publish a handful to a few dozen)
 
 
-async def operators_of_line(api_key: str, line: str, box: Box, client: httpx.AsyncClient | None = None) -> list[str]:
+async def operators_of_line(
+    api_key: str, line: str, box: Box, client: httpx.AsyncClient | None = None
+) -> list[str]:
     """Operator codes (NOC) of the buses reporting this line inside the box, most buses first."""
     vehicles = await fetch_vehicles(api_key, box, client)
     counts: dict[str, int] = {}
@@ -177,7 +196,11 @@ async def operators_of_line(api_key: str, line: str, box: Box, client: httpx.Asy
 
 
 async def find_datasets(
-    api_key: str, *, noc: str | None = None, search: str | None = None, limit: int = MAX_DATASETS,
+    api_key: str,
+    *,
+    noc: str | None = None,
+    search: str | None = None,
+    limit: int = MAX_DATASETS,
     client: httpx.AsyncClient | None = None,
 ) -> list[dict[str, Any]]:
     """Published timetable datasets, [{id, name, url, operator}], for an operator or a search word."""
@@ -194,7 +217,9 @@ async def find_datasets(
         try:
             r = await client.get(DATASET_URL, params=params)
         except httpx.HTTPError as exc:
-            raise BodsError(f"the timetable list could not be reached: {type(exc).__name__}") from exc
+            raise BodsError(
+                f"the timetable list could not be reached: {type(exc).__name__}"
+            ) from exc
         if r.status_code in (401, 403):
             raise BodsError("BODS refused the key (check the bods_api_key secret)")
         if r.status_code != 200:
@@ -211,7 +236,9 @@ async def find_datasets(
             for d in rows if isinstance(d, dict) and isinstance(d.get("url"), str)]  # fmt: skip
 
 
-async def download_txc(url: str, client: httpx.AsyncClient | None = None, line: str | None = None) -> list[bytes]:
+async def download_txc(
+    url: str, client: httpx.AsyncClient | None = None, line: str | None = None
+) -> list[bytes]:
     """The XML documents at a timetable URL: one file, or the .xml files inside a zip.
 
     No size limit: someone who switches buses on wants the operator's whole timetable, and a big operator
@@ -224,7 +251,9 @@ async def download_txc(url: str, client: httpx.AsyncClient | None = None, line: 
     if not url.startswith("https://data.bus-data.dft.gov.uk/"):
         raise BodsError("refusing to download a timetable from outside BODS")
     owned = client is None
-    client = client or httpx.AsyncClient(timeout=httpx.Timeout(60.0, read=600.0), follow_redirects=True)
+    client = client or httpx.AsyncClient(
+        timeout=httpx.Timeout(60.0, read=600.0), follow_redirects=True
+    )
     with tempfile.TemporaryFile() as tmp:
         try:
             async with client.stream("GET", url) as r:

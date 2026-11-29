@@ -37,7 +37,15 @@ _GB = [
     (52.7, 1.8), (51.9, 1.35), (51.4, 1.45), (51.0, 1.4), (50.75, 0.3), (50.75, -1.0), (50.6, -2.0),
     (50.3, -3.6),
 ]  # fmt: skip
-_NI = [(54.0, -6.0), (54.6, -5.5), (55.2, -6.0), (55.2, -7.0), (54.7, -8.0), (54.2, -7.3), (54.0, -6.4)]
+_NI = [
+    (54.0, -6.0),
+    (54.6, -5.5),
+    (55.2, -6.0),
+    (55.2, -7.0),
+    (54.7, -8.0),
+    (54.2, -7.3),
+    (54.0, -6.4),
+]
 SOURCE = "Austrian Pollen Information Service, www.polleninformation.at"
 PAUSE_S = 10.0  # between provider calls: gentle, the service asks for fair use
 MAX_FAILURES_IN_A_ROW = 4  # then give up until the next run
@@ -64,6 +72,8 @@ def order(pts: list[tuple[float, float]], fetched: dict[tuple[float, float], dat
     """Stalest first, but points that failed lately after every other point."""
     oldest = datetime.min.replace(tzinfo=UTC)
     return sorted(pts, key=lambda q: (q in failing, fetched.get(q) or oldest))
+
+
 MAX_KM = 150.0  # and neither is one further than this from the request
 
 
@@ -91,7 +101,9 @@ def grid_points(step: float = 1.0) -> list[tuple[float, float]]:
     while lat < 59.0:
         lon = -8.5 + step / 2
         while lon < 2.0:
-            spots = [(lat + dy * step / 3, lon + dx * step / 3) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
+            spots = [
+                (lat + dy * step / 3, lon + dx * step / 3) for dy in (-1, 0, 1) for dx in (-1, 0, 1)
+            ]
             if any(on_land(a, b) for a, b in spots):
                 pts.append((round(lat, 3), round(lon, 3)))
             lon += step
@@ -111,7 +123,13 @@ def fingerprint(forecast: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(keep, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
 
-_LISTS = ("dates", "allergy_risk", "allergy_risk_level", "allergy_risk_label", "allergy_risk_hourly")
+_LISTS = (
+    "dates",
+    "allergy_risk",
+    "allergy_risk_level",
+    "allergy_risk_label",
+    "allergy_risk_hourly",
+)
 
 
 def for_day(forecast: dict[str, Any], today: date) -> dict[str, Any] | None:
@@ -126,9 +144,15 @@ def for_day(forecast: dict[str, Any], today: date) -> dict[str, Any] | None:
         return None
     if offset < 0 or offset >= len(dates):
         return None
-    out = {k: (v[offset:] if k in _LISTS and isinstance(v, list) else v) for k, v in forecast.items()}
+    out = {
+        k: (v[offset:] if k in _LISTS and isinstance(v, list) else v) for k, v in forecast.items()
+    }
     out["allergens"] = [
-        {**a, "levels": (a.get("levels") or [])[offset:], "labels": (a.get("labels") or [])[offset:]}
+        {
+            **a,
+            "levels": (a.get("levels") or [])[offset:],
+            "labels": (a.get("labels") or [])[offset:],
+        }
         for a in forecast.get("allergens") or []
     ]
     return out
@@ -163,7 +187,15 @@ def nearest(
 
 async def load(engine: AsyncEngine) -> list[dict[str, Any]]:
     async with engine.connect() as conn:
-        rows = (await conn.execute(text("SELECT lat, lon, forecast, fetched_at, changed_at FROM pollen_grid"))).mappings().all()
+        rows = (
+            (
+                await conn.execute(
+                    text("SELECT lat, lon, forecast, fetched_at, changed_at FROM pollen_grid")
+                )
+            )
+            .mappings()
+            .all()
+        )
     return [dict(r) for r in rows]
 
 
@@ -191,12 +223,18 @@ async def store(engine: AsyncEngine, lat: float, lon: float, forecast: dict[str,
 async def prune(engine: AsyncEngine, keep: set[tuple[float, float]]) -> None:
     """Drop points that are no longer on the lattice (after a change of spacing)."""
     async with engine.connect() as conn:
-        have = {(r[0], r[1]) for r in (await conn.execute(text("SELECT lat, lon FROM pollen_grid"))).all()}
+        have = {
+            (r[0], r[1])
+            for r in (await conn.execute(text("SELECT lat, lon FROM pollen_grid"))).all()
+        }
     stale = have - keep
     if stale:
         async with engine.begin() as conn:
             for lat, lon in stale:
-                await conn.execute(text("DELETE FROM pollen_grid WHERE lat = :a AND lon = :b"), {"a": lat, "b": lon})
+                await conn.execute(
+                    text("DELETE FROM pollen_grid WHERE lat = :a AND lon = :b"),
+                    {"a": lat, "b": lon},
+                )
 
 
 async def pollen_grid_sync(ctx: dict[str, Any], pause: float = PAUSE_S) -> Any:
@@ -222,16 +260,28 @@ async def pollen_grid_sync(ctx: dict[str, Any], pause: float = PAUSE_S) -> Any:
         ok = failed = streak = 0
         failed_now: list[str] = []
         budget = False
-        async with PollenClient(s.pollen_api_key, s.pollen_base_url or DEFAULT_BASE, limiter=limiter) as c:
+        async with PollenClient(
+            s.pollen_api_key, s.pollen_base_url or DEFAULT_BASE, limiter=limiter
+        ) as c:
             for lat, lon in pts:
                 if streak >= MAX_FAILURES_IN_A_ROW:
                     break  # the service is refusing us; try again next run
-                if ok + failed >= s.pollen_grid_calls_per_run or await limiter.remaining() <= s.pollen_reserve_calls:
-                    budget = True  # leave the rest of the day's budget for saved places and look-ups
+                if (
+                    ok + failed >= s.pollen_grid_calls_per_run
+                    or await limiter.remaining() <= s.pollen_reserve_calls
+                ):
+                    budget = (
+                        True  # leave the rest of the day's budget for saved places and look-ups
+                    )
                     break
                 await asyncio.sleep(pause)
                 try:
-                    await store(engine, lat, lon, await c.forecast(lat, lon, today, country=s.pollen_country))
+                    await store(
+                        engine,
+                        lat,
+                        lon,
+                        await c.forecast(lat, lon, today, country=s.pollen_country),
+                    )
                     ok += 1
                     streak = 0
                     if (lat, lon) in failing:
@@ -248,7 +298,9 @@ async def pollen_grid_sync(ctx: dict[str, Any], pause: float = PAUSE_S) -> Any:
                     n = await redis.incr(fail_count_key(lat, lon))
                     await redis.expire(fail_count_key(lat, lon), 60 * 86400)
                     await redis.set(fail_key(lat, lon), str(exc)[:200], ex=backoff_s(n))
-                    log.warning("pollen grid point (%s, %s) failed (%d time(s)): %s", lat, lon, n, exc)
+                    log.warning(
+                        "pollen grid point (%s, %s) failed (%d time(s)): %s", lat, lon, n, exc
+                    )
         if ok:
             await prune(engine, set(pts))
         return {"points": len(pts), "ok": ok, "failed": failed, "gave_up": streak >= MAX_FAILURES_IN_A_ROW,
@@ -256,4 +308,3 @@ async def pollen_grid_sync(ctx: dict[str, Any], pause: float = PAUSE_S) -> Any:
                 "failed_now": failed_now[:20]}  # fmt: skip
 
     return await tracked(ctx["engine"], "pollen_grid_sync", run)
-

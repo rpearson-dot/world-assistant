@@ -17,7 +17,12 @@ from datetime import UTC, datetime
 from typing import Any
 
 MODES = ("tube", "dlr", "overground", "elizabeth-line", "tram")
-STATION_TYPES = ("NaptanMetroStation", "NaptanRailStation", "NaptanFerryPort", "NaptanLiftCableCarStation")
+STATION_TYPES = (
+    "NaptanMetroStation",
+    "NaptanRailStation",
+    "NaptanFerryPort",
+    "NaptanLiftCableCarStation",
+)
 HUB_TYPE = "TransportInterchange"
 
 
@@ -52,7 +57,9 @@ def facilities(sp: dict[str, Any]) -> dict[str, dict[str, str]]:
     out: dict[str, dict[str, str]] = {}
     for p in sp.get("additionalProperties") or []:
         if isinstance(p, dict) and p.get("key"):
-            out.setdefault(str(p.get("category") or "Other"), {})[str(p["key"])] = str(p.get("value") or "")
+            out.setdefault(str(p.get("category") or "Other"), {})[str(p["key"])] = str(
+                p.get("value") or ""
+            )
     return out
 
 
@@ -114,12 +121,19 @@ def stations(payload: Any, now: datetime) -> tuple[list[dict[str, Any]], list[di
         elif stop_type in STATION_TYPES:
             take(sp, None)
     for row in found.values():
-        row["entrances"] = sum(1 for p in parts.values() if p["station_id"] == row["id"] and p["kind"] == "entrance")
-        row["platforms"] = sum(1 for p in parts.values() if p["station_id"] == row["id"] and p["kind"] == "platform")
+        row["entrances"] = sum(
+            1 for p in parts.values() if p["station_id"] == row["id"] and p["kind"] == "entrance"
+        )
+        row["platforms"] = sum(
+            1 for p in parts.values() if p["station_id"] == row["id"] and p["kind"] == "platform"
+        )
     return list(found.values()), [p for p in parts.values() if p["station_id"] in found]
 
 
-_SUFFIX = re.compile(r"\s+(Underground|DLR|Rail|Tram Stop|Overground|ELL)\s+Station$|\s+(Station|Stop)$", re.IGNORECASE)
+_SUFFIX = re.compile(
+    r"\s+(Underground|DLR|Rail|Tram Stop|Overground|ELL)\s+Station$|\s+(Station|Stop)$",
+    re.IGNORECASE,
+)
 
 
 def _clean(name: str) -> str:
@@ -156,14 +170,18 @@ def alerts(payload: Any, now: datetime) -> list[dict[str, Any]]:
     for d in payload if isinstance(payload, list) else []:
         if not isinstance(d, dict):
             continue
-        text = " ".join(str(d.get(k) or "") for k in ("description", "additionalInformation")).strip()
+        text = " ".join(
+            str(d.get(k) or "") for k in ("description", "additionalInformation")
+        ).strip()
         station = d.get("stationAtcoCode") or d.get("atcoCode") or d.get("naptanId")
         if not text or not station:
             continue
         ends = _when(d.get("toDate"))
         if ends is not None and ends < now:
             continue
-        rid = hashlib.sha1(f"{station}|{d.get('atcoCode')}|{text}".encode(), usedforsecurity=False).hexdigest()[:20]
+        rid = hashlib.sha1(
+            f"{station}|{d.get('atcoCode')}|{text}".encode(), usedforsecurity=False
+        ).hexdigest()[:20]
         out[rid] = {"id": rid, "station_id": station, "name": _clean(str(d.get("commonName") or "")),
                     "kind": alert_kind(text), "description": text, "starts_at": _when(d.get("fromDate")),
                     "ends_at": ends, "seen": now}  # fmt: skip

@@ -28,7 +28,9 @@ from app.auth import require_token
 from app.config import get_settings
 
 log = logging.getLogger(__name__)
-router = APIRouter(prefix="/v1/bank-holidays", tags=["bank holidays"], dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/v1/bank-holidays", tags=["bank holidays"], dependencies=[Depends(require_token)]
+)
 FEED = "https://www.gov.uk/bank-holidays.json"
 KEY = "bank_holidays"
 STALE = timedelta(days=7)
@@ -58,10 +60,16 @@ def name_of(d: date) -> str | None:
 def parse(feed: dict[str, Any], division: str) -> dict[str, str]:
     """{date: title} for one division of GOV.UK's feed."""
     events = ((feed or {}).get(division) or {}).get("events") or []
-    return {str(e["date"]): str(e.get("title") or "Bank holiday") for e in events if isinstance(e, dict) and e.get("date")}
+    return {
+        str(e["date"]): str(e.get("title") or "Bank holiday")
+        for e in events
+        if isinstance(e, dict) and e.get("date")
+    }
 
 
-async def ensure(engine: Any, client: httpx.AsyncClient | None = None, force: bool = False) -> dict[str, str]:
+async def ensure(
+    engine: Any, client: httpx.AsyncClient | None = None, force: bool = False
+) -> dict[str, str]:
     """Make the list current: from memory if loaded lately, else the database, fetching GOV.UK's feed when the stored
     copy is a week old (or missing). Never raises: a list that cannot be refreshed is kept."""
     global _days, _loaded_at, _tried_at
@@ -72,7 +80,9 @@ async def ensure(engine: Any, client: httpx.AsyncClient | None = None, force: bo
     stored: dict[str, Any] | None = None
     try:
         async with engine.connect() as conn:
-            v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})).scalar()
+            v = (
+                await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})
+            ).scalar()
         stored = json.loads(v) if isinstance(v, str) else v
     except Exception:  # noqa: BLE001 - no database (yet): the built-in list stands
         stored = None

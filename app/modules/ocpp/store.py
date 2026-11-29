@@ -13,14 +13,20 @@ SETTINGS_KEY = "ocpp.settings"
 # mode: "off" (the charger refuses to charge), "on" (charges whenever a car is plugged in), "auto" (World Assistant's
 # planner decides, when "Control the car charger" is on)
 MODES = ("off", "on", "auto")
-DEFAULTS: dict[str, Any] = {"chargers": [], "meter_every_s": 60, "publish_ha": True, "mode": "auto", "server_address": "",
-                            "max_current_a": None,  # max_current_a: a current limit (amps) sent as an OCPP charging profile, or None
-                            # backend: who is the charger's OCPP central system. "builtin" = World Assistant's own
-                            # WebSocket server (app/modules/ocpp/server.py). "ocpp2mqtt" = the external ocpp2mqtt
-                            # bridge, which World Assistant drives over MQTT (app/modules/ocpp/bridge.py). Switchable
-                            # live from the Charger page — no redeploy — so you can test one and fall back to the other.
-                            "backend": "builtin",
-                            "mqtt_base": "wa/ocpp"}  # the ocpp2mqtt MQTT base path (MQTT_BASEPATH on that container)
+DEFAULTS: dict[str, Any] = {
+    "chargers": [],
+    "meter_every_s": 60,
+    "publish_ha": True,
+    "mode": "auto",
+    "server_address": "",
+    "max_current_a": None,  # max_current_a: a current limit (amps) sent as an OCPP charging profile, or None
+    # backend: who is the charger's OCPP central system. "builtin" = World Assistant's own
+    # WebSocket server (app/modules/ocpp/server.py). "ocpp2mqtt" = the external ocpp2mqtt
+    # bridge, which World Assistant drives over MQTT (app/modules/ocpp/bridge.py). Switchable
+    # live from the Charger page — no redeploy — so you can test one and fall back to the other.
+    "backend": "builtin",
+    "mqtt_base": "wa/ocpp",
+}  # the ocpp2mqtt MQTT base path (MQTT_BASEPATH on that container)
 KEEP_DAYS = 730
 LOG_KEEP_DAYS = 30  # the charger's own syslog (ocpp_log), kept shorter than the OCPP record
 _COLS = ("last_seen", "connected", "connected_at", "boot", "booted_at", "status", "error_code", "status_info", "meter",
@@ -33,7 +39,11 @@ def _j(v: Any) -> str:
 
 
 async def settings(conn: Any) -> dict[str, Any]:
-    v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": SETTINGS_KEY})).scalar()
+    v = (
+        await conn.execute(
+            text("SELECT value FROM app_setting WHERE key = :k"), {"k": SETTINGS_KEY}
+        )
+    ).scalar()
     v = json.loads(v) if isinstance(v, str) else v
     return {**DEFAULTS, **(v or {})}
 
@@ -44,17 +54,31 @@ async def save_settings(conn: Any, st: dict[str, Any]) -> None:
         "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"k": SETTINGS_KEY, "v": _j(st)})  # fmt: skip
 
 
-async def message(conn: Any, charger: str, direction: str, kind: int, uid: str | None, action: str | None,
-                  payload: Any, raw: str) -> None:
+async def message(
+    conn: Any,
+    charger: str,
+    direction: str,
+    kind: int,
+    uid: str | None,
+    action: str | None,
+    payload: Any,
+    raw: str,
+) -> None:
     await conn.execute(text(
         "INSERT INTO ocpp_message (charger, direction, kind, unique_id, action, payload, raw) "
         "VALUES (:c, :d, :k, :u, :a, CAST(:p AS jsonb), :r)"),
         {"c": charger, "d": direction, "k": kind, "u": uid, "a": action, "p": _j(payload), "r": raw})  # fmt: skip
 
 
-async def event(conn: Any, charger: str, kind: str, words: str, detail: dict[str, Any] | None = None) -> None:
-    await conn.execute(text("INSERT INTO ocpp_event (charger, kind, text, detail) VALUES (:c, :k, :t, CAST(:d AS jsonb))"),
-                       {"c": charger, "k": kind, "t": words[:500], "d": _j(detail or {})})
+async def event(
+    conn: Any, charger: str, kind: str, words: str, detail: dict[str, Any] | None = None
+) -> None:
+    await conn.execute(
+        text(
+            "INSERT INTO ocpp_event (charger, kind, text, detail) VALUES (:c, :k, :t, CAST(:d AS jsonb))"
+        ),
+        {"c": charger, "k": kind, "t": words[:500], "d": _j(detail or {})},
+    )
 
 
 async def peers(conn: Any) -> list[dict[str, Any]]:
@@ -76,13 +100,18 @@ async def log(conn: Any, rows: list[dict[str, Any]]) -> int:
 
 
 async def log_trim(conn: Any) -> int:
-    r = await conn.execute(text("DELETE FROM ocpp_log WHERE at < now() - make_interval(days => :d)"), {"d": LOG_KEEP_DAYS})
+    r = await conn.execute(
+        text("DELETE FROM ocpp_log WHERE at < now() - make_interval(days => :d)"),
+        {"d": LOG_KEEP_DAYS},
+    )
     return int(r.rowcount or 0)
 
 
 async def charger(conn: Any, cid: str, **cols: Any) -> None:
     """Make sure the charger has a row, and set the given columns (a meter merges into the last one)."""
-    await conn.execute(text("INSERT INTO ocpp_charger (id) VALUES (:id) ON CONFLICT (id) DO NOTHING"), {"id": cid})
+    await conn.execute(
+        text("INSERT INTO ocpp_charger (id) VALUES (:id) ON CONFLICT (id) DO NOTHING"), {"id": cid}
+    )
     cols = {k: v for k, v in cols.items() if k in _COLS}
     if not cols:
         return
@@ -94,13 +123,23 @@ async def charger(conn: Any, cid: str, **cols: Any) -> None:
             sets.append(f"{k} = CAST(:{k} AS jsonb)")
         else:
             sets.append(f"{k} = :{k}")
-    await conn.execute(text(f"UPDATE ocpp_charger SET {', '.join(sets)} WHERE id = :id"),
-                       {"id": cid, **{k: (_j(v) if k in _JSON else v) for k, v in cols.items()}})
+    await conn.execute(
+        text(f"UPDATE ocpp_charger SET {', '.join(sets)} WHERE id = :id"),
+        {"id": cid, **{k: (_j(v) if k in _JSON else v) for k, v in cols.items()}},
+    )
 
 
 async def next_transaction(conn: Any, cid: str) -> int:
-    return int((await conn.execute(text("SELECT coalesce(max(transaction_id), 0) + 1 FROM ocpp_session WHERE charger = :c"),
-                                   {"c": cid})).scalar_one())
+    return int(
+        (
+            await conn.execute(
+                text(
+                    "SELECT coalesce(max(transaction_id), 0) + 1 FROM ocpp_session WHERE charger = :c"
+                ),
+                {"c": cid},
+            )
+        ).scalar_one()
+    )
 
 
 async def open_transaction(conn: Any, cid: str) -> int | None:
@@ -137,8 +176,12 @@ async def session_meter(conn: Any, cid: str, m: dict[str, Any]) -> None:
 
 
 async def housekeep(conn: Any) -> int:
-    return (await conn.execute(text("DELETE FROM ocpp_message WHERE at < now() - make_interval(days => :d)"),
-                               {"d": KEEP_DAYS})).rowcount
+    return (
+        await conn.execute(
+            text("DELETE FROM ocpp_message WHERE at < now() - make_interval(days => :d)"),
+            {"d": KEEP_DAYS},
+        )
+    ).rowcount
 
 
 async def chargers(conn: Any) -> list[dict[str, Any]]:

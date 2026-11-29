@@ -83,7 +83,9 @@ def parse_forecast(raw: Any, today: date) -> dict[str, Any]:
         )
     risk_raw = raw.get("allergyrisk") if isinstance(raw.get("allergyrisk"), dict) else {}
     risk = [_number(risk_raw.get(f"allergyrisk_{i}")) for i in range(1, DAYS + 1)]
-    hourly_raw = raw.get("allergyrisk_hourly") if isinstance(raw.get("allergyrisk_hourly"), dict) else {}
+    hourly_raw = (
+        raw.get("allergyrisk_hourly") if isinstance(raw.get("allergyrisk_hourly"), dict) else {}
+    )
     hourly: list[list[float | None] | None] = []
     for i in range(1, DAYS + 1):
         vals = hourly_raw.get(f"allergyrisk_hourly_{i}")
@@ -149,7 +151,9 @@ class PollenClient:
                     except ValueError as exc:
                         raise PollenError("Polleninformation returned a non-JSON response") from exc
                 if r.status_code in (401, 403):
-                    raise PollenError(f"Polleninformation rejected the request (HTTP {r.status_code}); check the key")
+                    raise PollenError(
+                        f"Polleninformation rejected the request (HTTP {r.status_code}); check the key"
+                    )
                 last = f"HTTP {r.status_code}"
                 if r.status_code not in (429, 500, 502, 503, 504):
                     break

@@ -75,7 +75,9 @@ async def _cli(args: argparse.Namespace) -> int:
     try:
         if args.command == "list":
             for c in await load_corridors(engine, only_enabled=False):
-                print(f"{c.id:<24} {len(c.centreline):>4} points  buffer={c.buffer_m:g} m  {c.name}")
+                print(
+                    f"{c.id:<24} {len(c.centreline):>4} points  buffer={c.buffer_m:g} m  {c.name}"
+                )
             return 0
         if args.command == "seed-draft":
             count = await seed_draft(engine)

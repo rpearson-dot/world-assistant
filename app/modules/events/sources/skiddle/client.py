@@ -162,7 +162,9 @@ class SkiddleClient:
                     except ValueError as exc:
                         raise SkiddleError("Skiddle returned a non-JSON response") from exc
                 if r.status_code in (401, 403):
-                    raise SkiddleError(f"Skiddle rejected the request (HTTP {r.status_code}); check the key")
+                    raise SkiddleError(
+                        f"Skiddle rejected the request (HTTP {r.status_code}); check the key"
+                    )
                 last = f"HTTP {r.status_code}"
                 if r.status_code not in (429, 500, 502, 503, 504):
                     break
@@ -190,7 +192,9 @@ class SkiddleClient:
         if event_code:
             code = event_code.strip().upper()
             if code not in EVENT_CODES:
-                raise SkiddleError(f"unknown event type {event_code!r}; use one of {', '.join(EVENT_CODES)}")
+                raise SkiddleError(
+                    f"unknown event type {event_code!r}; use one of {', '.join(EVENT_CODES)}"
+                )
             params["eventcode"] = code
         if keyword and keyword.strip():
             params["keyword"] = keyword.strip()[:80]

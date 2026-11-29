@@ -87,9 +87,7 @@ async def disruption(
     if not rows:
         summary = "Nothing on the roads of your trips from here."
     else:
-        summary = (
-            f"{len(rows)} thing(s) on the way on {len(trips)} trip(s): " + ", ".join(trips)
-        )
+        summary = f"{len(rows)} thing(s) on the way on {len(trips)} trip(s): " + ", ".join(trips)
     if at_place:
         summary += f" {len(at_place)} flood warning(s) cover this place."
     if on_route:
@@ -132,7 +130,9 @@ async def presets() -> dict[str, Any]:
 
 
 @router.get("/overview")
-async def overview(limit: int = Query(400, ge=1, le=500), per: int = Query(12, ge=1, le=100)) -> dict[str, Any]:
+async def overview(
+    limit: int = Query(400, ge=1, le=500), per: int = Query(12, ge=1, le=100)
+) -> dict[str, Any]:
     """Your places, trips, vehicles and bus trackers, and what they connect to: up to `per` each, so every place
     shows, not only the busiest."""
     return await _view(explore.OVERVIEW, limit=limit, per=per)

@@ -174,7 +174,9 @@ def return_config(
     start_id, end_id = back_board or found["board"], back_target or found["target"]
     for sid, original in ((start_id, found["board_for"]), (end_id, found["target_for"])):
         if sid is None:
-            raise SetupError(f"there is no stop called {original} on the way back: choose the stop on the other side of the road")
+            raise SetupError(
+                f"there is no stop called {original} on the way back: choose the stop on the other side of the road"
+            )
     start, end = {"id": start_id}, {"id": end_id}
     return build_config(
         line, seqs, start["id"], end["id"], None, earliest, deadline,  # type: ignore[index]

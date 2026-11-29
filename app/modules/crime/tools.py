@@ -26,14 +26,26 @@ async def crime_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
 
 
 TOOLS: list[Tool] = [
-    Tool("crime", "Street-level crime reported within a mile of a place over the last 12 months the police have published "
-         "(about two months behind), e.g. to judge an area before moving: what kinds, how many a month, what happened "
-         "to them, and the local police team with "
-         "its phone number, priorities and coming events. From data.police.uk: England, Wales and Northern Ireland.",
-         {"type": "object", "properties": _props(lat=("number", "latitude"), lon=("number", "longitude"),
-                                                 postcode=("string", "a UK postcode instead"),
-                                                 place=("string", "a saved place's name instead, e.g. home"),
-                                                 months=("integer", "how many months, 1 to 12 (default 12)"))}, crime_tool,
-         title="Crime near a place", summary="Street-level crime reported within a mile of a place over the last year, and the local police team.",
-         phrases=("how much crime near {place}", "is {place} a safe area"), kind="query"),
+    Tool(
+        "crime",
+        "Street-level crime reported within a mile of a place over the last 12 months the police have published "
+        "(about two months behind), e.g. to judge an area before moving: what kinds, how many a month, what happened "
+        "to them, and the local police team with "
+        "its phone number, priorities and coming events. From data.police.uk: England, Wales and Northern Ireland.",
+        {
+            "type": "object",
+            "properties": _props(
+                lat=("number", "latitude"),
+                lon=("number", "longitude"),
+                postcode=("string", "a UK postcode instead"),
+                place=("string", "a saved place's name instead, e.g. home"),
+                months=("integer", "how many months, 1 to 12 (default 12)"),
+            ),
+        },
+        crime_tool,
+        title="Crime near a place",
+        summary="Street-level crime reported within a mile of a place over the last year, and the local police team.",
+        phrases=("how much crime near {place}", "is {place} a safe area"),
+        kind="query",
+    ),
 ]

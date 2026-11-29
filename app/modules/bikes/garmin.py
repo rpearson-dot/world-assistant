@@ -49,7 +49,9 @@ TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
 SEARCH = "/activitylist-service/activities/search/activities"
 PAGE = 100
 WARN_DAYS = 14  # warn this long before a key runs out
-RECHECK_DAYS = 30  # each daily sync looks this far back again, for rides changed or deleted in Garmin
+RECHECK_DAYS = (
+    30  # each daily sync looks this far back again, for rides changed or deleted in Garmin
+)
 FILE_DAYS = 27  # a new ride this recent has its file read: its route (for the rain along it) and its devices' batteries
 FILES_EACH_SYNC = 30
 FILE_GAP_S = 0.3  # between files: gently
@@ -85,7 +87,11 @@ def read_key(rider: str) -> str | None:
 def riders_with_keys() -> list[str]:
     d = secretstore.keys_dir()
     try:
-        files = sorted(p.name for p in d.iterdir() if p.name.startswith("garmin_") and not p.name.startswith("."))
+        files = sorted(
+            p.name
+            for p in d.iterdir()
+            if p.name.startswith("garmin_") and not p.name.startswith(".")
+        )
     except OSError:
         return []
     return [re.sub(r"\.txt$", "", f)[7:].replace("_", "-") for f in files]
@@ -109,19 +115,25 @@ class Garmin:
     def __init__(self, key: str, client: httpx.AsyncClient) -> None:
         self.key, self.client = key.strip(), client
         self.fp = hashlib.sha256(self.key.encode()).hexdigest()
-        self.key_expires: datetime | None = None  # known when a token runs out before its day: the key ends then
+        self.key_expires: datetime | None = (
+            None  # known when a token runs out before its day: the key ends then
+        )
         self.limits: dict[str, str] = {}  # any rate-limit headers seen
 
     async def token(self, fresh: bool = False) -> str:
         got = _tokens.get(self.fp)
         if got and not fresh and got[1] - time.time() > 3600:
             return got[0]
-        r = await self.client.post(BASE + TOKEN_PATH, headers={"Accept": "*/*", "Authorization": f"ApiKey {self.key}"})
+        r = await self.client.post(
+            BASE + TOKEN_PATH, headers={"Accept": "*/*", "Authorization": f"ApiKey {self.key}"}
+        )
         if r.status_code in (401, 403):
             raise GarminError("Garmin refused the key: it may have expired or been deleted. Make a new one in Garmin "
                               "Connect (Settings, Personal API Key) and save it here", r.status_code)  # fmt: skip
         if r.status_code >= 400:
-            raise GarminError(f"Garmin's token service answered HTTP {r.status_code}", r.status_code)
+            raise GarminError(
+                f"Garmin's token service answered HTTP {r.status_code}", r.status_code
+            )
         tok = r.text.strip().strip('"')
         if not tok:
             raise GarminError("Garmin's token service sent back nothing")
@@ -131,11 +143,15 @@ class Garmin:
         _tokens[self.fp] = (tok, exp)
         return tok
 
-    async def get(self, path: str, params: dict[str, Any] | None = None, accept: str = "application/json") -> httpx.Response:
+    async def get(
+        self, path: str, params: dict[str, Any] | None = None, accept: str = "application/json"
+    ) -> httpx.Response:
         for attempt in (1, 2):
             r = await self.client.get(BASE + path, params=params,
                                       headers={"Accept": accept, "Authorization": f"Bearer {await self.token(attempt == 2)}"})  # fmt: skip
-            self.limits.update({k: v for k, v in r.headers.items() if "rate" in k.lower() or "limit" in k.lower()})
+            self.limits.update(
+                {k: v for k, v in r.headers.items() if "rate" in k.lower() or "limit" in k.lower()}
+            )
             if r.status_code == 401 and attempt == 1:
                 continue  # the token may have been withdrawn: one more go with a new one
             return r
@@ -144,9 +160,13 @@ class Garmin:
     async def json(self, path: str, params: dict[str, Any] | None = None) -> Any:
         r = await self.get(path, params)
         if r.status_code == 429:
-            raise GarminError("Garmin says too many requests for now: the sync tries again tomorrow", 429)
+            raise GarminError(
+                "Garmin says too many requests for now: the sync tries again tomorrow", 429
+            )
         if r.status_code >= 400:
-            raise GarminError(f"Garmin answered HTTP {r.status_code} for {path.split('?')[0]}", r.status_code)
+            raise GarminError(
+                f"Garmin answered HTTP {r.status_code} for {path.split('?')[0]}", r.status_code
+            )
         return r.json() if r.content else None
 
     async def activities(self, since: date | None = None, pages: int = 100) -> list[dict[str, Any]]:
@@ -155,7 +175,10 @@ class Garmin:
         for n in range(pages):
             params: dict[str, Any] = {"start": n * PAGE, "limit": PAGE}
             if since:
-                params |= {"startDate": since.isoformat(), "endDate": (date.today() + timedelta(days=1)).isoformat()}
+                params |= {
+                    "startDate": since.isoformat(),
+                    "endDate": (date.today() + timedelta(days=1)).isoformat(),
+                }
             got = await self.json(SEARCH, params)
             batch = got.get("activityList", []) if isinstance(got, dict) else (got or [])
             out += batch
@@ -190,7 +213,13 @@ def latest_weight(got: Any) -> float | None:
     def walk(x: Any, when: str = "") -> None:
         nonlocal best
         if isinstance(x, dict):
-            w = when or str(x.get("summaryDate") or x.get("calendarDate") or x.get("date") or x.get("timestampGMT") or "")
+            w = when or str(
+                x.get("summaryDate")
+                or x.get("calendarDate")
+                or x.get("date")
+                or x.get("timestampGMT")
+                or ""
+            )
             v = x.get("weight")
             if isinstance(v, int | float) and v > 0:
                 kg = v / 1000 if v > 400 else float(v)
@@ -268,7 +297,9 @@ def is_commute(a: dict[str, Any]) -> bool:
 
 def rule_for(rules: dict[str, Any], type_key_: str, commute: bool) -> Any:
     """The bike a ride goes to: Commute first (it says most), then its kind of ride, then any other."""
-    return (rules.get("commute") if commute else None) or rules.get(type_key_) or rules.get("default")
+    return (
+        (rules.get("commute") if commute else None) or rules.get(type_key_) or rules.get("default")
+    )
 
 
 # Garmin's ride kinds by the words in their names: the API's type keys (road_biking) and the names its CSV export and
@@ -300,7 +331,9 @@ def same_ride(a: dict[str, Any], b: dict[str, Any]) -> bool:
 async def read_files(api: Garmin, rides: list[dict[str, Any]], now: datetime) -> int:
     """Each new ride from the last four weeks gets its route (outdoors) and the batteries its devices reported (an AXS
     derailleur's, say) from its original file; how many files were read. A file that cannot be read is skipped."""
-    want = [r for r in rides if now - r["started"] < timedelta(days=FILE_DAYS) and not r.get("route")][:FILES_EACH_SYNC]
+    want = [
+        r for r in rides if now - r["started"] < timedelta(days=FILE_DAYS) and not r.get("route")
+    ][:FILES_EACH_SYNC]
     if not want:
         return 0
     n = 0
@@ -374,8 +407,18 @@ async def sync(engine: AsyncEngine, rider: str, client: httpx.AsyncClient | None
     seen_types = sorted({r["type_key"] for r in rides} | set(g.get("types") or []))
     rules = {k: v for k, v in (g.get("rules") or {}).items() if v}
     async with engine.connect() as c:
-        bikes = {r.id: r for r in await c.execute(text("SELECT id, retired_at FROM bike WHERE rider_id = :r"), {"r": rider})}
-        have = {r.id: dict(r._mapping) for r in await c.execute(text("SELECT * FROM bike_ride WHERE rider_id = :r"), {"r": rider})}
+        bikes = {
+            r.id: r
+            for r in await c.execute(
+                text("SELECT id, retired_at FROM bike WHERE rider_id = :r"), {"r": rider}
+            )
+        }
+        have = {
+            r.id: dict(r._mapping)
+            for r in await c.execute(
+                text("SELECT * FROM bike_ride WHERE rider_id = :r"), {"r": rider}
+            )
+        }
     others = [h for h in have.values() if h["source"] != "garmin"]
     new, changed, twins = [], [], []
     for r in rides:
@@ -388,18 +431,32 @@ async def sync(engine: AsyncEngine, rider: str, client: httpx.AsyncClient | None
         if twin:  # the same ride from the CSV or by hand: keep what was said about it
             others.remove(twin)
             twins.append(twin["id"])
-            r |= {k: twin[k] for k in ("bike_id", "wet", "wet_suggested", "wet_why", "bike_checked")}
+            r |= {
+                k: twin[k] for k in ("bike_id", "wet", "wet_suggested", "wet_why", "bike_checked")
+            }
         else:
             rule = rule_for(rules, r["type_key"], r["commute"])
             bike = rule if rule in bikes and not bikes[rule].retired_at else None
             long_past = now - r["started"] > timedelta(days=28)
-            r |= {"bike_id": bike, "wet": None, "bike_checked": long_past}  # long past: not worth asking which bike
+            r |= {
+                "bike_id": bike,
+                "wet": None,
+                "bike_checked": long_past,
+            }  # long past: not worth asking which bike
         new.append(r)
     gone: list[str] = []
     if rides:  # rides deleted in Garmin, within what was read this time
-        floor = datetime.combine(since, datetime.min.time(), UTC) if since else min(x["started"] for x in rides)
+        floor = (
+            datetime.combine(since, datetime.min.time(), UTC)
+            if since
+            else min(x["started"] for x in rides)
+        )
         ids = {r["id"] for r in rides}
-        gone = [h["id"] for h in have.values() if h["source"] == "garmin" and h["id"] not in ids and h["started"] >= floor]
+        gone = [
+            h["id"]
+            for h in have.values()
+            if h["source"] == "garmin" and h["id"] not in ids and h["started"] >= floor
+        ]
     files = await read_files(api, new, now)
     # rides synced before their files were read (from before 0.46.0): read once, for their routes and batteries
     tried = set(g.get("files_tried") or [])
@@ -418,14 +475,20 @@ async def sync(engine: AsyncEngine, rider: str, client: httpx.AsyncClient | None
                                     {"ro": json.dumps(h["route"]) if h.get("route") else None,
                                      "se": json.dumps(h["sensors"]) if h.get("sensors") else None, "i": h["id"]})  # fmt: skip
         g["files_tried"] = sorted(tried)[-500:]
-    seen_rides = new + [h for h in older if h.get("sensors") or h.get("_firmware")]  # their readings count below
+    seen_rides = new + [
+        h for h in older if h.get("sensors") or h.get("_firmware")
+    ]  # their readings count below
     if files:
         result["files_read"] = files
     # every sensor's battery: from the rides' files, and from other activities' (a heart rate strap worn running)
     readings = [{**x, "at": r["started"].isoformat(), "activity": r.get("activity") or r.get("title"), "bike_id": r.get("bike_id")}
                 for r in seen_rides for x in (r.get("sensors") or [])]  # fmt: skip
     done = list(g.get("sensor_files") or [])
-    versions = [{**x, "at": r["started"].isoformat()} for r in seen_rides for x in (r.pop("_firmware", None) or [])]
+    versions = [
+        {**x, "at": r["started"].isoformat()}
+        for r in seen_rides
+        for x in (r.pop("_firmware", None) or [])
+    ]
     for a in [a for a in acts if not is_ride(a) and a.get("activityId") is not None and str(a["activityId"]) not in done
               and (st := _started(a)) and now - st < timedelta(days=FILE_DAYS)][:OTHER_FILES_EACH_SYNC]:  # fmt: skip
         done.append(str(a["activityId"]))
@@ -453,11 +516,21 @@ async def sync(engine: AsyncEngine, rider: str, client: httpx.AsyncClient | None
         was = (known.get(k) or {}).get("software")
         if was is not None and was != x["software"]:
             changes.append({**x, "was": was})
-        known[k] = {"software": x["software"], "maker": x["maker"], "type": x["type"], "name": x.get("name"), "at": x["at"]}
+        known[k] = {
+            "software": x["software"],
+            "maker": x["maker"],
+            "type": x["type"],
+            "name": x.get("name"),
+            "at": x["at"],
+        }
     g["firmware"] = known
     if changes:
         result["firmware_changed"] = len(changes)
-    fresh = [r for r in new if r.get("wet") is None and not r["indoor"] and now - r["started"] < timedelta(days=27)]
+    fresh = [
+        r
+        for r in new
+        if r.get("wet") is None and not r["indoor"] and now - r["started"] < timedelta(days=27)
+    ]
     if fresh:
         try:
             await _suggest_wet(_Req(engine), fresh)
@@ -474,7 +547,10 @@ async def sync(engine: AsyncEngine, rider: str, client: httpx.AsyncClient | None
                                  "indoor = :indoor WHERE id = :id"), {k: r[k] for k in ("id", "km", "hours", "title", "activity", "indoor")})  # fmt: skip
         added = await insert_rides(c, new) - len(twins)
         if weight:
-            await c.execute(text("UPDATE bike_rider SET weight_kg = :w WHERE id = :r"), {"w": weight, "r": rider})
+            await c.execute(
+                text("UPDATE bike_rider SET weight_kg = :w WHERE id = :r"),
+                {"w": weight, "r": rider},
+            )
     result |= {"activities": len(acts), "rides": len(rides), "added": added, "updated": len(changed),
                "from_csv": len(twins), "removed": len(gone), "weight_kg": weight}  # fmt: skip
     g |= {"last_sync": now.isoformat(), "last_result": result, "types": seen_types, "error": None}
@@ -497,7 +573,9 @@ async def garmin_sync(ctx: dict[str, Any]) -> Any:
     async def run() -> Any:
         out: dict[str, Any] = {}
         async with engine.connect() as c:
-            riders = [r.id for r in await c.execute(text("SELECT id FROM bike_rider ORDER BY created"))]
+            riders = [
+                r.id for r in await c.execute(text("SELECT id FROM bike_rider ORDER BY created"))
+            ]
         for rider in riders:
             if not read_key(rider):
                 continue
@@ -543,7 +621,9 @@ async def get_status(request: Request, rider: str = Query(...)) -> dict[str, Any
 
 class KeyIn(BaseModel):
     value: str = Field(min_length=8, max_length=4096)
-    expires: date | None = Field(None, description="when the key runs out, as chosen when it was made (optional)")
+    expires: date | None = Field(
+        None, description="when the key runs out, as chosen when it was made (optional)"
+    )
 
 
 @router.put("/key")
@@ -581,7 +661,10 @@ async def forget_key(request: Request, rider: str = Query(...)) -> dict[str, Any
     from app.modules.bikes.api import _rider
 
     row = await _rider(request.app.state.engine, rider)
-    for p in (secretstore.keys_dir() / f"{key_name(rider)}.txt", secretstore.keys_dir() / key_name(rider)):
+    for p in (
+        secretstore.keys_dir() / f"{key_name(rider)}.txt",
+        secretstore.keys_dir() / key_name(rider),
+    ):
         if p.exists():
             p.unlink()
     g = _settings(row)
@@ -599,9 +682,13 @@ async def sync_now(request: Request, rider: str = Query(...), full: bool = False
 
 
 class RulesIn(BaseModel):
-    rules: dict[str, int | None] = Field(default_factory=dict, description="Garmin activity type (or 'default'): bike id")
+    rules: dict[str, int | None] = Field(
+        default_factory=dict, description="Garmin activity type (or 'default'): bike id"
+    )
     weight: bool | None = None
-    apply: bool = Field(False, description="also give rides with no bike yet the bike their rule says")
+    apply: bool = Field(
+        False, description="also give rides with no bike yet the bike their rule says"
+    )
 
 
 @router.put("/rules")
@@ -611,7 +698,10 @@ async def put_rules(request: Request, body: RulesIn, rider: str = Query(...)) ->
     engine = request.app.state.engine
     row = await _rider(engine, rider)
     async with engine.connect() as c:
-        mine = {r.id for r in await c.execute(text("SELECT id FROM bike WHERE rider_id = :r"), {"r": rider})}
+        mine = {
+            r.id
+            for r in await c.execute(text("SELECT id FROM bike WHERE rider_id = :r"), {"r": rider})
+        }
     bad = [v for v in body.rules.values() if v is not None and v not in mine]
     if bad:
         raise HTTPException(422, f"Not one of this rider's bikes: {bad}")
@@ -621,7 +711,10 @@ async def put_rules(request: Request, body: RulesIn, rider: str = Query(...)) ->
         g["weight"] = body.weight
     await _save_settings(engine, rider, g)
     given = await assign_by_kind(engine, rider, g["rules"]) if body.apply and g["rules"] else 0
-    return {**status({**row, "settings": {**(row.get("settings") or {}), "garmin": g}}), "given": given}
+    return {
+        **status({**row, "settings": {**(row.get("settings") or {}), "garmin": g}}),
+        "given": given,
+    }
 
 
 async def assign_by_kind(engine: AsyncEngine, rider: str, rules: dict[str, Any]) -> int:
@@ -631,8 +724,16 @@ async def assign_by_kind(engine: AsyncEngine, rider: str, rules: dict[str, Any])
         return 0
     given = 0
     async with engine.begin() as c:
-        mine = {r.id for r in await c.execute(text("SELECT id FROM bike WHERE rider_id = :r AND retired_at IS NULL"), {"r": rider})}
-        for r in await c.execute(text("SELECT id, activity FROM bike_ride WHERE rider_id = :r AND bike_id IS NULL"), {"r": rider}):
+        mine = {
+            r.id
+            for r in await c.execute(
+                text("SELECT id FROM bike WHERE rider_id = :r AND retired_at IS NULL"), {"r": rider}
+            )
+        }
+        for r in await c.execute(
+            text("SELECT id, activity FROM bike_ride WHERE rider_id = :r AND bike_id IS NULL"),
+            {"r": rider},
+        ):
             k, commute = kind_of(r.activity)
             b = rule_for(rules, k, commute)
             if b in mine:
@@ -642,7 +743,10 @@ async def assign_by_kind(engine: AsyncEngine, rider: str, rules: dict[str, Any])
 
 
 # --- the probe -------------------------------------------------------------------------------------------------------
-LOOK = re.compile(r"gear|bike|indoor|tire|tyre|pressure|batter|device|sensor|manufact|di2|axs|shift|power", re.IGNORECASE)
+LOOK = re.compile(
+    r"gear|bike|indoor|tire|tyre|pressure|batter|device|sensor|manufact|di2|axs|shift|power",
+    re.IGNORECASE,
+)
 
 
 def _interesting(d: Any, prefix: str = "") -> list[str]:
@@ -675,7 +779,10 @@ async def probe(rider: str) -> bool:
             print(f"FAILED: token: {exc}")
             return False
         left = (_tokens[api.fp][1] - time.time()) / 3600
-        print(f"Token: OK, lasts {left:.1f} h" + (f"; the key itself runs out {api.key_expires:%d %B %Y}" if api.key_expires else ""))
+        print(
+            f"Token: OK, lasts {left:.1f} h"
+            + (f"; the key itself runs out {api.key_expires:%d %B %Y}" if api.key_expires else "")
+        )
         del tok
 
         try:
@@ -690,29 +797,44 @@ async def probe(rider: str) -> bool:
         dates = sorted(d for a in rides if (d := _started(a)))
         print(f"\nActivities: {len(acts)} in all, {len(rides)} rides" +
               (f", rides from {dates[0]:%d %b %Y} to {dates[-1]:%d %b %Y}" if dates else ""))  # fmt: skip
-        print("  by type: " + ", ".join(f"{k or '?'} {n}" for k, n in sorted(types.items(), key=lambda x: -x[1])))
+        print(
+            "  by type: "
+            + ", ".join(f"{k or '?'} {n}" for k, n in sorted(types.items(), key=lambda x: -x[1]))
+        )
         evs: dict[str, int] = {}
         for a in rides:
             ev = a.get("eventType") or {}
             k = str(ev.get("typeKey") if isinstance(ev, dict) else ev or "none")
             evs[k] = evs.get(k, 0) + 1
-        print("  rides by event type: " + ", ".join(f"{k} {n}" for k, n in sorted(evs.items(), key=lambda x: -x[1])))
+        print(
+            "  rides by event type: "
+            + ", ".join(f"{k} {n}" for k, n in sorted(evs.items(), key=lambda x: -x[1]))
+        )
         print(f"  commutes: {sum(is_commute(a) for a in rides)}")
         found["history_from"] = dates[0].date().isoformat() if dates else None
-        found["indoor marked"] = any(INDOOR.search(type_key(a)) for a in rides) or any("indoor" in a for a in rides)
+        found["indoor marked"] = any(INDOOR.search(type_key(a)) for a in rides) or any(
+            "indoor" in a for a in rides
+        )
         if not rides:
             print("No rides to look at further.")
         else:
             a = rides[0]
             aid = a["activityId"]
-            print(f"\nLatest ride {aid} ({type_key(a)}, {_started(a):%d %b %Y}): summary fields:\n  " + ", ".join(sorted(a)))
+            print(
+                f"\nLatest ride {aid} ({type_key(a)}, {_started(a):%d %b %Y}): summary fields:\n  "
+                + ", ".join(sorted(a))
+            )
             for line in _interesting(a):
                 print("  * " + line)
             r = await api.get(f"/activity-service/activity/{aid}")
             print(f"\nActivity details: HTTP {r.status_code}")
             if r.status_code == 200 and r.content:
                 d = r.json()
-                print("  fields: " + ", ".join(sorted(d)) if isinstance(d, dict) else f"  a {type(d).__name__}")
+                print(
+                    "  fields: " + ", ".join(sorted(d))
+                    if isinstance(d, dict)
+                    else f"  a {type(d).__name__}"
+                )
                 for line in _interesting(d)[:40]:
                     print("  * " + line)
             gear_any = False
@@ -721,26 +843,43 @@ async def probe(rider: str) -> bool:
                 g = await api.get(path, params)
                 body = g.text[:300].replace("\n", " ") if g.status_code == 200 else ""
                 print(f"\nGear ({path}): HTTP {g.status_code} {body}")
-                gear_any = gear_any or (g.status_code == 200 and bool(g.content) and g.text.strip() not in ("[]", "null"))
+                gear_any = gear_any or (
+                    g.status_code == 200
+                    and bool(g.content)
+                    and g.text.strip() not in ("[]", "null")
+                )
             found["gear"] = gear_any or any("gear" in x.lower() for x in _interesting(a))
             print("(Changing a ride's bike is not tried: the probe only reads.)")
 
             outdoor = next((x for x in rides if not INDOOR.search(type_key(x))), a)
             f = await api.get(f"/download-service/files/activity/{outdoor['activityId']}",
                               accept="application/zip, application/x-zip-compressed, application/octet-stream")  # fmt: skip
-            print(f"\nOriginal file for {outdoor['activityId']}: HTTP {f.status_code}, {len(f.content)} bytes")
+            print(
+                f"\nOriginal file for {outdoor['activityId']}: HTTP {f.status_code}, {len(f.content)} bytes"
+            )
             if f.status_code == 200 and f.content:
                 try:
                     name, data = fit.from_zip(f.content)
                     s = fit.summarise(data)
-                    print(f"  {name}: " + ", ".join(f"{k} {n}" for k, n in sorted(s.counts.items(), key=lambda x: -x[1])[:14]))
+                    print(
+                        f"  {name}: "
+                        + ", ".join(
+                            f"{k} {n}"
+                            for k, n in sorted(s.counts.items(), key=lambda x: -x[1])[:14]
+                        )
+                    )
                     print(f"  GPS points: {len(s.track)}")
                     for dv in s.devices:
-                        print(f"  device: {json.dumps({k: v for k, v in dv.items() if v is not None})}")
+                        print(
+                            f"  device: {json.dumps({k: v for k, v in dv.items() if v is not None})}"
+                        )
                     for df in s.dev_fields:
                         print(f"  developer field: {json.dumps(df)}")
                     found["gps"] = bool(s.track)
-                    found["tyre pressure"] = any(re.search(r"press|tire|tyre", str(d.get("name")), re.IGNORECASE) for d in s.dev_fields)
+                    found["tyre pressure"] = any(
+                        re.search(r"press|tire|tyre", str(d.get("name")), re.IGNORECASE)
+                        for d in s.dev_fields
+                    )
                     found["device batteries"] = any(d.get("battery_status") or d.get("battery_v") or d.get("battery_level")
                                                     for d in s.devices if d.get("index") not in (0, None))  # fmt: skip
                 except (fit.FitError, ValueError, KeyError, struct.error) as exc:
@@ -748,14 +887,21 @@ async def probe(rider: str) -> bool:
 
         try:
             w = await api.weight(365)
-            print(f"\nWeight: {'latest ' + str(w) + ' kg' if w else 'none logged in the last year'}")
+            print(
+                f"\nWeight: {'latest ' + str(w) + ' kg' if w else 'none logged in the last year'}"
+            )
             found["weight"] = bool(w)
         except (GarminError, httpx.HTTPError, ValueError) as exc:
             print(f"\nWeight: {exc}")
             found["weight"] = False
         if api.limits:
             print("\nRate-limit headers: " + json.dumps(api.limits))
-    print("\nWhat the key gives: " + ", ".join(f"{k}: {'yes' if v is True else 'no' if v is False else v}" for k, v in found.items()))
+    print(
+        "\nWhat the key gives: "
+        + ", ".join(
+            f"{k}: {'yes' if v is True else 'no' if v is False else v}" for k, v in found.items()
+        )
+    )
     return True
 
 

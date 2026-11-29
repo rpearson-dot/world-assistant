@@ -55,9 +55,14 @@ async def store(engine: AsyncEngine, items: list[Any], tz: str) -> dict[str, int
         if parsed:
             await conn.execute(
                 UPSERT,
-                [{**p, "seen": now, "geom": json.dumps(p["geom"]) if p["geom"] else None} for p in parsed],
+                [
+                    {**p, "seen": now, "geom": json.dumps(p["geom"]) if p["geom"] else None}
+                    for p in parsed
+                ],
             )
-        gone = (await conn.execute(text("DELETE FROM tfl_road_disruption WHERE seen < :n"), {"n": now})).rowcount
+        gone = (
+            await conn.execute(text("DELETE FROM tfl_road_disruption WHERE seen < :n"), {"n": now})
+        ).rowcount
     return {"disruptions": len(parsed), "ended": gone, "skipped": len(items) - len(parsed),
             "positioned": sum(1 for p in parsed if p["geom"])}  # fmt: skip
 
@@ -94,7 +99,9 @@ async def _cli() -> int:
     redis = Redis.from_url(s.redis_dsn, decode_responses=True)
     try:
         key = s.tfl_app_key
-        async with TflClient(key, limiter=SlidingWindowLimiter(redis, "tfl", 250 if key else 30), timeout=60.0) as c:
+        async with TflClient(
+            key, limiter=SlidingWindowLimiter(redis, "tfl", 250 if key else 30), timeout=60.0
+        ) as c:
             print(await sync(engine, c))
         return 0
     except TflError as exc:

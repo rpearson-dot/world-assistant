@@ -22,7 +22,10 @@ PURPOSE = re.compile(r"(?:^|[.-])(telemetry|metrics?|analytics|ads?|adservice|ad
                      r"omtrdc|doubleclick|app-measurement|samsungads|lgad|smartclip|tvinteractive)(?:[.-]|$|\d)")  # fmt: skip
 
 ESSENTIAL_PORTS = {53: "DNS", 123: "NTP", 67: "DHCP", 68: "DHCP", 546: "DHCPv6", 547: "DHCPv6"}
-MAY_BREAK_PORTS = {80: "HTTP (updates, certificate checks)", 443: "HTTPS (updates, apps, certificate checks)"}
+MAY_BREAK_PORTS = {
+    80: "HTTP (updates, certificate checks)",
+    443: "HTTPS (updates, apps, certificate checks)",
+}
 CHATTY_DESTS = 30  # distinct outside hosts in the window
 CHATTY_PER_DAY = 500  # firewall-logged connections a day
 CLOCK_HOURS = 20  # of 24
@@ -50,7 +53,9 @@ def analyse(rows: list[dict[str, Any]], dns: list[dict[str, Any]], days: int) ->
     blocks_already = sum(r.get("n", 0) for r in rows if r.get("action") == "block")
     chatty = distinct >= CHATTY_DESTS or per_day >= CHATTY_PER_DAY
 
-    allowed = [r for r in external if r.get("action") != "block" and r.get("port") not in ESSENTIAL_PORTS]
+    allowed = [
+        r for r in external if r.get("action") != "block" and r.get("port") not in ESSENTIAL_PORTS
+    ]
     allowed.sort(key=lambda r: -r.get("n", 0))
     suggestions = []
     for r in allowed[:10]:
@@ -60,18 +65,41 @@ def analyse(rows: list[dict[str, Any]], dns: list[dict[str, Any]], days: int) ->
         elif r.get("n", 0) / days >= 50:
             why.append(f"{r['n']} connections ({r['n'] / days:.0f} a day)")
         if r.get("port") in MAY_BREAK_PORTS:
-            why.append(f"port {r['port']} is usually {MAY_BREAK_PORTS[r['port']]} — blocking may stop updates")
+            why.append(
+                f"port {r['port']} is usually {MAY_BREAK_PORTS[r['port']]} — blocking may stop updates"
+            )
         dest, port = r.get("dest"), r.get("port")
-        suggestions.append({"dest": dest, "port": port, "proto": r.get("proto"), "count": r.get("n", 0), "why": why,
-                            "rule": f"Block {dest}{':' + str(port) if port else ''}{' ' + r['proto'].upper() if r.get('proto') else ''} from this device"})
+        suggestions.append(
+            {
+                "dest": dest,
+                "port": port,
+                "proto": r.get("proto"),
+                "count": r.get("n", 0),
+                "why": why,
+                "rule": f"Block {dest}{':' + str(port) if port else ''}{' ' + r['proto'].upper() if r.get('proto') else ''} from this device",
+            }
+        )
 
     trackers = [x["dest"] for x in dns if x.get("dest") and PURPOSE.search(x["dest"].lower())][:20]
     nonessential = [p for p in ports if p not in ESSENTIAL_PORTS and p not in MAY_BREAK_PORTS]
     rule_hint = None
     if chatty:
-        extra = f"; it also uses ports {', '.join(map(str, nonessential[:8]))}" if nonessential else ""
-        rule_hint = (f"This device reached {distinct} outside hosts ({per_day:.0f} connections a day). If it only needs "
-                     f"local control, add a firewall rule blocking its internet access except DNS (53) and NTP (123){extra}.")
-    return {"summary": {"distinct_dests": distinct, "per_day": round(per_day), "ports": ports,
-                        "blocks_already": blocks_already, "chatty": chatty},
-            "suggestions": suggestions, "tracker_domains": trackers, "rule_hint": rule_hint}
+        extra = (
+            f"; it also uses ports {', '.join(map(str, nonessential[:8]))}" if nonessential else ""
+        )
+        rule_hint = (
+            f"This device reached {distinct} outside hosts ({per_day:.0f} connections a day). If it only needs "
+            f"local control, add a firewall rule blocking its internet access except DNS (53) and NTP (123){extra}."
+        )
+    return {
+        "summary": {
+            "distinct_dests": distinct,
+            "per_day": round(per_day),
+            "ports": ports,
+            "blocks_already": blocks_already,
+            "chatty": chatty,
+        },
+        "suggestions": suggestions,
+        "tracker_domains": trackers,
+        "rule_hint": rule_hint,
+    }

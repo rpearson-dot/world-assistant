@@ -31,8 +31,13 @@ async def main(lat: float | None, lon: float | None, radius: float) -> int:
     try:
         if lat is None or lon is None:
             async with engine.connect() as conn:
-                row = (await conn.execute(text(
-                    "SELECT lat, lon FROM place ORDER BY (kind = 'home') DESC, (id = 'home') DESC LIMIT 1"))).first()
+                row = (
+                    await conn.execute(
+                        text(
+                            "SELECT lat, lon FROM place ORDER BY (kind = 'home') DESC, (id = 'home') DESC LIMIT 1"
+                        )
+                    )
+                ).first()
             if row is None:
                 print("No home place saved: give a latitude and longitude.")
                 return 2
@@ -50,9 +55,13 @@ async def main(lat: float | None, lon: float | None, radius: float) -> int:
         sids = sorted({sid for x in found for sid in x.stops})
         async with engine.connect() as conn:
             coords = await store.stop_coords(conn, sids)
-        print(f"{len(coords)} of {len(sids)} named stops are in the national stop register (NaPTAN)")
+        print(
+            f"{len(coords)} of {len(sids)} named stops are in the national stop register (NaPTAN)"
+        )
         prefixes = Counter(sid[:3] for sid in sids)
-        print("stop code areas (first three digits of the ATCO code):", dict(prefixes.most_common(15)))
+        print(
+            "stop code areas (first three digits of the ATCO code):", dict(prefixes.most_common(15))
+        )
         here = (lat, lon)
         near = []
         for x in found:

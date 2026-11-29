@@ -56,11 +56,17 @@ class CaptureCall:
 
 
 def _past(hours: int) -> Callable[[datetime, Settings], dict[str, str]]:
-    return lambda now, _s: {"startDateTime": iso(now - timedelta(hours=hours)), "endDateTime": iso(now)}
+    return lambda now, _s: {
+        "startDateTime": iso(now - timedelta(hours=hours)),
+        "endDateTime": iso(now),
+    }
 
 
 def _ahead(days: int) -> Callable[[datetime, Settings], dict[str, str]]:
-    return lambda now, _s: {"startDateTime": iso(now), "endDateTime": iso(now + timedelta(days=days))}
+    return lambda now, _s: {
+        "startDateTime": iso(now),
+        "endDateTime": iso(now + timedelta(days=days)),
+    }
 
 
 # Live-ish calls first, large nationwide "planned" pulls last and page-capped.
@@ -166,7 +172,9 @@ async def purge_old(engine: AsyncEngine, days: int) -> int:
 
 async def latest_run_id(engine: AsyncEngine) -> str | None:
     async with engine.connect() as conn:
-        row = (await conn.execute(text("SELECT run_id FROM raw_capture ORDER BY id DESC LIMIT 1"))).first()
+        row = (
+            await conn.execute(text("SELECT run_id FROM raw_capture ORDER BY id DESC LIMIT 1"))
+        ).first()
         return str(row[0]) if row else None
 
 
@@ -286,9 +294,15 @@ async def _cli(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Capture raw National Highways responses.")
-    parser.add_argument("--only", help="comma-separated call names: " + ", ".join(c.name for c in PLAN))
-    parser.add_argument("--no-fetch", action="store_true", help="skip fetching; summarise/export a stored run")
-    parser.add_argument("--run", help="run id to summarise/export with --no-fetch (default: latest)")
+    parser.add_argument(
+        "--only", help="comma-separated call names: " + ", ".join(c.name for c in PLAN)
+    )
+    parser.add_argument(
+        "--no-fetch", action="store_true", help="skip fetching; summarise/export a stored run"
+    )
+    parser.add_argument(
+        "--run", help="run id to summarise/export with --no-fetch (default: latest)"
+    )
     parser.add_argument("--export", metavar="DIR", help="write the run's pages to files in DIR")
     return asyncio.run(_cli(parser.parse_args(argv)))
 

@@ -50,7 +50,13 @@ def tfl_level(severity: str | None, closure: bool) -> int:
 def ukpn_level(traffic: str | None) -> int:
     """Electricity street works: a road closure is serious, lights or a lane minor."""
     t = (traffic or "").lower()
-    return 3 if "closure" in t and "lane" not in t else 2 if any(w in t for w in ("lights", "signal", "lane", "convoy", "stop", "give and take")) else 1
+    return (
+        3
+        if "closure" in t and "lane" not in t
+        else 2
+        if any(w in t for w in ("lights", "signal", "lane", "convoy", "stop", "give and take"))
+        else 1
+    )
 
 
 def flood_level(level: int) -> int:
@@ -136,7 +142,10 @@ def sentence(name: str, now_items: list[dict[str, Any]], planned: list[dict[str,
     if not now_items:
         out = f"Nothing reported on {name} right now."
     else:
-        top = "; ".join(f"{i['headline']}" + (f" at {i['where']}" if i.get("where") else "") for i in now_items[:3])
+        top = "; ".join(
+            f"{i['headline']}" + (f" at {i['where']}" if i.get("where") else "")
+            for i in now_items[:3]
+        )
         more = len(now_items) - 3
         out = (f"{name}: {_count(len(now_items), 'problem')} reported. {top}"
                + (f", and {more} more" if more > 0 else "") + ".")  # fmt: skip
@@ -185,26 +194,50 @@ FROM ukpn_works w, route r
 WHERE w.geog IS NOT NULL AND ST_DWithin(w.geog, r.line, :buffer)
   AND (w.stage = 'open' OR w.ends_at IS NULL OR w.ends_at >= :frm) AND (w.starts_at IS NULL OR w.starts_at <= :horizon)
 """
-TRIP_SQL = "SELECT id, name, corridor_id, distance_km, duration_s, roads, enabled FROM trip WHERE id = :id"
+TRIP_SQL = (
+    "SELECT id, name, corridor_id, distance_km, duration_s, roads, enabled FROM trip WHERE id = :id"
+)
 
 
 async def gather(
-    engine: Any, corridor: str, frm: datetime, until: datetime, horizon: datetime, buffer_m: float, floods: bool
+    engine: Any,
+    corridor: str,
+    frm: datetime,
+    until: datetime,
+    horizon: datetime,
+    buffer_m: float,
+    floods: bool,
 ) -> list[dict[str, Any]]:
     p = {"corridor": corridor, "frm": frm, "horizon": horizon}
     items: list[dict[str, Any]] = []
     async with engine.connect() as conn:
         items += [nh_item(r) for r in (await conn.execute(text(NH_SQL), p)).all()]
-        items += [tfl_item(r) for r in (await conn.execute(text(TFL_SQL), {**p, "buffer": buffer_m})).all() if counts(r)]
+        items += [
+            tfl_item(r)
+            for r in (await conn.execute(text(TFL_SQL), {**p, "buffer": buffer_m})).all()
+            if counts(r)
+        ]
         if floods:
-            items += [flood_item(r) for r in (await conn.execute(text(FLOOD_SQL), {"corridor": corridor})).all()]
-        if (await conn.execute(text("SELECT to_regclass('ukpn_works')"))).scalar():  # UK Power Networks' street works
-            items += [ukpn_item(r) for r in (await conn.execute(text(UKPN_SQL), {**p, "buffer": buffer_m})).all()]
+            items += [
+                flood_item(r)
+                for r in (await conn.execute(text(FLOOD_SQL), {"corridor": corridor})).all()
+            ]
+        if (
+            await conn.execute(text("SELECT to_regclass('ukpn_works')"))
+        ).scalar():  # UK Power Networks' street works
+            items += [
+                ukpn_item(r)
+                for r in (await conn.execute(text(UKPN_SQL), {**p, "buffer": buffer_m})).all()
+            ]
     return items
 
 
 async def trip_conditions(
-    request: Request, trip_id: str, when: datetime | None = None, days: int = 7, buffer_m: float = BUFFER_M
+    request: Request,
+    trip_id: str,
+    when: datetime | None = None,
+    days: int = 7,
+    buffer_m: float = BUFFER_M,
 ) -> dict[str, Any]:
     from app.config import get_settings
 
@@ -214,10 +247,12 @@ async def trip_conditions(
     if trip is None:
         raise HTTPException(404, f"no trip {trip_id!r}")
     if not trip.corridor_id:
-        raise HTTPException(409, f"{trip.name} has no route yet: build it first (POST /v1/trips/{trip_id}/route)")
+        raise HTTPException(
+            409, f"{trip.name} has no route yet: build it first (POST /v1/trips/{trip_id}/route)"
+        )
 
     clock = datetime.now(UTC)
-    start = (when if when and when.tzinfo else when.replace(tzinfo=UTC) if when else clock)
+    start = when if when and when.tzinfo else when.replace(tzinfo=UTC) if when else clock
     start = max(start, clock - timedelta(minutes=1))  # a departure in the past means now
     until = start + timedelta(seconds=trip.duration_s or DEFAULT_TRIP_S)
     horizon = start + timedelta(days=days)
@@ -232,7 +267,9 @@ async def trip_conditions(
     if not floods_apply:
         caveats.append("Flood warnings are not shown for a departure this far ahead.")
     if start > clock + timedelta(hours=1):
-        caveats.append("Incidents are what is reported now; new ones will not be known until nearer the time.")
+        caveats.append(
+            "Incidents are what is reported now; new ones will not be known until nearer the time."
+        )
     return {
         "trip": {"id": trip.id, "name": trip.name, "distance_km": trip.distance_km,
                  "duration_min": round((trip.duration_s or DEFAULT_TRIP_S) / 60), "roads": trip.roads or []},
@@ -250,9 +287,13 @@ async def trip_conditions(
 async def conditions(
     trip_id: str,
     request: Request,
-    when: Annotated[datetime | None, Query(description="when you set off (ISO 8601); default now")] = None,
+    when: Annotated[
+        datetime | None, Query(description="when you set off (ISO 8601); default now")
+    ] = None,
     days: int = Query(7, ge=1, le=60, description="how far ahead to look for planned works"),
-    buffer_m: float = Query(BUFFER_M, ge=10, le=500, description="how close a TfL disruption must be, in metres"),
+    buffer_m: float = Query(
+        BUFFER_M, ge=10, le=500, description="how close a TfL disruption must be, in metres"
+    ),
 ) -> dict[str, Any]:
     """Conditions now, and planned works, on a trip's route."""
     return await trip_conditions(request, trip_id, when, days, buffer_m)
@@ -262,7 +303,10 @@ async def conditions(
 async def all_conditions(request: Request, days: int = Query(7, ge=1, le=60)) -> dict[str, Any]:
     """Conditions on every enabled trip that has a route; a trip that cannot be read is listed with the reason."""
     async with request.app.state.engine.connect() as conn:
-        ids = [r[0] for r in await conn.execute(text("SELECT id FROM trip WHERE enabled ORDER BY name"))]
+        ids = [
+            r[0]
+            for r in await conn.execute(text("SELECT id FROM trip WHERE enabled ORDER BY name"))
+        ]
     out: list[dict[str, Any]] = []
     for tid in ids:
         try:

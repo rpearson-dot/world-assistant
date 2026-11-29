@@ -41,10 +41,19 @@ async def main(argv: list[str]) -> int:
         for u in updates:
             for st in u["stops"]:
                 if want in st["stop_id"].lower() and (st["arrival"] or {}).get("time"):
-                    rows.append((st["arrival"]["time"], u["trip"].get("route_id"), u["vehicle"].get("id"), st["stop_id"]))
+                    rows.append(
+                        (
+                            st["arrival"]["time"],
+                            u["trip"].get("route_id"),
+                            u["vehicle"].get("id"),
+                            st["stop_id"],
+                        )
+                    )
         print(f"{len(rows)} predictions matching {argv[1]!r}; next:")
         for t, route, veh, stop in sorted(rows)[:8]:
-            print(f"   in {round((t - now) / 60, 1)} min  route {route}  vehicle {veh}  stop {stop}")
+            print(
+                f"   in {round((t - now) / 60, 1)} min  route {route}  vehicle {veh}  stop {stop}"
+            )
     return 0
 
 

@@ -52,8 +52,21 @@ _DARK = {
     "link": "var(--accent)", "link-done": "var(--accent)",
     "panel": "var(--card)", "panel-blur": "none", "page": "none",
 }  # fmt: skip
-SURFACES = ("raise", "sink", "field", "bar", "bar-solid", "bar-ink", "bar-dim", "bar-here", "link", "link-done", "panel",
-            "panel-blur", "page")
+SURFACES = (
+    "raise",
+    "sink",
+    "field",
+    "bar",
+    "bar-solid",
+    "bar-ink",
+    "bar-dim",
+    "bar-here",
+    "link",
+    "link-done",
+    "panel",
+    "panel-blur",
+    "page",
+)
 _DESIGN = {
     "font": 'system-ui, -apple-system, "Segoe UI", sans-serif',
     "font-head": "inherit",
@@ -171,7 +184,14 @@ PAINTS = {
 }  # fmt: skip
 
 # The pollen map is a picture of its own (an SVG image file, not part of a page): drawn the same in every theme
-IMAGE = {"sea": "#a8c8e0", "land": "#d9d9d9", "frame": "#999999", "paper": "#ffffff", "ink": "#222222", "small": "#555555"}
+IMAGE = {
+    "sea": "#a8c8e0",
+    "land": "#d9d9d9",
+    "frame": "#999999",
+    "paper": "#ffffff",
+    "ink": "#222222",
+    "small": "#555555",
+}
 
 
 def tokens(theme: str, mode: str) -> dict[str, str]:
@@ -194,7 +214,11 @@ def css() -> str:
     """Every theme's tokens. The page's <html> says which theme (data-theme) and whether it is dark (data-dark);
     without the head script (no JavaScript), Standard follows the device."""
     out = _block(":root", {**FIXED, **_DESIGN, **_LIGHT}, "light")
-    out += "  @media (prefers-color-scheme: dark) {\n" + _block(":root:not([data-mode])", _DARK, "dark") + "  }\n"
+    out += (
+        "  @media (prefers-color-scheme: dark) {\n"
+        + _block(":root:not([data-mode])", _DARK, "dark")
+        + "  }\n"
+    )
     out += _block(":root[data-dark]", _DARK, "dark")
     for tid, t in THEMES.items():
         if tid == DEFAULT:
@@ -217,7 +241,11 @@ def head_script(theme: str = DEFAULT, mode: str = "auto") -> str:
     theme = theme if theme in THEMES else DEFAULT
     mode = mode if mode in MODES else "auto"
     return (
-        "<script>(()=>{const r=document.documentElement,q=matchMedia('(prefers-color-scheme: dark)'),D=['" + theme + "','" + mode + "'];"
+        "<script>(()=>{const r=document.documentElement,q=matchMedia('(prefers-color-scheme: dark)'),D=['"
+        + theme
+        + "','"
+        + mode
+        + "'];"
         "let t=D[0],m=D[1],own=false;try{own=!!(localStorage.getItem('wa_theme')||localStorage.getItem('wa_mode'));"
         "t=localStorage.getItem('wa_theme')||t;m=localStorage.getItem('wa_mode')||m}catch(e){}"
         "const set=()=>{r.dataset.theme=t;r.dataset.mode=m;r.toggleAttribute('data-dark',m==='dark'||(m==='auto'&&q.matches));"

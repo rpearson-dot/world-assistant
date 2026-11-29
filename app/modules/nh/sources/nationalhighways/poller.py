@@ -56,7 +56,13 @@ async def fetch_all(
     try:
         async for page in client.pages(path, params, max_pages=max_pages):
             if not page.ok or not isinstance(page.json, dict):
-                log.warning("%s page %d failed: status=%s %s", path, page.index, page.status_code, page.error)
+                log.warning(
+                    "%s page %d failed: status=%s %s",
+                    path,
+                    page.index,
+                    page.status_code,
+                    page.error,
+                )
                 return Fetch(payloads, False)
             payloads.append(page.json.get("D2Payload", page.json))
             complete = page.x_next is None
@@ -130,7 +136,10 @@ async def poll_planned_with(
 ) -> dict[str, Any]:
     now = datetime.now(UTC)
     corridors = await load_corridors(engine)
-    window = {"startDateTime": iso(now), "endDateTime": iso(now + timedelta(days=settings.nh_planned_days))}
+    window = {
+        "startDateTime": iso(now),
+        "endDateTime": iso(now + timedelta(days=settings.nh_planned_days)),
+    }
     result: dict[str, Any] = {}
     result["closures"] = await _poll_events(
         engine, client, corridors, scope="planned", kind="closure", path=CLOSURES,

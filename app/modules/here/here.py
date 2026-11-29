@@ -78,8 +78,15 @@ def words(part: str, d: dict[str, Any]) -> str:
         for s in stops:
             name = s["name"] + (f" ({s['indicator']})" if s.get("indicator") else "")
             buses = s.get("buses") or []
-            parts.append(f"{name}, {round(s['km'] * 1000)} m: " + (", ".join(bus(b) for b in buses[:4]) if buses else "nothing due"))
-        tail = f"\nStill looking up the timetable for {', '.join(d['loading'])}: ask again in a minute." if d.get("loading") else ""
+            parts.append(
+                f"{name}, {round(s['km'] * 1000)} m: "
+                + (", ".join(bus(b) for b in buses[:4]) if buses else "nothing due")
+            )
+        tail = (
+            f"\nStill looking up the timetable for {', '.join(d['loading'])}: ask again in a minute."
+            if d.get("loading")
+            else ""
+        )
         return "\n".join(parts) + tail
     if part == "bus_disruptions":
         x = d.get("disruptions") or []
@@ -87,16 +94,32 @@ def words(part: str, d: dict[str, Any]) -> str:
                          for i in x[:3]) if x else "No bus disruptions published within 2 km."  # fmt: skip
     if part == "stations":
         s = d.get("stations") or []
-        return "\n".join(f"{x['name']} ({_mi(x.get('km'))})" + (", closures reported" if x.get("closures") else "") for x in s) if s else "No London stations within 2 km."
+        return (
+            "\n".join(
+                f"{x['name']} ({_mi(x.get('km'))})"
+                + (", closures reported" if x.get("closures") else "")
+                for x in s
+            )
+            if s
+            else "No London stations within 2 km."
+        )
     if part == "floods":
         w = d.get("warnings") or []
-        return "\n".join(f"{x['severity']}: {x['area']}" for x in w[:3]) if w else "No flood warnings here."
+        return (
+            "\n".join(f"{x['severity']}: {x['area']}" for x in w[:3])
+            if w
+            else "No flood warnings here."
+        )
     if part == "air":
         nk = d.get("nearest_km")
         if d.get("index") is None:
             return d.get("note") or "No recent air quality reading near here."
-        return (f"Index {d['index']} ({d.get('band', '').lower()})" + (f", worst {d['worst']}" if d.get("worst") else "")
-                + (f" (nearest sensor {_mi(nk)})" if nk is not None else "") + ".")
+        return (
+            f"Index {d['index']} ({d.get('band', '').lower()})"
+            + (f", worst {d['worst']}" if d.get("worst") else "")
+            + (f" (nearest sensor {_mi(nk)})" if nk is not None else "")
+            + "."
+        )
     if part == "rivers":
         r = d.get("rivers") or []
         return "\n".join(f"{x.get('river') or x.get('station')}: {x.get('state') or 'level ' + str(x.get('level_m'))}"
@@ -117,17 +140,39 @@ def words(part: str, d: dict[str, Any]) -> str:
     if part == "overflows":
         n = len(d.get("discharging") or [])
         recent = len(d.get("recent") or [])
-        return (f"{n} discharging now" if n else "None discharging now") + (f", {recent} in the last 48 hours" if recent else "") + f" (of {d.get('count', 0)} within 3 km)."
+        return (
+            (f"{n} discharging now" if n else "None discharging now")
+            + (f", {recent} in the last 48 hours" if recent else "")
+            + f" (of {d.get('count', 0)} within 3 km)."
+        )
     if part == "pollen":
         risk = (d.get("allergy_risk_label") or [None])[0]
-        high = [f"{a['name']} {a['labels'][0]}" for a in d.get("allergens") or [] if (a["levels"][0] or 0) >= 1 and a.get("name")][:4]
-        return (f"Allergy risk {risk}. " if risk else "") + ("Today: " + ", ".join(high) + "." if high else "No pollen reported today.")
+        high = [
+            f"{a['name']} {a['labels'][0]}"
+            for a in d.get("allergens") or []
+            if (a["levels"][0] or 0) >= 1 and a.get("name")
+        ][:4]
+        return (f"Allergy risk {risk}. " if risk else "") + (
+            "Today: " + ", ".join(high) + "." if high else "No pollen reported today."
+        )
     if part == "fuel":
         s = d.get("stations") or []
-        return "Cheapest:\n" + "\n".join(f"{x.get('brand') or x.get('name')}, {x['pence']:.1f}p, {_mi(x.get('distance_km'))}" for x in s) if s else "No E10 prices within 5 miles."
+        return (
+            "Cheapest:\n"
+            + "\n".join(
+                f"{x.get('brand') or x.get('name')}, {x['pence']:.1f}p, {_mi(x.get('distance_km'))}"
+                for x in s
+            )
+            if s
+            else "No E10 prices within 5 miles."
+        )
     if part == "chargers":
         s = d.get("sites") or []
-        return "\n".join(x.get("summary") or x.get("name", "") for x in s) if s else "No GRIDSERVE chargers within 10 miles."
+        return (
+            "\n".join(x.get("summary") or x.get("name", "") for x in s)
+            if s
+            else "No GRIDSERVE chargers within 10 miles."
+        )
     if part == "events":
         e = d.get("events") or []
         return ("\n".join(f"{x.get('name')}" + (f" at {x['venue']}" if x.get("venue") else "") + (f", {x['date']}" if x.get("date") else "") for x in e[:5])
@@ -135,7 +180,13 @@ def words(part: str, d: dict[str, Any]) -> str:
                 + ("\nListings include Data Thistle's." if d.get("attribution") else "")) if e else "Nothing listed nearby in the next 3 days."  # fmt: skip
     if part == "roads":
         r = d.get("disruptions") or []
-        return "\n".join(f"{x.get('severity')}: {x.get('location') or x.get('category')}" for x in r[:3]) if r else "No TfL road disruption within 2 km."
+        return (
+            "\n".join(
+                f"{x.get('severity')}: {x.get('location') or x.get('category')}" for x in r[:3]
+            )
+            if r
+            else "No TfL road disruption within 2 km."
+        )
     if part == "power":
         c = d.get("cuts") or []
         return (f"{len(c)} power cut{'s' if len(c) != 1 else ''} within 3 miles" + (f", {d['at_place']} here" if d.get("at_place") else "") + "."
@@ -150,8 +201,14 @@ def _blank(part: str, d: dict[str, Any]) -> bool:
     return part in ("stations", "roads") and not (d.get("stations") or d.get("disruptions"))
 
 
-REFUSED = re.compile(r"HTTP (401|403|429)\b|refused|forbidden|too many requests|not allowed|denied|unauthori", re.IGNORECASE)
-NO_ANSWER = re.compile(r"did not answer|timed? ?out|could not be reached|HTTP (502|503|504)\b|no answer|unavailable", re.IGNORECASE)
+REFUSED = re.compile(
+    r"HTTP (401|403|429)\b|refused|forbidden|too many requests|not allowed|denied|unauthori",
+    re.IGNORECASE,
+)
+NO_ANSWER = re.compile(
+    r"did not answer|timed? ?out|could not be reached|HTTP (502|503|504)\b|no answer|unavailable",
+    re.IGNORECASE,
+)
 
 
 def status_of(code: int, text: str) -> str:
@@ -180,7 +237,12 @@ def saved_place(places: list[dict[str, Any]], lat: float, lon: float) -> dict[st
         except (KeyError, TypeError, ValueError):
             continue
         if km <= AT_PLACE_KM and (best is None or km < best["km"]):
-            best = {"id": p.get("id"), "name": p.get("name") or p.get("id"), "kind": p.get("kind"), "km": round(km, 3)}
+            best = {
+                "id": p.get("id"),
+                "name": p.get("name") or p.get("id"),
+                "kind": p.get("kind"),
+                "km": round(km, 3),
+            }
     return best
 
 
@@ -235,35 +297,71 @@ async def _one(c: httpx.AsyncClient, lat: float, lon: float, postcode: str, part
         return {"part": part, "title": title, "ok": False, "slow": True, "status": "no_answer",
                 "text": f"No answer within {deadline:.0f} seconds: ask again in a minute."}  # fmt: skip
     except httpx.HTTPError as exc:
-        return {"part": part, "title": title, "ok": False, "status": "no_answer", "text": f"Could not ask ({type(exc).__name__})."}
+        return {
+            "part": part,
+            "title": title,
+            "ok": False,
+            "status": "no_answer",
+            "text": f"Could not ask ({type(exc).__name__}).",
+        }
     if r.status_code == 404 and "off" in r.text.lower():
-        return {"part": part, "title": title, "ok": False, "off": True, "status": "off", "text": "Switched off."}
+        return {
+            "part": part,
+            "title": title,
+            "ok": False,
+            "off": True,
+            "status": "off",
+            "text": "Switched off.",
+        }
     try:
         d = r.json()
     except ValueError:
         d = {}
     if r.status_code >= 400:
-        detail = str((d.get("detail") if isinstance(d, dict) else None) or f"HTTP {r.status_code}")[:200]
+        detail = str((d.get("detail") if isinstance(d, dict) else None) or f"HTTP {r.status_code}")[
+            :200
+        ]
         st = status_of(r.status_code, detail)
         lead = {"refused": "Refused: ", "no_answer": "No answer: "}.get(st, "")
         return {"part": part, "title": title, "ok": False, "status": st, "text": lead + detail}
-    return {"part": part, "title": title, "ok": True, "status": "ok", "blank": _blank(part, d), "text": words(part, d), "data": d}
+    return {
+        "part": part,
+        "title": title,
+        "ok": True,
+        "status": "ok",
+        "blank": _blank(part, d),
+        "text": words(part, d),
+        "data": d,
+    }
 
 
 def _client(request: Request) -> httpx.AsyncClient:
     token = get_settings().api_token
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=request.app), base_url="http://wa.internal", headers=headers, timeout=60)
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=request.app),
+        base_url="http://wa.internal",
+        headers=headers,
+        timeout=60,
+    )
 
 
-async def gather(request: Request, lat: float, lon: float, want: set[str] | None = None, deadline: float | None = None) -> dict[str, Any]:
+async def gather(
+    request: Request,
+    lat: float,
+    lon: float,
+    want: set[str] | None = None,
+    deadline: float | None = None,
+) -> dict[str, Any]:
     """Every part for a point (or those in `want`), asked at once inside the server."""
     deadline = deadline or PART_S
     async with _client(request) as c:
         out = await _head(c, lat, lon)
         postcode = (out["area"] or {}).get("postcode") or ""
         todo = [p for p in PARTS if want is None or p[0] in want]
-        out["parts"] = list(await asyncio.gather(*(_one(c, lat, lon, postcode, *p, deadline) for p in todo)))
+        out["parts"] = list(
+            await asyncio.gather(*(_one(c, lat, lon, postcode, *p, deadline) for p in todo))
+        )
     return out
 
 
@@ -304,8 +402,11 @@ async def here_stream(request: Request, lat: float | None = Query(None, ge=49.5,
     """As /v1/here, but each part as soon as it answers (newline-delimited JSON: a "head", each "part", then "done"),
     each waiting up to 45 seconds. The Here page uses this."""
     lat, lon = await resolve(request, lat, lon, postcode, words)
-    return StreamingResponse(stream(request, lat, lon), media_type="application/x-ndjson", headers={"Cache-Control": "no-store",
-                                                                                                    "X-Accel-Buffering": "no"})
+    return StreamingResponse(
+        stream(request, lat, lon),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 async def resolve(request: Request, lat: float | None, lon: float | None, postcode: str | None,
@@ -315,7 +416,9 @@ async def resolve(request: Request, lat: float | None, lon: float | None, postco
 
     if (lat is None or lon is None) and (words or W3W.words_in(postcode or "")):
         try:
-            got3 = await W3W.to_place(words or postcode or "", getattr(request.app.state, "redis", None))
+            got3 = await W3W.to_place(
+                words or postcode or "", getattr(request.app.state, "redis", None)
+            )
         except W3W.What3WordsError as exc:
             raise HTTPException(404 if "does not know" in str(exc) else 422, str(exc)) from exc
         lat, lon = got3["lat"], got3["lon"]
@@ -326,16 +429,22 @@ async def resolve(request: Request, lat: float | None, lon: float | None, postco
             raise HTTPException(422, f"///{got3['words']} is outside Great Britain{near}.")
     if lat is None or lon is None:
         if not (postcode or "").strip():
-            raise HTTPException(422, "Give lat and lon, a postcode, or three words (///filled.count.soap).")
+            raise HTTPException(
+                422, "Give lat and lon, a postcode, or three words (///filled.count.soap)."
+            )
         from app.geo import PostcodeError, lookup_postcode
         from app.modules.codepoint.postcodes import local_postcode
 
         got = await local_postcode(request.app.state.engine, postcode.strip())
-        if got is None:  # not in the local table (new, or the table not built): postcodes.io, which says why not
+        if (
+            got is None
+        ):  # not in the local table (new, or the table not built): postcodes.io, which says why not
             try:
                 got = await lookup_postcode(postcode.strip())
             except PostcodeError as exc:
-                raise HTTPException(404, f"Could not find the postcode {postcode.strip().upper()!r} ({exc}).") from exc
+                raise HTTPException(
+                    404, f"Could not find the postcode {postcode.strip().upper()!r} ({exc})."
+                ) from exc
         lat, lon = got.lat, got.lon
         if not (49.5 <= lat <= 61.0 and -8.7 <= lon <= 2.0):
             raise HTTPException(422, "That postcode is outside Great Britain.")
@@ -359,13 +468,19 @@ async def save(request: Request, body: SaveIn) -> dict[str, Any]:
         pid = re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-")[:40] or "here"
         have = {p["id"] for p in (await c.get("/v1/places")).json()}
         if pid in have:
-            raise HTTPException(409, f"there is already a place called {pid!r}: choose another name")
-        r = await c.put(f"/v1/places/{pid}", json={"name": body.name, "kind": body.kind, "lat": body.lat, "lon": body.lon})
+            raise HTTPException(
+                409, f"there is already a place called {pid!r}: choose another name"
+            )
+        r = await c.put(
+            f"/v1/places/{pid}",
+            json={"name": body.name, "kind": body.kind, "lat": body.lat, "lon": body.lon},
+        )
     try:
         d = r.json()
     except ValueError:
         d = {}
     if r.status_code >= 400:
-        raise HTTPException(r.status_code, d.get("detail") if isinstance(d, dict) else f"HTTP {r.status_code}")
+        raise HTTPException(
+            r.status_code, d.get("detail") if isinstance(d, dict) else f"HTTP {r.status_code}"
+        )
     return d  # type: ignore[no-any-return]
-

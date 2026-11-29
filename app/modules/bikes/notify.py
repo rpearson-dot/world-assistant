@@ -19,7 +19,12 @@ from app.notify_jobs import send_many as _send_many
 log = logging.getLogger(__name__)
 
 
-async def after_sync(engine: AsyncEngine, rider: str, firmware: list[dict[str, Any]] | None = None, now: datetime | None = None) -> dict[str, int]:
+async def after_sync(
+    engine: AsyncEngine,
+    rider: str,
+    firmware: list[dict[str, Any]] | None = None,
+    now: datetime | None = None,
+) -> dict[str, int]:
     """The bike notifications after one rider's Garmin sync."""
     from app.modules.bikes.api import _rider, build, load
 
@@ -32,41 +37,108 @@ async def after_sync(engine: AsyncEngine, rider: str, firmware: list[dict[str, A
         for p in b["batteries"]:
             rp = p.get("reported") or {}
             if rp.get("level") is not None and rp["level"] <= 20:
-                low.append((f"battery-low:{p['id']}:{(p.get('wear') or {}).get('since') or ''}",
-                            f"{p['name']} on {b['label']}: {rp['status']}" + (f" ({rp['volts']} V)" if rp.get("volts") else "")))
+                low.append(
+                    (
+                        f"battery-low:{p['id']}:{(p.get('wear') or {}).get('since') or ''}",
+                        f"{p['name']} on {b['label']}: {rp['status']}"
+                        + (f" ({rp['volts']} V)" if rp.get("volts") else ""),
+                    )
+                )
     for p in g["kit"]:
         rp = p.get("reported") or {}
         if p["kind"] == "sensor" and rp.get("level") is not None and rp["level"] <= 20:
-            low.append((f"battery-low:{p['id']}:{(p.get('wear') or {}).get('since') or ''}", f"{p['name']}: battery {rp['status']}"))
+            low.append(
+                (
+                    f"battery-low:{p['id']}:{(p.get('wear') or {}).get('since') or ''}",
+                    f"{p['name']}: battery {rp['status']}",
+                )
+            )
     due = []
     names = {b["id"]: b["label"] for b in g["bikes"]}
     for d in g["due"]:
         if d["state"] != "due" or d["kind"] in ("axs_battery", "sensor"):
             continue
-        part = next((p for b in g["bikes"] for p in b["parts"] + [q for s in b["sets"] for q in s["parts"]] if p["id"] == d["part_id"]), None)
+        part = next(
+            (
+                p
+                for b in g["bikes"]
+                for p in b["parts"] + [q for s in b["sets"] for q in s["parts"]]
+                if p["id"] == d["part_id"]
+            ),
+            None,
+        )
         since = ((part or {}).get("wear") or {}).get("since") or ""
-        due.append((f"due:{d['part_id']}:{since}", f"{d['name']}" + (f" on {names[d['bike_id']]}" if d.get("bike_id") in names else "")
-                    + (" (a spare is on the shelf)" if d.get("spare") else "")))
+        due.append(
+            (
+                f"due:{d['part_id']}:{since}",
+                f"{d['name']}"
+                + (f" on {names[d['bike_id']]}" if d.get("bike_id") in names else "")
+                + (" (a spare is on the shelf)" if d.get("spare") else ""),
+            )
+        )
     new_sensors = [(f"sensor-new:{p['id']}", f"{p['name']} ({(p.get('details') or {}).get('maker') or ''})") for p in g["kit"]
                    if p["kind"] == "sensor" and (p.get("details") or {}).get("last")]  # fmt: skip
-    out = {"low": await _send_many(engine, "bikes", low, f"{who}: battery low", f"{who}: {{n}} batteries low", ["battery"], _page("/bikes/garage")),
-           "due": await _send_many(engine, "bikes", due, f"{who}: a part is due", f"{who}: {{n}} parts due", ["wrench"], _page("/bikes/garage"))}
+    out = {
+        "low": await _send_many(
+            engine,
+            "bikes",
+            low,
+            f"{who}: battery low",
+            f"{who}: {{n}} batteries low",
+            ["battery"],
+            _page("/bikes/garage"),
+        ),
+        "due": await _send_many(
+            engine,
+            "bikes",
+            due,
+            f"{who}: a part is due",
+            f"{who}: {{n}} parts due",
+            ["wrench"],
+            _page("/bikes/garage"),
+        ),
+    }
     # a new sensor: said once per sensor; on the first sync after this was added every known sensor would be "new",
     # so those already there are only remembered
     first = not await notify.sent(engine, f"sensors-known:{rider}")
     if first:
         async with engine.begin() as c:
-            for k, line in [(f"sensors-known:{rider}", "the sensors known when notifications began"), *new_sensors]:
+            for k, line in [
+                (f"sensors-known:{rider}", "the sensors known when notifications began"),
+                *new_sensors,
+            ]:
                 await c.execute(text("INSERT INTO notify_log (key, kind, title, body, ok) VALUES (:k, 'bikes', 'Sensors known', :b, true) "
                                      "ON CONFLICT (key) DO NOTHING"), {"k": k, "b": line})  # fmt: skip
     else:
-        out["sensors"] = await _send_many(engine, "bikes", new_sensors, "New sensor seen", "{n} new sensors seen", ["satellite_antenna"])
-    fw = [(f"firmware:{x['serial']}:{x['software']}", f"{x['maker']} {x.get('name') or x['type']}: {x['was']} → {x['software']}") for x in firmware or []]
-    out["firmware"] = await _send_many(engine, "firmware", fw, "Firmware updated", "{n} devices updated", ["arrows_counterclockwise"])
+        out["sensors"] = await _send_many(
+            engine,
+            "bikes",
+            new_sensors,
+            "New sensor seen",
+            "{n} new sensors seen",
+            ["satellite_antenna"],
+        )
+    fw = [
+        (
+            f"firmware:{x['serial']}:{x['software']}",
+            f"{x['maker']} {x.get('name') or x['type']}: {x['was']} → {x['software']}",
+        )
+        for x in firmware or []
+    ]
+    out["firmware"] = await _send_many(
+        engine,
+        "firmware",
+        fw,
+        "Firmware updated",
+        "{n} devices updated",
+        ["arrows_counterclockwise"],
+    )
     return out
 
 
-async def garmin_system(engine: AsyncEngine, rider: str, error: str | None, today: date | None = None) -> None:
+async def garmin_system(
+    engine: AsyncEngine, rider: str, error: str | None, today: date | None = None
+) -> None:
     """A Garmin sync that failed (once a day), and a key running out within 14 days (once per key)."""
     from app.modules.bikes.api import _rider
     from app.modules.bikes.garmin import status
@@ -74,7 +146,14 @@ async def garmin_system(engine: AsyncEngine, rider: str, error: str | None, toda
     today = today or date.today()
     r = await _rider(engine, rider)
     if error:
-        await notify.send(engine, "system", f"garmin-fail:{rider}:{today}", f"{r['name']}: Garmin sync failed", error, tags=["warning"])
+        await notify.send(
+            engine,
+            "system",
+            f"garmin-fail:{rider}:{today}",
+            f"{r['name']}: Garmin sync failed",
+            error,
+            tags=["warning"],
+        )
     st = status(r, today)
     days = st.get("days_left")
     if st.get("key_expires") and days is not None and days <= 14:

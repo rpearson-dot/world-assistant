@@ -12,4 +12,6 @@ async def test_key(s: Settings) -> tuple[bool, str]:
         sets = await find_datasets(s.bods_api_key, limit=1)
     except BodsError as exc:
         return False, str(exc)
-    return True, "BODS accepted the key" + (" and answered." if sets else ", though it listed nothing.")
+    return True, "BODS accepted the key" + (
+        " and answered." if sets else ", though it listed nothing."
+    )

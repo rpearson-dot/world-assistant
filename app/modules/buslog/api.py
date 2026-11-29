@@ -48,7 +48,9 @@ def _day(v: str | None) -> date:
         raise HTTPException(422, "day: YYYY-MM-DD") from exc
 
 
-def _next_days(cal: dict[str, Any], st: dict[str, Any], start: date, n: int = 3) -> list[dict[str, str]]:
+def _next_days(
+    cal: dict[str, Any], st: dict[str, Any], start: date, n: int = 3
+) -> list[dict[str, str]]:
     out, d = [], start
     for _ in range(400):
         ok, why = school_day(d, cal, bankholidays.is_bank_holiday(d))
@@ -176,13 +178,28 @@ async def route(request: Request, day: str | None = None) -> dict[str, Any]:
             "SELECT DISTINCT ON (direction) direction, service_day, taken_at, stops, ST_AsGeoJSON(shape)::jsonb "
             "FROM buslog_route WHERE line = :l AND service_day <= :d ORDER BY direction, service_day DESC, taken_at DESC"),
             {"l": st["line"], "d": d})).all()  # fmt: skip
-    return {"line": st["line"], "directions": [
-        {"direction": r[0], "day": r[1].isoformat(), "taken_at": r[2], "stops": r[3], "shape": r[4]} for r in rows]}
+    return {
+        "line": st["line"],
+        "directions": [
+            {
+                "direction": r[0],
+                "day": r[1].isoformat(),
+                "taken_at": r[2],
+                "stops": r[3],
+                "shape": r[4],
+            }
+            for r in rows
+        ],
+    }
 
 
 @router.get("/positions")
-async def positions(request: Request, day: str | None = None, at: str | None = None,
-                    within_s: int = Query(180, ge=10, le=1800)) -> dict[str, Any]:
+async def positions(
+    request: Request,
+    day: str | None = None,
+    at: str | None = None,
+    within_s: int = Query(180, ge=10, le=1800),
+) -> dict[str, Any]:
     """Each bus's last BODS position at a moment (default now) within `within_s` before it, and how old it was then."""
     d = _day(day)
     try:
@@ -221,17 +238,37 @@ async def polls(request: Request, day: str | None = None) -> dict[str, Any]:
             "count(*) FILTER (WHERE ok AND coalesce(items, 0) = 0), count(*) FILTER (WHERE NOT ok), "
             "string_agg(DISTINCT error, '; ') FILTER (WHERE NOT ok) FROM buslog_poll "
             "WHERE line = :l AND service_day = :d GROUP BY 1, 2 ORDER BY 1, 2"), {"l": st["line"], "d": d})).all()  # fmt: skip
-    return {"line": st["line"], "day": d.isoformat(), "minutes": [
-        {"minute": r[0], "source": r[1], "ok": r[2], "empty": r[3], "failed": r[4], "errors": r[5]} for r in rows]}
+    return {
+        "line": st["line"],
+        "day": d.isoformat(),
+        "minutes": [
+            {
+                "minute": r[0],
+                "source": r[1],
+                "ok": r[2],
+                "empty": r[3],
+                "failed": r[4],
+                "errors": r[5],
+            }
+            for r in rows
+        ],
+    }
 
 
 @router.get("/predictions")
-async def predictions(request: Request, day: str | None = None, stop: str | None = None, vehicle: str | None = None,
-                      limit: int = Query(500, ge=1, le=5000)) -> dict[str, Any]:
+async def predictions(
+    request: Request,
+    day: str | None = None,
+    stop: str | None = None,
+    vehicle: str | None = None,
+    limit: int = Query(500, ge=1, le=5000),
+) -> dict[str, Any]:
     """TfL's prediction changes on a day: new, moved (by how much) and gone, for one stop or bus if given."""
     d = _day(day)
-    q = ("SELECT seen_at, vehicle, stop, stop_name, direction, change, expected_at, previous_at, moved_s, poll_id "
-         "FROM buslog_prediction WHERE line = :l AND service_day = :d")
+    q = (
+        "SELECT seen_at, vehicle, stop, stop_name, direction, change, expected_at, previous_at, moved_s, poll_id "
+        "FROM buslog_prediction WHERE line = :l AND service_day = :d"
+    )
     async with request.app.state.engine.connect() as conn:
         st, _, _ = await store.load(conn)
         args: dict[str, Any] = {"l": st["line"], "d": d, "n": limit}
@@ -251,14 +288,26 @@ async def predictions(request: Request, day: str | None = None, stop: str | None
 async def raw(request: Request, poll_id: int) -> Response:
     """A request's response exactly as it came (kept a school year)."""
     async with request.app.state.engine.connect() as conn:
-        row = (await conn.execute(text("SELECT content_type, body FROM buslog_raw WHERE poll_id = :p"), {"p": poll_id})).first()
+        row = (
+            await conn.execute(
+                text("SELECT content_type, body FROM buslog_raw WHERE poll_id = :p"), {"p": poll_id}
+            )
+        ).first()
     if row is None:
-        raise HTTPException(404, "no stored response for that request (failed before an answer, or older than a school year)")
+        raise HTTPException(
+            404,
+            "no stored response for that request (failed before an answer, or older than a school year)",
+        )
     # always a download, never rendered: an upstream error page is someone else's HTML
     ext = "xml" if "xml" in (row[0] or "") else "json" if "json" in (row[0] or "") else "txt"
-    return Response(gzip.decompress(row[1]), media_type="application/octet-stream",
-                    headers={"Content-Disposition": f'attachment; filename="buslog-{poll_id}.{ext}"',
-                             "X-Content-Type-Options": "nosniff"})
+    return Response(
+        gzip.decompress(row[1]),
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": f'attachment; filename="buslog-{poll_id}.{ext}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 # --- a stop's next hour, a bus against its timetable, and taking the timetable now -------------------------------
@@ -272,7 +321,11 @@ async def _moment(at: str | None) -> datetime:
     return m if m.tzinfo else m.replace(tzinfo=_tz())
 
 
-async def _context(conn: Any, line: str, d: date, at: datetime) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]], list[dict[str, Any]], datetime | None]:
+async def _context(
+    conn: Any, line: str, d: date, at: datetime
+) -> tuple[
+    dict[str, list[dict[str, Any]]], list[dict[str, Any]], list[dict[str, Any]], datetime | None
+]:
     """The route's stops by direction, the day's timetable (as last taken), TfL's predictions standing at `at`, and
     when the timetable was taken."""
     routes = {r[0]: r[1] for r in (await conn.execute(text(
@@ -297,7 +350,9 @@ def _ends(routes: dict[str, list[dict[str, Any]]]) -> dict[str, str]:
 
 
 @router.get("/stop/{stop}")
-async def stop_hour(request: Request, stop: str, day: str | None = None, at: str | None = None) -> dict[str, Any]:
+async def stop_hour(
+    request: Request, stop: str, day: str | None = None, at: str | None = None
+) -> dict[str, Any]:
     """A stop's next hour: the buses the timetable has there, and the ones TfL expects (as it stood at `at`)."""
     from app.modules.buslog.compare import stop_hour as hour
 
@@ -305,13 +360,17 @@ async def stop_hour(request: Request, stop: str, day: str | None = None, at: str
     async with request.app.state.engine.connect() as conn:
         st, _, _ = await store.load(conn)
         routes, tt, preds, taken = await _context(conn, st["line"], d, moment)
-    name = next((s.get("name") for ss in routes.values() for s in ss if s.get("stop") == stop), None)
+    name = next(
+        (s.get("name") for ss in routes.values() for s in ss if s.get("stop") == stop), None
+    )
     out = hour(stop, moment, tt, preds, _ends(routes))
     return {**out, "name": name, "line": st["line"], "timetable_taken_at": taken}
 
 
 @router.get("/vehicle/{vehicle}")
-async def vehicle_run(request: Request, vehicle: str, day: str | None = None, at: str | None = None) -> dict[str, Any]:
+async def vehicle_run(
+    request: Request, vehicle: str, day: str | None = None, at: str | None = None
+) -> dict[str, Any]:
     """A bus's remaining stops to the end of its route, as TfL expected at `at`, against the timetable: on time,
     early or late at each, and by how much."""
     from app.modules.buslog.compare import bus_run
@@ -320,6 +379,7 @@ async def vehicle_run(request: Request, vehicle: str, day: str | None = None, at
     async with request.app.state.engine.connect() as conn:
         st, _, _ = await store.load(conn)
         routes, tt, preds, taken = await _context(conn, st["line"], d, moment)
+
     def norm(v: str) -> str:  # "LJ16 EZX" and "lj16ezx" are the same bus
         return v.replace(" ", "").upper()
 
@@ -345,10 +405,16 @@ async def schedule_now(request: Request) -> dict[str, Any]:
     async with engine.connect() as conn:
         st, _, _ = await store.load(conn)
     day = datetime.now(_tz()).date()
-    async with httpx.AsyncClient(follow_redirects=True, headers={"User-Agent": "WorldAssistant bus log"}) as client:
+    async with httpx.AsyncClient(
+        follow_redirects=True, headers={"User-Agent": "WorldAssistant bus log"}
+    ) as client:
         rec = Recorder(engine, request.app.state.redis, client, st["line"], day)
         out = await rec.prepare()
     failed = {k: v for k, v in rec.counts.items() if v[1]}
-    return {"day": day.isoformat(), "line": st["line"], "taken": out,
-            "requests": {k: {"ok": v[0], "failed": v[1], "empty": v[2]} for k, v in rec.counts.items()},
-            "ok": not failed and bool(out.get("outbound") or out.get("inbound"))}
+    return {
+        "day": day.isoformat(),
+        "line": st["line"],
+        "taken": out,
+        "requests": {k: {"ok": v[0], "failed": v[1], "empty": v[2]} for k, v in rec.counts.items()},
+        "ok": not failed and bool(out.get("outbound") or out.get("inbound")),
+    }

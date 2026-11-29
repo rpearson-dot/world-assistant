@@ -35,7 +35,9 @@ class Tool:
     # constructions stay valid; the enforcement test (tests/test_capabilities.py) requires them on every tool.
     title: str = ""  # a short label, e.g. "Air quality near a place"
     summary: str = ""  # one line of what it can do, shown to the user in the app
-    phrases: tuple[str, ...] = ()  # sample things to say, {slots} matching the schema, e.g. "air quality at {place}"
+    phrases: tuple[
+        str, ...
+    ] = ()  # sample things to say, {slots} matching the schema, e.g. "air quality at {place}"
     kind: str = "query"  # "query" reads/answers; "action" changes something in the real world
     siri_safe: bool = True  # a read, or a safe action; False = a change that should confirm first
 
@@ -90,13 +92,17 @@ async def _point(request: Request, place: str | None) -> tuple[str, float, float
     """A saved place's name and position (the default place when none is given)."""
     pid = await _wrap(place_or_default(request, place or None))
     async with request.app.state.engine.connect() as conn:
-        row = (await conn.execute(text("SELECT name, lat, lon FROM place WHERE id = :p"), {"p": pid})).first()
+        row = (
+            await conn.execute(text("SELECT name, lat, lon FROM place WHERE id = :p"), {"p": pid})
+        ).first()
     if row is None:
         raise ToolError(f"No saved place {pid!r}. Try list_options.")
     return str(row[0]), float(row[1]), float(row[2])
 
 
-async def _locate(request: Request, args: dict[str, Any], ask: str = "Give a postcode, or lat and lon") -> tuple[str, float, float]:
+async def _locate(
+    request: Request, args: dict[str, Any], ask: str = "Give a postcode, or lat and lon"
+) -> tuple[str, float, float]:
     """Where to look, without needing a saved place: ``lat`` and ``lon``, else a ``postcode``, else a saved ``place``,
     else the default saved place. Says what to give when nothing is saved and nothing was given."""
     if args.get("lat") is not None and args.get("lon") is not None:

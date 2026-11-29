@@ -38,8 +38,11 @@ async def near(
     """Stops within a radius, nearest first."""
     if kind is not None and kind not in KIND_NAMES:
         raise HTTPException(422, f"no kind {kind!r}; choose from {', '.join(KIND_NAMES)}")
-    sql = (f"SELECT {COLUMNS}, {distance_km()} AS km FROM naptan_stop WHERE {within_sql()}"
-           + (" AND kind = :kind" if kind else "") + " ORDER BY km LIMIT :limit")
+    sql = (
+        f"SELECT {COLUMNS}, {distance_km()} AS km FROM naptan_stop WHERE {within_sql()}"
+        + (" AND kind = :kind" if kind else "")
+        + " ORDER BY km LIMIT :limit"
+    )
     extra: dict[str, Any] = {"limit": limit}
     if kind:
         extra["kind"] = kind

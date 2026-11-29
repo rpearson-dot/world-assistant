@@ -79,7 +79,11 @@ def parse_row(row: list[str]) -> dict[str, Any] | None:
 def read_rows(path: Path) -> Iterator[dict[str, Any]]:
     """Postcodes from the zip: every CSV under Data/CSV, however the areas are split."""
     with zipfile.ZipFile(path) as archive:
-        names = sorted(n for n in archive.namelist() if n.lower().endswith(".csv") and "/data/" in f"/{n.lower()}")
+        names = sorted(
+            n
+            for n in archive.namelist()
+            if n.lower().endswith(".csv") and "/data/" in f"/{n.lower()}"
+        )
         if not names:
             raise IncompleteError("no Data/CSV files in the zip")
         for name in names:
@@ -112,9 +116,13 @@ async def load(engine: AsyncEngine, path: Path, started: datetime | None = None)
     await flush()
 
     if len(seen) < MIN_POSTCODES:
-        raise IncompleteError(f"only {len(seen)} postcodes; kept what was there and removed nothing")
+        raise IncompleteError(
+            f"only {len(seen)} postcodes; kept what was there and removed nothing"
+        )
     async with engine.begin() as conn:
-        removed = (await conn.execute(text("DELETE FROM postcode WHERE seen < :s"), {"s": started})).rowcount
+        removed = (
+            await conn.execute(text("DELETE FROM postcode WHERE seen < :s"), {"s": started})
+        ).rowcount
     return {"postcodes": len(seen), "removed": removed}
 
 
@@ -128,7 +136,9 @@ async def due(engine: AsyncEngine) -> bool:
 async def download(url: str, dest: Path) -> int:
     size = 0
     async with (
-        httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=30.0), follow_redirects=True) as client,
+        httpx.AsyncClient(
+            timeout=httpx.Timeout(600.0, connect=30.0), follow_redirects=True
+        ) as client,
         client.stream("GET", url) as response,
     ):
         response.raise_for_status()
@@ -165,7 +175,11 @@ async def _cli(args: argparse.Namespace) -> int:
     settings = get_settings()
     engine = create_async_engine(settings.database_url, pool_pre_ping=True)
     try:
-        print(await load(engine, Path(args.file)) if args.file else await sync(engine, settings.codepoint_url))
+        print(
+            await load(engine, Path(args.file))
+            if args.file
+            else await sync(engine, settings.codepoint_url)
+        )
         return 0
     except (IncompleteError, httpx.HTTPError, zipfile.BadZipFile) as exc:
         print(f"Failed: {exc}")
@@ -175,8 +189,12 @@ async def _cli(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Load Code-Point Open postcodes into the database.")
-    parser.add_argument("--file", help="load a codepo_gb.zip you already have rather than downloading")
+    parser = argparse.ArgumentParser(
+        description="Load Code-Point Open postcodes into the database."
+    )
+    parser.add_argument(
+        "--file", help="load a codepo_gb.zip you already have rather than downloading"
+    )
     return asyncio.run(_cli(parser.parse_args(argv)))
 
 

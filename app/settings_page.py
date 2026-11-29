@@ -833,7 +833,9 @@ if (tok.value) load();
 @page_router.get("/settings", response_class=HTMLResponse)
 async def settings_page(request: Request) -> str:
     """The page holds no data; it calls /v1/setup, /v1/settings/keys and friends."""
-    page = PAGE.replace("/*THEMES*/", json.dumps(themes.catalogue())).replace("/*MODES*/", json.dumps(themes.MODES))
+    page = PAGE.replace("/*THEMES*/", json.dumps(themes.catalogue())).replace(
+        "/*MODES*/", json.dumps(themes.MODES)
+    )
     return themed(page, "settings", request)
 
 

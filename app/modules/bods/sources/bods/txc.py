@@ -30,7 +30,9 @@ class TxcError(Exception):
 class Pattern:
     direction: str
     stops: list[str] = field(default_factory=list)  # ATCO codes, in order
-    offsets: list[int] = field(default_factory=list)  # seconds after leaving the first stop, one per stop
+    offsets: list[int] = field(
+        default_factory=list
+    )  # seconds after leaving the first stop, one per stop
 
 
 @dataclass
@@ -38,7 +40,9 @@ class Route:
     line: str
     names: dict[str, str] = field(default_factory=dict)  # ATCO code -> stop name
     patterns: dict[str, Pattern] = field(default_factory=dict)
-    journeys: list[tuple[str, int]] = field(default_factory=list)  # (pattern id, minute of day), weekdays only
+    journeys: list[tuple[str, int]] = field(
+        default_factory=list
+    )  # (pattern id, minute of day), weekdays only
 
     def sequences(self) -> dict[str, list[dict[str, str]]]:
         """{direction: [{id, name}]}: the longest pattern each way, as the TfL route sequence is."""
@@ -129,13 +133,18 @@ def parse_txc(body: bytes, line: str) -> Route | None:
             code, name = _text(_first(ref, "StopPointRef")), _text(_first(ref, "CommonName"))
             if code:
                 names[code] = name
-    sections: dict[str, list[tuple[str, str, int]]] = {}  # id -> [(from, to, seconds including waits)]
+    sections: dict[
+        str, list[tuple[str, str, int]]
+    ] = {}  # id -> [(from, to, seconds including waits)]
     for sec in root.iter():
         if _local(sec.tag) != "JourneyPatternSection":
             continue
         links = []
         for link in _kids(sec, "JourneyPatternTimingLink"):
-            a, b = _text(_first(link, "From", "StopPointRef")), _text(_first(link, "To", "StopPointRef"))
+            a, b = (
+                _text(_first(link, "From", "StopPointRef")),
+                _text(_first(link, "To", "StopPointRef")),
+            )
             wait = seconds(_text(_first(link, "To", "WaitTime")))
             links.append((a, b, seconds(_text(_first(link, "RunTime"))) + wait))
         sections[sec.get("id") or ""] = links
@@ -172,9 +181,16 @@ def parse_txc(body: bytes, line: str) -> Route | None:
     for vj in root.iter():
         if _local(vj.tag) != "VehicleJourney":
             continue
-        pid, minute = _text(_first(vj, "JourneyPatternRef")), _clock(_text(_first(vj, "DepartureTime")))
+        pid, minute = (
+            _text(_first(vj, "JourneyPatternRef")),
+            _clock(_text(_first(vj, "DepartureTime"))),
+        )
         lref = _text(_first(vj, "LineRef"))
-        if pid not in route.patterns or minute is None or (lref and line_ids and lref not in line_ids):
+        if (
+            pid not in route.patterns
+            or minute is None
+            or (lref and line_ids and lref not in line_ids)
+        ):
             continue
         if _is_weekday(_pick(_first(vj, "OperatingProfile"), service_profile)):
             route.journeys.append((pid, minute))

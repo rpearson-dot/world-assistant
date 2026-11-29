@@ -36,11 +36,16 @@ class Pihole:
     async def __aenter__(self) -> Self:
         r = await self.client.post(f"{self.base}/api/auth", json={"password": self.password})
         if r.status_code in (401, 403):
-            raise PiholeError("Pi-hole refused the app password (Settings → Web interface / API → Configure app password)")
+            raise PiholeError(
+                "Pi-hole refused the app password (Settings → Web interface / API → Configure app password)"
+            )
         r.raise_for_status()
         sess = (r.json() or {}).get("session") or {}
         if not sess.get("valid") and not sess.get("sid"):
-            raise PiholeError("Pi-hole did not open a session: " + str((r.json() or {}).get("session", {}).get("message") or "no reason given"))
+            raise PiholeError(
+                "Pi-hole did not open a session: "
+                + str((r.json() or {}).get("session", {}).get("message") or "no reason given")
+            )
         self.sid = sess.get("sid")
         return self
 
@@ -63,7 +68,9 @@ class Pihole:
                 why = ((r.json() or {}).get("error") or {}).get("message")
             except ValueError:
                 why = None
-            raise PiholeError(f"Pi-hole {method} {path}: HTTP {r.status_code}" + (f" ({why})" if why else ""))
+            raise PiholeError(
+                f"Pi-hole {method} {path}: HTTP {r.status_code}" + (f" ({why})" if why else "")
+            )
         return r.json() if r.content else None
 
     async def queries(self, since: float, until: float, after_id: int = 0) -> list[dict[str, Any]]:
@@ -82,14 +89,19 @@ class Pihole:
 
     async def network_devices(self) -> list[dict[str, Any]]:
         """Pi-hole's network table: each device's hardware address, its addresses and the names it has had."""
-        body = await self._call("GET", "/api/network/devices", params={"max_devices": 500, "max_addresses": 4})
+        body = await self._call(
+            "GET", "/api/network/devices", params={"max_devices": 500, "max_addresses": 4}
+        )
         return list((body or {}).get("devices") or [])
 
     # --- your groups, and blocking for one device or one group -------------------------------------------------
 
     async def groups(self) -> list[dict[str, Any]]:
         body = await self._call("GET", "/api/groups")
-        return [{"id": int(g["id"]), "name": g.get("name"), "enabled": g.get("enabled", True)} for g in (body or {}).get("groups") or []]
+        return [
+            {"id": int(g["id"]), "name": g.get("name"), "enabled": g.get("enabled", True)}
+            for g in (body or {}).get("groups") or []
+        ]
 
     async def clients(self) -> list[dict[str, Any]]:
         """Your client entries (by IP, MAC, host name or subnet) and the groups each is in."""
@@ -103,10 +115,20 @@ class Pihole:
                 return g["id"]
         if not create:
             return None
-        await self._call("POST", "/api/groups", json={"name": name, "comment": "World Assistant: blocks for one device", "enabled": True})
+        await self._call(
+            "POST",
+            "/api/groups",
+            json={
+                "name": name,
+                "comment": "World Assistant: blocks for one device",
+                "enabled": True,
+            },
+        )
         return await self.group_id(name, False)
 
-    async def block(self, device: dict[str, Any], domains: list[str], group_id: int | None = None) -> dict[str, Any]:
+    async def block(
+        self, device: dict[str, Any], domains: list[str], group_id: int | None = None
+    ) -> dict[str, Any]:
         """The domains blocked for one device (its own extra group, wa-<name>, beside the groups it is already in) or
         for one of your groups (group_id). Nothing is moved out of a group."""
         label = device.get("label") or device.get("ip")
@@ -116,8 +138,18 @@ class Pihole:
             if gid is None:
                 raise PiholeError("could not make the device's group")
             entry = match(await self.clients(), device)
-            if entry is None:  # no entry for it yet: one by its address, in the Default group and its own
-                await self._call("POST", "/api/clients", json={"client": device["ip"], "comment": f"World Assistant: {label}", "groups": [0, gid]})
+            if (
+                entry is None
+            ):  # no entry for it yet: one by its address, in the Default group and its own
+                await self._call(
+                    "POST",
+                    "/api/clients",
+                    json={
+                        "client": device["ip"],
+                        "comment": f"World Assistant: {label}",
+                        "groups": [0, gid],
+                    },
+                )
                 client = device["ip"]
             else:
                 client = entry["client"]
@@ -132,7 +164,9 @@ class Pihole:
                                                                       "groups": [target["group_id"]], "enabled": True})  # fmt: skip
         return {**target, "domains": domains}
 
-    async def unblock(self, domains: list[str], device: dict[str, Any] | None = None, all_gone: bool = False) -> None:
+    async def unblock(
+        self, domains: list[str], device: dict[str, Any] | None = None, all_gone: bool = False
+    ) -> None:
         """The domains taken back out. With a device and all_gone: its own group is left and removed (the groups you
         made are never touched)."""
         for d in domains:
@@ -146,7 +180,11 @@ class Pihole:
                 if (entry.get("comment") or "").startswith("World Assistant:") and rest == [0]:
                     await self._call("DELETE", f"/api/clients/{quote(entry['client'], safe='')}")
                 else:
-                    await self._call("PUT", f"/api/clients/{quote(entry['client'], safe='')}", json={"comment": entry.get("comment") or "", "groups": rest})
+                    await self._call(
+                        "PUT",
+                        f"/api/clients/{quote(entry['client'], safe='')}",
+                        json={"comment": entry.get("comment") or "", "groups": rest},
+                    )
             if gid is not None:
                 await self._call("DELETE", f"/api/groups/{quote(name, safe='')}")
 
@@ -164,11 +202,17 @@ def match(entries: list[dict[str, Any]], device: dict[str, Any]) -> dict[str, An
     return None
 
 
-def groups_of(entries: list[dict[str, Any]], groups: list[dict[str, Any]], device: dict[str, Any]) -> list[str]:
+def groups_of(
+    entries: list[dict[str, Any]], groups: list[dict[str, Any]], device: dict[str, Any]
+) -> list[str]:
     """The names of your groups a device is in (Default left out, and World Assistant's own)."""
     e = match(entries, device)
     names = {g["id"]: g["name"] for g in groups}
-    return [names.get(i, str(i)) for i in (e["groups"] if e else [0]) if i != 0 and not str(names.get(i, "")).startswith(GROUP)]
+    return [
+        names.get(i, str(i))
+        for i in (e["groups"] if e else [0])
+        if i != 0 and not str(names.get(i, "")).startswith(GROUP)
+    ]
 
 
 def events(qs: list[dict[str, Any]]) -> list[dict[str, Any]]:

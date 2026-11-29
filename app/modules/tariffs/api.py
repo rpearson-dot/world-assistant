@@ -26,12 +26,20 @@ from app.modules.tariffs import catalogue, price
 
 router = APIRouter(prefix="/v1/tariffs", tags=["tariffs"], dependencies=[Depends(require_token)])
 SETTINGS, RESULT = "tariffs.settings", "tariffs.result"
-DEFAULTS: dict[str, Any] = {"count_from": None, "capacity_kwh": 32.0, "charge_kw": 5.0, "region": "", "manual": []}
+DEFAULTS: dict[str, Any] = {
+    "count_from": None,
+    "capacity_kwh": 32.0,
+    "charge_kw": 5.0,
+    "region": "",
+    "manual": [],
+}
 MAX_DAYS = 366
 
 
 async def _get(conn: Any, key: str) -> Any:
-    v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})).scalar()
+    v = (
+        await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})
+    ).scalar()
     return json.loads(v) if isinstance(v, str) else v
 
 
@@ -85,8 +93,10 @@ async def work_out(engine: Any, client: httpx.AsyncClient | None = None) -> dict
     imports = [r for r in rows if r["direction"] == "import"]
     exports = [r for r in rows if r["direction"] == "export"]
     if not imports:
-        why = ("No meter readings yet: the Octopus module fetches them each morning (it needs the account number and API "
-               "key), then press Work it out again on Energy → Tariffs")
+        why = (
+            "No meter readings yet: the Octopus module fetches them each morning (it needs the account number and API "
+            "key), then press Work it out again on Energy → Tariffs"
+        )
         out = {"error": why, "not_set_up": why, "computed_at": now.isoformat()}
         async with engine.begin() as conn:
             await _put(conn, RESULT, out)
@@ -94,11 +104,15 @@ async def work_out(engine: Any, client: httpx.AsyncClient | None = None) -> dict
     current, _ = await estore.load(engine)
     region = (st.get("region") or catalogue.region_of(current) or "").upper()
     if not region:
-        raise HTTPException(422, "your region is not known: set it here (the letter at the end of your tariff code)")
+        raise HTTPException(
+            422, "your region is not known: set it here (the letter at the end of your tariff code)"
+        )
     own = client is None
     client = client or httpx.AsyncClient(headers={"User-Agent": "world-assistant (self-hosted)"})
     try:
-        found = await catalogue.octopus(client, region, now, also=O.product_of(current) if current else None)
+        found = await catalogue.octopus(
+            client, region, now, also=O.product_of(current) if current else None
+        )
     finally:
         if own:
             await client.aclose()
@@ -111,13 +125,26 @@ async def work_out(engine: Any, client: httpx.AsyncClient | None = None) -> dict
         if pat is None:
             skipped.append({"name": t["name"], "why": "no rates for today"})
             continue
-        if price.looks_unpriced(pat):  # Octopus sometimes returns 0p for every slot: missing data, not a free tariff
-            skipped.append({"name": t["name"], "why": "0p/unit across the whole day — looks like missing rate data"})
+        if price.looks_unpriced(
+            pat
+        ):  # Octopus sometimes returns 0p for every slot: missing data, not a free tariff
+            skipped.append(
+                {
+                    "name": t["name"],
+                    "why": "0p/unit across the whole day — looks like missing rate data",
+                }
+            )
             continue
         t = {k: v for k, v in t.items() if k != "rates"}
-        tariffs.append({**t, "code": t["tariff"], "pattern": pat, "averaged": averaged})  # yours matches by its code
+        tariffs.append(
+            {**t, "code": t["tariff"], "pattern": pat, "averaged": averaged}
+        )  # yours matches by its code
     tariffs += manual_tariffs(st.get("manual") or [])
-    battery = {"capacity_kwh": st["capacity_kwh"], "charge_kw": st["charge_kw"]} if st.get("capacity_kwh") and st.get("charge_kw") else None
+    battery = (
+        {"capacity_kwh": st["capacity_kwh"], "charge_kw": st["charge_kw"]}
+        if st.get("capacity_kwh") and st.get("charge_kw")
+        else None
+    )
     res = price.compare(imports, exports, tariffs, tz, current=current, battery=battery)
     for side in ("import", "export"):
         for r in res[side]:
@@ -137,8 +164,14 @@ async def get_result(request: Request) -> dict[str, Any]:
 
 
 @router.get("/verdict")
-async def verdict(request: Request, days: int = 90, candidate: str | None = None, water_share: float = 0.25,
-                  car_kw: float = 4.6, hp_kw: float = 3.0) -> dict[str, Any]:
+async def verdict(
+    request: Request,
+    days: int = 90,
+    candidate: str | None = None,
+    water_share: float = 0.25,
+    car_kw: float = 4.6,
+    hp_kw: float = 3.0,
+) -> dict[str, Any]:
     """Would moving to the suggested tariff (or `candidate`, an import tariff code) save money once the car, hot water and
     battery are re-planned for each tariff by the same rules? Uses the last comparison's rates and the energy flow's hours."""
     from app.modules import registry
@@ -146,29 +179,47 @@ async def verdict(request: Request, days: int = 90, candidate: str | None = None
 
     fn = registry.provider("energy.hours")
     if fn is None:
-        raise HTTPException(409, "the energy flow module is needed: it keeps the hourly use by car, heat pump and house")
+        raise HTTPException(
+            409,
+            "the energy flow module is needed: it keeps the hourly use by car, heat pump and house",
+        )
     async with request.app.state.engine.connect() as conn:
         res, st = await _get(conn, RESULT), await settings(conn)
     if not res or res.get("error") or not res.get("import"):
         raise HTTPException(409, "work the tariff comparison out first (Energy → Tariffs)")
     hrs = await fn(request.app.state.engine, max(7, min(days, 365)))
     if len(hrs) < 24 * 7:
-        raise HTTPException(409, f"only {len(hrs)} hours of energy-flow data so far: it needs a week to say anything (Energy flow page: choose the statistics)")
+        raise HTTPException(
+            409,
+            f"only {len(hrs)} hours of energy-flow data so far: it needs a week to say anything (Energy flow page: choose the statistics)",
+        )
     imp = {r["code"]: r for r in res["import"]}
     sug = res.get("suggestion") or {}
     now = imp.get(res.get("current"))
     new = imp.get(candidate or sug.get("import"))
     if not now or not new or not now.get("pattern") or not new.get("pattern"):
-        raise HTTPException(422, "your current tariff or the candidate is not in the last comparison")
+        raise HTTPException(
+            422, "your current tariff or the candidate is not in the last comparison"
+        )
     ex = {r["code"]: r for r in res.get("export") or []}
+
     def side(t: dict[str, Any], e_code: str | None) -> dict[str, Any]:
         e = ex.get(e_code or "")
-        return {"name": t["name"], "pattern": t["pattern"], "standing_p": t.get("standing_p"), "exit_fee_p": t.get("exit_fee_p"),
-                "export_pattern": e.get("pattern") if e else None, "windows": t.get("windows")}
+        return {
+            "name": t["name"],
+            "pattern": t["pattern"],
+            "standing_p": t.get("standing_p"),
+            "exit_fee_p": t.get("exit_fee_p"),
+            "export_pattern": e.get("pattern") if e else None,
+            "windows": t.get("windows"),
+        }
+
     tz = ZoneInfo(get_settings().local_tz)
     opts = {"capacity_kwh": st.get("capacity_kwh") or 0.0, "charge_kw": st.get("charge_kw") or 5.0, "water_share": water_share,
             "car_kw": car_kw, "hp_kw": hp_kw}  # fmt: skip
-    exp_code = sug.get("export")  # the same export on both sides, so the verdict is about the import tariff alone
+    exp_code = sug.get(
+        "export"
+    )  # the same export on both sides, so the verdict is about the import tariff alone
     a, b = side(now, exp_code), side(new, exp_code)
     out = reshift.verdict(hrs, a, b, tz, opts)
     out |= {"assumptions": opts, "hours": len(hrs), "now_windows": a["windows"], "new_windows": b["windows"],
@@ -181,7 +232,9 @@ async def verdict(request: Request, days: int = 90, candidate: str | None = None
 async def compare_now(request: Request) -> dict[str, Any]:
     """Work the comparison out again now (it fetches every Octopus tariff: about half a minute)."""
     try:
-        return await tracked(request.app.state.engine, "tariffs_compare", lambda: work_out(request.app.state.engine))
+        return await tracked(
+            request.app.state.engine, "tariffs_compare", lambda: work_out(request.app.state.engine)
+        )
     except httpx.HTTPError as exc:
         raise HTTPException(502, f"Octopus: {exc}") from exc
 

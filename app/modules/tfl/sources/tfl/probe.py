@@ -27,11 +27,15 @@ async def _main(argv: list[str]) -> int:
     settings = get_settings()
     redis = Redis.from_url(settings.redis_dsn, decode_responses=True)
     try:
-        async with TflClient(settings.tfl_app_key, limiter=SlidingWindowLimiter(redis, "tfl", 30)) as c:
+        async with TflClient(
+            settings.tfl_app_key, limiter=SlidingWindowLimiter(redis, "tfl", 30)
+        ) as c:
             if argv[0] == "search":
                 rows = await c.search_stops(" ".join(argv[1:]))
             elif argv[0] == "departures":
-                rows = await c.arrival_departures(argv[1], argv[2].split(",") if len(argv) > 2 else [])
+                rows = await c.arrival_departures(
+                    argv[1], argv[2].split(",") if len(argv) > 2 else []
+                )
             else:
                 rows = await c.line_status(argv[1].split(","))
         print(f"{len(rows)} records")

@@ -36,13 +36,23 @@ from app.auth import require_token
 from app.config import read_secret
 
 log = logging.getLogger("wa.vehiclecheck")
-router = APIRouter(prefix="/v1/vehicle-checks", tags=["vehicles"], dependencies=[Depends(require_token)])
-DVLA = os.environ.get("WA_DVLA_URL", "https://driver-vehicle-licensing.api.gov.uk/vehicle-enquiry/v1/vehicles")
+router = APIRouter(
+    prefix="/v1/vehicle-checks", tags=["vehicles"], dependencies=[Depends(require_token)]
+)
+DVLA = os.environ.get(
+    "WA_DVLA_URL", "https://driver-vehicle-licensing.api.gov.uk/vehicle-enquiry/v1/vehicles"
+)
 MOT = os.environ.get("WA_MOT_URL", "https://history.mot.api.gov.uk/v1/trade/vehicles/registration")
 MOT_SCOPE = "https://tapi.dvsa.gov.uk/.default"
 WARN_DAYS = 30
-KEYS = ("dvla_api_key", "dvsa_mot_api_key", "dvsa_mot_client_id", "dvsa_mot_client_secret", "dvsa_mot_scope_url",
-        "dvsa_mot_token_url")
+KEYS = (
+    "dvla_api_key",
+    "dvsa_mot_api_key",
+    "dvsa_mot_client_id",
+    "dvsa_mot_client_secret",
+    "dvsa_mot_scope_url",
+    "dvsa_mot_token_url",
+)
 _token: dict[str, Any] = {}
 
 
@@ -67,7 +77,9 @@ def _err(r: httpx.Response, who: str) -> str:
 async def dvla(client: httpx.AsyncClient, reg: str) -> dict[str, Any]:
     key = read_secret("dvla_api_key")
     if not key:
-        raise CheckError("no DVLA key (dvla_api_key): apply at developer-portal.driver-vehicle-licensing.api.gov.uk")
+        raise CheckError(
+            "no DVLA key (dvla_api_key): apply at developer-portal.driver-vehicle-licensing.api.gov.uk"
+        )
     r = await client.post(DVLA, json={"registrationNumber": reg},
                           headers={"x-api-key": key, "Accept": "application/json", "Content-Type": "application/json"})  # fmt: skip
     if r.status_code == 404:
@@ -84,23 +96,40 @@ async def dvla(client: httpx.AsyncClient, reg: str) -> dict[str, Any]:
 async def mot_token(client: httpx.AsyncClient) -> str:
     if _token.get("value") and _token.get("until", 0) - time.time() > 120:
         return str(_token["value"])
-    cid, secret, url = (read_secret(k) for k in ("dvsa_mot_client_id", "dvsa_mot_client_secret", "dvsa_mot_token_url"))
+    cid, secret, url = (
+        read_secret(k)
+        for k in ("dvsa_mot_client_id", "dvsa_mot_client_secret", "dvsa_mot_token_url")
+    )
     if not (cid and secret and url):
         raise CheckError("the DVSA MOT login is not set (Client ID, Client Secret and TokenURL from DVSA's email, on the "
                          "Keys page)")  # fmt: skip
-    scope = (read_secret("dvsa_mot_scope_url") or MOT_SCOPE).strip()  # the email's "ScopeURL"; the usual one if not set
+    scope = (
+        read_secret("dvsa_mot_scope_url") or MOT_SCOPE
+    ).strip()  # the email's "ScopeURL"; the usual one if not set
     if not url.startswith("https://") or not scope.startswith("https://"):
         raise CheckError("the DVSA TokenURL and ScopeURL should both start https://")
-    r = await client.post(url, data={"grant_type": "client_credentials", "client_id": cid, "client_secret": secret, "scope": scope})
+    r = await client.post(
+        url,
+        data={
+            "grant_type": "client_credentials",
+            "client_id": cid,
+            "client_secret": secret,
+            "scope": scope,
+        },
+    )
     if r.status_code >= 400:
-        raise CheckError(f"DVSA's login (Microsoft) answered HTTP {r.status_code}: check the client id and secret")
+        raise CheckError(
+            f"DVSA's login (Microsoft) answered HTTP {r.status_code}: check the client id and secret"
+        )
     d = r.json()
     _token.update(value=d["access_token"], until=time.time() + float(d.get("expires_in") or 3000))
     return str(d["access_token"])
 
 
 def mot_summary(d: dict[str, Any]) -> dict[str, Any]:
-    tests = sorted(d.get("motTests") or [], key=lambda t: str(t.get("completedDate") or ""), reverse=True)
+    tests = sorted(
+        d.get("motTests") or [], key=lambda t: str(t.get("completedDate") or ""), reverse=True
+    )
 
     def test(t: dict[str, Any]) -> dict[str, Any]:
         defects = t.get("defects") or t.get("rfrAndComments") or []
@@ -120,9 +149,14 @@ def mot_summary(d: dict[str, Any]) -> dict[str, Any]:
 async def mot(client: httpx.AsyncClient, reg: str) -> dict[str, Any]:
     key = read_secret("dvsa_mot_api_key")
     if not key:
-        raise CheckError("no DVSA MOT key (dvsa_mot_api_key): register at documentation.history.mot.api.gov.uk")
+        raise CheckError(
+            "no DVSA MOT key (dvsa_mot_api_key): register at documentation.history.mot.api.gov.uk"
+        )
     tok = await mot_token(client)
-    r = await client.get(f"{MOT}/{reg}", headers={"Authorization": f"Bearer {tok}", "X-API-Key": key, "Accept": "application/json"})
+    r = await client.get(
+        f"{MOT}/{reg}",
+        headers={"Authorization": f"Bearer {tok}", "X-API-Key": key, "Accept": "application/json"},
+    )
     if r.status_code == 404:
         raise CheckError(f"DVSA has no MOT record for {reg}")
     if r.status_code >= 400:
@@ -130,11 +164,17 @@ async def mot(client: httpx.AsyncClient, reg: str) -> dict[str, Any]:
     return mot_summary(r.json())
 
 
-async def check_one(reg: str, client: httpx.AsyncClient | None = None, now: datetime | None = None) -> dict[str, Any]:
+async def check_one(
+    reg: str, client: httpx.AsyncClient | None = None, now: datetime | None = None
+) -> dict[str, Any]:
     """Both sources for one registration; each one's failure is noted, not fatal."""
     own = client is None
     client = client or httpx.AsyncClient(timeout=20)
-    out: dict[str, Any] = {"registration": reg, "checked_at": (now or datetime.now(UTC)).isoformat(), "errors": {}}
+    out: dict[str, Any] = {
+        "registration": reg,
+        "checked_at": (now or datetime.now(UTC)).isoformat(),
+        "errors": {},
+    }
     try:
         for name, fn in (("dvla", dvla), ("mot", mot)):
             try:
@@ -170,10 +210,32 @@ def view(v: dict[str, Any], today: date | None = None) -> dict[str, Any]:
     w = out["warnings"]
     if out["tax_status"] in ("Untaxed", "Not Taxed for on Road Use"):
         w.append("Not taxed")
-    elif out["tax_days"] is not None and out["tax_days"] <= WARN_DAYS and out["tax_status"] != "SORN":
-        w.append("Tax " + ("ran out" if out["tax_days"] < 0 else f"due in {out['tax_days']} days" if out["tax_days"] else "due today") + f" ({out['tax_due']})")
+    elif (
+        out["tax_days"] is not None and out["tax_days"] <= WARN_DAYS and out["tax_status"] != "SORN"
+    ):
+        w.append(
+            "Tax "
+            + (
+                "ran out"
+                if out["tax_days"] < 0
+                else f"due in {out['tax_days']} days"
+                if out["tax_days"]
+                else "due today"
+            )
+            + f" ({out['tax_due']})"
+        )
     if out["mot_days"] is not None and out["mot_days"] <= WARN_DAYS:
-        w.append("MOT " + ("ran out" if out["mot_days"] < 0 else f"due in {out['mot_days']} days" if out["mot_days"] else "due today") + f" ({out['mot_due']})")
+        w.append(
+            "MOT "
+            + (
+                "ran out"
+                if out["mot_days"] < 0
+                else f"due in {out['mot_days']} days"
+                if out["mot_days"]
+                else "due today"
+            )
+            + f" ({out['mot_due']})"
+        )
     elif out["mot_status"] == "Not valid":
         w.append("No valid MOT")
     if out["recall_outstanding"] in (True, "Yes", "YES"):
@@ -184,14 +246,28 @@ def view(v: dict[str, Any], today: date | None = None) -> dict[str, Any]:
 def words(v: dict[str, Any]) -> str:
     bits = []
     if v.get("tax_due") or v.get("tax_status"):
-        bits.append(f"tax {v.get('tax_status') or ''}".strip() + (f", due {v['tax_due']}" if v.get("tax_due") else ""))
+        bits.append(
+            f"tax {v.get('tax_status') or ''}".strip()
+            + (f", due {v['tax_due']}" if v.get("tax_due") else "")
+        )
     if v.get("mot_due"):
         bits.append(f"MOT until {v['mot_due']}")
     lm = v.get("last_mot")
     if lm:
-        bits.append(f"last MOT {lm['date']} {str(lm['result'] or '').lower()}" + (f" with {len(lm['advisories'])} advisories" if lm["advisories"] else "")
-                    + (f" at {lm['odometer']} {str(lm.get('unit') or '').lower()}" if lm.get("odometer") else ""))
-    s = f"{v['name']} ({v['registration']}): " + ("; ".join(bits) if bits else "nothing heard yet") + "."
+        bits.append(
+            f"last MOT {lm['date']} {str(lm['result'] or '').lower()}"
+            + (f" with {len(lm['advisories'])} advisories" if lm["advisories"] else "")
+            + (
+                f" at {lm['odometer']} {str(lm.get('unit') or '').lower()}"
+                if lm.get("odometer")
+                else ""
+            )
+        )
+    s = (
+        f"{v['name']} ({v['registration']}): "
+        + ("; ".join(bits) if bits else "nothing heard yet")
+        + "."
+    )
     if v["warnings"]:
         s += " " + "; ".join(v["warnings"]) + "."
     if v["errors"]:
@@ -201,7 +277,12 @@ def words(v: dict[str, Any]) -> str:
 
 async def _vehicles(engine: Any) -> list[dict[str, Any]]:
     async with engine.connect() as c:
-        return [dict(r._mapping) for r in await c.execute(text("SELECT id, name, registration, checks FROM vehicle ORDER BY name"))]
+        return [
+            dict(r._mapping)
+            for r in await c.execute(
+                text("SELECT id, name, registration, checks FROM vehicle ORDER BY name")
+            )
+        ]
 
 
 async def check_all(engine: Any, only: str | None = None) -> list[dict[str, Any]]:
@@ -211,7 +292,10 @@ async def check_all(engine: Any, only: str | None = None) -> list[dict[str, Any]
             continue
         c = await check_one(v["registration"])
         async with engine.begin() as conn:
-            await conn.execute(text("UPDATE vehicle SET checks = CAST(:c AS jsonb) WHERE id = :i"), {"c": json.dumps(c, default=str), "i": v["id"]})
+            await conn.execute(
+                text("UPDATE vehicle SET checks = CAST(:c AS jsonb) WHERE id = :i"),
+                {"c": json.dumps(c, default=str), "i": v["id"]},
+            )
         out.append(view({**v, "checks": c}))
     return out
 
@@ -220,7 +304,10 @@ async def vehicle_check(ctx: dict[str, Any]) -> Any:
     from app.jobs import tracked
 
     async def run() -> Any:
-        return [{"vehicle": v["id"], "warnings": v["warnings"], "errors": v["errors"]} for v in await check_all(ctx["engine"])]
+        return [
+            {"vehicle": v["id"], "warnings": v["warnings"], "errors": v["errors"]}
+            for v in await check_all(ctx["engine"])
+        ]
 
     return await tracked(ctx["engine"], "vehicle_check", run)
 
@@ -243,7 +330,12 @@ async def set_registration(vehicle_id: str, body: RegIn, request: Request) -> di
     if reg and not re.fullmatch(r"[A-Z0-9]{2,8}", reg):
         raise HTTPException(422, "A registration is 2 to 8 letters and numbers")
     async with request.app.state.engine.begin() as c:
-        n = (await c.execute(text("UPDATE vehicle SET registration = :r, checks = NULL WHERE id = :i"), {"r": reg or None, "i": vehicle_id})).rowcount
+        n = (
+            await c.execute(
+                text("UPDATE vehicle SET registration = :r, checks = NULL WHERE id = :i"),
+                {"r": reg or None, "i": vehicle_id},
+            )
+        ).rowcount
     if not n:
         raise HTTPException(404, "no such vehicle")
     if not reg:
@@ -260,7 +352,9 @@ async def check_now(vehicle_id: str, request: Request) -> dict[str, Any]:
     return {**got[0], "text": words(got[0])}
 
 
-if __name__ == "__main__":  # the live check's probe: python -m app.modules.vehiclechecks.vehiclecheck REG
+if (
+    __name__ == "__main__"
+):  # the live check's probe: python -m app.modules.vehiclechecks.vehiclecheck REG
     import asyncio
     import sys
 

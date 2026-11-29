@@ -15,14 +15,19 @@ from app.modules.bikes import api as A
 
 async def _rider(request: Request, args: dict[str, Any]) -> str:
     async with request.app.state.engine.connect() as c:
-        rows = [(r.id, r.name) for r in await c.execute(text("SELECT id, name FROM bike_rider ORDER BY created"))]
+        rows = [
+            (r.id, r.name)
+            for r in await c.execute(text("SELECT id, name FROM bike_rider ORDER BY created"))
+        ]
     if not rows:
         raise ToolError("No riders yet: add yourself on the Bikes page.")
     want = str(args.get("rider") or "").strip().lower()
     if want:
         hit = next((rid for rid, name in rows if want in (rid, name.lower())), None)
         if not hit:
-            raise ToolError(f"No rider called {args['rider']!r} (riders: {', '.join(n for _, n in rows)}).")
+            raise ToolError(
+                f"No rider called {args['rider']!r} (riders: {', '.join(n for _, n in rows)})."
+            )
         return hit
     if len(rows) > 1:
         raise ToolError(f"Which rider? ({', '.join(n for _, n in rows)})")
@@ -43,14 +48,21 @@ def _due_text(g: dict[str, Any], only_due: bool = False) -> str:
         left = next((f"{m['left']:g} {u} left" if m["left"] > 0 else f"{-m['left']:g} {u} over" for u, m in d["measures"].items()
                      if m["due"] or m["share"] >= 0.75), "")  # fmt: skip
         extra = f"; use the spare ({d['spare']['name']})" if d.get("spare") else ""
-        bits.append(f"{d['name']}{' on ' + where if where else ''}: {d['state']}{', ' + left if left else ''}{extra}")
+        bits.append(
+            f"{d['name']}{' on ' + where if where else ''}: {d['state']}{', ' + left if left else ''}{extra}"
+        )
     return "; ".join(bits) + "."
 
 
 async def bikes_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     rider = await _rider(request, args)
     g = await _wrap(A.garage(request, rider))
-    bikes = ", ".join(f"{b['label']} ({b['km']:g} km logged)" for b in g["bikes"] if not b.get("retired_at")) or "no bikes yet"
+    bikes = (
+        ", ".join(
+            f"{b['label']} ({b['km']:g} km logged)" for b in g["bikes"] if not b.get("retired_at")
+        )
+        or "no bikes yet"
+    )
     doubts = [r for r in g["ask_wet"] if r.get("doubt")]
     asks = (f" {len(g['ask_wet'])} rides to confirm (bike, and wet or dry) on the Bikes page"
             + (f"; {len(doubts)} look like the wrong bike ({doubts[-1]['doubt']})" if doubts else "") + "."
@@ -70,11 +82,17 @@ def _find_part(g: dict[str, Any], name: str, bike: str | None) -> dict[str, Any]
              for p in b["parts"] + [p for s in b["sets"] for p in s["parts"]]]  # fmt: skip
     parts += [p for p in g["kit"] if p not in parts]
     exact = [p for p in parts if (p.get("label") or "").lower() == want]
-    hits = exact or [p for p in parts if want in p["name"].lower() or want in p["kind_name"].lower()]
+    hits = exact or [
+        p for p in parts if want in p["name"].lower() or want in p["kind_name"].lower()
+    ]
     if not hits:
         raise ToolError(f"No part called {name!r}" + (f" on {bike}" if bike else "") + ".")
     if len({p["id"] for p in hits}) > 1:
-        raise ToolError(f"Which one? {', '.join(sorted({p['name'] for p in hits}))}" + ("" if bike else " (and say which bike)") + ".")
+        raise ToolError(
+            f"Which one? {', '.join(sorted({p['name'] for p in hits}))}"
+            + ("" if bike else " (and say which bike)")
+            + "."
+        )
     return hits[0]
 
 
@@ -85,7 +103,9 @@ async def service_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]
     part = _find_part(g, _need(args, "part"), args.get("bike"))
     spare = None
     if action == "replaced" and args.get("use_spare", True):
-        spare = next((s for s in g["shelf"] if s["kind"] == part["kind"] and s["quantity"] > 0), None)
+        spare = next(
+            (s for s in g["shelf"] if s["kind"] == part["kind"] and s["quantity"] > 0), None
+        )
     body = A.ServiceIn(rider=rider, action=action, part_id=part["id"], cost=args.get("cost"), note=args.get("note"),
                        level_before=args.get("level_before"), spare_id=spare["id"] if spare else None,
                        reading=args.get("reading"),
@@ -95,15 +115,23 @@ async def service_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]
             "bled": "Bled", "measured_ok": "Measured and fine:", "measured": f"Logged {args.get('reading')}% for", "cost": "Logged a cost for", "note": "Noted on",
             "crash": "Logged a crash for"}.get(action, action)  # fmt: skip
     extra = f" with the spare from the shelf ({out.get('spares_left', 0)} left)" if spare else ""
-    return {"text": f"{said} {part['name']}{extra}. Its count starts again from now." if action in A.RESETS else f"{said} {part['name']}.",
-            "data": out}
+    return {
+        "text": f"{said} {part['name']}{extra}. Its count starts again from now."
+        if action in A.RESETS
+        else f"{said} {part['name']}.",
+        "data": out,
+    }
 
 
 async def ride_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     rider = await _rider(request, args)
     g = await _wrap(A.garage(request, rider))
     bike = str(args.get("bike") or "").strip().lower()
-    hits = [b for b in g["bikes"] if not b.get("retired_at") and (not bike or bike in b["label"].lower())]
+    hits = [
+        b
+        for b in g["bikes"]
+        if not b.get("retired_at") and (not bike or bike in b["label"].lower())
+    ]
     if len(hits) != 1:
         raise ToolError("Which bike? (" + ", ".join(b["label"] for b in g["bikes"]) + ")")
     when = args.get("when")
@@ -140,40 +168,103 @@ async def pressure_tool(request: Request, args: dict[str, Any]) -> dict[str, Any
 
 ACTIONS = "replaced, serviced, checked, charged, topped_up, bled, measured_ok, measured (with reading), cost, note or crash"
 TOOLS: list[Tool] = [
-    Tool("bikes", "The bike garage: each bike, what is due or coming up, and rides to confirm as wet or dry.",
-         {"type": "object", "properties": _props(rider=("string", "the rider (needed when there is more than one)"))}, bikes_tool,
-         title="Bike garage", summary="Each bike, what's due or coming up, and rides to confirm as wet or dry.",
-         phrases=("what's due on my bikes", "show the bike garage"), kind="query"),
-    Tool("bike_due", "What is due on the bikes (parts and services at 90% of their life or close to its end), with a spare "
-         "from the shelf when there is one.",
-         {"type": "object", "properties": _props(rider=("string", "the rider"), coming=("boolean", "include what is coming up"))},
-         due_tool,
-         title="What's due on the bikes", summary="Parts and services near the end of their life, with a spare from the shelf when there is one.",
-         phrases=("what's due on the bikes", "anything coming up on my bikes"), kind="query"),
-    Tool("bike_service", "Log what was done to a bike part (acts: records it, restarts the part's count; a replacement uses a "
-         f"spare from the shelf when there is one). Actions: {ACTIONS}. Parts are named by their label (\"Chain B\", "
-         "\"Battery A\") or kind (\"front pads\").",
-         {"type": "object", "required": ["action", "part"],
-          "properties": _props(action=("string", ACTIONS), part=("string", "the part's label or kind"),
-                               bike=("string", "which bike, when the part is on more than one"), rider=("string", "the rider"),
-                               level_before=("number", "a battery's charge (%) when it went on charge"),
-                               reading=("number", "with measured: a chain checker's stretch (%), e.g. 0.25"),
-                               cost=("number", "what it cost, £"), note=("string", "a note"),
-                               brand=("string", "a new part's brand"), model=("string", "a new part's model"),
-                               price=("number", "a new part's price, £"))}, service_tool,
-         title="Log bike maintenance", summary="Records what was done to a bike part and restarts its wear count; a replacement takes a spare from the shelf.",
-         phrases=("log new {part}", "I replaced the {part}"), kind="action"),
-    Tool("bike_ride", "Log a ride on a bike (acts: adds it; outdoors, a wet suggestion comes from the rain then).",
-         {"type": "object", "required": ["km"],
-          "properties": _props(km=("number", "distance in km"), bike=("string", "which bike"), hours=("number", "moving time, hours"),
-                               when=("string", "start, ISO time (default now)"), indoor=("boolean", "on a trainer"),
-                               wet=("boolean", "was it wet"), rider=("string", "the rider"))}, ride_tool,
-         title="Log a ride", summary="Adds a ride on a bike; outdoors, a wet suggestion comes from the rain.",
-         phrases=("log a {km} km ride", "I rode {km} km"), kind="action"),
-    Tool("tyre_pressure", "Tyre pressures for each bike's fitted wheels: the starting ones from width, tubeless, the kind of "
-         "riding and weight, or the ones set on the page.",
-         {"type": "object", "properties": _props(bike=("string", "one bike"), rider=("string", "the rider"),
-                                                 today=("string", "today's riding: road, gravel or wet"))}, pressure_tool,
-         title="Tyre pressures", summary="Suggested tyre pressures for each bike's wheels, from width, tubeless, riding and weight.",
-         phrases=("tyre pressures for {bike}", "what pressure for gravel today"), kind="query"),
+    Tool(
+        "bikes",
+        "The bike garage: each bike, what is due or coming up, and rides to confirm as wet or dry.",
+        {
+            "type": "object",
+            "properties": _props(
+                rider=("string", "the rider (needed when there is more than one)")
+            ),
+        },
+        bikes_tool,
+        title="Bike garage",
+        summary="Each bike, what's due or coming up, and rides to confirm as wet or dry.",
+        phrases=("what's due on my bikes", "show the bike garage"),
+        kind="query",
+    ),
+    Tool(
+        "bike_due",
+        "What is due on the bikes (parts and services at 90% of their life or close to its end), with a spare "
+        "from the shelf when there is one.",
+        {
+            "type": "object",
+            "properties": _props(
+                rider=("string", "the rider"), coming=("boolean", "include what is coming up")
+            ),
+        },
+        due_tool,
+        title="What's due on the bikes",
+        summary="Parts and services near the end of their life, with a spare from the shelf when there is one.",
+        phrases=("what's due on the bikes", "anything coming up on my bikes"),
+        kind="query",
+    ),
+    Tool(
+        "bike_service",
+        "Log what was done to a bike part (acts: records it, restarts the part's count; a replacement uses a "
+        f'spare from the shelf when there is one). Actions: {ACTIONS}. Parts are named by their label ("Chain B", '
+        '"Battery A") or kind ("front pads").',
+        {
+            "type": "object",
+            "required": ["action", "part"],
+            "properties": _props(
+                action=("string", ACTIONS),
+                part=("string", "the part's label or kind"),
+                bike=("string", "which bike, when the part is on more than one"),
+                rider=("string", "the rider"),
+                level_before=("number", "a battery's charge (%) when it went on charge"),
+                reading=("number", "with measured: a chain checker's stretch (%), e.g. 0.25"),
+                cost=("number", "what it cost, £"),
+                note=("string", "a note"),
+                brand=("string", "a new part's brand"),
+                model=("string", "a new part's model"),
+                price=("number", "a new part's price, £"),
+            ),
+        },
+        service_tool,
+        title="Log bike maintenance",
+        summary="Records what was done to a bike part and restarts its wear count; a replacement takes a spare from the shelf.",
+        phrases=("log new {part}", "I replaced the {part}"),
+        kind="action",
+    ),
+    Tool(
+        "bike_ride",
+        "Log a ride on a bike (acts: adds it; outdoors, a wet suggestion comes from the rain then).",
+        {
+            "type": "object",
+            "required": ["km"],
+            "properties": _props(
+                km=("number", "distance in km"),
+                bike=("string", "which bike"),
+                hours=("number", "moving time, hours"),
+                when=("string", "start, ISO time (default now)"),
+                indoor=("boolean", "on a trainer"),
+                wet=("boolean", "was it wet"),
+                rider=("string", "the rider"),
+            ),
+        },
+        ride_tool,
+        title="Log a ride",
+        summary="Adds a ride on a bike; outdoors, a wet suggestion comes from the rain.",
+        phrases=("log a {km} km ride", "I rode {km} km"),
+        kind="action",
+    ),
+    Tool(
+        "tyre_pressure",
+        "Tyre pressures for each bike's fitted wheels: the starting ones from width, tubeless, the kind of "
+        "riding and weight, or the ones set on the page.",
+        {
+            "type": "object",
+            "properties": _props(
+                bike=("string", "one bike"),
+                rider=("string", "the rider"),
+                today=("string", "today's riding: road, gravel or wet"),
+            ),
+        },
+        pressure_tool,
+        title="Tyre pressures",
+        summary="Suggested tyre pressures for each bike's wheels, from width, tubeless, riding and weight.",
+        phrases=("tyre pressures for {bike}", "what pressure for gravel today"),
+        kind="query",
+    ),
 ]

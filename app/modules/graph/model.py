@@ -28,9 +28,30 @@ POWER_CUT, STREET_WORK, SUBSTATION = "PowerCut", "StreetWork", "Substation"
 CHARGE_SITE = "ChargeSite"
 # Where events are held: kept after their events end (the events themselves are in only while they are on)
 VENUE = "Venue"
-LABELS = (PLACE, TRIP, CORRIDOR, ROAD_EVENT, STATION, LOCATION, VEHICLE, TRACKER, BUS_STOP, FLOOD,
-          AREA, DISRUPTION, LOCAL_EVENT, RAIL_STATION, ENTRANCE, LINE, CLOSURE, POWER_CUT, STREET_WORK, SUBSTATION,
-          CHARGE_SITE, VENUE)
+LABELS = (
+    PLACE,
+    TRIP,
+    CORRIDOR,
+    ROAD_EVENT,
+    STATION,
+    LOCATION,
+    VEHICLE,
+    TRACKER,
+    BUS_STOP,
+    FLOOD,
+    AREA,
+    DISRUPTION,
+    LOCAL_EVENT,
+    RAIL_STATION,
+    ENTRANCE,
+    LINE,
+    CLOSURE,
+    POWER_CUT,
+    STREET_WORK,
+    SUBSTATION,
+    CHARGE_SITE,
+    VENUE,
+)
 
 # Relationship types.
 FROM, TO, USES, AFFECTS, ALONG, NEAR, DRIVES, CALLS_AT, COVERS, CROSSES = (
@@ -39,7 +60,24 @@ FROM, TO, USES, AFFECTS, ALONG, NEAR, DRIVES, CALLS_AT, COVERS, CROSSES = (
 IN = "IN"
 SERVES, HAS, AT, INTERCHANGE = "SERVES", "HAS", "AT", "INTERCHANGE"
 FEEDS = "FEEDS"
-TYPES = (FROM, TO, USES, AFFECTS, ALONG, NEAR, DRIVES, CALLS_AT, COVERS, CROSSES, IN, SERVES, HAS, AT, INTERCHANGE, FEEDS)
+TYPES = (
+    FROM,
+    TO,
+    USES,
+    AFFECTS,
+    ALONG,
+    NEAR,
+    DRIVES,
+    CALLS_AT,
+    COVERS,
+    CROSSES,
+    IN,
+    SERVES,
+    HAS,
+    AT,
+    INTERCHANGE,
+    FEEDS,
+)
 
 
 @dataclass(frozen=True)
@@ -95,7 +133,9 @@ def corridors(rows: Iterable[dict[str, Any]]) -> list[Node]:
             for r in rows]  # fmt: skip
 
 
-def road_events(rows: Iterable[dict[str, Any]], affects: Iterable[tuple[str, str]]) -> tuple[list[Node], list[Rel]]:
+def road_events(
+    rows: Iterable[dict[str, Any]], affects: Iterable[tuple[str, str]]
+) -> tuple[list[Node], list[Rel]]:
     """Open closures and speed limits, and the corridors they fall on.
 
     `affects` is (record_id, corridor_id) from nh_event_corridor: the one relationship Postgres
@@ -131,11 +171,15 @@ def trackers(rows: Iterable[dict[str, Any]]) -> list[Node]:
     out = []
     for r in rows:
         cfg = r.get("config") or {}
-        out.append(Node(TRACKER, r["id"], {"line": cfg.get("line"), "enabled": r.get("enabled", True)}))
+        out.append(
+            Node(TRACKER, r["id"], {"line": cfg.get("line"), "enabled": r.get("enabled", True)})
+        )
     return out
 
 
-def bus_stops(rows: Iterable[dict[str, Any]], calls_at: Iterable[tuple[str, str]]) -> tuple[list[Node], list[Rel]]:
+def bus_stops(
+    rows: Iterable[dict[str, Any]], calls_at: Iterable[tuple[str, str]]
+) -> tuple[list[Node], list[Rel]]:
     """The stops a bus tracker watches, with positions from NaPTAN. Only these: the register holds
     400,000 stops, and the graph is for how things join up, not for a copy of the register."""
     nodes = [Node(BUS_STOP, r["id"], {"name": r["name"], "indicator": r.get("indicator"),
@@ -159,7 +203,9 @@ def flood_reach(covers: Iterable[tuple[str, str]], crosses: Iterable[tuple[str, 
             *(Rel(CROSSES, (FLOOD, w), (CORRIDOR, c)) for w, c in crosses)]  # fmt: skip
 
 
-def disruptions(rows: Iterable[dict[str, Any]], affects: Iterable[tuple[str, str]]) -> tuple[list[Node], list[Rel]]:
+def disruptions(
+    rows: Iterable[dict[str, Any]], affects: Iterable[tuple[str, str]]
+) -> tuple[list[Node], list[Rel]]:
     """Live TfL road disruptions (roadworks, collisions, closures) and the corridors they fall on."""
     nodes = [Node(DISRUPTION, r["id"], {"name": r.get("location") or r["id"], "category": r.get("category"),
                                         "severity": r.get("severity"), "scope": r.get("scope"),
@@ -176,7 +222,9 @@ def venues(rows: Iterable[dict[str, Any]]) -> list[Node]:
             for r in rows]  # fmt: skip
 
 
-def local_events(rows: Iterable[dict[str, Any]], venue_ids: Iterable[str] = ()) -> tuple[list[Node], list[Rel]]:
+def local_events(
+    rows: Iterable[dict[str, Any]], venue_ids: Iterable[str] = ()
+) -> tuple[list[Node], list[Rel]]:
     """What is on now (the rows are only events that are live: started, and not yet ended), each AT its venue. One
     whose venue is not in the graph is left out: the graph is how things join up, and it would join nothing."""
     known = set(venue_ids)
@@ -192,7 +240,9 @@ def local_events(rows: Iterable[dict[str, Any]], venue_ids: Iterable[str] = ()) 
 
 
 def areas(
-    rows: Iterable[dict[str, Any]], inside: Iterable[tuple[str, str, str]], parents: Iterable[tuple[str, str]]
+    rows: Iterable[dict[str, Any]],
+    inside: Iterable[tuple[str, str, str]],
+    parents: Iterable[tuple[str, str]],
 ) -> tuple[list[Node], list[Rel]]:
     """Administrative areas (Boundary-Line) and what sits in them.
 
@@ -227,7 +277,9 @@ def along_corridors(pairs: Iterable[tuple[str, str, float]]) -> list[Rel]:
 
 
 def rail_stations(
-    rows: Iterable[dict[str, Any]], part_rows: Iterable[dict[str, Any]], closure_rows: Iterable[dict[str, Any]]
+    rows: Iterable[dict[str, Any]],
+    part_rows: Iterable[dict[str, Any]],
+    closure_rows: Iterable[dict[str, Any]],
 ) -> tuple[list[Node], list[Rel]]:
     """TfL stations with the lines that serve them, their entrances, what is closed there now, and the other
     stations in the same building (a hub: Wimbledon's District line, tram and rail stations)."""
@@ -237,11 +289,25 @@ def rail_stations(
     hubs: dict[str, list[str]] = {}
     for r in rows:
         facilities = (r.get("facilities") or {}).get("Facility", {})
-        nodes.append(Node(RAIL_STATION, r["id"], {
-            "name": r["name"], "zone": r.get("zone"), "modes": list(r.get("modes") or []),
-            "lines": list(r.get("lines") or []), "step_free": r.get("step_free"),
-            "lifts": facilities.get("Lifts"), "toilets": facilities.get("Toilets"),
-            "entrances": r.get("entrances"), "platforms": r.get("platforms"), "lat": r.get("lat"), "lon": r.get("lon")}))
+        nodes.append(
+            Node(
+                RAIL_STATION,
+                r["id"],
+                {
+                    "name": r["name"],
+                    "zone": r.get("zone"),
+                    "modes": list(r.get("modes") or []),
+                    "lines": list(r.get("lines") or []),
+                    "step_free": r.get("step_free"),
+                    "lifts": facilities.get("Lifts"),
+                    "toilets": facilities.get("Toilets"),
+                    "entrances": r.get("entrances"),
+                    "platforms": r.get("platforms"),
+                    "lat": r.get("lat"),
+                    "lon": r.get("lon"),
+                },
+            )
+        )
         for ln in r.get("lines") or []:
             lines.add(ln)
             rels.append(Rel(SERVES, (LINE, ln), (RAIL_STATION, r["id"])))
@@ -250,10 +316,18 @@ def rail_stations(
     nodes += [Node(LINE, ln, {"name": ln}) for ln in sorted(lines)]
     for ids in hubs.values():
         ids = sorted(ids)
-        rels += [Rel(INTERCHANGE, (RAIL_STATION, a), (RAIL_STATION, b)) for i, a in enumerate(ids) for b in ids[i + 1:]]
+        rels += [
+            Rel(INTERCHANGE, (RAIL_STATION, a), (RAIL_STATION, b))
+            for i, a in enumerate(ids)
+            for b in ids[i + 1 :]
+        ]
     for p in part_rows:
         if p.get("kind") == "entrance":
-            nodes.append(Node(ENTRANCE, p["id"], {"name": p["name"], "lat": p.get("lat"), "lon": p.get("lon")}))
+            nodes.append(
+                Node(
+                    ENTRANCE, p["id"], {"name": p["name"], "lat": p.get("lat"), "lon": p.get("lon")}
+                )
+            )
             rels.append(Rel(HAS, (RAIL_STATION, p["station_id"]), (ENTRANCE, p["id"])))
     for c in closure_rows:
         nodes.append(Node(CLOSURE, c["id"], {"name": (c.get("name") or "") + f" ({c['kind']})", "kind": c["kind"],
@@ -263,7 +337,9 @@ def rail_stations(
 
 
 def power(
-    cut_rows: Iterable[dict[str, Any]], work_rows: Iterable[dict[str, Any]], work_corridors: Iterable[tuple[str, str]],
+    cut_rows: Iterable[dict[str, Any]],
+    work_rows: Iterable[dict[str, Any]],
+    work_corridors: Iterable[tuple[str, str]],
     supply_rows: Iterable[dict[str, Any]],
 ) -> tuple[list[Node], list[Rel]]:
     """Power cuts and street works (UK Power Networks), the corridors works lie on, and for each place the chain of
@@ -288,19 +364,26 @@ def power(
             sid = f"{kind}:{a['code']}"
             if sid not in seen:
                 seen.add(sid)
-                nodes.append(Node(SUBSTATION, sid, {"name": a.get("name") or a["code"], "level": kind}))
+                nodes.append(
+                    Node(SUBSTATION, sid, {"name": a.get("name") or a["code"], "level": kind})
+                )
             rels.append(Rel(FEEDS, (SUBSTATION, sid), below))
             below = (SUBSTATION, sid)
     return nodes, rels
 
 
-def charge_sites(rows: Iterable[dict[str, Any]], along: Iterable[tuple[str, str, float]]) -> tuple[list[Node], list[Rel]]:
+def charge_sites(
+    rows: Iterable[dict[str, Any]], along: Iterable[tuple[str, str, float]]
+) -> tuple[list[Node], list[Rel]]:
     """EV charging sites with how many chargers work and are free, and ALONG the corridors they are by."""
     nodes = [Node(CHARGE_SITE, r["id"], {"name": r["name"], "network": r.get("network"), "postcode": r.get("postcode"),
                                          "chargers": r.get("total"), "working": r.get("working"), "free": r.get("free"),
                                          "max_kw": r.get("max_kw"), "lat": r.get("lat"), "lon": r.get("lon")})
              for r in rows]  # fmt: skip
-    return nodes, [Rel(ALONG, (CHARGE_SITE, s), (CORRIDOR, c), {"km": round(float(km), 3)}) for s, c, km in along]
+    return nodes, [
+        Rel(ALONG, (CHARGE_SITE, s), (CORRIDOR, c), {"km": round(float(km), 3)})
+        for s, c, km in along
+    ]
 
 
 def drives(vehicle_nodes: Sequence[Node], trip_nodes: Sequence[Node]) -> list[Rel]:

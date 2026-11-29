@@ -230,7 +230,13 @@ async def map_page(request: Request) -> str:
     """The page holds no data; it asks for the token and calls /v1/map."""
     s = get_settings()
     cfg = json.dumps(
-        {"tile_url": s.map_tile_url, "attribution": s.map_tile_attribution, "max_zoom": s.map_max_zoom},
+        {
+            "tile_url": s.map_tile_url,
+            "attribution": s.map_tile_attribution,
+            "max_zoom": s.map_max_zoom,
+        },
         ensure_ascii=False,  # the page is UTF-8; "©" should read as itself in the source
     )
-    return themed(PAGE.replace("/*MAP_CONFIG*/", cfg).replace("/*WHERE*/", WHERE_JS), "map", request)
+    return themed(
+        PAGE.replace("/*MAP_CONFIG*/", cfg).replace("/*WHERE*/", WHERE_JS), "map", request
+    )

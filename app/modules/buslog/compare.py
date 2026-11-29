@@ -55,15 +55,25 @@ def which_journey(preds: dict[str, datetime], sched: dict[int, dict[str, datetim
     return best
 
 
-def bus_run(vehicle: str, preds: list[dict[str, Any]], route_stops: list[dict[str, Any]],
-            timetable: list[dict[str, Any]]) -> dict[str, Any]:
+def bus_run(
+    vehicle: str,
+    preds: list[dict[str, Any]],
+    route_stops: list[dict[str, Any]],
+    timetable: list[dict[str, Any]],
+) -> dict[str, Any]:
     """A bus's remaining stops to the end of its route: scheduled, expected, and how far off each is.
 
     preds: the bus's current predictions [{stop, expected_at, direction, destination}]; route_stops: the route's
     stops in order for its direction [{stop, name, seq}]; timetable: the day's rows [{direction, journey, stop,
     scheduled_at}]."""
     if not preds:
-        return {"vehicle": vehicle, "direction": None, "destination": None, "journey": None, "stops": []}
+        return {
+            "vehicle": vehicle,
+            "direction": None,
+            "destination": None,
+            "journey": None,
+            "stops": [],
+        }
     direction = preds[0].get("direction")
     destination = next((p.get("destination") for p in preds if p.get("destination")), None)
     exp = {p["stop"]: p["expected_at"] for p in preds if p.get("expected_at")}
@@ -93,8 +103,14 @@ def bus_run(vehicle: str, preds: list[dict[str, Any]], route_stops: list[dict[st
             "departed": min(times.values()) if times else None, "now_diff_s": now, "now": words(now), "stops": rows}  # fmt: skip
 
 
-def stop_hour(stop: str, at: datetime, timetable: list[dict[str, Any]], preds: list[dict[str, Any]],
-              ends: dict[str, str], hour_s: int = 3600) -> dict[str, Any]:
+def stop_hour(
+    stop: str,
+    at: datetime,
+    timetable: list[dict[str, Any]],
+    preds: list[dict[str, Any]],
+    ends: dict[str, str],
+    hour_s: int = 3600,
+) -> dict[str, Any]:
     """A stop's next hour from `at`: what the timetable says, and what TfL expects (each bus once).
 
     ends: direction -> the name of the stop it ends at."""

@@ -29,9 +29,13 @@ from app.config import SECRETS_DIR, Settings, get_settings
 
 KEY = "mqtt"
 BUNDLED = "wa-mqtt"
-HOST_RE = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$|^\[?[0-9A-Fa-f:.]+\]?$")
+HOST_RE = re.compile(
+    r"^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$|^\[?[0-9A-Fa-f:.]+\]?$"
+)
 
-router = APIRouter(prefix="/v1/settings/mqtt", tags=["settings"], dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/v1/settings/mqtt", tags=["settings"], dependencies=[Depends(require_token)]
+)
 
 
 @dataclass(frozen=True)
@@ -70,7 +74,11 @@ def merge(base: MqttConf, saved: dict[str, Any] | None) -> MqttConf:
 
 async def _saved(engine: Any) -> tuple[dict[str, Any] | None, str | None]:
     async with engine.connect() as conn:
-        row = (await conn.execute(text("SELECT value, updated_at FROM app_setting WHERE key = :k"), {"k": KEY})).first()
+        row = (
+            await conn.execute(
+                text("SELECT value, updated_at FROM app_setting WHERE key = :k"), {"k": KEY}
+            )
+        ).first()
     if row is None:
         return None, None
     value = row[0] if isinstance(row[0], dict) else json.loads(row[0])
@@ -118,9 +126,18 @@ def explain(exc: BaseException, conf: MqttConf) -> str:
         return f"the certificate is not trusted (self-signed or a private CA? set WA_MQTT_TLS_CA). ({text_[:160]})"
     if isinstance(exc, ssl.SSLError) or "wrong version number" in low or "unexpected eof" in low:
         return f"TLS failed: is port {conf.port} the broker's TLS port? (8883 usually; 1883 is unencrypted) ({text_[:120]})"
-    if "not authori" in low or "bad user name or password" in low or "code:5" in low or "code:4" in low:
+    if (
+        "not authori" in low
+        or "bad user name or password" in low
+        or "code:5" in low
+        or "code:4" in low
+    ):
         return "the broker refused the user name or password"
-    if "name or service not known" in low or "nodename nor servname" in low or "temporary failure in name" in low:
+    if (
+        "name or service not known" in low
+        or "nodename nor servname" in low
+        or "temporary failure in name" in low
+    ):
         return f"{conf.host} could not be found: check the name, or use the broker's IP"
     if "refused" in low:
         return f"nothing is listening on {conf.host}:{conf.port}"
@@ -155,7 +172,9 @@ class MqttIn(BaseModel):
 def _check(body: MqttIn) -> MqttConf:
     host = body.host.strip()
     if host and not HOST_RE.match(host):
-        raise HTTPException(422, "the server must be a host name or an IP address, without a scheme or port")
+        raise HTTPException(
+            422, "the server must be a host name or an IP address, without a scheme or port"
+        )
     if body.password and any(c in body.password for c in "\r\n\0"):
         raise HTTPException(422, "a password is one line of text")
     return replace(from_env(), host=host, port=body.port, user=body.user.strip(), tls=body.tls)
@@ -203,7 +222,9 @@ async def get_ca() -> PlainTextResponse:
     """The CA certificate (public, not a secret), for the OVMS module and Home Assistant to trust."""
     path = ca_file()
     if path is None:
-        raise HTTPException(404, "no CA certificate here: run scripts/mqtt-ca.sh, or set WA_MQTT_TLS_CA")
+        raise HTTPException(
+            404, "no CA certificate here: run scripts/mqtt-ca.sh, or set WA_MQTT_TLS_CA"
+        )
     body = path.read_text()
     if "BEGIN CERTIFICATE" not in body or "PRIVATE KEY" in body:
         raise HTTPException(404, "that file is not a certificate")
@@ -229,7 +250,12 @@ async def put_mqtt(body: MqttIn, request: Request) -> dict[str, Any]:
                 "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
                 "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"
             ),
-            {"k": KEY, "v": json.dumps({"host": conf.host, "port": conf.port, "user": conf.user, "tls": conf.tls})},
+            {
+                "k": KEY,
+                "v": json.dumps(
+                    {"host": conf.host, "port": conf.port, "user": conf.user, "tls": conf.tls}
+                ),
+            },
         )
     return await describe(request)
 

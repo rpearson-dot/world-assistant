@@ -25,7 +25,12 @@ SITES = {"aldi": "https://www.aldi.co.uk", "lidl": "https://www.lidl.co.uk"}
 NAMES = {"aldi": "Aldi", "lidl": "Lidl"}
 HEADERS = {"User-Agent": f"WorldAssistant/{VERSION} (personal wishlist, twice a week)",
            "Accept": "application/json", "Accept-Language": "en-GB,en;q=0.9"}  # fmt: skip
-MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+MONTHS = {
+    m: i
+    for i, m in enumerate(
+        ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1
+    )
+}
 GONE = ("sold out", "no longer available", "out of stock", "unavailable", "ended")
 # words that mean the same thing in a product's name, so "kamado bbq" finds a "Kamado Ceramic Charcoal Grill"
 SAME = {"bbq": ("bbq", "barbecue", "barbeque", "grill"), "barbecue": ("bbq", "barbecue", "barbeque", "grill"),
@@ -66,13 +71,28 @@ def _texts(obj: Any, depth: int = 0) -> list[str]:
     if isinstance(obj, str):
         return [obj] if 0 < len(obj) < 120 else []
     if isinstance(obj, dict):
-        return [t for k, v in obj.items() if k.lower() in TEXT_KEYS or isinstance(v, (dict, list)) for t in _texts(v, depth + 1)]
+        return [
+            t
+            for k, v in obj.items()
+            if k.lower() in TEXT_KEYS or isinstance(v, (dict, list))
+            for t in _texts(v, depth + 1)
+        ]
     if isinstance(obj, list):
         return [t for v in obj[:12] for t in _texts(v, depth + 1)]
     return []
 
 
-TEXT_KEYS = {"text", "label", "title", "name", "value", "availability", "availabilityindicator", "message", "info"}
+TEXT_KEYS = {
+    "text",
+    "label",
+    "title",
+    "name",
+    "value",
+    "availability",
+    "availabilityindicator",
+    "message",
+    "info",
+}
 TITLE_KEYS = ("fullTitle", "name", "title", "productName")
 
 
@@ -86,14 +106,20 @@ def products_in(obj: Any, depth: int = 0) -> list[dict[str, Any]]:
         return []
     if any(isinstance(obj.get(k), str) for k in TITLE_KEYS) and "price" in obj:
         return [obj]
-    return [p for v in obj.values() if isinstance(v, (dict, list)) for p in products_in(v, depth + 1)]
+    return [
+        p for v in obj.values() if isinstance(v, (dict, list)) for p in products_in(v, depth + 1)
+    ]
 
 
 def _money(path: str | None, v: Any) -> float | None:
     if isinstance(v, bool) or v is None:
         return None
     if isinstance(v, (int, float)):
-        return round(v / 100, 2) if path and path.endswith("amount") and isinstance(v, int) else round(float(v), 2)
+        return (
+            round(v / 100, 2)
+            if path and path.endswith("amount") and isinstance(v, int)
+            else round(float(v), 2)
+        )
     m = re.search(r"(\d+(?:[.,]\d{1,2})?)", str(v).replace(",", ""))
     if not m:
         return None
@@ -111,7 +137,10 @@ def when(text: Any, today: date) -> date | None:
         except ValueError:
             return None
     day = month = None
-    if m := re.search(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", s):
+    if m := re.search(
+        r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b",
+        s,
+    ):
         day, month = int(m.group(1)), MONTHS[m.group(2)]
     elif m := re.search(r"\b(\d{1,2})[/.](\d{1,2})\b", s):
         day, month = int(m.group(1)), int(m.group(2))
@@ -136,7 +165,9 @@ def product(retailer: str, raw: dict[str, Any], today: date) -> dict[str, Any] |
         return None
     _, pid = _first(raw, "sku", "productId", "id", "erpNumber", "code", "itemId")
     _, brand = _first(raw, "brandName", "brand.name", "brand")
-    ppath, pval = _first(raw, "price.amountRelevantDisplay", "price.price", "price.amount", "price.value", "price")
+    ppath, pval = _first(
+        raw, "price.amountRelevantDisplay", "price.price", "price.amount", "price.value", "price"
+    )
     _, slug = _first(raw, "canonicalUrl", "canonicalPath", "url", "urlSlugText", "slug")
     url = None
     if isinstance(slug, str):
@@ -145,14 +176,24 @@ def product(retailer: str, raw: dict[str, Any], today: date) -> dict[str, Any] |
         elif slug.startswith("/"):
             url = SITES[retailer] + slug
         elif retailer == "aldi":
-            url = f"{SITES['aldi']}/product/{slug}-{pid}" if pid else f"{SITES['aldi']}/product/{slug}"
+            url = (
+                f"{SITES['aldi']}/product/{slug}-{pid}"
+                if pid
+                else f"{SITES['aldi']}/product/{slug}"
+            )
     texts = _texts({k: v for k, v in raw.items() if k not in TITLE_KEYS and k != "description"})
     _, d = _first(raw, "onSaleDate", "onSaleDateDisplay", "storeStartDate", "availableFrom", "startDate",
                   "stockAvailability.availabilityIndicator", "releaseDate")  # fmt: skip
     on = when(d, today) if d else None
     if on is None:
         on = next((x for x in (when(t, today) for t in texts) if x), None)
-    say = "; ".join(dict.fromkeys(t.strip() for t in texts if re.search(r"store|sale|stock|sold|avail|from|online|special|only", t, re.IGNORECASE)))[:200]
+    say = "; ".join(
+        dict.fromkeys(
+            t.strip()
+            for t in texts
+            if re.search(r"store|sale|stock|sold|avail|from|online|special|only", t, re.IGNORECASE)
+        )
+    )[:200]
     # not "notForSale": Aldi sets it on everything sold only in its shops (not online), which is most Specialbuys
     gone = any(g in say.lower() for g in GONE) or raw.get("soldOut") is True
     status = ("sold out" if gone else "coming" if on and on > today else "on sale" if on or "in store now" in say.lower()
@@ -182,7 +223,9 @@ def matches(name: str, query: str, must: list[str] | None = None) -> bool:
     asked = set(_words(query)) | set(want)
     if (have & ACCESSORY) - asked:
         return False
-    return bool(want) and all(any(s in have or (len(s) > 4 and s in text) for s in SAME.get(w, (w,))) for w in want)
+    return bool(want) and all(
+        any(s in have or (len(s) > 4 and s in text) for s in SAME.get(w, (w,))) for w in want
+    )
 
 
 # --- the two searches -------------------------------------------------------------------------------------------
@@ -192,16 +235,29 @@ async def _get(client: httpx.AsyncClient, retailer: str, url: str, params: dict[
     except httpx.HTTPError as exc:
         raise ShopError(f"{NAMES[retailer]} could not be reached ({type(exc).__name__})") from exc
     if r.status_code in (401, 403, 429):
-        raise ShopError(f"{NAMES[retailer]} refused the search (HTTP {r.status_code}): it may be blocking automated requests")
+        raise ShopError(
+            f"{NAMES[retailer]} refused the search (HTTP {r.status_code}): it may be blocking automated requests"
+        )
     if r.status_code >= 400:
         raise ShopError(f"{NAMES[retailer]} answered HTTP {r.status_code}")
     try:
         return r.json()
     except ValueError as exc:
-        raise ShopError(f"{NAMES[retailer]} did not send JSON (it may have changed its site)") from exc
+        raise ShopError(
+            f"{NAMES[retailer]} did not send JSON (it may have changed its site)"
+        ) from exc
 
 
-GENERIC = {w for v in SAME.values() for w in v} | {"set", "large", "small", "new", "the", "and", "with", "for"}
+GENERIC = {w for v in SAME.values() for w in v} | {
+    "set",
+    "large",
+    "small",
+    "new",
+    "the",
+    "and",
+    "with",
+    "for",
+}
 
 
 def search_words(query: str) -> str:

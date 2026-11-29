@@ -76,7 +76,9 @@ class Settings(BaseSettings):
     ha_location_refresh_h: int = 12  # how often each place's events are searched again
     ha_location_radius_km: float = 8.0
     ha_location_days: int = 7
-    ha_fuel_max_age_h: float = 720.0  # fuel prices up to this old are published; the dashboards show each price's age
+    ha_fuel_max_age_h: float = (
+        720.0  # fuel prices up to this old are published; the dashboards show each price's age
+    )
     ha_routes_max: int = 12  # trips (one direction each) Home Assistant may add; they are routed locally, so no provider cost
 
     # The map page. Tiles are the one thing a browser fetches from outside; point these at your own
@@ -98,7 +100,9 @@ class Settings(BaseSettings):
     kitchenowl_url: str = ""
     kitchenowl_public_url: str = ""
     ntfy_url: str = ""  # the ntfy server World Assistant posts to (docker-compose.tailscale.yml: http://ntfy:80)
-    ntfy_public_url: str = ""  # the address the phone subscribes to (https://<device>.<tailnet>:8443)
+    ntfy_public_url: str = (
+        ""  # the address the phone subscribes to (https://<device>.<tailnet>:8443)
+    )
     supermarket_url: str = ""
 
     # National Highways allows 10 calls per subscription key per minute.
@@ -112,9 +116,13 @@ class Settings(BaseSettings):
     # Live polling of closures, speed limits and signs, stored in Postgres.
     nh_poll_enabled: bool = False
     local_tz: str = "Europe/London"
-    syslog_port: int = 5514  # the host's UDP port for the network module's syslog listener (WA_SYSLOG_PORT)
+    syslog_port: int = (
+        5514  # the host's UDP port for the network module's syslog listener (WA_SYSLOG_PORT)
+    )
     bus_poll_enabled: bool = True
-    bus_live_enabled: bool = True  # GPS positions of followed buses (needs the BODS key), inside the journey window only
+    bus_live_enabled: bool = (
+        True  # GPS positions of followed buses (needs the BODS key), inside the journey window only
+    )
     ticketmaster_base_url: str = ""  # empty = https://app.ticketmaster.com/discovery/v2
     skiddle_base_url: str = ""  # empty = https://www.skiddle.com/api/v1
     pollen_base_url: str = ""  # empty = https://www.polleninformation.at/api/forecast/public
@@ -122,7 +130,9 @@ class Settings(BaseSettings):
     pollen_grid_step_deg: float = 1.0  # spacing of the nationwide pollen lattice (0.25 to 3)
     # The provider allows 40 requests a day per key. Everything draws from one budget below that.
     pollen_daily_limit: int = 36
-    pollen_grid_calls_per_run: int = 12  # the grid job runs twice a day: about every point every two days
+    pollen_grid_calls_per_run: int = (
+        12  # the grid job runs twice a day: about every point every two days
+    )
     pollen_reserve_calls: int = 6  # kept back from the grid for saved places and live look-ups
     nr_base_url: str = ""  # National Rail (Rail Data Marketplace) base URL; empty = the default
     tfl_naive_tz: str = "Europe/London"  # zone for TfL times that carry no offset
@@ -137,19 +147,27 @@ class Settings(BaseSettings):
     boundary_url: str = "https://api.os.uk/downloads/v1/products/BoundaryLine/downloads?area=GB&format=GeoPackage&redirect"
     usrn_poll_enabled: bool = False  # large (a million and more streets), so opt in
     usrn_url: str = "https://api.os.uk/downloads/v1/products/OpenUSRN/downloads?area=GB&format=GeoPackage&redirect"
-    events_sync_enabled: bool = True  # copies what's on near your places every six hours; needs an events key
+    events_sync_enabled: bool = (
+        True  # copies what's on near your places every six hours; needs an events key
+    )
     events_sync_days: int = 14
     events_sync_places: int = 20  # was 5: places past the fifth (by name) had no events at all
-    events_sync_pages: int = 3  # pages of 100 per place and source; a 10 km circle in London fills one in a day
+    events_sync_pages: int = (
+        3  # pages of 100 per place and source; a 10 km circle in London fills one in a day
+    )
     events_sync_radius_km: float = 10.0
     codepoint_url: str = "https://api.os.uk/downloads/v1/products/CodePointOpen/downloads?area=GB&format=CSV&redirect"
     tflroads_poll_enabled: bool = False  # the compose file turns it on; CI and tests leave it off
-    tfl_stations_poll_enabled: bool = False  # TfL stations' layout, facilities and lift closures; compose turns it on
+    tfl_stations_poll_enabled: bool = (
+        False  # TfL stations' layout, facilities and lift closures; compose turns it on
+    )
     # UK Power Networks (London, South East, East): power cuts, street works. Reads nothing unless
     # a saved place is on their network. The compose file turns it on.
     ukpn_poll_enabled: bool = False
     ukpn_fault_interval_min: int = 60  # how often power cuts are read normally
-    ukpn_fault_alert_interval_min: int = 15  # while a cut affects home (the job runs every 15 minutes and decides)
+    ukpn_fault_alert_interval_min: int = (
+        15  # while a cut affects home (the job runs every 15 minutes and decides)
+    )
     # GRIDSERVE's EV chargers (their open data API, needs a key): sites, chargers and whether each works, prices.
     # The compose file turns it on; it reads nothing without the key.
     gridserve_poll_enabled: bool = False
@@ -157,8 +175,12 @@ class Settings(BaseSettings):
     # Bus disruptions published to BODS (SIRI-SX) by 12 or so authorities, none of them London or the Midlands
     # yet: off unless you live where they publish (python -m app.modules.bods.sources.bods.disruptions_probe shows it).
     bus_disruptions_poll_enabled: bool = False
-    bus_disruptions_km: float = 25.0  # kept when a stop or place it names is this close to a saved place
-    bus_disruptions_stale_days: int = 90  # an open-ended one that started longer ago than this is dropped
+    bus_disruptions_km: float = (
+        25.0  # kept when a stop or place it names is this close to a saved place
+    )
+    bus_disruptions_stale_days: int = (
+        90  # an open-ended one that started longer ago than this is dropped
+    )
     # Tradeinn's shops the Outdoors list searches (trekkinn, bikeinn, snowinn, runnerinn, waveinn...); empty: none
     outdoors_tradeinn_shops: str = "trekkinn,bikeinn"
     # Sigma Sports: searched for items without a link (False: only its pasted product links are read). Its search
@@ -176,11 +198,15 @@ class Settings(BaseSettings):
     # Which bank holidays count (GOV.UK's feed): england-and-wales, scotland or northern-ireland
     bank_holiday_division: str = "england-and-wales"
     energy_poll_enabled: bool = False  # the compose file turns it on; CI and tests leave it off
-    octopus_account: str = ""  # e.g. A-1234ABCD; with the octopus_api_key secret this finds the tariff
+    octopus_account: str = (
+        ""  # e.g. A-1234ABCD; with the octopus_api_key secret this finds the tariff
+    )
     octopus_tariff: str = ""  # optional override, e.g. E-1R-COSY-22-12-08-A; needs no key
     flood_poll_enabled: bool = False  # the compose file turns it on; CI and tests leave it off
     naptan_poll_enabled: bool = False  # the compose file turns it on; CI and tests leave it off
-    rail_codes_url: str = "https://raw.githubusercontent.com/davwheat/uk-railway-stations/main/stations.csv"
+    rail_codes_url: str = (
+        "https://raw.githubusercontent.com/davwheat/uk-railway-stations/main/stations.csv"
+    )
     naptan_url: str = "https://naptan.api.dft.gov.uk/v1/access-nodes?dataFormat=csv"
     fuel_price_interval_min: int = 30
     nh_live_interval_min: int = 10

@@ -258,10 +258,99 @@ async def outlook_job(ctx: dict[str, Any]) -> Any:
     return await tracked(ctx["engine"], "planner_outlook", run)
 
 
+def cop_from_days(
+    rows: list[tuple[float | None, float | None]], minimum_in: float = 3.0
+) -> float | None:
+    """Heat made per unit of electricity over a number of days, from each day's (electricity in, heat out) counters.
+    None until enough electricity has been used for the ratio to mean anything. Pure."""
+    kin = sum(r[0] or 0.0 for r in rows)
+    kout = sum(r[1] or 0.0 for r in rows)
+    return round(kout / kin, 2) if kin >= minimum_in and kout > 0 else None
+
+
+def round_trip(charged_kwh: float, discharged_kwh: float, minimum: float = 20.0) -> float | None:
+    """The share of what went into the battery that came back out. Counted over weeks the battery's level at the two
+    ends matters little; below `minimum` kWh charged, or a ratio no battery has, it says nothing. Pure."""
+    if charged_kwh < minimum:
+        return None
+    r = discharged_kwh / charged_kwh
+    return round(r, 2) if 0.6 <= r <= 1.0 else None
+
+
+async def measured(engine: Any) -> dict[str, Any]:
+    """What the house's own records say about efficiency and use, each None when there is not enough to say."""
+    out: dict[str, Any] = {"hot_water_cop": None, "heating_cop": None, "battery_round_trip": None, "typical_load_kw": None,
+                           "heat_pump_kw": None, "car_kw": None}  # fmt: skip
+    tz = get_settings().local_tz
+    try:
+        async with engine.connect() as conn:
+            days = (
+                await conn.execute(
+                    text(
+                        "SELECT max(water_in_kwh), max(water_out_kwh), max(heating_in_kwh), max(heating_out_kwh) FROM ecodan_reading "
+                        "WHERE at > now() - interval '14 days' GROUP BY device, date_trunc('day', at)"
+                    )
+                )
+            ).all()
+            out["hot_water_cop"] = cop_from_days([(r[0], r[1]) for r in days])
+            out["heating_cop"] = cop_from_days([(r[2], r[3]) for r in days])
+            recent = (
+                await conn.execute(
+                    text(
+                        "SELECT at, COALESCE(water_in_kwh, 0) + COALESCE(heating_in_kwh, 0) FROM ecodan_reading "
+                        "WHERE at > now() - interval '40 minutes' ORDER BY at DESC LIMIT 6"
+                    )
+                )
+            ).all()
+            if len(recent) >= 2:
+                hours = (recent[0][0] - recent[-1][0]).total_seconds() / 3600
+                used = float(recent[0][1]) - float(recent[-1][1])
+                if hours >= 0.1 and used >= 0:
+                    out["heat_pump_kw"] = round(used / hours, 2)
+            bat = (
+                await conn.execute(
+                    text(
+                        "SELECT key, sum(kwh) FROM energy_hour WHERE key IN ('battery_charge', 'battery_discharge') "
+                        "AND hour > now() - interval '30 days' GROUP BY key"
+                    )
+                )
+            ).all()
+            got = {k: float(v or 0) for k, v in bat}
+            out["battery_round_trip"] = round_trip(
+                got.get("battery_charge", 0.0), got.get("battery_discharge", 0.0)
+            )
+            load = (
+                await conn.execute(
+                    text(
+                        "SELECT EXTRACT(hour FROM hour AT TIME ZONE :tz)::int, avg(kwh) FROM energy_hour WHERE key = 'load' "
+                        "AND hour > now() - interval '14 days' GROUP BY 1"
+                    ),
+                    {"tz": tz},
+                )
+            ).all()
+            if len(load) >= 12:
+                by = {int(h): float(v) for h, v in load}
+                out["typical_load_kw"] = [round(by.get(h, 0.0), 2) for h in range(24)]
+            ch = (
+                await conn.execute(
+                    text(
+                        "SELECT status, meter FROM ocpp_charger WHERE connected ORDER BY id LIMIT 1"
+                    )
+                )
+            ).first()
+            if ch and str(ch[0] or "").lower() == "charging":
+                m = json.loads(ch[1]) if isinstance(ch[1], str) else (ch[1] or {})
+                if m.get("power_w") is not None:
+                    out["car_kw"] = round(float(m["power_w"]) / 1000, 2)
+    except Exception:
+        log.debug("measured", exc_info=True)
+    return out
+
+
 @router.get("/live")
 async def live(request: Request) -> dict[str, Any]:
-    """What is happening now, for the flow picture: the inverter's power flows, the stores and the efficiencies (the
-    battery's and the car's are assumptions, shown as such; the heat pump's is the one set on the Air conditioning page)."""
+    """What is happening now, for the flow picture: the inverter's power flows, the stores, the car's and heat pump's
+    power, and the efficiencies (measured where the records allow, otherwise typical figures, listed as assumed)."""
     from app.modules import registry
 
     engine = request.app.state.engine
@@ -273,13 +362,22 @@ async def live(request: Request) -> dict[str, Any]:
         except Exception:
             log.debug("inverter.now", exc_info=True)
     out = await compute(engine, request.app.state.redis)
+    m = await measured(engine)
+    eff = {"battery": m["battery_round_trip"] or 0.92, "car": 0.89, "assumed": []}
+    if m["battery_round_trip"] is None:
+        eff["assumed"].append("battery")
+    eff["assumed"].append("car")  # no meter at the car's battery to compare with the charger's
+    now = out["now"]
+    if m["hot_water_cop"]:
+        now["hot_water_cop"], now["hot_water_cop_measured"] = m["hot_water_cop"], True
     return {
         "inverter": inv
         and {k: inv.get(k) for k in ("pv_w", "grid_w", "battery_w", "load_w", "soc", "age_min")},
-        "now": out["now"],
+        "now": now,
         "days": out["days"],
         "idle": out["idle"],
-        "efficiency": {"battery": 0.92, "car": 0.89, "assumed": ["battery", "car"]},
+        "efficiency": eff,
+        "measured": m,
         "computed_at": out["computed_at"],
     }
 

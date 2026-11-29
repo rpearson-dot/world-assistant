@@ -32,7 +32,10 @@ async def run(engine: Any, vehicle: str, command: str, *, timeout: float = 20.0)
     async with engine.connect() as conn:
         base = await store.prefix(conn, vehicle)
     if not base:
-        return {"ok": False, "error": "no topic prefix known for this car yet — wait until it has reported once"}
+        return {
+            "ok": False,
+            "error": "no topic prefix known for this car yet — wait until it has reported once",
+        }
     conf, _ = await load(engine)
     if not conf.active:
         return {"ok": False, "error": "no MQTT broker is set (Settings → Home Assistant)"}
@@ -47,17 +50,28 @@ async def run(engine: Any, vehicle: str, command: str, *, timeout: float = 20.0)
                 parts: list[str] = []
                 async for msg in c.messages:
                     payload = msg.payload
-                    parts.append(payload.decode(errors="replace") if isinstance(payload, (bytes, bytearray)) else str(payload))
+                    parts.append(
+                        payload.decode(errors="replace")
+                        if isinstance(payload, (bytes, bytearray))
+                        else str(payload)
+                    )
                     # the short confirmations we send fit one message; wait briefly for any continuation, then stop
                     with contextlib.suppress(TimeoutError):
                         async with asyncio.timeout(1.5):
                             async for more in c.messages:
                                 mp = more.payload
-                                parts.append(mp.decode(errors="replace") if isinstance(mp, (bytes, bytearray)) else str(mp))
+                                parts.append(
+                                    mp.decode(errors="replace")
+                                    if isinstance(mp, (bytes, bytearray))
+                                    else str(mp)
+                                )
                     break
         return {"ok": True, "response": "".join(parts).strip()}
     except TimeoutError:
-        return {"ok": False, "error": "the car did not answer — it may be asleep (turning on the A/C wakes the CAN bus)"}
+        return {
+            "ok": False,
+            "error": "the car did not answer — it may be asleep (turning on the A/C wakes the CAN bus)",
+        }
     except (aiomqtt.MqttError, OSError) as exc:
         return {"ok": False, "error": explain(exc, conf)}
     except Exception as exc:  # noqa: BLE001 - surfaced to the page

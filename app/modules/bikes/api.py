@@ -53,8 +53,15 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/bikes", tags=["bikes"], dependencies=[Depends(require_token)])
 TZ = ZoneInfo("Europe/London")
 BIKE_KG = 10.0  # a bike's weight when none is given (for tyre pressures)
-SETTINGS = {"to_outdoors": "auto", "wet_factor": W.WET_FACTOR, "trainer_has_cassette": True,
-            "surface_factors": dict(W.SURFACE_FACTORS), "min_spares": {}, "routes_years": 5, "routes_more_than": 5}
+SETTINGS = {
+    "to_outdoors": "auto",
+    "wet_factor": W.WET_FACTOR,
+    "trainer_has_cassette": True,
+    "surface_factors": dict(W.SURFACE_FACTORS),
+    "min_spares": {},
+    "routes_years": 5,
+    "routes_more_than": 5,
+}
 
 
 def _slug(s: str) -> str:
@@ -102,7 +109,14 @@ def describe(p: dict[str, Any]) -> str:
         if v is True:  # a yes/no detail: its name ("Tubeless"), not "True"
             bits.append(dict(D.SPECS[p["kind"]]).get(key, key).split(" (")[0])
             continue
-        unit = {"teeth": "t", "diameter_mm": " mm", "width_mm": " mm", "travel_mm": " mm", "ml": " ml", "speeds": "-speed"}.get(key, "")
+        unit = {
+            "teeth": "t",
+            "diameter_mm": " mm",
+            "width_mm": " mm",
+            "travel_mm": " mm",
+            "ml": " ml",
+            "speeds": "-speed",
+        }.get(key, "")
         bits.append(f"{v}{unit}" if unit else str(v))
     return " ".join(bits)
 
@@ -143,7 +157,12 @@ class RiderIn(BaseModel):
 @router.get("/riders")
 async def riders(request: Request) -> dict[str, Any]:
     async with request.app.state.engine.connect() as c:
-        rows = [_out(_row(r)) for r in await c.execute(text("SELECT id, name, weight_kg FROM bike_rider ORDER BY created"))]
+        rows = [
+            _out(_row(r))
+            for r in await c.execute(
+                text("SELECT id, name, weight_kg FROM bike_rider ORDER BY created")
+            )
+        ]
     return {"riders": rows}
 
 
@@ -165,10 +184,18 @@ class SettingsIn(BaseModel):
     wet_factor: float | None = Field(None, ge=1, le=3)
     trainer_has_cassette: bool | None = None
     weight_kg: float | None = Field(None, gt=20, lt=250)
-    surface_factors: dict[Literal["gravel", "mtb"], float] | None = Field(None, description="each 1 to 3")
-    min_spares: dict[str, int] | None = Field(None, description="kind: how many to keep on the shelf (0 for none)")
-    routes_years: float | None = Field(None, ge=0.5, le=20, description="rides from the last this many years make routes")
-    routes_more_than: int | None = Field(None, ge=1, le=100, description="a route is offered once ridden more than this")
+    surface_factors: dict[Literal["gravel", "mtb"], float] | None = Field(
+        None, description="each 1 to 3"
+    )
+    min_spares: dict[str, int] | None = Field(
+        None, description="kind: how many to keep on the shelf (0 for none)"
+    )
+    routes_years: float | None = Field(
+        None, ge=0.5, le=20, description="rides from the last this many years make routes"
+    )
+    routes_more_than: int | None = Field(
+        None, ge=1, le=100, description="a route is offered once ridden more than this"
+    )
 
 
 @router.get("/settings")
@@ -178,15 +205,22 @@ async def get_settings_(request: Request, rider: str = Query(...)) -> dict[str, 
 
 
 @router.put("/settings")
-async def put_settings(request: Request, body: SettingsIn, rider: str = Query(...)) -> dict[str, Any]:
+async def put_settings(
+    request: Request, body: SettingsIn, rider: str = Query(...)
+) -> dict[str, Any]:
     r = await _rider(request.app.state.engine, rider)
     if body.surface_factors and not all(1 <= v <= 3 for v in body.surface_factors.values()):
         raise HTTPException(422, "Each surface factor is from 1 to 3")
-    if body.min_spares and not all(k in D.KINDS and 0 <= n <= 50 for k, n in body.min_spares.items()):
+    if body.min_spares and not all(
+        k in D.KINDS and 0 <= n <= 50 for k, n in body.min_spares.items()
+    ):
         raise HTTPException(422, "min_spares: a kind of part and how many (0 to 50)")
     if body.min_spares is not None:
         body.min_spares = {k: n for k, n in body.min_spares.items() if n}
-    st = {**(r["settings"] or {}), **{k: v for k, v in body.model_dump().items() if v is not None and k != "weight_kg"}}
+    st = {
+        **(r["settings"] or {}),
+        **{k: v for k, v in body.model_dump().items() if v is not None and k != "weight_kg"},
+    }
     async with request.app.state.engine.begin() as c:
         await c.execute(text("UPDATE bike_rider SET settings = CAST(:s AS jsonb), weight_kg = COALESCE(:w, weight_kg) WHERE id = :r"),
                         {"s": json.dumps(st), "w": body.weight_kg, "r": rider})  # fmt: skip
@@ -205,13 +239,27 @@ async def _routes(engine: AsyncEngine, rider: str) -> list[dict[str, Any]]:
             "AND NOT indoor AND started > now() - make_interval(days => :d)"),
             {"r": rider, "d": round(365.25 * float(st["routes_years"]))})).mappings().all()]  # fmt: skip
         try:
-            watched = [(x[0], x[1]) for x in await c.execute(text("SELECT id, centreline FROM nh_corridor WHERE source = 'rides' AND enabled"))]
+            watched = [
+                (x[0], x[1])
+                for x in await c.execute(
+                    text(
+                        "SELECT id, centreline FROM nh_corridor WHERE source = 'rides' AND enabled"
+                    )
+                )
+            ]
         except Exception:  # noqa: BLE001 - no corridors kept (the National Highways module is off)
             watched = []
     out = RR.common(rows, datetime.now(UTC), float(st["routes_years"]), int(st["routes_more_than"]))
     for g in out:
         shape = RR.resample(g["route"])
-        g["watched"] = next((cid for cid, line in watched if len(line or []) > 1 and RR.same(shape, RR.resample(line))), None)
+        g["watched"] = next(
+            (
+                cid
+                for cid, line in watched
+                if len(line or []) > 1 and RR.same(shape, RR.resample(line))
+            ),
+            None,
+        )
     return out
 
 
@@ -231,14 +279,22 @@ async def watch_route(request: Request, route_id: str, rider: str = Query(...)) 
     from app.corridor import Corridor
     from app.modules import registry
 
-    g = next((x for x in await _routes(request.app.state.engine, rider) if x["id"] == route_id), None)
+    g = next(
+        (x for x in await _routes(request.app.state.engine, rider) if x["id"] == route_id), None
+    )
     if g is None:
         raise HTTPException(404, "no such route (the routes change as you ride: reload them)")
     save, rematch = registry.provider("corridors.save"), registry.provider("corridors.rematch")
     if save is None:
-        raise HTTPException(409, "road events are kept by the National Highways module: turn it on to watch a route")
+        raise HTTPException(
+            409, "road events are kept by the National Highways module: turn it on to watch a route"
+        )
     cid = g["watched"] or f"ride-{route_id}"
-    await save(request.app.state.engine, Corridor(cid, f"Ride: {g['name']}", tuple((p[0], p[1]) for p in g["route"]), 150.0), source="rides")
+    await save(
+        request.app.state.engine,
+        Corridor(cid, f"Ride: {g['name']}", tuple((p[0], p[1]) for p in g["route"]), 150.0),
+        source="rides",
+    )
     if rematch:
         await rematch(request.app.state.engine)
     return {"corridor": cid, "name": g["name"]}
@@ -246,11 +302,15 @@ async def watch_route(request: Request, route_id: str, rider: str = Query(...)) 
 
 @router.delete("/routes/{route_id}/watch", status_code=204)
 async def unwatch_route(request: Request, route_id: str, rider: str = Query(...)) -> None:
-    g = next((x for x in await _routes(request.app.state.engine, rider) if x["id"] == route_id), None)
+    g = next(
+        (x for x in await _routes(request.app.state.engine, rider) if x["id"] == route_id), None
+    )
     if g is None or not g["watched"]:
         raise HTTPException(404, "that route is not watched")
     async with request.app.state.engine.begin() as c:
-        await c.execute(text("DELETE FROM nh_corridor WHERE id = :i AND source = 'rides'"), {"i": g["watched"]})
+        await c.execute(
+            text("DELETE FROM nh_corridor WHERE id = :i AND source = 'rides'"), {"i": g["watched"]}
+        )
 
 
 # --- bikes, sets and parts -------------------------------------------------------------------------------------------
@@ -259,17 +319,30 @@ class BikeIn(BaseModel):
     label: str = Field(min_length=1, max_length=60)
     type: str = "road"
     ebike: bool = False
-    config: dict[str, Any] = Field(default_factory=dict, description="answers that differ from the type's defaults")
-    fitted_at: date | None = Field(None, description="when its current parts were fitted (default today)")
+    config: dict[str, Any] = Field(
+        default_factory=dict, description="answers that differ from the type's defaults"
+    )
+    fitted_at: date | None = Field(
+        None, description="when its current parts were fitted (default today)"
+    )
     weight_kg: float | None = Field(None, gt=3, lt=80)
 
 
-async def _fit(c: Any, item: str, item_id: int, at: datetime, bike_id: int | None = None, set_id: int | None = None) -> None:
+async def _fit(
+    c: Any,
+    item: str,
+    item_id: int,
+    at: datetime,
+    bike_id: int | None = None,
+    set_id: int | None = None,
+) -> None:
     await c.execute(text("INSERT INTO bike_fit (item, item_id, bike_id, set_id, at) VALUES (:i, :n, :b, :s, :t)"),
                     {"i": item, "n": item_id, "b": bike_id, "s": set_id, "t": at})  # fmt: skip
 
 
-async def _check_place(c: Any, part: dict[str, Any], bike_id: int | None, set_id: int | None) -> None:
+async def _check_place(
+    c: Any, part: dict[str, Any], bike_id: int | None, set_id: int | None
+) -> None:
     """Refuse (422) a part going where it cannot: a cassette on a front wheel, a chain on a wheel, a rotor on a
     rim-brake wheel, a second tyre on a wheel (app/modules/bikes/placement.py)."""
     from app.modules.bikes import placement as P
@@ -279,19 +352,29 @@ async def _check_place(c: Any, part: dict[str, Any], bike_id: int | None, set_id
     now = _now()
     bike = wheel = wheel_bike = None
     if bike_id is not None:
-        r = (await c.execute(text("SELECT id, label, config FROM bike WHERE id = :b"), {"b": bike_id})).first()
+        r = (
+            await c.execute(
+                text("SELECT id, label, config FROM bike WHERE id = :b"), {"b": bike_id}
+            )
+        ).first()
         if not r:
             raise HTTPException(404, "No such bike")
         bike = _row(r)
     if set_id is not None:
-        r = (await c.execute(text("SELECT id, label, kind, position FROM bike_set WHERE id = :s"), {"s": set_id})).first()
+        r = (
+            await c.execute(
+                text("SELECT id, label, kind, position FROM bike_set WHERE id = :s"), {"s": set_id}
+            )
+        ).first()
         if not r:
             raise HTTPException(404, "No such wheel or set")
         wheel = _row(r)
         on = (await c.execute(text("SELECT bike_id FROM bike_fit WHERE item = 'set' AND item_id = :s AND at <= :t "
                                    "ORDER BY at DESC, id DESC LIMIT 1"), {"s": set_id, "t": now})).scalar()  # fmt: skip
         if on is not None:
-            r = (await c.execute(text("SELECT id, label, config FROM bike WHERE id = :b"), {"b": on})).first()
+            r = (
+                await c.execute(text("SELECT id, label, config FROM bike WHERE id = :b"), {"b": on})
+            ).first()
             wheel_bike = _row(r) if r else None
     # what is fitted there now (each part's latest fit), other than this part
     here = [_row(r) for r in await c.execute(text(
@@ -299,7 +382,9 @@ async def _check_place(c: Any, part: dict[str, Any], bike_id: int | None, set_id
         "f.item = 'part' AND f.item_id = p.id AND f.at <= :t ORDER BY at DESC, id DESC LIMIT 1) f ON true "
         "WHERE p.status IN ('fitted', 'kit') AND " + ("f.set_id = :w" if set_id is not None else "f.bike_id = :w AND f.set_id IS NULL")),
         {"t": now, "w": set_id if set_id is not None else bike_id})]  # fmt: skip
-    why = P.problems(part, bike=bike if set_id is None else None, wheel=wheel, wheel_bike=wheel_bike, there=here)
+    why = P.problems(
+        part, bike=bike if set_id is None else None, wheel=wheel, wheel_bike=wheel_bike, there=here
+    )
     if why:
         raise HTTPException(422, "; ".join(why))
 
@@ -333,7 +418,11 @@ def _check(cfg: dict[str, Any]) -> None:
             raise HTTPException(422, f"{k} must be one of {', '.join(PAINTS)}")
     for k, (lo, hi, what) in D.NUMBERS.items():
         v = cfg.get(k)
-        if v is not None and v != "" and (not isinstance(v, int | float) or isinstance(v, bool) or not lo <= v <= hi):
+        if (
+            v is not None
+            and v != ""
+            and (not isinstance(v, int | float) or isinstance(v, bool) or not lo <= v <= hi)
+        ):
             raise HTTPException(422, f"{what}: a number from {lo} to {hi}")
     if cfg.get("groupset") and cfg["groupset"] not in GS.GROUPSETS:
         raise HTTPException(422, "No such groupset")
@@ -350,13 +439,23 @@ async def add_bike(request: Request, body: BikeIn) -> dict[str, Any]:
     engine = request.app.state.engine
     await _rider(engine, body.rider)
     try:
-        cfg = {**D.defaults_for(body.type, body.ebike), **body.config, "type": body.type, "ebike": body.ebike}
+        cfg = {
+            **D.defaults_for(body.type, body.ebike),
+            **body.config,
+            "type": body.type,
+            "ebike": body.ebike,
+        }
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     _check(cfg)
     at = datetime.combine(body.fitted_at, datetime.min.time(), TZ) if body.fitted_at else _now()
     async with engine.begin() as c:
-        if (await c.execute(text("SELECT 1 FROM bike WHERE rider_id = :r AND label = :l"), {"r": body.rider, "l": body.label})).first():
+        if (
+            await c.execute(
+                text("SELECT 1 FROM bike WHERE rider_id = :r AND label = :l"),
+                {"r": body.rider, "l": body.label},
+            )
+        ).first():
             raise HTTPException(409, f"You already have a bike called {body.label!r}")
         bid = (await c.execute(text("INSERT INTO bike (rider_id, label, config, weight_kg) VALUES (:r, :l, CAST(:c AS jsonb), :w) "
                                     "RETURNING id"), {"r": body.rider, "l": body.label, "c": json.dumps(cfg), "w": body.weight_kg})).scalar_one()  # fmt: skip
@@ -378,14 +477,21 @@ async def add_bike(request: Request, body: BikeIn) -> dict[str, Any]:
 
 async def _free_label(c: Any, rider: str, table: str, want: str) -> str:
     label, n = want, 2
-    while (await c.execute(text(f"SELECT 1 FROM {table} WHERE rider_id = :r AND label = :l"), {"r": rider, "l": label})).first():
+    while (
+        await c.execute(
+            text(f"SELECT 1 FROM {table} WHERE rider_id = :r AND label = :l"),
+            {"r": rider, "l": label},
+        )
+    ).first():
         label, n = f"{want} {n}", n + 1
     return label
 
 
 class BikePatch(BaseModel):
     label: str | None = Field(None, min_length=1, max_length=60)
-    config: dict[str, Any] | None = Field(None, description="changed answers: parts are added or retired to match")
+    config: dict[str, Any] | None = Field(
+        None, description="changed answers: parts are added or retired to match"
+    )
     weight_kg: float | None = Field(None, gt=3, lt=80)
     records: dict[str, Any] | None = None
     photo_url: str | None = Field(None, max_length=500)
@@ -403,12 +509,22 @@ async def change_bike(request: Request, bike_id: int, body: BikePatch) -> dict[s
         if not b:
             raise HTTPException(404, "No such bike")
         b = _row(b)
-        sets_ = {"label": body.label, "weight_kg": body.weight_kg, "photo_url": body.photo_url, "garmin_gear": body.garmin_gear}
+        sets_ = {
+            "label": body.label,
+            "weight_kg": body.weight_kg,
+            "photo_url": body.photo_url,
+            "garmin_gear": body.garmin_gear,
+        }
         for k, v in sets_.items():
             if v is not None:
-                await c.execute(text(f"UPDATE bike SET {k} = :v WHERE id = :b"), {"v": v, "b": bike_id})
+                await c.execute(
+                    text(f"UPDATE bike SET {k} = :v WHERE id = :b"), {"v": v, "b": bike_id}
+                )
         if body.records is not None:
-            await c.execute(text("UPDATE bike SET records = CAST(:v AS jsonb) WHERE id = :b"), {"v": json.dumps(body.records), "b": bike_id})
+            await c.execute(
+                text("UPDATE bike SET records = CAST(:v AS jsonb) WHERE id = :b"),
+                {"v": json.dumps(body.records), "b": bike_id},
+            )
         if body.retired is not None:
             await c.execute(text("UPDATE bike SET retired_at = CASE WHEN :r THEN now() ELSE NULL END WHERE id = :b"),
                             {"r": body.retired, "b": bike_id})  # fmt: skip
@@ -416,7 +532,10 @@ async def change_bike(request: Request, bike_id: int, body: BikePatch) -> dict[s
         if body.config:
             cfg = {**b["config"], **body.config}
             _check(cfg)
-            await c.execute(text("UPDATE bike SET config = CAST(:c AS jsonb) WHERE id = :b"), {"c": json.dumps(cfg), "b": bike_id})
+            await c.execute(
+                text("UPDATE bike SET config = CAST(:c AS jsonb) WHERE id = :b"),
+                {"c": json.dumps(cfg), "b": bike_id},
+            )
             changes = await _reconcile(c, b, cfg)
             await _fluids(c, b, cfg)
     return {"id": bike_id, **changes}
@@ -430,17 +549,27 @@ async def delete_bike(request: Request, bike_id: int) -> dict[str, Any]:
         b = (await c.execute(text("SELECT * FROM bike WHERE id = :b"), {"b": bike_id})).first()
         if not b:
             raise HTTPException(404, "No such bike")
-        if (await c.execute(text("SELECT count(*) FROM bike_ride WHERE bike_id = :b"), {"b": bike_id})).scalar():
-            raise HTTPException(409, "This bike has rides: retire it instead, which keeps its history")
+        if (
+            await c.execute(
+                text("SELECT count(*) FROM bike_ride WHERE bike_id = :b"), {"b": bike_id}
+            )
+        ).scalar():
+            raise HTTPException(
+                409, "This bike has rides: retire it instead, which keeps its history"
+            )
         sets_ = [r.id for r in await c.execute(text(
             "SELECT s.id FROM bike_set s JOIN LATERAL (SELECT bike_id FROM bike_fit f WHERE f.item = 'set' AND f.item_id = s.id "
             "ORDER BY at DESC, id DESC LIMIT 1) f ON true WHERE f.bike_id = :b"), {"b": bike_id})]  # fmt: skip
         parts = [p["id"] for p in await _parts_on(c, bike_id, b.rider_id)]
         for pid in parts:
-            await c.execute(text("DELETE FROM bike_fit WHERE item = 'part' AND item_id = :p"), {"p": pid})
+            await c.execute(
+                text("DELETE FROM bike_fit WHERE item = 'part' AND item_id = :p"), {"p": pid}
+            )
             await c.execute(text("DELETE FROM bike_part WHERE id = :p"), {"p": pid})
         for sid in sets_:
-            await c.execute(text("DELETE FROM bike_fit WHERE item = 'set' AND item_id = :s"), {"s": sid})
+            await c.execute(
+                text("DELETE FROM bike_fit WHERE item = 'set' AND item_id = :s"), {"s": sid}
+            )
             await c.execute(text("DELETE FROM bike_set WHERE id = :s"), {"s": sid})
         await c.execute(text("DELETE FROM bike WHERE id = :b"), {"b": bike_id})
     return {"id": bike_id, "deleted": True, "parts": len(parts), "sets": len(sets_)}
@@ -452,14 +581,21 @@ async def _fluids(c: Any, b: dict[str, Any], cfg: dict[str, Any]) -> None:
         want = cfg.get(f"{p['position']}_fluid") if p["kind"] == "brake_fluid" else None
         if want and want != (b["config"] or {}).get(f"{p['position']}_fluid"):
             d = {**(p["details"] or {}), "fluid": "DOT 5.1" if want == "dot" else "mineral"}
-            await c.execute(text("UPDATE bike_part SET details = CAST(:d AS jsonb) WHERE id = :p"), {"d": json.dumps(d), "p": p["id"]})
+            await c.execute(
+                text("UPDATE bike_part SET details = CAST(:d AS jsonb) WHERE id = :p"),
+                {"d": json.dumps(d), "p": p["id"]},
+            )
 
 
 async def _reconcile(c: Any, b: dict[str, Any], cfg: dict[str, Any]) -> dict[str, list[str]]:
     """Add the parts the new answers give that the bike lacks; retire those it has that they no longer give."""
     now = _now()
     gone = set(cfg.get("removed") or [])  # parts taken off for good: not added back
-    want = [(p.kind, p.position, p.on, p.details) for p in D.planned_parts(cfg) if f"{p.kind}@{p.position or ''}" not in gone]
+    want = [
+        (p.kind, p.position, p.on, p.details)
+        for p in D.planned_parts(cfg)
+        if f"{p.kind}@{p.position or ''}" not in gone
+    ]
     have = await _parts_on(c, b["id"], b["rider_id"])
     wheels = {r.position: r.id for r in await c.execute(text(
         "SELECT s.id, s.position FROM bike_set s JOIN LATERAL (SELECT bike_id FROM bike_fit f WHERE f.item = 'set' AND "
@@ -474,17 +610,35 @@ async def _reconcile(c: Any, b: dict[str, Any], cfg: dict[str, Any]) -> dict[str
         if on != "bike" and on not in wheels:
             continue
         pid = await _new_part(c, b["rider_id"], kind, pos, details, now)
-        await _fit(c, "part", pid, now, **({"bike_id": b["id"]} if on == "bike" else {"set_id": wheels[on]}))
+        await _fit(
+            c,
+            "part",
+            pid,
+            now,
+            **({"bike_id": b["id"]} if on == "bike" else {"set_id": wheels[on]}),
+        )
         added.append(name_of({"kind": kind, "position": pos}))
-    for h in remaining:  # only kinds the answers give: a part of another kind you added yourself stays
+    for (
+        h
+    ) in remaining:  # only kinds the answers give: a part of another kind you added yourself stays
         if h["kind"] in _ANY_DEFAULT:
-            logged = (await c.execute(text("SELECT count(*) FROM bike_service WHERE part_id = :p"), {"p": h["id"]})).scalar_one()
+            logged = (
+                await c.execute(
+                    text("SELECT count(*) FROM bike_service WHERE part_id = :p"), {"p": h["id"]}
+                )
+            ).scalar_one()
             if not logged and h.get("price") is None and not h.get("brand") and not h.get("model"):
                 # never anything but a default (the bike never had it): gone, not kept as history
-                await c.execute(text("DELETE FROM bike_fit WHERE item = 'part' AND item_id = :p"), {"p": h["id"]})
+                await c.execute(
+                    text("DELETE FROM bike_fit WHERE item = 'part' AND item_id = :p"),
+                    {"p": h["id"]},
+                )
                 await c.execute(text("DELETE FROM bike_part WHERE id = :p"), {"p": h["id"]})
             else:
-                await c.execute(text("UPDATE bike_part SET status = 'retired', retired_at = :t WHERE id = :p"), {"t": now, "p": h["id"]})
+                await c.execute(
+                    text("UPDATE bike_part SET status = 'retired', retired_at = :t WHERE id = :p"),
+                    {"t": now, "p": h["id"]},
+                )
                 await _fit(c, "part", h["id"], now)
             retired.append(name_of(h))
     return {"added": added, "retired": retired}
@@ -500,7 +654,12 @@ _ANY_DEFAULT = {p.kind for t in D.BIKE_TYPES for cfg in (
 
 async def _parts_on(c: Any, bike_id: int, rider: str) -> list[dict[str, Any]]:
     """The fitted parts on a bike now: directly, or on a set fitted to it."""
-    rows = [_row(r) for r in await c.execute(text("SELECT * FROM bike_part WHERE rider_id = :r AND status = 'fitted'"), {"r": rider})]
+    rows = [
+        _row(r)
+        for r in await c.execute(
+            text("SELECT * FROM bike_part WHERE rider_id = :r AND status = 'fitted'"), {"r": rider}
+        )
+    ]
     fits = [_row(r) for r in await c.execute(text("SELECT f.* FROM bike_fit f JOIN bike_part p ON f.item = 'part' AND f.item_id = p.id "
                                                   "WHERE p.rider_id = :r UNION ALL SELECT f.* FROM bike_fit f JOIN bike_set s ON "
                                                   "f.item = 'set' AND f.item_id = s.id WHERE s.rider_id = :r"), {"r": rider})]  # fmt: skip
@@ -514,14 +673,25 @@ class SetIn(BaseModel):
     label: str = Field(min_length=1, max_length=60)
     kind: Literal["wheel", "group"] = "group"
     position: Literal["front", "rear"] | None = None
-    group: str | None = Field(None, max_length=60, description="wheels sharing a group label swap together")
-    bike_id: int | None = Field(None, description="fitted to this bike now (a wheel takes the one it replaces off)")
-    parts: bool = Field(False, description="a wheel: give it the usual parts (tyre, rotor, cassette...) for parts_from")
-    parts_from: int | None = Field(None, description="the bike whose answers say what the wheel carries (default bike_id)")
+    group: str | None = Field(
+        None, max_length=60, description="wheels sharing a group label swap together"
+    )
+    bike_id: int | None = Field(
+        None, description="fitted to this bike now (a wheel takes the one it replaces off)"
+    )
+    parts: bool = Field(
+        False,
+        description="a wheel: give it the usual parts (tyre, rotor, cassette...) for parts_from",
+    )
+    parts_from: int | None = Field(
+        None, description="the bike whose answers say what the wheel carries (default bike_id)"
+    )
     fitted_at: date | None = None
 
 
-async def _wheels_off(c: Any, bike_id: int, ends: set[str], keep: list[int], at: datetime) -> list[str]:
+async def _wheels_off(
+    c: Any, bike_id: int, ends: set[str], keep: list[int], at: datetime
+) -> list[str]:
     """Take a bike's wheels at these ends off (into storage), except those in keep; their labels."""
     off = []
     for r in await c.execute(text(
@@ -545,7 +715,12 @@ async def add_set(request: Request, body: SetIn) -> dict[str, Any]:
     made: list[str] = []
     off: list[str] = []
     async with request.app.state.engine.begin() as c:
-        if (await c.execute(text("SELECT 1 FROM bike_set WHERE rider_id = :r AND label = :l"), {"r": body.rider, "l": body.label})).first():
+        if (
+            await c.execute(
+                text("SELECT 1 FROM bike_set WHERE rider_id = :r AND label = :l"),
+                {"r": body.rider, "l": body.label},
+            )
+        ).first():
             raise HTTPException(409, f"You already have a set called {body.label!r}")
         sid = (await c.execute(text("INSERT INTO bike_set (rider_id, label, kind, position, grp) VALUES (:r, :l, :k, :p, :g) RETURNING id"),
                                {"r": body.rider, "l": body.label, "k": body.kind, "p": body.position, "g": body.group or None})).scalar_one()  # fmt: skip
@@ -554,7 +729,12 @@ async def add_set(request: Request, body: SetIn) -> dict[str, Any]:
         await _fit(c, "set", sid, at, bike_id=body.bike_id)
         source = body.parts_from or body.bike_id
         if body.parts and body.kind == "wheel" and source is not None:
-            row = (await c.execute(text("SELECT config FROM bike WHERE id = :b AND rider_id = :r"), {"b": source, "r": body.rider})).first()
+            row = (
+                await c.execute(
+                    text("SELECT config FROM bike WHERE id = :b AND rider_id = :r"),
+                    {"b": source, "r": body.rider},
+                )
+            ).first()
             if not row:
                 raise HTTPException(404, "No such bike to take the wheel's parts from")
             for pl in D.planned_parts(row.config or {}):
@@ -575,11 +755,19 @@ class SetPatch(BaseModel):
 async def change_set(request: Request, set_id: int, body: SetPatch) -> dict[str, Any]:
     async with request.app.state.engine.begin() as c:
         if body.label:
-            await c.execute(text("UPDATE bike_set SET label = :v WHERE id = :s"), {"v": body.label, "s": set_id})
+            await c.execute(
+                text("UPDATE bike_set SET label = :v WHERE id = :s"), {"v": body.label, "s": set_id}
+            )
         if body.group is not None:
-            await c.execute(text("UPDATE bike_set SET grp = NULLIF(:v, '') WHERE id = :s"), {"v": body.group, "s": set_id})
+            await c.execute(
+                text("UPDATE bike_set SET grp = NULLIF(:v, '') WHERE id = :s"),
+                {"v": body.group, "s": set_id},
+            )
         if body.retired is not None:
-            await c.execute(text("UPDATE bike_set SET retired_at = CASE WHEN :r THEN now() END WHERE id = :s"), {"r": body.retired, "s": set_id})
+            await c.execute(
+                text("UPDATE bike_set SET retired_at = CASE WHEN :r THEN now() END WHERE id = :s"),
+                {"r": body.retired, "s": set_id},
+            )
     return {"id": set_id}
 
 
@@ -615,7 +803,12 @@ async def add_part(request: Request, body: PartIn) -> dict[str, Any]:
     at = datetime.combine(body.fitted_at, datetime.min.time(), TZ) if body.fitted_at else _now()
     async with request.app.state.engine.begin() as c:
         if body.status != "shelf":
-            await _check_place(c, {"id": None, "kind": body.kind, "position": body.position}, body.bike_id, body.set_id)
+            await _check_place(
+                c,
+                {"id": None, "kind": body.kind, "position": body.position},
+                body.bike_id,
+                body.set_id,
+            )
         pid = await _new_part(c, body.rider, body.kind, body.position, body.details, at if body.status != "shelf" else None,
                               body.status, **body.model_dump(exclude={"rider", "kind", "position", "details", "status", "fitted_at"}))  # fmt: skip
         if body.status != "shelf":
@@ -643,7 +836,9 @@ class PartPatch(BaseModel):
 async def change_part(request: Request, part_id: int, body: PartPatch) -> dict[str, Any]:
     vals = body.model_dump(exclude_unset=True)
     async with request.app.state.engine.begin() as c:
-        kind = (await c.execute(text("SELECT kind FROM bike_part WHERE id = :p"), {"p": part_id})).scalar()
+        kind = (
+            await c.execute(text("SELECT kind FROM bike_part WHERE id = :p"), {"p": part_id})
+        ).scalar()
         if kind is None:
             raise HTTPException(404, "No such part")
         if kind == "tyre" and vals.get("details"):
@@ -656,12 +851,16 @@ async def change_part(request: Request, part_id: int, body: PartPatch) -> dict[s
                 await c.execute(text("UPDATE bike_part SET fitted_at = :v WHERE id = :p"),
                                 {"v": datetime.combine(v, datetime.min.time(), TZ) if v else None, "p": part_id})  # fmt: skip
             else:
-                await c.execute(text(f"UPDATE bike_part SET {k} = :v WHERE id = :p"), {"v": v, "p": part_id})
+                await c.execute(
+                    text(f"UPDATE bike_part SET {k} = :v WHERE id = :p"), {"v": v, "p": part_id}
+                )
     return {"id": part_id, "changed": sorted(vals)}
 
 
 class PhotoIn(BaseModel):
-    data_url: str = Field(max_length=3_000_000, description="data:image/jpeg;base64,... (the page shrinks it first)")
+    data_url: str = Field(
+        max_length=3_000_000, description="data:image/jpeg;base64,... (the page shrinks it first)"
+    )
 
 
 @router.delete("/parts/{part_id}")
@@ -669,8 +868,12 @@ async def delete_part(request: Request, part_id: int) -> dict[str, Any]:
     """Delete a part added by mistake, with its log. A part that was used and is done with is replaced or retired
     instead, which keeps its history and cost."""
     async with request.app.state.engine.begin() as c:
-        await c.execute(text("DELETE FROM bike_fit WHERE item = 'part' AND item_id = :p"), {"p": part_id})
-        if not (await c.execute(text("DELETE FROM bike_part WHERE id = :p"), {"p": part_id})).rowcount:
+        await c.execute(
+            text("DELETE FROM bike_fit WHERE item = 'part' AND item_id = :p"), {"p": part_id}
+        )
+        if not (
+            await c.execute(text("DELETE FROM bike_part WHERE id = :p"), {"p": part_id})
+        ).rowcount:
             raise HTTPException(404, "No such part")
     return {"id": part_id, "deleted": True}
 
@@ -696,7 +899,10 @@ async def fit_groupset(request: Request, bike_id: int, body: GroupsetIn) -> dict
         old = b["config"] or {}
         cfg = {**old, **GS.answers(g, old), "groupset": body.groupset}
         _check(cfg)
-        await c.execute(text("UPDATE bike SET config = CAST(:c AS jsonb) WHERE id = :b"), {"c": json.dumps(cfg), "b": bike_id})
+        await c.execute(
+            text("UPDATE bike SET config = CAST(:c AS jsonb) WHERE id = :b"),
+            {"c": json.dumps(cfg), "b": bike_id},
+        )
         changes = await _reconcile(c, b, cfg)
         await _fluids(c, b, cfg)
         disc = any(cfg.get(f"{e}_brake") in D.DISC_BRAKES for e in ("front", "rear"))
@@ -707,7 +913,14 @@ async def fit_groupset(request: Request, bike_id: int, body: GroupsetIn) -> dict
             model = GS.model_for(g, p["kind"], disc)
             extra = GS.details_for(g, p["kind"])
             if p["kind"] == "hub":
-                extra = {k: v for k, v in (("freehub", g.freehub if p["position"] == "rear" else None), ("rotor_mount", rotor)) if v}
+                extra = {
+                    k: v
+                    for k, v in (
+                        ("freehub", g.freehub if p["position"] == "rear" else None),
+                        ("rotor_mount", rotor),
+                    )
+                    if v
+                }
             d = dict(p["details"] or {})
             sets_: dict[str, Any] = {}
             if model and not (body.only_empty and (p["brand"] or p["model"])):
@@ -723,7 +936,13 @@ async def fit_groupset(request: Request, bike_id: int, body: GroupsetIn) -> dict
             if sets_:
                 filled.append(f"{name_of(p)}: {g.brand} {model}")
     answered = {k: v for k, v in GS.answers(g, old).items() if k != "groupset" and old.get(k) != v}
-    return {"id": bike_id, "groupset": f"{g.brand} {g.name}", "answers": answered, "filled": filled, **changes}
+    return {
+        "id": bike_id,
+        "groupset": f"{g.brand} {g.name}",
+        "answers": answered,
+        "filled": filled,
+        **changes,
+    }
 
 
 # a part that only exists because of one of the bike's answers: removing it is changing that answer, so its sibling
@@ -748,39 +967,75 @@ async def remove_part(request: Request, part_id: int) -> dict[str, Any]:
         fits = [_row(r) for r in await c.execute(text("SELECT f.* FROM bike_fit f JOIN bike_part q ON f.item = 'part' AND f.item_id = q.id "
                                                       "WHERE q.rider_id = :r UNION ALL SELECT f.* FROM bike_fit f JOIN bike_set s ON "
                                                       "f.item = 'set' AND f.item_id = s.id WHERE s.rider_id = :r"), {"r": p["rider_id"]})]  # fmt: skip
-        bike_id = W.Placer(fits).bike_of_part(part_id, _now() + timedelta(seconds=1)) if p["status"] == "fitted" else None
-        b = _row(r) if bike_id and (r := (await c.execute(text("SELECT * FROM bike WHERE id = :b"), {"b": bike_id})).first()) else None
+        bike_id = (
+            W.Placer(fits).bike_of_part(part_id, _now() + timedelta(seconds=1))
+            if p["status"] == "fitted"
+            else None
+        )
+        b = (
+            _row(r)
+            if bike_id
+            and (
+                r := (
+                    await c.execute(text("SELECT * FROM bike WHERE id = :b"), {"b": bike_id})
+                ).first()
+            )
+            else None
+        )
         answer = ANSWER_OF.get(p["kind"])
         if b and answer and (b["config"] or {}).get(answer[0], answer[1]) != answer[1]:
             cfg = {**b["config"], answer[0]: answer[1]}
-            await c.execute(text("UPDATE bike SET config = CAST(:c AS jsonb) WHERE id = :b"), {"c": json.dumps(cfg), "b": b["id"]})
+            await c.execute(
+                text("UPDATE bike SET config = CAST(:c AS jsonb) WHERE id = :b"),
+                {"c": json.dumps(cfg), "b": b["id"]},
+            )
             changes = await _reconcile(c, b, cfg)
             return {"id": part_id, "answer": {answer[0]: answer[1]}, **changes}
-        logged = (await c.execute(text("SELECT count(*) FROM bike_service WHERE part_id = :p"), {"p": part_id})).scalar_one()
+        logged = (
+            await c.execute(
+                text("SELECT count(*) FROM bike_service WHERE part_id = :p"), {"p": part_id}
+            )
+        ).scalar_one()
         if b and p["kind"] in _ANY_DEFAULT:  # not added back by the answers
-            gone = sorted({*((b["config"] or {}).get("removed") or []), f"{p['kind']}@{p['position'] or ''}"})
+            gone = sorted(
+                {*((b["config"] or {}).get("removed") or []), f"{p['kind']}@{p['position'] or ''}"}
+            )
             await c.execute(text("UPDATE bike SET config = CAST(:c AS jsonb) WHERE id = :b"),
                             {"c": json.dumps({**b["config"], "removed": gone}), "b": b["id"]})  # fmt: skip
         if not logged and p["start_km"] in (None, 0):
-            await c.execute(text("DELETE FROM bike_fit WHERE item = 'part' AND item_id = :p"), {"p": part_id})
+            await c.execute(
+                text("DELETE FROM bike_fit WHERE item = 'part' AND item_id = :p"), {"p": part_id}
+            )
             await c.execute(text("DELETE FROM bike_part WHERE id = :p"), {"p": part_id})
             return {"id": part_id, "deleted": True, "added": [], "retired": []}
         now = _now()
-        await c.execute(text("UPDATE bike_part SET status = 'retired', retired_at = :t WHERE id = :p"), {"t": now, "p": part_id})
+        await c.execute(
+            text("UPDATE bike_part SET status = 'retired', retired_at = :t WHERE id = :p"),
+            {"t": now, "p": part_id},
+        )
         await _fit(c, "part", part_id, now)
     return {"id": part_id, "deleted": False, "added": [], "retired": [name_of(p)]}
 
 
-async def _put_photo(request: Request, table: str, item_id: int, body: PhotoIn, col: str = "photo") -> dict[str, Any]:
+async def _put_photo(
+    request: Request, table: str, item_id: int, body: PhotoIn, col: str = "photo"
+) -> dict[str, Any]:
     head, _, data = body.data_url.partition(",")
-    if head not in ("data:image/jpeg;base64", "data:image/png;base64", "data:image/webp;base64") or not data:
+    if (
+        head not in ("data:image/jpeg;base64", "data:image/png;base64", "data:image/webp;base64")
+        or not data
+    ):
         raise HTTPException(422, "Send a JPEG, PNG or WebP as a data: URL")
     try:
         raw = base64.b64decode(data, validate=True)
     except ValueError as exc:
         raise HTTPException(422, "That photo's data is not base64") from exc
     async with request.app.state.engine.begin() as c:
-        n = (await c.execute(text(f"UPDATE {table} SET {col} = :b WHERE id = :i"), {"b": raw, "i": item_id})).rowcount
+        n = (
+            await c.execute(
+                text(f"UPDATE {table} SET {col} = :b WHERE id = :i"), {"b": raw, "i": item_id}
+            )
+        ).rowcount
     if not n:
         raise HTTPException(404, "Not found")
     return {"id": item_id, "bytes": len(raw)}
@@ -788,11 +1043,15 @@ async def _put_photo(request: Request, table: str, item_id: int, body: PhotoIn, 
 
 async def _get_photo(request: Request, table: str, item_id: int, col: str = "photo") -> Response:
     async with request.app.state.engine.connect() as c:
-        raw = (await c.execute(text(f"SELECT {col} FROM {table} WHERE id = :i"), {"i": item_id})).scalar()
+        raw = (
+            await c.execute(text(f"SELECT {col} FROM {table} WHERE id = :i"), {"i": item_id})
+        ).scalar()
     if not raw:
         raise HTTPException(404, "No photo")
     kind = "png" if raw[:4] == b"\x89PNG" else "webp" if raw[8:12] == b"WEBP" else "jpeg"
-    return Response(bytes(raw), media_type=f"image/{kind}", headers={"Cache-Control": "private, max-age=3600"})
+    return Response(
+        bytes(raw), media_type=f"image/{kind}", headers={"Cache-Control": "private, max-age=3600"}
+    )
 
 
 @router.put("/parts/{part_id}/photo")
@@ -850,13 +1109,20 @@ async def tick_checklist(request: Request, body: ChecklistIn) -> dict[str, Any]:
 
     now = _now()
     async with request.app.state.engine.begin() as c:
-        b = (await c.execute(text("SELECT * FROM bike WHERE id = :b AND rider_id = :r"), {"b": body.bike_id, "r": body.rider})).first()
+        b = (
+            await c.execute(
+                text("SELECT * FROM bike WHERE id = :b AND rider_id = :r"),
+                {"b": body.bike_id, "r": body.rider},
+            )
+        ).first()
         if not b:
             raise HTTPException(404, "No such bike for this rider")
         items = CL.lists(_row(b)["config"] or {})[body.list]
         known = {i["id"] for i in items}
         done = [d for d in body.done if d in known]
-        note = CL.summary(CL.NAMES[body.list], items, done) + (f". {body.note}" if body.note else "")
+        note = CL.summary(CL.NAMES[body.list], items, done) + (
+            f". {body.note}" if body.note else ""
+        )
         sid = (await c.execute(text("INSERT INTO bike_service (rider_id, bike_id, at, action, resets, note) VALUES "
                                     "(:r, :b, :t, 'checklist', false, :n) RETURNING id"),
                                {"r": body.rider, "b": body.bike_id, "t": now, "n": note})).scalar_one()  # fmt: skip
@@ -877,9 +1143,13 @@ class FitIn(BaseModel):
     id: int | None = Field(None, description="the part or set; for a group, use group")
     group: str | None = Field(None, description="every wheel with this group label (a wheelset)")
     rider: str | None = None
-    bike_id: int | None = Field(None, description="onto this bike (none, with no set_id: off, onto the shelf or kit)")
+    bike_id: int | None = Field(
+        None, description="onto this bike (none, with no set_id: off, onto the shelf or kit)"
+    )
     set_id: int | None = Field(None, description="a part into this set")
-    at: datetime | None = Field(None, description="when (default now); rides after this count on the new place")
+    at: datetime | None = Field(
+        None, description="when (default now); rides after this count on the new place"
+    )
 
 
 @router.post("/fit")
@@ -899,35 +1169,57 @@ async def fit(request: Request, body: FitIn) -> dict[str, Any]:
             if not sets_:
                 raise HTTPException(404, f"No wheels in a group called {body.group!r}")
         elif body.item == "set":
-            row = (await c.execute(text("SELECT * FROM bike_set WHERE id = :s"), {"s": body.id})).first()
+            row = (
+                await c.execute(text("SELECT * FROM bike_set WHERE id = :s"), {"s": body.id})
+            ).first()
             if not row:
                 raise HTTPException(404, "No such set")
             sets_ = [_row(row)]
         else:
-            row = (await c.execute(text("SELECT * FROM bike_part WHERE id = :p"), {"p": body.id})).first()
+            row = (
+                await c.execute(text("SELECT * FROM bike_part WHERE id = :p"), {"p": body.id})
+            ).first()
             if not row:
                 raise HTTPException(404, "No such part")
             p = _row(row)
             await _check_place(c, p, body.bike_id, body.set_id)
-            if p["status"] == "shelf" and (p["quantity"] or 1) > 1 and (body.bike_id or body.set_id):  # one off a pile
-                await c.execute(text("UPDATE bike_part SET quantity = quantity - 1 WHERE id = :p"), {"p": p["id"]})
+            if (
+                p["status"] == "shelf"
+                and (p["quantity"] or 1) > 1
+                and (body.bike_id or body.set_id)
+            ):  # one off a pile
+                await c.execute(
+                    text("UPDATE bike_part SET quantity = quantity - 1 WHERE id = :p"),
+                    {"p": p["id"]},
+                )
                 p = {**p, "id": await _new_part(c, p["rider_id"], p["kind"], p["position"], p["details"] or {}, at, label=p["label"],
                                                 brand=p["brand"], model=p["model"], url=p["url"], photo_url=p["photo_url"],
                                                 price=p["price"], life=p["life"])}  # fmt: skip
             await _fit(c, "part", p["id"], at, bike_id=body.bike_id, set_id=body.set_id)
-            kit = D.KINDS.get(p["kind"], D.KINDS["other"]).on == "rider"  # rider kit (an AXS battery) stays kit on a bike
+            kit = (
+                D.KINDS.get(p["kind"], D.KINDS["other"]).on == "rider"
+            )  # rider kit (an AXS battery) stays kit on a bike
             status = "kit" if kit else ("fitted" if (body.bike_id or body.set_id) else "shelf")
             await c.execute(text("UPDATE bike_part SET status = :s, fitted_at = CASE WHEN :s = 'fitted' AND status <> 'fitted' "
                                  "THEN :t ELSE fitted_at END WHERE id = :p"), {"s": status, "t": at, "p": p["id"]})  # fmt: skip
             return {"moved": [name_of(p)], "at": at.isoformat()}
         if body.bike_id is not None:  # the wheels these replace come off
             ends = {s["position"] for s in sets_ if s["kind"] == "wheel"}
-            moved += [f"{x} off" for x in await _wheels_off(c, body.bike_id, ends, [s["id"] for s in sets_], at)]
+            moved += [
+                f"{x} off"
+                for x in await _wheels_off(c, body.bike_id, ends, [s["id"] for s in sets_], at)
+            ]
         warnings: list[str] = []
-        if body.bike_id is not None:  # a wheel's parts that do not suit the bike it goes onto: said, not refused
+        if (
+            body.bike_id is not None
+        ):  # a wheel's parts that do not suit the bike it goes onto: said, not refused
             from app.modules.bikes import placement as P
 
-            br = (await c.execute(text("SELECT id, label, config FROM bike WHERE id = :b"), {"b": body.bike_id})).first()
+            br = (
+                await c.execute(
+                    text("SELECT id, label, config FROM bike WHERE id = :b"), {"b": body.bike_id}
+                )
+            ).first()
             for s in sets_:
                 parts = [_row(r) for r in await c.execute(text(
                     "SELECT p.id, p.kind, p.position FROM bike_part p JOIN LATERAL (SELECT set_id FROM bike_fit f WHERE "
@@ -942,22 +1234,46 @@ async def fit(request: Request, body: FitIn) -> dict[str, Any]:
 
 
 # --- the service log -------------------------------------------------------------------------------------------------
-RESETS = {"replaced", "serviced", "checked", "charged", "topped_up", "bled"}  # measured_ok is only noted: wear goes on
+RESETS = {
+    "replaced",
+    "serviced",
+    "checked",
+    "charged",
+    "topped_up",
+    "bled",
+}  # measured_ok is only noted: wear goes on
 
 
 class ServiceIn(BaseModel):
     rider: str
-    action: Literal["replaced", "serviced", "checked", "charged", "topped_up", "bled", "measured_ok", "measured", "cost",
-                    "note", "crash"]
-    reading: float | None = Field(None, ge=0, le=100, description="a measurement: a chain checker's stretch (%), say")
+    action: Literal[
+        "replaced",
+        "serviced",
+        "checked",
+        "charged",
+        "topped_up",
+        "bled",
+        "measured_ok",
+        "measured",
+        "cost",
+        "note",
+        "crash",
+    ]
+    reading: float | None = Field(
+        None, ge=0, le=100, description="a measurement: a chain checker's stretch (%), say"
+    )
     part_id: int | None = None
     bike_id: int | None = None
     at: datetime | None = None
     cost: float | None = Field(None, ge=0)
     note: str | None = Field(None, max_length=500)
-    level_before: float | None = Field(None, ge=0, le=100, description="a battery's charge (%) when put on charge")
+    level_before: float | None = Field(
+        None, ge=0, le=100, description="a battery's charge (%) when put on charge"
+    )
     spare_id: int | None = Field(None, description="replaced with this spare from the shelf")
-    new: dict[str, Any] | None = Field(None, description="replaced with a new part: brand, model, price, label")
+    new: dict[str, Any] | None = Field(
+        None, description="replaced with a new part: brand, model, price, label"
+    )
 
 
 @router.post("/service")
@@ -969,7 +1285,12 @@ async def service(request: Request, body: ServiceIn) -> dict[str, Any]:
     async with request.app.state.engine.begin() as c:
         part = None
         if body.part_id is not None:
-            row = (await c.execute(text("SELECT * FROM bike_part WHERE id = :p AND rider_id = :r"), {"p": body.part_id, "r": body.rider})).first()
+            row = (
+                await c.execute(
+                    text("SELECT * FROM bike_part WHERE id = :p AND rider_id = :r"),
+                    {"p": body.part_id, "r": body.rider},
+                )
+            ).first()
             if not row:
                 raise HTTPException(404, "No such part for this rider")
             part = _row(row)
@@ -978,7 +1299,12 @@ async def service(request: Request, body: ServiceIn) -> dict[str, Any]:
         if body.action == "measured" and (part is None or body.reading is None):
             raise HTTPException(422, "Say which part and the reading")
         note = body.note
-        if body.action == "measured" and not note and part and part["kind"] in ("chain", "timing_chain"):
+        if (
+            body.action == "measured"
+            and not note
+            and part
+            and part["kind"] in ("chain", "timing_chain")
+        ):
             note = f"{body.reading:g}% stretch (worn out at {W.stretch_limit(part):g}%)"
         sid = (await c.execute(text("INSERT INTO bike_service (rider_id, part_id, bike_id, at, action, resets, level_before, cost, note, "
                                     "reading) VALUES (:r, :p, :b, :t, :a, :x, :l, :c, :n, :rd) RETURNING id"),
@@ -989,7 +1315,10 @@ async def service(request: Request, body: ServiceIn) -> dict[str, Any]:
         if body.action == "replaced" and part:
             where = (await c.execute(text("SELECT bike_id, set_id FROM bike_fit WHERE item = 'part' AND item_id = :p ORDER BY at DESC, id DESC LIMIT 1"),
                                      {"p": part["id"]})).first()  # fmt: skip
-            await c.execute(text("UPDATE bike_part SET status = 'retired', retired_at = :t WHERE id = :p"), {"t": at, "p": part["id"]})
+            await c.execute(
+                text("UPDATE bike_part SET status = 'retired', retired_at = :t WHERE id = :p"),
+                {"t": at, "p": part["id"]},
+            )
             await _fit(c, "part", part["id"], at)
             if body.spare_id:
                 spare = (await c.execute(text("SELECT * FROM bike_part WHERE id = :s AND status = 'shelf' AND quantity > 0"),
@@ -998,7 +1327,10 @@ async def service(request: Request, body: ServiceIn) -> dict[str, Any]:
                     raise HTTPException(409, "That spare is not on the shelf")
                 spare = _row(spare)
                 if spare["quantity"] > 1:  # one off the shelf: a copy of it is fitted
-                    await c.execute(text("UPDATE bike_part SET quantity = quantity - 1 WHERE id = :s"), {"s": spare["id"]})
+                    await c.execute(
+                        text("UPDATE bike_part SET quantity = quantity - 1 WHERE id = :s"),
+                        {"s": spare["id"]},
+                    )
                     new_id = await _new_part(c, body.rider, part["kind"], part["position"], {**part["details"], **(spare["details"] or {})}, at,
                                              label=spare["label"], brand=spare["brand"], model=spare["model"], url=spare["url"],
                                              photo_url=spare["photo_url"], price=spare["price"], life=part["life"])  # fmt: skip
@@ -1026,10 +1358,26 @@ async def service(request: Request, body: ServiceIn) -> dict[str, Any]:
                 if not body.note:
                     was, now_ = describe(part), describe({"kind": part["kind"], "brand": n.get("brand", part["brand"]),
                                                           "model": n.get("model", part["model"]), "details": details})  # fmt: skip
-                    note = f"{was} → {now_}" if was != now_ else f"the same again ({was})" if was else None
-                    await c.execute(text("UPDATE bike_service SET note = :n WHERE id = :s"), {"n": note, "s": sid})
+                    note = (
+                        f"{was} → {now_}"
+                        if was != now_
+                        else f"the same again ({was})"
+                        if was
+                        else None
+                    )
+                    await c.execute(
+                        text("UPDATE bike_service SET note = :n WHERE id = :s"),
+                        {"n": note, "s": sid},
+                    )
                     out["note"] = note
-            await _fit(c, "part", new_id, at, bike_id=where.bike_id if where else None, set_id=where.set_id if where else None)
+            await _fit(
+                c,
+                "part",
+                new_id,
+                at,
+                bike_id=where.bike_id if where else None,
+                set_id=where.set_id if where else None,
+            )
             await c.execute(text("UPDATE bike_service SET new_part_id = :n, spare_id = :sp WHERE id = :s"),
                             {"n": new_id, "sp": body.spare_id or None, "s": sid})  # fmt: skip
             out["new_part"] = new_id
@@ -1042,7 +1390,9 @@ async def undo_service(request: Request, service_id: int) -> dict[str, Any]:
     also puts the old part back where it was and takes the new one away (a spare goes back on the shelf). A
     replacement whose new part has had things logged since is refused: undo those first."""
     async with request.app.state.engine.begin() as c:
-        s = (await c.execute(text("SELECT * FROM bike_service WHERE id = :s"), {"s": service_id})).first()
+        s = (
+            await c.execute(text("SELECT * FROM bike_service WHERE id = :s"), {"s": service_id})
+        ).first()
         if not s:
             raise HTTPException(404, "No such entry")
         s = _row(s)
@@ -1051,26 +1401,57 @@ async def undo_service(request: Request, service_id: int) -> dict[str, Any]:
             new_id = s.get("new_part_id")
             status = "fitted"
             if new_id is not None:
-                later = (await c.execute(text("SELECT count(*) FROM bike_service WHERE part_id = :n"), {"n": new_id})).scalar()
+                later = (
+                    await c.execute(
+                        text("SELECT count(*) FROM bike_service WHERE part_id = :n"), {"n": new_id}
+                    )
+                ).scalar()
                 if later:
-                    raise HTTPException(409, "The new part has had things logged since: undo those first")
-                new = _row((await c.execute(text("SELECT * FROM bike_part WHERE id = :n"), {"n": new_id})).first())
+                    raise HTTPException(
+                        409, "The new part has had things logged since: undo those first"
+                    )
+                new = _row(
+                    (
+                        await c.execute(
+                            text("SELECT * FROM bike_part WHERE id = :n"), {"n": new_id}
+                        )
+                    ).first()
+                )
                 status = new["status"] if new["status"] in ("fitted", "kit") else "fitted"
                 if s.get("spare_id") == new_id:  # the spare itself was fitted: back on the shelf
-                    await c.execute(text("DELETE FROM bike_fit WHERE item = 'part' AND item_id = :n AND at >= :t"), {"n": new_id, "t": s["at"]})
-                    await c.execute(text("UPDATE bike_part SET status = 'shelf', fitted_at = NULL WHERE id = :n"), {"n": new_id})
+                    await c.execute(
+                        text(
+                            "DELETE FROM bike_fit WHERE item = 'part' AND item_id = :n AND at >= :t"
+                        ),
+                        {"n": new_id, "t": s["at"]},
+                    )
+                    await c.execute(
+                        text(
+                            "UPDATE bike_part SET status = 'shelf', fitted_at = NULL WHERE id = :n"
+                        ),
+                        {"n": new_id},
+                    )
                     out["back_on_shelf"] = new_id
                 else:
                     if s.get("spare_id"):  # one was taken off a pile of spares
-                        await c.execute(text("UPDATE bike_part SET quantity = quantity + 1 WHERE id = :sp"), {"sp": s["spare_id"]})
+                        await c.execute(
+                            text("UPDATE bike_part SET quantity = quantity + 1 WHERE id = :sp"),
+                            {"sp": s["spare_id"]},
+                        )
                         out["back_on_shelf"] = s["spare_id"]
-                    await c.execute(text("DELETE FROM bike_fit WHERE item = 'part' AND item_id = :n"), {"n": new_id})
+                    await c.execute(
+                        text("DELETE FROM bike_fit WHERE item = 'part' AND item_id = :n"),
+                        {"n": new_id},
+                    )
                     await c.execute(text("DELETE FROM bike_part WHERE id = :n"), {"n": new_id})
                     out["removed_part"] = new_id
             # the old part: off the bike at the replacement, so that fit goes, and it is fitted again
             await c.execute(text("DELETE FROM bike_fit WHERE item = 'part' AND item_id = :p AND at = :t AND bike_id IS NULL AND set_id IS NULL"),
                             {"p": s["part_id"], "t": s["at"]})  # fmt: skip
-            await c.execute(text("UPDATE bike_part SET status = :st, retired_at = NULL WHERE id = :p"), {"st": status, "p": s["part_id"]})
+            await c.execute(
+                text("UPDATE bike_part SET status = :st, retired_at = NULL WHERE id = :p"),
+                {"st": status, "p": s["part_id"]},
+            )
             out["restored_part"] = s["part_id"]
         await c.execute(text("DELETE FROM bike_service WHERE id = :s"), {"s": service_id})
     return out
@@ -1101,14 +1482,22 @@ async def _suggest_wet(request: Request, rides: list[dict[str, Any]]) -> None:
             if r["indoor"] or r.get("wet") is not None:
                 continue
             if r.get("route") and len(r["route"]) > 1:  # along the way, not just where it started
-                r["wet_suggested"], r["wet_why"] = await suggest_route(client, r["route"], r["started"], r["hours"], now)
+                r["wet_suggested"], r["wet_why"] = await suggest_route(
+                    client, r["route"], r["started"], r["hours"], now
+                )
                 if r["wet_suggested"] is not None:
                     continue
-            pt = (r["lat"], r["lon"]) if r.get("lat") is not None and r.get("lon") is not None else home
+            pt = (
+                (r["lat"], r["lon"])
+                if r.get("lat") is not None and r.get("lon") is not None
+                else home
+            )
             if not pt:
                 r["wet_why"] = "no place saved to look up the rain for"
                 continue
-            r["wet_suggested"], r["wet_why"] = await suggest(client, pt[0], pt[1], r["started"], r["hours"], now)
+            r["wet_suggested"], r["wet_why"] = await suggest(
+                client, pt[0], pt[1], r["started"], r["hours"], now
+            )
 
 
 async def _save_rides(request: Request, rides: list[dict[str, Any]]) -> int:
@@ -1160,7 +1549,11 @@ async def change_ride(request: Request, ride_id: str, body: RidePatch) -> dict[s
         vals["bike_checked"] = True
     async with request.app.state.engine.begin() as c:
         for k, v in vals.items():
-            n = (await c.execute(text(f"UPDATE bike_ride SET {k} = :v WHERE id = :i"), {"v": v, "i": ride_id})).rowcount
+            n = (
+                await c.execute(
+                    text(f"UPDATE bike_ride SET {k} = :v WHERE id = :i"), {"v": v, "i": ride_id}
+                )
+            ).rowcount
             if not n:
                 raise HTTPException(404, "No such ride")
     return {"id": ride_id, **vals}
@@ -1169,9 +1562,14 @@ async def change_ride(request: Request, ride_id: str, body: RidePatch) -> dict[s
 class BulkIn(BaseModel):
     rider: str
     action: Literal["dry", "bikes_ok", "bike_by_kind"]
-    keep_suggested_wet: bool = Field(True, description="dry: leave the rides the rain gauge says were wet, to answer")
-    rules: dict[str, int | None] = Field(default_factory=dict, description="bike_by_kind: kind of ride (or commute, "
-                                         "default): bike id; kept as the rider's Garmin rules too")
+    keep_suggested_wet: bool = Field(
+        True, description="dry: leave the rides the rain gauge says were wet, to answer"
+    )
+    rules: dict[str, int | None] = Field(
+        default_factory=dict,
+        description="bike_by_kind: kind of ride (or commute, "
+        "default): bike id; kept as the rider's Garmin rules too",
+    )
 
 
 @router.post("/rides/bulk")
@@ -1185,16 +1583,24 @@ async def bulk_rides(request: Request, body: BulkIn) -> dict[str, Any]:
         from app.modules.bikes import garmin as G
 
         async with engine.connect() as c:
-            mine = {r.id for r in await c.execute(text("SELECT id FROM bike WHERE rider_id = :r"), q)}
+            mine = {
+                r.id for r in await c.execute(text("SELECT id FROM bike WHERE rider_id = :r"), q)
+            }
         if any(v is not None and v not in mine for v in body.rules.values()):
             raise HTTPException(422, "Not one of this rider's bikes")
         g = G._settings(row)
-        g["rules"] = {**(g.get("rules") or {}), **{k: v for k, v in body.rules.items() if v is not None}}
+        g["rules"] = {
+            **(g.get("rules") or {}),
+            **{k: v for k, v in body.rules.items() if v is not None},
+        }
         for k, v in body.rules.items():
             if v is None:
                 g["rules"].pop(k, None)
         await G._save_settings(engine, body.rider, g)
-        return {"changed": await G.assign_by_kind(engine, body.rider, g["rules"]), "rules": g["rules"]}
+        return {
+            "changed": await G.assign_by_kind(engine, body.rider, g["rules"]),
+            "rules": g["rules"],
+        }
     async with engine.begin() as c:
         if body.action == "dry":
             sql = "UPDATE bike_ride SET wet = false WHERE rider_id = :r AND wet IS NULL AND NOT indoor"
@@ -1211,7 +1617,9 @@ async def delete_ride(request: Request, ride_id: str) -> dict[str, Any]:
     """Delete a ride (logged twice, or not a ride at all): its wear comes off the parts. An imported ride deleted here
     comes back if the same file is imported again."""
     async with request.app.state.engine.begin() as c:
-        if not (await c.execute(text("DELETE FROM bike_ride WHERE id = :i"), {"i": ride_id})).rowcount:
+        if not (
+            await c.execute(text("DELETE FROM bike_ride WHERE id = :i"), {"i": ride_id})
+        ).rowcount:
             raise HTTPException(404, "No such ride")
     return {"id": ride_id, "deleted": True}
 
@@ -1273,7 +1681,9 @@ def read_csv(text_: str, rider: str, miles: bool = False) -> list[dict[str, Any]
 class ImportIn(BaseModel):
     rider: str
     csv: str = Field(max_length=5_000_000)
-    bike_id: int | None = Field(None, description="the bike for rides that do not say (default: ask on the page)")
+    bike_id: int | None = Field(
+        None, description="the bike for rides that do not say (default: ask on the page)"
+    )
     miles: bool = False
 
 
@@ -1284,7 +1694,9 @@ async def import_rides(request: Request, body: ImportIn) -> dict[str, Any]:
     await _rider(request.app.state.engine, body.rider)
     rides = read_csv(body.csv, body.rider, body.miles)
     if not rides:
-        raise HTTPException(422, "No cycling rides found in that file (Garmin Connect: Activities, then Export CSV)")
+        raise HTTPException(
+            422, "No cycling rides found in that file (Garmin Connect: Activities, then Export CSV)"
+        )
     for r in rides:
         r["bike_id"] = body.bike_id
     await _suggest_wet(request, [r for r in rides if _now() - r["started"] < timedelta(days=27)])
@@ -1293,7 +1705,9 @@ async def import_rides(request: Request, body: ImportIn) -> dict[str, Any]:
 
 
 @router.get("/rides")
-async def list_rides(request: Request, rider: str = Query(...), limit: int = Query(100, ge=1, le=2000)) -> dict[str, Any]:
+async def list_rides(
+    request: Request, rider: str = Query(...), limit: int = Query(100, ge=1, le=2000)
+) -> dict[str, Any]:
     async with request.app.state.engine.connect() as c:
         rows = [_out(_row(r)) for r in await c.execute(text("SELECT * FROM bike_ride WHERE rider_id = :r ORDER BY started DESC LIMIT :n"),
                                                        {"r": rider, "n": limit})]  # fmt: skip
@@ -1306,14 +1720,46 @@ async def load(engine: AsyncEngine, rider: str) -> dict[str, Any]:
     q = {"r": rider}
     async with engine.connect() as c:
         out = {
-            "bikes": [_row(r) for r in await c.execute(text("SELECT * FROM bike WHERE rider_id = :r ORDER BY created"), q)],
-            "sets": [_row(r) for r in await c.execute(text("SELECT * FROM bike_set WHERE rider_id = :r ORDER BY created"), q)],
-            "parts": [_row(r) for r in await c.execute(text("SELECT * FROM bike_part WHERE rider_id = :r ORDER BY id"), q)],
-            "rides": [_row(r) for r in await c.execute(text("SELECT * FROM bike_ride WHERE rider_id = :r ORDER BY started"), q)],
-            "services": [_row(r) for r in await c.execute(text("SELECT * FROM bike_service WHERE rider_id = :r ORDER BY at"), q)],
-            "fits": [_row(r) for r in await c.execute(text(
-                "SELECT f.* FROM bike_fit f JOIN bike_part p ON f.item = 'part' AND f.item_id = p.id WHERE p.rider_id = :r "
-                "UNION ALL SELECT f.* FROM bike_fit f JOIN bike_set s ON f.item = 'set' AND f.item_id = s.id WHERE s.rider_id = :r"), q)],
+            "bikes": [
+                _row(r)
+                for r in await c.execute(
+                    text("SELECT * FROM bike WHERE rider_id = :r ORDER BY created"), q
+                )
+            ],
+            "sets": [
+                _row(r)
+                for r in await c.execute(
+                    text("SELECT * FROM bike_set WHERE rider_id = :r ORDER BY created"), q
+                )
+            ],
+            "parts": [
+                _row(r)
+                for r in await c.execute(
+                    text("SELECT * FROM bike_part WHERE rider_id = :r ORDER BY id"), q
+                )
+            ],
+            "rides": [
+                _row(r)
+                for r in await c.execute(
+                    text("SELECT * FROM bike_ride WHERE rider_id = :r ORDER BY started"), q
+                )
+            ],
+            "services": [
+                _row(r)
+                for r in await c.execute(
+                    text("SELECT * FROM bike_service WHERE rider_id = :r ORDER BY at"), q
+                )
+            ],
+            "fits": [
+                _row(r)
+                for r in await c.execute(
+                    text(
+                        "SELECT f.* FROM bike_fit f JOIN bike_part p ON f.item = 'part' AND f.item_id = p.id WHERE p.rider_id = :r "
+                        "UNION ALL SELECT f.* FROM bike_fit f JOIN bike_set s ON f.item = 'set' AND f.item_id = s.id WHERE s.rider_id = :r"
+                    ),
+                    q,
+                )
+            ],
         }
     for b in out["bikes"]:
         b["has_photo"] = b.pop("photo", None) is not None
@@ -1330,7 +1776,10 @@ def build(rows: dict[str, Any], rider: dict[str, Any], now: datetime) -> dict[st
     services, rides = rows["services"], rows["rides"]
     soon = now + timedelta(seconds=1)
     bikes = {b["id"]: {**_out(b), "sets": [], "parts": [], "batteries": []} for b in rows["bikes"]}
-    sets_ = {s["id"]: {**_out(s), "parts": [], "bike_id": pl.bike_of_set(s["id"], soon)} for s in rows["sets"]}
+    sets_ = {
+        s["id"]: {**_out(s), "parts": [], "bike_id": pl.bike_of_set(s["id"], soon)}
+        for s in rows["sets"]
+    }
     shelf, kit, due = [], [], []
     spare_kinds: dict[str, list[dict[str, Any]]] = {}
     for p in rows["parts"]:
@@ -1371,28 +1820,60 @@ def build(rows: dict[str, Any], rider: dict[str, Any], now: datetime) -> dict[st
             if health.get("learned_hours"):
                 battery_life[p["id"]] = health["learned_hours"]
                 p = {**p, "life": {"hours": health["learned_hours"]}}
-        stretch = W.chain_wear(p, services, rides, pl, **use_kw) if p["kind"] in ("chain", "timing_chain") else None
+        stretch = (
+            W.chain_wear(p, services, rides, pl, **use_kw)
+            if p["kind"] in ("chain", "timing_chain")
+            else None
+        )
         if stretch:
             out["stretch"] = stretch
             if stretch["life_km"]:  # measured: its own life, not the typical one
-                p = {**p, "life": {**(p.get("life") or D.life_of(p["kind"], p.get("details"))), "km": stretch["life_km"]}}
+                p = {
+                    **p,
+                    "life": {
+                        **(p.get("life") or D.life_of(p["kind"], p.get("details"))),
+                        "km": stretch["life_km"],
+                    },
+                }
         use = W.use_of(p, rides, pl, since, **use_kw)
         out["wear"] = W.state(p, use, since, now)
         if stretch and stretch["worn"]:
             out["wear"]["state"] = "due"
         if p["kind"] == "sensor":
             last = (p.get("details") or {}).get("last") or {}
-            fresh = [s_["at"] for s_ in services if s_.get("part_id") == p["id"] and s_.get("resets")]
-            since_ = max(fresh) if fresh else None  # a battery fitted after the reading: the reading says nothing
+            fresh = [
+                s_["at"] for s_ in services if s_.get("part_id") == p["id"] and s_.get("resets")
+            ]
+            since_ = (
+                max(fresh) if fresh else None
+            )  # a battery fitted after the reading: the reading says nothing
             if last.get("at") and (since_ is None or datetime.fromisoformat(last["at"]) > since_):
-                out["reported"] = {**last, "bike": next((b["label"] for b in rows["bikes"] if b["id"] == last.get("bike_id")), None)}
+                out["reported"] = {
+                    **last,
+                    "bike": next(
+                        (b["label"] for b in rows["bikes"] if b["id"] == last.get("bike_id")), None
+                    ),
+                }
                 if last.get("level") is not None and last["level"] <= 20:
                     out["wear"]["state"] = "due"
                     out["wear"]["share"] = max(out["wear"]["share"], 1.0)
-        if p["kind"] in BATTERY_KINDS:  # its charge as Garmin last reported it; unknown ("--") until then
-            got = out.get("reported") or (reported(p, rides, pl, since, rows["parts"], now) if p["kind"] == "axs_battery" else None)
+        if (
+            p["kind"] in BATTERY_KINDS
+        ):  # its charge as Garmin last reported it; unknown ("--") until then
+            got = out.get("reported") or (
+                reported(p, rides, pl, since, rows["parts"], now)
+                if p["kind"] == "axs_battery"
+                else None
+            )
             out["level"] = got.get("level") if got else None
-            out["level_text"] = (f"{got['status']}" + (f" ({got['level']}%)" if got.get("level") is not None else "")) if got and got.get("status") else "--"
+            out["level_text"] = (
+                (
+                    f"{got['status']}"
+                    + (f" ({got['level']}%)" if got.get("level") is not None else "")
+                )
+                if got and got.get("status")
+                else "--"
+            )
         if p["kind"] == "axs_battery":
             rep_ = reported(p, rides, pl, since, rows["parts"], now)
             if rep_:
@@ -1403,7 +1884,9 @@ def build(rows: dict[str, Any], rider: dict[str, Any], now: datetime) -> dict[st
         here = pl.now("part", p["id"])
         out["bike_id"] = pl.bike_of_part(p["id"], soon)
         out["set_id"] = here["set_id"] if here else None
-        if out["wear"]["state"] in ("due", "coming") and out["bike_id"] not in retired_ids:  # a retired bike's parts are not due
+        if (
+            out["wear"]["state"] in ("due", "coming") and out["bike_id"] not in retired_ids
+        ):  # a retired bike's parts are not due
             spares = spare_kinds.get(p["kind"]) or []
             due.append({"part_id": p["id"], "name": out["name"], "kind": p["kind"], "state": out["wear"]["state"],
                         "share": out["wear"]["share"], "measures": out["wear"]["measures"], "bike_id": out["bike_id"],
@@ -1427,7 +1910,9 @@ def build(rows: dict[str, Any], rider: dict[str, Any], now: datetime) -> dict[st
         cfg = b.get("config") or {}
         b["art"] = art.bike(cfg, b["label"])
         b["pressures"] = pressures(b, rider)
-        on = [{**p, "end": None} for p in b["parts"]] + [{**p, "end": s.get("position")} for s in b["sets"] for p in s["parts"]]
+        on = [{**p, "end": None} for p in b["parts"]] + [
+            {**p, "end": s.get("position")} for s in b["sets"] for p in s["parts"]
+        ]
         b["warnings"] = compat.on_bike(on, cfg)
         b["spots"] = art.spots(cfg)
         for p in b["parts"]:
@@ -1443,14 +1928,30 @@ def build(rows: dict[str, Any], rider: dict[str, Any], now: datetime) -> dict[st
         b["sensors"] = sensors_on(b["id"], rides, now)
         b["km"] = round(sum(r["km"] for r in rides if r["bike_id"] == b["id"]), 1)
     for s in sets_.values():  # each wheel's odometer: the rides of the bike it was on at the time
-        s["km"] = round(sum(r["km"] for r in rides if r["bike_id"] is not None and pl.bike_of_set(s["id"], r["started"]) == r["bike_id"]), 1)
+        s["km"] = round(
+            sum(
+                r["km"]
+                for r in rides
+                if r["bike_id"] is not None
+                and pl.bike_of_set(s["id"], r["started"]) == r["bike_id"]
+            ),
+            1,
+        )
     loose = [s for s in sets_.values() if s["bike_id"] is None and not s.get("retired_at")]
     spares_low = low_spares(st.get("min_spares") or {}, rows["parts"])
     # things to replace first, then services and checks; within each, the most worn first
-    due.sort(key=lambda d: (d["state"] != "due", not D.KINDS.get(d["kind"], D.KINDS["other"]).bought, -d["share"]))
+    due.sort(
+        key=lambda d: (
+            d["state"] != "due",
+            not D.KINDS.get(d["kind"], D.KINDS["other"]).bought,
+            -d["share"],
+        )
+    )
     ask = []  # rides to confirm: was it wet, and was it really this bike (Garmin often keeps the last one); latest 50
     for r in rides:
-        if (r["wet"] is None and not r["indoor"]) or (not r["bike_checked"] and r["bike_id"] is not None):
+        if (r["wet"] is None and not r["indoor"]) or (
+            not r["bike_checked"] and r["bike_id"] is not None
+        ):
             doubt = bike_doubt(r, rows["bikes"])
             ask.append({**_out(r), "doubt": doubt[0] if doubt else None, "suggest_bike": doubt[1] if doubt else None,
                         "garmin_link": garmin_link(r)})  # fmt: skip
@@ -1468,7 +1969,9 @@ def build(rows: dict[str, Any], rider: dict[str, Any], now: datetime) -> dict[st
     def entry(s: dict[str, Any]) -> dict[str, Any]:
         p = parts_by_id.get(s.get("part_id")) or {}
         bid = s.get("bike_id") or (pl.bike_of_part(p["id"], s["at"]) if p else None)
-        if bid is None and p and s["action"] == "replaced":  # off at the replacement: where it was just before
+        if (
+            bid is None and p and s["action"] == "replaced"
+        ):  # off at the replacement: where it was just before
             bid = pl.bike_of_part(p["id"], s["at"] - timedelta(seconds=1))
         return {"id": s["id"], "at": s["at"].isoformat(), "action": s["action"], "note": s.get("note"), "cost": _plain(s.get("cost")),
                 "part": (describe(p) or name_of(p)) if p else None, "part_name": name_of(p) if p else None, "bike_id": bid,
@@ -1478,10 +1981,18 @@ def build(rows: dict[str, Any], rider: dict[str, Any], now: datetime) -> dict[st
     log = [entry(s) for s in services[-25:]][::-1]
     wheel_sets = [x for x in rows["sets"] if x.get("kind") == "wheel"]
 
-    def wheels_on(r: dict[str, Any]) -> list[str]:  # the wheels a ride counted against: those on its bike then
-        return [x["label"] for x in wheel_sets if r["bike_id"] is not None and pl.bike_of_set(x["id"], r["started"]) == r["bike_id"]]
+    def wheels_on(
+        r: dict[str, Any],
+    ) -> list[str]:  # the wheels a ride counted against: those on its bike then
+        return [
+            x["label"]
+            for x in wheel_sets
+            if r["bike_id"] is not None and pl.bike_of_set(x["id"], r["started"]) == r["bike_id"]
+        ]
 
-    recent = [{**_out(r), "bike": labels.get(r["bike_id"]), "wheels": wheels_on(r)} for r in rides[-25:]][::-1]
+    recent = [
+        {**_out(r), "bike": labels.get(r["bike_id"]), "wheels": wheels_on(r)} for r in rides[-25:]
+    ][::-1]
     c = costs(rows, now)
     by_bike = {x["bike_id"]: x for x in c["bikes"]}
     retired = []
@@ -1502,7 +2013,11 @@ def build(rows: dict[str, Any], rider: dict[str, Any], now: datetime) -> dict[st
         mine = [r["started"] for r in rides if r["bike_id"] == b["id"]]
         b["rides"], b["last_ride"] = len(mine), (max(mine).isoformat() if mine else None)
     gs = st.get("garmin") or {}
-    garmin_seen = {"last_sync": gs.get("last_sync"), "last_result": gs.get("last_result"), "error": gs.get("error")}
+    garmin_seen = {
+        "last_sync": gs.get("last_sync"),
+        "last_result": gs.get("last_result"),
+        "error": gs.get("error"),
+    }
     return {"rider": _out(rider), "settings": st, "bikes": list(bikes.values()), "loose_sets": loose, "shelf": shelf,
             "kit": kit, "due": due, "ask_wet": ask[-50:], "unassigned_rides": unassigned[-100:],
             "counts": {"to_confirm": len(ask), "unanswered_wet": sum(1 for r in rides if r["wet"] is None and not r["indoor"]),
@@ -1513,8 +2028,14 @@ def build(rows: dict[str, Any], rider: dict[str, Any], now: datetime) -> dict[st
             "recalls": recall_view(st.get("recalls") or {}), "garmin": garmin_seen}  # fmt: skip
 
 
-WORN = {"heart rate"}  # sensors the rider wears (on every bike's list): the rest belong to the bike they were last on
-POWER_NAMES = {"axs_battery": "Derailleur battery", "coin_cells": "Shifter batteries", "di2_battery": "Di2 battery"}
+WORN = {
+    "heart rate"
+}  # sensors the rider wears (on every bike's list): the rest belong to the bike they were last on
+POWER_NAMES = {
+    "axs_battery": "Derailleur battery",
+    "coin_cells": "Shifter batteries",
+    "di2_battery": "Di2 battery",
+}
 
 
 def power(b: dict[str, Any], kit: list[dict[str, Any]]) -> dict[str, Any]:
@@ -1523,7 +2044,13 @@ def power(b: dict[str, Any], kit: list[dict[str, Any]]) -> dict[str, Any]:
     in their details) and the rider's own (a heart rate strap). Ready when none is low; low at 20% or under."""
     items = []
     for p in b.get("batteries") or []:
-        items.append(_power_item(p, POWER_NAMES.get(p["kind"], p["name"]) + (f" ({p['label']})" if p.get("label") else "")))
+        items.append(
+            _power_item(
+                p,
+                POWER_NAMES.get(p["kind"], p["name"])
+                + (f" ({p['label']})" if p.get("label") else ""),
+            )
+        )
     for p in b["parts"]:
         if p["kind"] in ("coin_cells", "di2_battery"):
             items.append(_power_item(p, POWER_NAMES[p["kind"]]))
@@ -1533,16 +2060,24 @@ def power(b: dict[str, Any], kit: list[dict[str, Any]]) -> dict[str, Any]:
         d = p.get("details") or {}
         mine = str(d.get("bike_id") or (d.get("last") or {}).get("bike_id") or "") == str(b["id"])
         if d.get("type") in WORN or mine:
-            items.append({**_power_item(p, p.get("label") or p["name"]), "worn": d.get("type") in WORN})
+            items.append(
+                {**_power_item(p, p.get("label") or p["name"]), "worn": d.get("type") in WORN}
+            )
     low = [i["name"] for i in items if i["low"]]
     known = [i for i in items if i["level"] is not None]
-    own_known = [i for i in known if not i.get("worn")]  # a heart rate strap alone does not make a bike ready
+    own_known = [
+        i for i in known if not i.get("worn")
+    ]  # a heart rate strap alone does not make a bike ready
     if not items:
         say, ready = "No batteries known for this bike", None
     elif low:
         say, ready = "Charge or replace first: " + ", ".join(low), False
     elif own_known:
-        say, ready = "Ready to ride" + (f" ({len(items) - len(known)} not reported yet)" if len(known) < len(items) else ""), True
+        say, ready = (
+            "Ready to ride"
+            + (f" ({len(items) - len(known)} not reported yet)" if len(known) < len(items) else ""),
+            True,
+        )
     else:
         say, ready = "Battery levels not reported yet", None
     return {"items": items, "ready": ready, "say": say}
@@ -1550,8 +2085,15 @@ def power(b: dict[str, Any], kit: list[dict[str, Any]]) -> dict[str, Any]:
 
 def _power_item(p: dict[str, Any], name: str) -> dict[str, Any]:
     level = p.get("level")
-    return {"id": p["id"], "kind": p["kind"], "name": name, "level": level, "text": p.get("level_text") or "--",
-            "low": level is not None and level <= 20, "at": (p.get("reported") or {}).get("at")}
+    return {
+        "id": p["id"],
+        "kind": p["kind"],
+        "name": name,
+        "level": level,
+        "text": p.get("level_text") or "--",
+        "low": level is not None and level <= 20,
+        "at": (p.get("reported") or {}).get("at"),
+    }
 
 
 def low_spares(want: dict[str, int], parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1560,7 +2102,14 @@ def low_spares(want: dict[str, int], parts: list[dict[str, Any]]) -> list[dict[s
     for kind, n in sorted(want.items()):
         have = sum(p["quantity"] for p in parts if p["kind"] == kind and p["status"] == "shelf")
         if n and have < n:
-            like = next((p for p in reversed(parts) if p["kind"] == kind and (p.get("brand") or p.get("model"))), None)
+            like = next(
+                (
+                    p
+                    for p in reversed(parts)
+                    if p["kind"] == kind and (p.get("brand") or p.get("model"))
+                ),
+                None,
+            )
             out.append({"kind": kind, "name": D.KINDS.get(kind, D.KINDS["other"]).name, "have": have, "want": n,
                         "buy": list_name(like) if like else D.KINDS.get(kind, D.KINDS["other"]).name})  # fmt: skip
     return out
@@ -1576,10 +2125,18 @@ def sensors_on(bike_id: int, rides: list[dict[str, Any]], now: datetime) -> list
     """The batteries Garmin last saw on this bike's devices (the latest reading of each, from the last 60 days)."""
     out: dict[str, dict[str, Any]] = {}
     for r in rides:
-        if r["bike_id"] != bike_id or not r.get("sensors") or now - r["started"] > timedelta(days=60):
+        if (
+            r["bike_id"] != bike_id
+            or not r.get("sensors")
+            or now - r["started"] > timedelta(days=60)
+        ):
             continue
         for x in r["sensors"]:
-            out[f"{x.get('maker')}:{x.get('serial')}:{x.get('type')}"] = {**x, "at": r["started"].isoformat(), "ride": r.get("title")}
+            out[f"{x.get('maker')}:{x.get('serial')}:{x.get('type')}"] = {
+                **x,
+                "at": r["started"].isoformat(),
+                "ride": r.get("title"),
+            }
     return sorted(out.values(), key=lambda x: (x.get("type") != "shifting", str(x.get("maker"))))
 
 
@@ -1593,7 +2150,11 @@ def reported(battery: dict[str, Any], rides: list[dict[str, Any]], pl: W.Placer,
     for r in reversed(rides):
         if since and r["started"] < since:
             break
-        if not r.get("sensors") or r["bike_id"] is None or pl.bike_of_part(battery["id"], r["started"]) != r["bike_id"]:
+        if (
+            not r.get("sensors")
+            or r["bike_id"] is None
+            or pl.bike_of_part(battery["id"], r["started"]) != r["bike_id"]
+        ):
             continue
         axs = [x for x in r["sensors"] if x.get("type") == "shifting"]
         if serial:
@@ -1627,7 +2188,9 @@ def bike_doubt(ride: dict[str, Any], bikes: list[dict[str, Any]]) -> tuple[str, 
     for pattern, types, ebike in FITS:
         if not re.search(pattern, act):
             continue
-        if (types is None or cfg.get("type") in types) and (ebike is None or bool(cfg.get("ebike")) == ebike):
+        if (types is None or cfg.get("type") in types) and (
+            ebike is None or bool(cfg.get("ebike")) == ebike
+        ):
             return None
         better = [b for b in bikes if not b.get("retired_at") and b["id"] != bike["id"]
                   and (types is None or (b.get("config") or {}).get("type") in types)
@@ -1640,13 +2203,21 @@ def bike_doubt(ride: dict[str, Any], bikes: list[dict[str, Any]]) -> tuple[str, 
 def garmin_link(ride: dict[str, Any]) -> str | None:
     """The ride in Garmin Connect, to change its bike there too (Garmin's API cannot)."""
     rid = str(ride.get("id") or "")
-    return f"https://connect.garmin.com/modern/activity/{rid.split(':', 1)[1]}" if rid.startswith("garmin:") else None
+    return (
+        f"https://connect.garmin.com/modern/activity/{rid.split(':', 1)[1]}"
+        if rid.startswith("garmin:")
+        else None
+    )
 
 
 def pressures(bike: dict[str, Any], rider: dict[str, Any]) -> dict[str, Any]:
     """Each fitted wheel's tyre pressure: the starting one, or the one you set."""
     cfg = bike.get("config") or {}
-    system = (rider.get("weight_kg") or 80.0) + (bike.get("weight_kg") or BIKE_KG) + float(cfg.get("stoker_kg") or 0)
+    system = (
+        (rider.get("weight_kg") or 80.0)
+        + (bike.get("weight_kg") or BIKE_KG)
+        + float(cfg.get("stoker_kg") or 0)
+    )
     out = {}
     for s in bike["sets"]:
         tyre = next((p for p in s["parts"] if p["kind"] == "tyre"), None)
@@ -1683,9 +2254,13 @@ def costs(rows: dict[str, Any], now: datetime) -> dict[str, Any]:
             per.setdefault(bid, {}).setdefault(p["fitted_at"].year, 0.0)
             per[bid][p["fitted_at"].year] += float(p["price"])
     for s in rows["services"]:
-        if s.get("cost") is None or s["action"] == "replaced":  # a replacement's price is the new part's
+        if (
+            s.get("cost") is None or s["action"] == "replaced"
+        ):  # a replacement's price is the new part's
             continue
-        bid = s.get("bike_id") or (pl.bike_of_part(s["part_id"], s["at"]) if s.get("part_id") else None)
+        bid = s.get("bike_id") or (
+            pl.bike_of_part(s["part_id"], s["at"]) if s.get("part_id") else None
+        )
         if bid is not None:
             per.setdefault(bid, {}).setdefault(s["at"].year, 0.0)
             per[bid][s["at"].year] += float(s["cost"])
@@ -1704,7 +2279,12 @@ def costs(rows: dict[str, Any], now: datetime) -> dict[str, Any]:
                       "purchase": (b.get("records") or {}).get("price")})  # fmt: skip
     kinds: dict[str, list[float]] = {}
     for p in rows["parts"]:  # used up: retired after a life, with a price
-        if p["status"] != "retired" or p.get("price") is None or not p.get("fitted_at") or not p.get("retired_at"):
+        if (
+            p["status"] != "retired"
+            or p.get("price") is None
+            or not p.get("fitted_at")
+            or not p.get("retired_at")
+        ):
             continue
         u = W.use_of({**p, "kind": p["kind"]}, rides, pl, p["fitted_at"])
         km = u.km + (p.get("start_km") or 0)
@@ -1730,10 +2310,14 @@ async def part_options(request: Request, part_id: int, rider: str = Query(...)) 
     r = await _rider(request.app.state.engine, rider)
     g = build(await load(request.app.state.engine, rider), r, _now())
     for b in g["bikes"]:
-        on = [{**p, "end": None} for p in b["parts"]] + [{**p, "end": s_.get("position")} for s_ in b["sets"] for p in s_["parts"]]
+        on = [{**p, "end": None} for p in b["parts"]] + [
+            {**p, "end": s_.get("position")} for s_ in b["sets"] for p in s_["parts"]
+        ]
         for p in on:
             if p["id"] == part_id:
-                wheel = next((s_ for s_ in b["sets"] if any(q["id"] == part_id for q in s_["parts"])), None)
+                wheel = next(
+                    (s_ for s_ in b["sets"] if any(q["id"] == part_id for q in s_["parts"])), None
+                )
                 return {"part": p, "bike": {"id": b["id"], "label": b["label"]}, "wheel": wheel and {"id": wheel["id"], "label": wheel["label"]},
                         "spares": GR.spare_options(p, g["shelf"], b, wheel, on), "buy": GR.buy_options(p, b.get("config") or {}, on)}  # fmt: skip
     p = next((x for x in g["shelf"] + g["kit"] if x["id"] == part_id), None)
@@ -1743,14 +2327,24 @@ async def part_options(request: Request, part_id: int, rider: str = Query(...)) 
             "buy": GR.buy_options(p, {}, [])}  # fmt: skip
 
 
-LABELS = {"serviced": "serviced", "checked": "checked", "charged": "charged", "topped_up": "topped up", "bled": "bled"}
+LABELS = {
+    "serviced": "serviced",
+    "checked": "checked",
+    "charged": "charged",
+    "topped_up": "topped up",
+    "bled": "bled",
+}
 
 
 class Job(BaseModel):
     op: Literal["replace", "service", "bin", "buy"]
     part_id: int | None = None
-    spare_id: int | None = Field(None, description="replace: with this spare from the shelf (none: a new one)")
-    action: str | None = Field(None, description="service: what was done (serviced, checked, charged...)")
+    spare_id: int | None = Field(
+        None, description="replace: with this spare from the shelf (none: a new one)"
+    )
+    action: str | None = Field(
+        None, description="service: what was done (serviced, checked, charged...)"
+    )
     text: str | None = Field(None, max_length=200, description="buy: the shopping list line")
     note: str | None = Field(None, max_length=200)
     brand: str | None = Field(None, max_length=80)
@@ -1775,23 +2369,53 @@ async def do_jobs(request: Request, body: JobsIn) -> dict[str, Any]:
             if j.op in ("replace", "service", "bin") and j.part_id is None:
                 raise HTTPException(422, "Say which part")
             if j.op == "replace":
-                new = {"brand": j.brand, "model": j.model, "details": j.details} if j.spare_id is None and (j.brand or j.model) else None
+                new = (
+                    {"brand": j.brand, "model": j.model, "details": j.details}
+                    if j.spare_id is None and (j.brand or j.model)
+                    else None
+                )
                 r = await service(request, ServiceIn(rider=body.rider, action="replaced", part_id=j.part_id, spare_id=j.spare_id,
                                                      note=j.note, new=new))  # fmt: skip
-                out.append({"op": j.op, "ok": True, "said": "replaced" + (f" ({r['note']})" if r.get("note") else " with the spare" if j.spare_id else "")})
+                out.append(
+                    {
+                        "op": j.op,
+                        "ok": True,
+                        "said": "replaced"
+                        + (
+                            f" ({r['note']})"
+                            if r.get("note")
+                            else " with the spare"
+                            if j.spare_id
+                            else ""
+                        ),
+                    }
+                )
             elif j.op == "service":
                 action = j.action or "serviced"
                 if action not in ServiceIn.model_fields["action"].annotation.__args__:  # type: ignore[union-attr]
                     raise HTTPException(422, f"Not an action: {action}")
-                r = await service(request, ServiceIn(rider=body.rider, action=action, part_id=j.part_id, note=j.note))  # type: ignore[arg-type]
+                r = await service(
+                    request,
+                    ServiceIn(rider=body.rider, action=action, part_id=j.part_id, note=j.note),
+                )  # type: ignore[arg-type]
                 out.append({"op": j.op, "ok": True, "said": LABELS.get(action, action)})
             elif j.op == "bin":
                 now = _now()
                 async with request.app.state.engine.begin() as c:
-                    p = (await c.execute(text("SELECT * FROM bike_part WHERE id = :p AND rider_id = :r"), {"p": j.part_id, "r": body.rider})).first()
+                    p = (
+                        await c.execute(
+                            text("SELECT * FROM bike_part WHERE id = :p AND rider_id = :r"),
+                            {"p": j.part_id, "r": body.rider},
+                        )
+                    ).first()
                     if not p:
                         raise HTTPException(404, "No such part")
-                    await c.execute(text("UPDATE bike_part SET status = 'retired', retired_at = :t WHERE id = :p"), {"t": now, "p": j.part_id})
+                    await c.execute(
+                        text(
+                            "UPDATE bike_part SET status = 'retired', retired_at = :t WHERE id = :p"
+                        ),
+                        {"t": now, "p": j.part_id},
+                    )
                     await _fit(c, "part", j.part_id, now)  # type: ignore[arg-type]
                 out.append({"op": j.op, "ok": True, "said": f"binned {name_of(_row(p))}"})
             else:
@@ -1805,7 +2429,11 @@ async def do_jobs(request: Request, body: JobsIn) -> dict[str, Any]:
                 out.append({"op": j.op, "ok": True, "said": f"{j.text} onto {lname}"})
         except HTTPException as exc:
             out.append({"op": j.op, "ok": False, "said": str(exc.detail)})
-    return {"done": sum(x["ok"] for x in out), "failed": sum(not x["ok"] for x in out), "results": out}
+    return {
+        "done": sum(x["ok"] for x in out),
+        "failed": sum(not x["ok"] for x in out),
+        "results": out,
+    }
 
 
 @router.get("/costs")
@@ -1821,7 +2449,9 @@ def list_name(p: dict[str, Any]) -> str:
     return bm or D.KINDS.get(p["kind"], D.KINDS["other"]).name
 
 
-async def put_on_list(request: Request, part: dict[str, Any], bike_label: str | None) -> dict[str, Any]:
+async def put_on_list(
+    request: Request, part: dict[str, Any], bike_label: str | None
+) -> dict[str, Any]:
     from app.modules.outdoors.outdoors import the_list
     from app.modules.shopping import shopping as S
 
@@ -1829,7 +2459,9 @@ async def put_on_list(request: Request, part: dict[str, Any], bike_label: str | 
     why = f"for {bike_label}" if bike_label else "bike garage"
     got = await S.add_item(request, list_name(part), why, list_id=lid)
     async with request.app.state.engine.begin() as c:
-        await c.execute(text("UPDATE bike_part SET to_list_at = now() WHERE id = :p"), {"p": part["id"]})
+        await c.execute(
+            text("UPDATE bike_part SET to_list_at = now() WHERE id = :p"), {"p": part["id"]}
+        )
     return {"list": lname, **got}
 
 
@@ -1837,7 +2469,9 @@ async def put_on_list(request: Request, part: dict[str, Any], bike_label: str | 
 async def to_list(request: Request, part_id: int) -> dict[str, Any]:
     """Put a part (its brand and model, or its kind) on the Outdoors list in KitchenOwl."""
     async with request.app.state.engine.connect() as c:
-        row = (await c.execute(text("SELECT * FROM bike_part WHERE id = :p"), {"p": part_id})).first()
+        row = (
+            await c.execute(text("SELECT * FROM bike_part WHERE id = :p"), {"p": part_id})
+        ).first()
     if not row:
         raise HTTPException(404, "No such part")
     return await put_on_list(request, _row(row), None)
@@ -1856,7 +2490,12 @@ async def due_to_list(request: Any, engine: AsyncEngine) -> dict[str, Any]:
         labels = {b["id"]: b["label"] for b in g["bikes"]}
         by_id = {p["id"]: p for p in rows["parts"]}
         for d in g["due"]:
-            if d["state"] != "due" or d["on_list"] or d["spare"] or not D.KINDS.get(d["kind"], D.KINDS["other"]).bought:
+            if (
+                d["state"] != "due"
+                or d["on_list"]
+                or d["spare"]
+                or not D.KINDS.get(d["kind"], D.KINDS["other"]).bought
+            ):
                 continue
             part = by_id[d["part_id"]]
             try:
@@ -1868,14 +2507,15 @@ async def due_to_list(request: Any, engine: AsyncEngine) -> dict[str, Any]:
     return {"added": added, "notes": notes[:3]}
 
 
-
 async def _save_recalls(engine: AsyncEngine, rider: str, rec: dict[str, Any]) -> None:
     async with engine.begin() as c:
         await c.execute(text("UPDATE bike_rider SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{recalls}', "
                              "CAST(:g AS jsonb)) WHERE id = :r"), {"g": json.dumps(rec, default=str), "r": rider})  # fmt: skip
 
 
-async def check_recalls(engine: AsyncEngine, rider: dict[str, Any], client: Any = None) -> dict[str, Any]:
+async def check_recalls(
+    engine: AsyncEngine, rider: dict[str, Any], client: Any = None
+) -> dict[str, Any]:
     """Look for safety recalls of this rider's bikes' and parts' makers, and keep what was found (and what was
     dismissed)."""
     from app.modules.bikes import recalls as RC
@@ -1909,7 +2549,9 @@ class DismissIn(BaseModel):
 
 
 @router.post("/recalls/dismiss")
-async def recalls_dismiss(request: Request, body: DismissIn, rider: str = Query(...)) -> dict[str, Any]:
+async def recalls_dismiss(
+    request: Request, body: DismissIn, rider: str = Query(...)
+) -> dict[str, Any]:
     """A notice read and not about your part: not shown again."""
     r = await _rider(request.app.state.engine, rider)
     rec = (r["settings"] or {}).get("recalls") or {}
@@ -1942,7 +2584,12 @@ async def spares_to_list(request: Any, engine: AsyncEngine) -> dict[str, Any]:
 
             try:
                 _, lid, _ = await the_list(request)
-                await S.add_item(request, x["buy"], f"spare: keep {x['want']}, {x['have']} on the shelf", list_id=lid)
+                await S.add_item(
+                    request,
+                    x["buy"],
+                    f"spare: keep {x['want']}, {x['have']} on the shelf",
+                    list_id=lid,
+                )
             except HTTPException:
                 break
             listed[x["kind"]] = _now().date().isoformat()
@@ -1953,13 +2600,20 @@ async def spares_to_list(request: Any, engine: AsyncEngine) -> dict[str, Any]:
     return {"added": added}
 
 
-BATTERY_KINDS = {"axs_battery", "coin_cells", "di2_battery", "sensor"}  # whose charge is shown as a level
+BATTERY_KINDS = {
+    "axs_battery",
+    "coin_cells",
+    "di2_battery",
+    "sensor",
+}  # whose charge is shown as a level
 SENSOR_NAMES = {"heart rate": "Heart rate strap", "speed": "Speed sensor", "cadence": "Cadence sensor",
                 "speed and cadence": "Speed and cadence sensor", "power": "Power meter", "radar": "Radar",
                 "light": "Bike light", "trainer": "Trainer"}  # fmt: skip
 
 
-async def save_sensors(engine: AsyncEngine, rider: str, readings: list[dict[str, Any]]) -> dict[str, int]:
+async def save_sensors(
+    engine: AsyncEngine, rider: str, readings: list[dict[str, Any]]
+) -> dict[str, int]:
     """Garmin's sensors (speed, cadence, heart rate, power, radar) as kit, one for each serial number, with the
     battery each last reported: a new one is added the first time it is seen. AXS derailleurs are not: their battery
     is the labelled AXS battery fitted to the bike."""
@@ -1980,14 +2634,19 @@ async def save_sensors(engine: AsyncEngine, rider: str, readings: list[dict[str,
             last = {k: x.get(k) for k in ("status", "level", "volts", "at", "activity", "bike_id")}
             p = have.get(serial)
             if p is None:
-                name = SENSOR_NAMES.get(str(x.get("type")), f"{x.get('type') or 'Sensor'}".capitalize())
+                name = SENSOR_NAMES.get(
+                    str(x.get("type")), f"{x.get('type') or 'Sensor'}".capitalize()
+                )
                 await _new_part(c, rider, "sensor", None, {"serial": serial, "maker": x.get("maker"), "type": x.get("type"),
                                                                  "last": last}, _now(), status="kit", brand=x.get("maker"),
                                       label=name)  # fmt: skip
                 added += 1
             elif str(((p["details"] or {}).get("last") or {}).get("at") or "") < x["at"]:
                 d = {**(p["details"] or {}), "last": last}
-                await c.execute(text("UPDATE bike_part SET details = CAST(:d AS jsonb) WHERE id = :p"), {"d": json.dumps(d), "p": p["id"]})
+                await c.execute(
+                    text("UPDATE bike_part SET details = CAST(:d AS jsonb) WHERE id = :p"),
+                    {"d": json.dumps(d), "p": p["id"]},
+                )
                 updated += 1
     return {"added": added, "updated": updated}
 
@@ -2030,7 +2689,9 @@ async def public_https(url: str) -> None:
     if u.scheme != "https" or not u.hostname or u.username or u.password:
         raise HTTPException(422, "Give the product page's https:// address")
     try:
-        infos = await asyncio.get_running_loop().getaddrinfo(u.hostname, u.port or 443, type=socket.SOCK_STREAM)
+        infos = await asyncio.get_running_loop().getaddrinfo(
+            u.hostname, u.port or 443, type=socket.SOCK_STREAM
+        )
     except OSError as exc:
         raise HTTPException(502, f"{u.hostname} could not be found") from exc
     for info in infos:
@@ -2052,7 +2713,9 @@ async def lookup(body: LookupIn) -> dict[str, Any]:
     url = body.url
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=False) as c:
-            for _ in range(4):  # each address, the first and every redirect, checked before it is asked
+            for _ in range(
+                4
+            ):  # each address, the first and every redirect, checked before it is asked
                 await public_https(url)
                 r = await c.get(url, headers={**HEADERS, "Accept": "text/html"})
                 if r.status_code not in (301, 302, 303, 307, 308) or not r.headers.get("location"):
@@ -2063,16 +2726,28 @@ async def lookup(body: LookupIn) -> dict[str, Any]:
     except httpx.HTTPError as exc:
         raise HTTPException(502, f"That page could not be reached ({type(exc).__name__})") from exc
     if r.status_code >= 400:
-        raise HTTPException(502, f"That page answered HTTP {r.status_code} (some shops refuse automated requests)")
+        raise HTTPException(
+            502, f"That page answered HTTP {r.status_code} (some shops refuse automated requests)"
+        )
     html = r.text
     found = _ld_products(html)
     p = found[0] if found else {}
     brand = p.get("brand")
     img = p.get("image")
-    img = img[0] if isinstance(img, list) and img else img.get("url") if isinstance(img, dict) else img
+    img = (
+        img[0]
+        if isinstance(img, list) and img
+        else img.get("url")
+        if isinstance(img, dict)
+        else img
+    )
 
     def og(prop: str) -> str | None:
-        m = re.search(rf'<meta[^>]+property=["\']og:{prop}["\'][^>]+content=["\']([^"\']+)', html, re.IGNORECASE)
+        m = re.search(
+            rf'<meta[^>]+property=["\']og:{prop}["\'][^>]+content=["\']([^"\']+)',
+            html,
+            re.IGNORECASE,
+        )
         return m.group(1) if m else None
 
     return {"name": p.get("name") or og("title"), "brand": brand.get("name") if isinstance(brand, dict) else brand,

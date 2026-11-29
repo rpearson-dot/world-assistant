@@ -48,12 +48,25 @@ class ModuleGate:
                 module = registry.get(mid)
                 name = module.name if module else mid
                 if scope["path"].startswith("/v1/"):
-                    body = json.dumps({"detail": f"{name} is switched off. Turn it on at /modules.", "module": mid}).encode()
+                    body = json.dumps(
+                        {
+                            "detail": f"{name} is switched off. Turn it on at /modules.",
+                            "module": mid,
+                        }
+                    ).encode()
                     ctype = b"application/json"
                 else:
                     body, ctype = off_html(name), b"text/html; charset=utf-8"
-                await send({"type": "http.response.start", "status": 404,
-                            "headers": [(b"content-type", ctype), (b"content-length", str(len(body)).encode())]})
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": 404,
+                        "headers": [
+                            (b"content-type", ctype),
+                            (b"content-length", str(len(body)).encode()),
+                        ],
+                    }
+                )
                 await send({"type": "http.response.body", "body": body})
                 return
         await self.app(scope, receive, send)

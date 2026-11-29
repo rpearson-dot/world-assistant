@@ -20,7 +20,9 @@ from app import secretstore
 from app.auth import require_token
 from app.config import SECRETS_DIR
 
-router = APIRouter(prefix="/v1/settings/keys", tags=["settings"], dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/v1/settings/keys", tags=["settings"], dependencies=[Depends(require_token)]
+)
 
 
 class KeyIn(BaseModel):
@@ -28,16 +30,28 @@ class KeyIn(BaseModel):
 
 
 class VaultIn(BaseModel):
-    token: str = Field(min_length=1, max_length=512, description="a vault token that can write; used once, not kept")
-    remove_local: bool = Field(True, description="forget the copies saved here once the vault has them")
+    token: str = Field(
+        min_length=1,
+        max_length=512,
+        description="a vault token that can write; used once, not kept",
+    )
+    remove_local: bool = Field(
+        True, description="forget the copies saved here once the vault has them"
+    )
 
 
 def writable() -> tuple[bool, str]:
     d = secretstore.keys_dir()
     if not d.is_dir():
-        return False, f"{d} is not mounted: update the compose files (docker-compose.yml mounts WA_DATA_DIR/keys)"
+        return (
+            False,
+            f"{d} is not mounted: update the compose files (docker-compose.yml mounts WA_DATA_DIR/keys)",
+        )
     if not os.access(d, os.W_OK):
-        return False, "the keys folder is not writable by the app: run  chown 10001:10001 <WA_DATA_DIR>/keys"
+        return (
+            False,
+            "the keys folder is not writable by the app: run  chown 10001:10001 <WA_DATA_DIR>/keys",
+        )
     return True, ""
 
 
@@ -51,7 +65,9 @@ async def list_keys() -> dict[str, Any]:
             _, source = secretstore.resolve(name, SECRETS_DIR)
         except Exception:  # noqa: BLE001 - a vault that cannot be reached: say so, not fail
             source = "unknown"
-        rows.append({"name": name, "set": source not in ("missing", "default", "unknown"), "source": source})
+        rows.append(
+            {"name": name, "set": source not in ("missing", "default", "unknown"), "source": source}
+        )
     return {"writable": ok, "reason": why, "keys": rows, "backend": secretstore.backend_name()}
 
 
@@ -61,14 +77,21 @@ async def to_vault(body: VaultIn) -> dict[str, Any]:
     so the vault is where they come from. Each is checked by reading it back through the app's own vault login
     before its copy here is removed. The token is used for this one write and not kept."""
     if secretstore.backend_name() != "vault":
-        raise HTTPException(409, "no vault is set up (WA_SECRETS_BACKEND=vault): see docs/openbao.md")
+        raise HTTPException(
+            409, "no vault is set up (WA_SECRETS_BACKEND=vault): see docs/openbao.md"
+        )
     values: dict[str, str] = {}
     for name in sorted(secretstore.WEB_KEYS):
         value, source = secretstore.resolve(name, SECRETS_DIR)
         if source in ("settings", "file", "env") and value:
             values[name] = value
     if not values:
-        return {"copied": [], "removed": [], "version": None, "message": "every key set is already in the vault"}
+        return {
+            "copied": [],
+            "removed": [],
+            "version": None,
+            "message": "every key set is already in the vault",
+        }
     try:
         version = await asyncio.to_thread(secretstore.vault_merge, values, body.token.strip())
     except secretstore.SecretError as exc:

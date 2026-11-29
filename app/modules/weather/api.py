@@ -42,7 +42,9 @@ async def keep(conn: Any, place: str, rows: list[dict[str, Any]], source: str) -
     return len(rows)
 
 
-async def rows_between(conn: Any, place: str, start: datetime, end: datetime) -> list[dict[str, Any]]:
+async def rows_between(
+    conn: Any, place: str, start: datetime, end: datetime
+) -> list[dict[str, Any]]:
     """Each hour once: as it turned out where known, else as forecast."""
     rs = (await conn.execute(text(
         "SELECT DISTINCT ON (at) at, " + ", ".join(COLS) + ", source FROM weather_hour WHERE place = :p AND at >= :a AND at < :b "
@@ -60,10 +62,24 @@ async def weather(request: Request) -> dict[str, Any]:
         if h is None:
             raise HTTPException(409, "no place with a position: add your home on the Places page")
         today = now.astimezone(tz).date()
-        rows = await rows_between(conn, h[0], datetime(today.year, today.month, today.day, tzinfo=tz).astimezone(UTC), now + timedelta(days=8))
-        fetched = (await conn.execute(text("SELECT max(fetched_at) FROM weather_hour WHERE place = :p AND source = 'forecast'"), {"p": h[0]})).scalar()
+        rows = await rows_between(
+            conn,
+            h[0],
+            datetime(today.year, today.month, today.day, tzinfo=tz).astimezone(UTC),
+            now + timedelta(days=8),
+        )
+        fetched = (
+            await conn.execute(
+                text(
+                    "SELECT max(fetched_at) FROM weather_hour WHERE place = :p AND source = 'forecast'"
+                ),
+                {"p": h[0]},
+            )
+        ).scalar()
     if not rows:
-        raise HTTPException(503, "no weather yet: it is fetched within the hour after the module is switched on")
+        raise HTTPException(
+            503, "no weather yet: it is fetched within the hour after the module is switched on"
+        )
     cur = min(rows, key=lambda r: abs((r["at"] - now).total_seconds()))
     nxt = [r for r in rows if now - timedelta(hours=1) < r["at"] <= now + timedelta(hours=48)]
     return {"place": h[0], "fetched_at": fetched, "now": {**cur, "words": meteo.CODES.get(cur["code"])},
@@ -83,7 +99,10 @@ async def history(request: Request, days: int = Query(30, ge=1, le=400)) -> dict
             raise HTTPException(409, "no place with a position")
         rows = await rows_between(conn, h[0], datetime(start.year, start.month, start.day, tzinfo=tz).astimezone(UTC),
                                   datetime(today.year, today.month, today.day, tzinfo=tz).astimezone(UTC))  # fmt: skip
-    return {"place": h[0], "days": [meteo.summary(rows, start + timedelta(days=i), tz) for i in range(days)]}
+    return {
+        "place": h[0],
+        "days": [meteo.summary(rows, start + timedelta(days=i), tz) for i in range(days)],
+    }
 
 
 async def ha_publish(engine: Any, place: str) -> None:
@@ -100,7 +119,12 @@ async def ha_publish(engine: Any, place: str) -> None:
     tz, now = _tz(), datetime.now(UTC)
     today = now.astimezone(tz).date()
     async with engine.connect() as conn:
-        rows = await rows_between(conn, place, datetime(today.year, today.month, today.day, tzinfo=tz).astimezone(UTC), now + timedelta(days=3))
+        rows = await rows_between(
+            conn,
+            place,
+            datetime(today.year, today.month, today.day, tzinfo=tz).astimezone(UTC),
+            now + timedelta(days=3),
+        )
     if not rows:
         return
     cur = min(rows, key=lambda r: abs((r["at"] - now).total_seconds()))
@@ -109,7 +133,11 @@ async def ha_publish(engine: Any, place: str) -> None:
              "tomorrow_dh": t1["degree_hours"], "tomorrow_evening_c": t1["evening_c"], "tomorrow_evening_dh": t1["evening_degree_hours"],
              "today_low_c": t0["low_c"], "today_high_c": t0["high_c"]}  # fmt: skip
     topic = f"{s.mqtt_topic_prefix}/weather/state"
-    dev = {"identifiers": ["world_assistant_weather"], "name": "Weather (World Assistant)", "manufacturer": "Open-Meteo via World Assistant"}
+    dev = {
+        "identifiers": ["world_assistant_weather"],
+        "name": "Weather (World Assistant)",
+        "manufacturer": "Open-Meteo via World Assistant",
+    }
     sensors = [("temperature", "Temperature", "temp_c", "°C", "temperature"),
                ("today_degree_hours", "Heating degree-hours today", "today_dh", "°C·h", None),
                ("tomorrow_degree_hours", "Heating degree-hours tomorrow", "tomorrow_dh", "°C·h", None),
@@ -151,9 +179,13 @@ async def weather_sync(ctx: dict[str, Any]) -> Any:
                     "AND at > now() - make_interval(days => :d)"), {"p": place, "d": BACKFILL_DAYS})).scalar() or 0  # fmt: skip
             if have < BACKFILL_DAYS - 3:
                 end = (now - timedelta(days=5)).date()
-                arch = await meteo.archive(client, lat, lon, end - timedelta(days=BACKFILL_DAYS), end)
+                arch = await meteo.archive(
+                    client, lat, lon, end - timedelta(days=BACKFILL_DAYS), end
+                )
                 async with engine.begin() as conn:
-                    out["archive"] = await keep(conn, place, [r for r in arch if r["temp_c"] is not None], "observed")
+                    out["archive"] = await keep(
+                        conn, place, [r for r in arch if r["temp_c"] is not None], "observed"
+                    )
         try:
             await ha_publish(engine, place)
         except Exception as exc:  # noqa: BLE001 - Home Assistant is optional

@@ -16,7 +16,9 @@ from app.geoquery import distance_km, params, within_sql
 
 log = logging.getLogger("wa.postcodes")
 
-router = APIRouter(prefix="/v1/postcodes", tags=["postcodes"], dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/v1/postcodes", tags=["postcodes"], dependencies=[Depends(require_token)]
+)
 
 COLUMNS = "postcode, lat, lon, quality, country, district, ward"
 
@@ -34,7 +36,11 @@ async def local_postcode(engine: AsyncEngine, value: str) -> Located | None:
         return None
     try:
         async with engine.connect() as conn:
-            row = (await conn.execute(text("SELECT postcode, lat, lon FROM postcode WHERE pc = :pc"), {"pc": pc})).first()
+            row = (
+                await conn.execute(
+                    text("SELECT postcode, lat, lon FROM postcode WHERE pc = :pc"), {"pc": pc}
+                )
+            ).first()
     except DBAPIError:
         log.warning("the postcode table is not available; falling back to postcodes.io")
         return None
@@ -73,10 +79,9 @@ async def one(request: Request, postcode: str) -> dict[str, Any]:
     except PostcodeError as exc:
         raise HTTPException(422, str(exc)) from exc
     async with request.app.state.engine.connect() as conn:
-        row = (await conn.execute(text(f"SELECT {COLUMNS} FROM postcode WHERE pc = :pc"), {"pc": pc})).first()
+        row = (
+            await conn.execute(text(f"SELECT {COLUMNS} FROM postcode WHERE pc = :pc"), {"pc": pc})
+        ).first()
     if row is None:
         raise HTTPException(404, f"{postcode!r} is not in the local table")
     return _row(row)
-
-
-

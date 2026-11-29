@@ -41,10 +41,19 @@ def read(occupancy: str | None, fields: dict[str, Any] | None) -> dict[str, Any]
     wc, wcs = _num(_last(f, "WheelchairsOccupancy")), _num(_last(f, "WheelchairCapacity"))
     if not level and seated is None and seats is None and wc is None:
         return None
-    words = LEVELS.get(str(level or "").replace("_", "").replace(" ", "").lower(), str(level) if level else "")
+    words = LEVELS.get(
+        str(level or "").replace("_", "").replace(" ", "").lower(), str(level) if level else ""
+    )
     if seated is not None and seats:
         words = (words + ", " if words else "") + f"{seated} of {seats} seats taken"
-    return {"level": level, "words": words, "seated": seated, "seats": seats, "wheelchairs": wc, "wheelchair_spaces": wcs}
+    return {
+        "level": level,
+        "words": words,
+        "seated": seated,
+        "seats": seats,
+        "wheelchairs": wc,
+        "wheelchair_spaces": wcs,
+    }
 
 
 def keys_seen(fields: dict[str, Any] | None) -> list[str]:

@@ -3,7 +3,7 @@ or as planned for the next cheap window), then today by the hour and the last tw
 the data comes from /v1/planner/live and /v1/energyflow/history and is put on the page as text and drawing attributes."""
 
 HTML = """
-<div class="card"><div class="row seg" id="fv"><button type="button" data-v="now" class="primary">Now</button><button type="button" data-v="next">Next planned</button></div>
+<div class="card"><div class="row seg" id="fv"><button type="button" data-v="now" class="primary">Now</button><button type="button" data-v="next">Next planned</button><button type="button" data-v="tomorrow">Tomorrow 12:00</button></div>
   <div class="cols3 dim small"><span>Where it comes from</span><span>Where it is kept</span><span>What uses it</span></div>
   <svg id="fl" class="fl" viewBox="0 0 1200 680" role="img" aria-label="Energy flowing from sources through stores to uses"></svg>
   <p class="say" id="fsay"></p><p class="dim small" id="fnote"></p></div>
@@ -23,22 +23,43 @@ CSS = """
 
 JS = """
 const SC = { solar: 'var(--series-6)', grid: 'var(--series-11)', battery: 'var(--series-4)', car: 'var(--series-9)', water: 'var(--series-3)', heat: 'var(--series-7)', house: 'var(--series-9)', export: 'var(--series-11)' };
+const hm = d => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const pence = p => (p >= 100 ? '£' + (p / 100).toFixed(2) : Math.round(p) + ' p');
 const kw1 = v => (Math.round(v * 10) / 10).toString();
 function flowState(live, view) {
   const n = live.now, inv = live.inverter, ef = live.efficiency, cop = n.hot_water_cop || 3, L = [], notes = [];
   const pct = (v, a, b) => v == null ? 0 : Math.max(0, Math.min(100, (v - a) / (b - a) * 100));
-  const S = { bat: { name: 'House battery', now: n.battery_soc == null ? '–' : Math.round(n.battery_soc) + '%', pct: n.battery_soc || 0, l1: '', l2: '', eff: Math.round(ef.battery * 100) + '% kept round trip (assumed)', c: SC.battery },
+  const S = { bat: { name: 'House battery', now: n.battery_soc == null ? '–' : Math.round(n.battery_soc) + '%', pct: n.battery_soc || 0, l1: '', l2: '', eff: Math.round(ef.battery * 100) + '% kept round trip' + (ef.assumed.indexOf('battery') >= 0 ? ' (assumed)' : ' (measured)'), c: SC.battery },
     car: { name: 'Car', now: n.car_soc == null ? '–' : Math.round(n.car_soc) + '%', pct: n.car_soc || 0, tgt: n.car_target, l1: n.car_status || '', l2: '', eff: Math.round(ef.car * 100) + '% of grid power reaches it (assumed)', c: SC.car },
-    hw: { name: 'Hot water', now: n.tank_c == null ? '–' : Math.round(n.tank_c) + '°', pct: pct(n.tank_c, 30, 65), tgt: n.tank_target_c == null ? null : pct(n.tank_target_c, 30, 65), l1: n.tank_target_c == null ? '' : 'target ' + Math.round(n.tank_target_c) + '°', l2: '', eff: 'Heat pump COP ' + cop, c: SC.water },
-    ph: { name: 'House pre-heat', now: n.house_c == null ? '–' : n.house_c.toFixed(1) + '°', pct: pct(n.house_c, 12, 26), tgt: n.house_target_c == null ? null : pct(n.house_target_c, 12, 26), l1: n.house_target_c == null ? '' : 'target ' + n.house_target_c.toFixed(1) + '°', l2: n.outdoor_c == null ? '' : 'outside ' + n.outdoor_c.toFixed(1) + '°', eff: 'Heat pump COP ' + cop, c: SC.heat } };
+    hw: { name: 'Hot water', now: n.tank_c == null ? '–' : Math.round(n.tank_c) + '°', pct: pct(n.tank_c, 30, 65), tgt: n.tank_target_c == null ? null : pct(n.tank_target_c, 30, 65), l1: n.tank_target_c == null ? '' : 'target ' + Math.round(n.tank_target_c) + '°', l2: '', eff: 'Heat pump COP ' + cop + (n.hot_water_cop_measured ? ' (measured)' : ' (set)'), c: SC.water },
+    ph: { name: 'House pre-heat', now: n.house_c == null ? '–' : n.house_c.toFixed(1) + '°', pct: pct(n.house_c, 12, 26), tgt: n.house_target_c == null ? null : pct(n.house_target_c, 12, 26), l1: n.house_target_c == null ? '' : 'target ' + n.house_target_c.toFixed(1) + '°', l2: n.outdoor_c == null ? '' : 'outside ' + n.outdoor_c.toFixed(1) + '°', eff: 'Heat pump COP ' + ((live.measured || {}).heating_cop || cop) + ((live.measured || {}).heating_cop ? ' (measured)' : ' (set)'), c: SC.heat } };
+  const m = live.measured || {}, cut = x => (Math.round(x * 100) / 100);
+  if (view === 'tomorrow') {
+    const hrs = n.solar_tomorrow_hours, typ = m.typical_load_kw;
+    if (!hrs) return { S, L, notes: ['There is no solar forecast for tomorrow yet.'], head: 'Tomorrow 12:00' };
+    const pv = hrs[12] || 0, ld = typ ? typ[12] : 0, sh = Math.min(pv, ld), spare = Math.max(0, pv - sh);
+    if (sh >= 0.05) L.push(['solar', 'house', sh]); if (spare >= 0.05) L.push(['solar', 'bat', spare]);
+    return { S, L, pv, gi: 0, head: 'Tomorrow 12:00', notes: ['Forecast for 12:00 tomorrow: the panels make about ' + kw1(pv) + ' kW and the house typically uses ' + (typ ? kw1(ld) + ' kW at that hour (the last two weeks)' : 'an unknown amount (no history yet)') +
+      '. The spare ' + kw1(spare) + ' kW would go to the battery first. The levels shown are as they are now.'] };
+  }
   if (view === 'now') {
     if (!inv) return { S, L, notes: ['The inverter has not reported in the last 20 minutes, so the live flows are not shown. The stores above are the latest known.'], head: 'Now' };
-    const pv = Math.max(0, inv.pv_w || 0) / 1000, ld = Math.max(0, inv.load_w || 0) / 1000, gi = Math.max(0, inv.grid_w || 0) / 1000, ge = Math.max(0, -(inv.grid_w || 0)) / 1000;
+    const pv = Math.max(0, inv.pv_w || 0) / 1000, ld = Math.max(0, inv.load_w || 0) / 1000, gi = Math.max(0, inv.grid_w || 0) / 1000;
     const bd = Math.max(0, inv.battery_w || 0) / 1000, bc = Math.max(0, -(inv.battery_w || 0)) / 1000;
-    const sh = Math.min(pv, ld), sb = Math.min(bc, Math.max(0, pv - sh)), se = Math.max(0, pv - sh - sb);
-    [['solar', 'house', sh], ['solar', 'bat', sb], ['solar', 'export', se], ['grid', 'house', Math.max(0, gi - Math.max(0, bc - sb))], ['grid', 'bat', Math.max(0, bc - sb)], ['bat', 'house', bd]].forEach(x => { if (x[2] >= 0.05) L.push(x); });
+    const sh = Math.min(pv, ld), sb = Math.min(bc, Math.max(0, pv - sh)), se = Math.max(0, pv - sh - sb), gb = Math.max(0, bc - sb), gl = Math.max(0, gi - gb);
+    const car = Math.min(m.car_kw || 0, ld), hp = Math.min(m.heat_pump_kw || 0, Math.max(0, ld - car)), rest = Math.max(0, ld - car - hp);
+    const hpTo = n.tank_c != null && n.tank_target_c != null && n.tank_c < n.tank_target_c - 0.5 ? 'hw' : 'ph';
+    const pool = { solar: sh, bat: bd, grid: gl }, loads = { house: rest, car, [hpTo]: hp };
+    Object.keys(pool).forEach(src => Object.keys(loads).forEach(dst => { const v = ld > 0 ? pool[src] * loads[dst] / ld : 0; if (v >= 0.05) L.push([src, dst, cut(v)]); }));
+    if (se >= 0.05) L.push(['solar', 'export', se]); if (sb >= 0.05) L.push(['solar', 'bat', sb]); if (gb >= 0.05) L.push(['grid', 'bat', gb]);
     S.bat.l1 = bc >= 0.05 ? 'charging ' + kw1(bc) + ' kW' : bd >= 0.05 ? 'discharging ' + kw1(bd) + ' kW' : 'holding';
-    return { S, L, head: 'Now', pv, ld, gi, notes: ['The inverter reports the house using ' + kw1(ld) + ' kW in total; how that splits between the car, the heat pump and the rest is not measured here.'] };
+    if (car >= 0.05) S.car.l1 = 'charging ' + kw1(car) + ' kW';
+    if (hp >= 0.05) { const c = m.hot_water_cop || cop; S[hpTo].l1 = 'heat pump on ' + kw1(hp) + ' kW'; S[hpTo].l2 = 'makes about ' + kw1(hp * c) + ' kW of heat'; }
+    const parts = [];
+    parts.push('The inverter reports the house using ' + kw1(ld) + ' kW in total');
+    parts.push(m.car_kw != null ? 'the car is taking ' + kw1(car) + ' kW (from the charger)' : 'the car is not charging');
+    parts.push(m.heat_pump_kw != null ? 'the heat pump about ' + kw1(hp) + ' kW (worked out from its meter counter, so approximate; sent to ' + (hpTo === 'hw' ? 'hot water' : 'the rooms') + ' by whether the tank is below target)' : 'the heat pump power is not known');
+    return { S, L, head: 'Now', pv, gi, notes: [parts.join('; ') + '.'] };
   }
   const all = [];
   Object.values(live.days).forEach(d => d.shifts.forEach(s => { if (new Date(s.end) > new Date()) all.push(s); }));
@@ -78,7 +99,7 @@ async function flowView(view) {
   document.querySelectorAll('#fv button').forEach(b => b.classList.toggle('primary', b.dataset.v === view));
   try { const live = await api('/v1/planner/live'), st = flowState(live, view); drawFlow(st);
     $('fsay').textContent = st.none ? 'Nothing is planned to move in the next day or so (see the Planner page for why).' : '';
-    $('fnote').textContent = (st.notes || []).join(' ') + ' Efficiencies marked assumed are typical figures, not measured.';
+    $('fnote').textContent = (st.notes || []).join(' ') + ' Efficiencies marked assumed are typical figures; measured ones come from your own records over the last two to four weeks.';
   } catch (e) { $('fnote').textContent = 'The flow needs the Planner module: ' + e.message; }
 }
 function bars(id, rows, keys, max, label) {

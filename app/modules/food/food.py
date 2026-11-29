@@ -81,9 +81,15 @@ async def hygiene(lat: float, lon: float, miles: float = 0.5, name: str | None =
     own = client is None
     client = client or httpx.AsyncClient(timeout=20)
     try:
-        r = await client.get(f"{RATINGS}/Establishments", params=params, headers={"x-api-version": "2", "Accept": "application/json"})
+        r = await client.get(
+            f"{RATINGS}/Establishments",
+            params=params,
+            headers={"x-api-version": "2", "Accept": "application/json"},
+        )
     except httpx.HTTPError as exc:
-        raise FoodError(f"the food hygiene ratings could not be reached ({type(exc).__name__})") from exc
+        raise FoodError(
+            f"the food hygiene ratings could not be reached ({type(exc).__name__})"
+        ) from exc
     finally:
         if own:
             await client.aclose()
@@ -124,7 +130,10 @@ def _list(x: Any) -> list[Any]:
 
 
 def alert_of(a: dict[str, Any]) -> dict[str, Any]:
-    kinds = [str(t if not isinstance(t, dict) else t.get("@id", "")).rsplit("/", 1)[-1] for t in _list(a.get("type"))]
+    kinds = [
+        str(t if not isinstance(t, dict) else t.get("@id", "")).rsplit("/", 1)[-1]
+        for t in _list(a.get("type"))
+    ]
     kind = next((KINDS[k] for k in kinds if k in KINDS), None)
     if kind is None:
         notation = str(a.get("notation") or "")
@@ -147,7 +156,9 @@ def alert_of(a: dict[str, Any]) -> dict[str, Any]:
             "allergens": sorted(set(allergens)), "risk": " ".join(risk) or None}  # fmt: skip
 
 
-async def fetch_alerts(since: datetime, client: httpx.AsyncClient | None = None) -> list[dict[str, Any]]:
+async def fetch_alerts(
+    since: datetime, client: httpx.AsyncClient | None = None
+) -> list[dict[str, Any]]:
     own = client is None
     client = client or httpx.AsyncClient(timeout=30)
     try:
@@ -155,7 +166,9 @@ async def fetch_alerts(since: datetime, client: httpx.AsyncClient | None = None)
                                              "since": since.strftime("%Y-%m-%dT%H:%M:%SZ")},
                              headers={"Accept": "application/json"})  # fmt: skip
     except httpx.HTTPError as exc:
-        raise FoodError(f"the FSA's food alerts could not be reached ({type(exc).__name__})") from exc
+        raise FoodError(
+            f"the FSA's food alerts could not be reached ({type(exc).__name__})"
+        ) from exc
     finally:
         if own:
             await client.aclose()
@@ -194,7 +207,9 @@ def matches(alert: dict[str, Any], items: list[str], usual: list[str]) -> list[d
 
 async def _get_state(engine: Any) -> dict[str, Any]:
     async with engine.connect() as c:
-        v = (await c.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})).scalar()
+        v = (
+            await c.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})
+        ).scalar()
     return json.loads(v) if isinstance(v, str) else (v or {})
 
 
@@ -219,13 +234,21 @@ async def _shopping(request: Any) -> tuple[list[str], list[str], str | None]:
             why = str(exc.detail)
         except Exception as exc:  # noqa: BLE001 - KitchenOwl down: the alerts still come in
             why = f"the shopping list could not be read ({type(exc).__name__})"
-        usual = sorted({str(p.get("name")) for p in (await usual_matches(request)).values() if isinstance(p, dict) and p.get("name")})
+        usual = sorted(
+            {
+                str(p.get("name"))
+                for p in (await usual_matches(request)).values()
+                if isinstance(p, dict) and p.get("name")
+            }
+        )
     except Exception as exc:  # noqa: BLE001 - shopping not set up
         why = why or f"the shopping list could not be read ({type(exc).__name__})"
     return items, usual, why
 
 
-async def check(request: Any, now: datetime | None = None, client: httpx.AsyncClient | None = None) -> dict[str, Any]:
+async def check(
+    request: Any, now: datetime | None = None, client: httpx.AsyncClient | None = None
+) -> dict[str, Any]:
     """Read the alerts since the last check (first time: the last fortnight), match them against the shopping, keep
     the last KEEP_DAYS days."""
     engine = request.app.state.engine
@@ -233,10 +256,16 @@ async def check(request: Any, now: datetime | None = None, client: httpx.AsyncCl
     st = await _get_state(engine)
     since = now - timedelta(days=14)
     if st.get("checked_at"):
-        since = min(datetime.fromisoformat(st["checked_at"]) - timedelta(days=2), now - timedelta(days=3))
+        since = min(
+            datetime.fromisoformat(st["checked_at"]) - timedelta(days=2), now - timedelta(days=3)
+        )
     fresh = await fetch_alerts(since, client)
     items, usual, why = await _shopping(request)
-    keep = {a["id"]: a for a in st.get("alerts") or [] if (a.get("created") or "") >= (now - timedelta(days=KEEP_DAYS)).date().isoformat()}
+    keep = {
+        a["id"]: a
+        for a in st.get("alerts") or []
+        if (a.get("created") or "") >= (now - timedelta(days=KEEP_DAYS)).date().isoformat()
+    }
     new = [a for a in fresh if a["id"] and a["id"] not in keep]
     for a in fresh:
         if a["id"]:
@@ -244,15 +273,30 @@ async def check(request: Any, now: datetime | None = None, client: httpx.AsyncCl
     for a in keep.values():
         a["matches"] = matches(a, items, usual)
     alerts = sorted(keep.values(), key=lambda a: a.get("created") or "", reverse=True)
-    st = {"checked_at": now.isoformat(), "alerts": alerts, "shopping_note": why, "list_items": len(items), "usual": len(usual)}
+    st = {
+        "checked_at": now.isoformat(),
+        "alerts": alerts,
+        "shopping_note": why,
+        "list_items": len(items),
+        "usual": len(usual),
+    }
     await _put_state(engine, st)
-    return {"new": len(new), "matched": [a for a in alerts if a["matches"]], "checked": len(fresh), "shopping_note": why}
+    return {
+        "new": len(new),
+        "matched": [a for a in alerts if a["matches"]],
+        "checked": len(fresh),
+        "shopping_note": why,
+    }
 
 
 def alerts_words(st: dict[str, Any]) -> str:
     m = [a for a in st.get("alerts") or [] if a.get("matches")]
     if m:
-        return "Check these: " + "; ".join(f"{a['title']} (looks like {a['matches'][0]['what']})" for a in m[:3]) + "."
+        return (
+            "Check these: "
+            + "; ".join(f"{a['title']} (looks like {a['matches'][0]['what']})" for a in m[:3])
+            + "."
+        )
     n = len(st.get("alerts") or [])
     return f"No food alerts look like anything on your list or among your usual products ({n} alerts in the last {KEEP_DAYS} days)."
 
@@ -287,7 +331,9 @@ async def get_hygiene(request: Request, lat: float | None = Query(None, ge=49.5,
 @router.get("/alerts")
 async def get_alerts(request: Request, limit: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
     st = await _get_state(request.app.state.engine)
-    if not st.get("checked_at"):  # never checked yet (the worker's first is the next morning): check now
+    if not st.get(
+        "checked_at"
+    ):  # never checked yet (the worker's first is the next morning): check now
         try:
             await check(request)
             st = await _get_state(request.app.state.engine)
@@ -317,7 +363,9 @@ if __name__ == "__main__":  # the live check's probe: python -m app.modules.food
             a = await fetch_alerts(datetime.now(UTC) - timedelta(days=30))
             print(f"Food alerts in the last 30 days: {len(a)}")
             for x in a[:5]:
-                print(f"  {x['created']} {x['kind']}: {x['title']} (products: {', '.join(p['name'] for p in x['products'])[:120]})")
+                print(
+                    f"  {x['created']} {x['kind']}: {x['title']} (products: {', '.join(p['name'] for p in x['products'])[:120]})"
+                )
         except FoodError as exc:
             print(f"FAILED: {exc}")
             return 1

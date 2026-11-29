@@ -48,5 +48,7 @@ class PollenLimiter:
             await self._redis.expire(_key(), 172800)
         if n > self._per_day:
             await self._redis.decr(_key())  # this call is not made, so it does not count
-            raise PollenBudgetError(f"the day's budget of {self._per_day} pollen requests is used up")
+            raise PollenBudgetError(
+                f"the day's budget of {self._per_day} pollen requests is used up"
+            )
         await self._window.acquire(max_wait)

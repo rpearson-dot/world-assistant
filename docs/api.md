@@ -517,7 +517,7 @@ pages themselves hold no data: each one calls these endpoints.
 |---|---|---|
 | GET | `/v1/planner/charging` | The latest decision and why; how often it matched Home Assistant's plan; and each time they differed. |
 | GET | `/v1/planner/demand` | How predictable evening demand is from the cold (a straight-line fit of each evening's kWh on its heating degree-hours), and tomorrow evening's likely need. Worked out at most every six hours unless fresh. |
-| GET | `/v1/planner/live` | What is happening now, for the flow picture: the inverter's power flows, the stores and the efficiencies (the battery's and the car's are assumptions, shown as such; the heat pump's is the one set on the Air conditioning page). |
+| GET | `/v1/planner/live` | What is happening now, for the flow picture: the inverter's power flows, the stores, the car's and heat pump's power, and the efficiencies (measured where the records allow, otherwise typical figures, listed as assumed). |
 | GET | `/v1/planner/loads` | The flexible loads and how the planner would share power between them now (shadow: nothing is acted on). |
 | GET | `/v1/planner/outlook` | Now, expected, and for today and tomorrow either what is worth moving (what, when, how much, the saving) or the plain reason nothing is. |
 | GET | `/v1/planner/reviews` | Each month (the last 12): what charging the car really cost and what it would have with the planner in charge, worked out on the 1st. Also the month so far. |

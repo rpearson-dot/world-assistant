@@ -37,7 +37,9 @@ def _rows(z: zipfile.ZipFile, name: str) -> list[dict[str, str]]:
 def read_routes(source: IO[bytes] | bytes) -> dict[str, GtfsRoute]:
     """routes.txt of a GTFS zip, by route_id. Raises zipfile.BadZipFile when it is not a zip."""
     with zipfile.ZipFile(io.BytesIO(source) if isinstance(source, bytes) else source) as z:
-        agencies = {a.get("agency_id", ""): a.get("agency_name", "") for a in _rows(z, "agency.txt")}
+        agencies = {
+            a.get("agency_id", ""): a.get("agency_name", "") for a in _rows(z, "agency.txt")
+        }
         return {
             r["route_id"]: GtfsRoute(r["route_id"], (r.get("route_short_name") or "").strip(),
                                      (r.get("route_long_name") or "").strip(),
@@ -56,7 +58,9 @@ def stops_by_route(updates: list[dict[str, Any]]) -> dict[str, set[str]]:
     return out
 
 
-def match_by_stops(updates: list[dict[str, Any]], line_stops: set[str], top: int = 3) -> list[tuple[str, float, int]]:
+def match_by_stops(
+    updates: list[dict[str, Any]], line_stops: set[str], top: int = 3
+) -> list[tuple[str, float, int]]:
     """Route ids whose live trips call at the line's stops: (route_id, share of their stops on the line, shared).
 
     Scored by the share of the route's own stops that are on the line, so a long route that merely crosses it

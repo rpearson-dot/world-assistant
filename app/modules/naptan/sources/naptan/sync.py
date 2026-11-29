@@ -103,7 +103,9 @@ async def load(engine: AsyncEngine, path: Path, started: datetime | None = None)
     if len(seen) < MIN_STOPS:
         raise IncompleteError(f"only {len(seen)} stops; kept what was there and removed nothing")
     async with engine.begin() as conn:
-        removed = (await conn.execute(text("DELETE FROM naptan_stop WHERE seen < :s"), {"s": started})).rowcount
+        removed = (
+            await conn.execute(text("DELETE FROM naptan_stop WHERE seen < :s"), {"s": started})
+        ).rowcount
     return {"stops": len(seen), "removed": removed}
 
 

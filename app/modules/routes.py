@@ -28,15 +28,27 @@ async def home_point(engine: Any) -> tuple[float, float, list[str]] | None:
     """(lat, lon, names of the regions it is in) for the home place; the names only when boundaries are loaded."""
     try:
         async with engine.connect() as conn:
-            row = (await conn.execute(text(
-                "SELECT lat, lon FROM place WHERE kind = 'home' OR id = 'home' ORDER BY (kind = 'home') DESC LIMIT 1"))).first()
+            row = (
+                await conn.execute(
+                    text(
+                        "SELECT lat, lon FROM place WHERE kind = 'home' OR id = 'home' ORDER BY (kind = 'home') DESC LIMIT 1"
+                    )
+                )
+            ).first()
             if row is None or row[0] is None:
                 return None
             regions: list[str] = []
             try:
-                regions = [r[0] for r in await conn.execute(text(
-                    "SELECT name FROM boundary WHERE kind = 'region' "
-                    "AND ST_Intersects(geom, ST_SetSRID(ST_MakePoint(:lo, :la), 4326))"), {"la": row[0], "lo": row[1]})]
+                regions = [
+                    r[0]
+                    for r in await conn.execute(
+                        text(
+                            "SELECT name FROM boundary WHERE kind = 'region' "
+                            "AND ST_Intersects(geom, ST_SetSRID(ST_MakePoint(:lo, :la), 4326))"
+                        ),
+                        {"la": row[0], "lo": row[1]},
+                    )
+                ]
             except Exception:  # noqa: BLE001 - no boundaries loaded: coverage falls back to boxes
                 regions = []
             return float(row[0]), float(row[1]), regions
@@ -56,7 +68,9 @@ def suggest(modules: list[Module], point: tuple[float, float, list[str]] | None)
     return out
 
 
-def describe(m: Module, s: Any, runs: dict[str, dict[str, Any]], on: set[str], why: dict[str, str]) -> dict[str, Any]:
+def describe(
+    m: Module, s: Any, runs: dict[str, dict[str, Any]], on: set[str], why: dict[str, str]
+) -> dict[str, Any]:
     row = judge(m, s, runs)
     return {
         "id": m.id, "name": m.name, "unlocks": m.unlocks, "category": m.category, "core": m.core, "listed": m.listed,
@@ -85,15 +99,27 @@ def secrets_view() -> dict[str, Any]:
     return {
         "backend": backend,
         "choices": [
-            {"id": "files", "name": "Files", "how": "Secret files in the secrets folder (the default). Nothing to install."},
-            {"id": "vault", "name": "OpenBao or Vault",
-             "how": "Run the bundled OpenBao with  bash scripts/openbao.sh setup,  or point WA_VAULT_ADDR at your own. "
-                    "Set WA_SECRETS_BACKEND=vault in .env and restart."},
-            {"id": "command", "name": "Your own key manager",
-             "how": "Any tool with a command line (1Password, Bitwarden, pass, sops, AWS, Azure, Google): set "
-                    "WA_SECRETS_BACKEND=command and WA_SECRETS_COMMAND to a command that prints the value for {name}."},
+            {
+                "id": "files",
+                "name": "Files",
+                "how": "Secret files in the secrets folder (the default). Nothing to install.",
+            },
+            {
+                "id": "vault",
+                "name": "OpenBao or Vault",
+                "how": "Run the bundled OpenBao with  bash scripts/openbao.sh setup,  or point WA_VAULT_ADDR at your own. "
+                "Set WA_SECRETS_BACKEND=vault in .env and restart.",
+            },
+            {
+                "id": "command",
+                "name": "Your own key manager",
+                "how": "Any tool with a command line (1Password, Bitwarden, pass, sops, AWS, Azure, Google): set "
+                "WA_SECRETS_BACKEND=command and WA_SECRETS_COMMAND to a command that prints the value for {name}.",
+            },
         ],
-        "sources": {k: sum(1 for r in rows if r["source"] == k) for k in sorted({r["source"] for r in rows})},
+        "sources": {
+            k: sum(1 for r in rows if r["source"] == k) for k in sorted({r["source"] for r in rows})
+        },
     }
 
 
@@ -128,7 +154,9 @@ def _known(ids: list[str]) -> list[str]:
 @router.put("")
 async def choose(body: ChoiceIn, request: Request) -> dict[str, Any]:
     """Save the choice: everything except `off`, or only `on` (plus what those need, plus the core)."""
-    sel = selection.Selection(mode=body.mode, on=frozenset(_known(body.on)), off=frozenset(_known(body.off)), chosen=True)
+    sel = selection.Selection(
+        mode=body.mode, on=frozenset(_known(body.on)), off=frozenset(_known(body.off)), chosen=True
+    )
     await selection.save(request.app.state.engine, sel)
     return await list_modules(request)
 
@@ -153,7 +181,9 @@ async def _flip(module_id: str, request: Request, turn_on: bool) -> dict[str, An
     if sel.mode == "only" and sel.chosen:
         new = selection.Selection("only", on=frozenset(on), chosen=True)
     else:
-        new = selection.Selection("all", off=frozenset(x.id for x in mods if x.id not in on and not x.core), chosen=True)
+        new = selection.Selection(
+            "all", off=frozenset(x.id for x in mods if x.id not in on and not x.core), chosen=True
+        )
     await selection.save(request.app.state.engine, new)
     return await list_modules(request)
 

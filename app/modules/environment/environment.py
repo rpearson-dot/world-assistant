@@ -33,7 +33,9 @@ from app.auth import require_token
 from app.modules.environment.sources.environment import clients as C
 from app.places import place_or_default, place_row
 
-router = APIRouter(prefix="/v1/environment", tags=["environment"], dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/v1/environment", tags=["environment"], dependencies=[Depends(require_token)]
+)
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 
 
@@ -106,7 +108,11 @@ RIVERS_KEY = "overflow_rivers"
 async def watched_rivers(request: Request) -> list[str]:
     """The rivers whose storm overflows to watch, as saved (none until set)."""
     async with request.app.state.engine.connect() as conn:
-        row = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": RIVERS_KEY})).first()
+        row = (
+            await conn.execute(
+                text("SELECT value FROM app_setting WHERE key = :k"), {"k": RIVERS_KEY}
+            )
+        ).first()
     v = row[0] if row else None
     if isinstance(v, str):
         v = json.loads(v)
@@ -145,7 +151,11 @@ async def overflows(request: Request, place: str | None = Query(None, descriptio
     rivers within `river_km`: which are discharging now, which have in the last 48 hours, and which are offline."""
     pid, name, lat, lon = await _where(request, place, lat, lon)
     watch = [r for r in rivers.split(",")] if rivers is not None else await watched_rivers(request)
-    return {"place": pid, "name": name, **await _call(C.overflows_near, lat, lon, km, watch, river_km)}
+    return {
+        "place": pid,
+        "name": name,
+        **await _call(C.overflows_near, lat, lon, km, watch, river_km),
+    }
 
 
 @router.get("/summary")
@@ -153,10 +163,13 @@ async def summary(request: Request) -> dict[str, Any]:
     """Home's air, rivers and rain; the air index for every place; a tide gauge for places within 10 km of one.
     Each part that fails says so in its own `error` and the rest still come back."""
     async with request.app.state.engine.connect() as conn:
-        rows = (await conn.execute(text("SELECT id, name, kind, lat, lon FROM place ORDER BY id"))).all()
+        rows = (
+            await conn.execute(text("SELECT id, name, kind, lat, lon FROM place ORDER BY id"))
+        ).all()
     home_id = await place_or_default(request, None)
     out: dict[str, Any] = {"home": home_id, "places": []}
     async with httpx.AsyncClient(timeout=TIMEOUT) as c:
+
         async def part(fn: Any, *a: Any, **kw: Any) -> dict[str, Any]:
             try:
                 return await fn(c, *a, **kw)  # type: ignore[no-any-return]
@@ -164,7 +177,11 @@ async def summary(request: Request) -> dict[str, Any]:
                 return {"error": str(exc)}
 
         for pid, name, _kind, lat, lon in rows:
-            p: dict[str, Any] = {"place": pid, "name": name, "air": await part(C.air_near, lat, lon)}
+            p: dict[str, Any] = {
+                "place": pid,
+                "name": name,
+                "air": await part(C.air_near, lat, lon),
+            }
             tide = await part(C.tides_near, lat, lon, 10)
             if tide.get("gauge"):
                 p["tide"] = tide
@@ -172,7 +189,9 @@ async def summary(request: Request) -> dict[str, Any]:
                 p["rivers"] = await part(C.rivers_near, lat, lon)
                 p["rain"] = await part(C.rain_near, lat, lon)
                 p["flows"] = await part(C.flows_near, lat, lon)
-                p["overflows"] = await part(C.overflows_near, lat, lon, 3, await watched_rivers(request))
+                p["overflows"] = await part(
+                    C.overflows_near, lat, lon, 3, await watched_rivers(request)
+                )
             out["places"].append(p)
     return out
 
@@ -192,13 +211,28 @@ async def probe(lat: float, lon: float) -> None:
         near = '{"center":{"type":"Point","coordinates":[%s,%s]},"radius":20}' % (lon, lat)  # noqa: UP031
         print("\n== UK-AIR stations, raw (first two, by its nearby search)")
         try:
-            print(json.dumps((await C._json(c, f"{C.UKAIR}/stations", {"near": near}))[:2], indent=2)[:2000])
-        except (C.EnvError, TypeError) as exc:  # not used since 0.38.1 (it fails): only noted, not a failure
-            print(f"Note: UK-AIR's nearby search still fails ({exc}); World Assistant reads its full station list instead")
+            print(
+                json.dumps((await C._json(c, f"{C.UKAIR}/stations", {"near": near}))[:2], indent=2)[
+                    :2000
+                ]
+            )
+        except (
+            C.EnvError,
+            TypeError,
+        ) as exc:  # not used since 0.38.1 (it fails): only noted, not a failure
+            print(
+                f"Note: UK-AIR's nearby search still fails ({exc}); World Assistant reads its full station list instead"
+            )
         print("\n== NRFA stations (the usual flows): how many, and the first")
         try:
             st = await C.nrfa_stations(c)
-            print(len(st), "stations;", sum(1 for x in st if x.get("ea_ref")), "with a measuring authority's id;", json.dumps(st[:1], default=str))
+            print(
+                len(st),
+                "stations;",
+                sum(1 for x in st if x.get("ea_ref")),
+                "with a measuring authority's id;",
+                json.dumps(st[:1], default=str),
+            )
         except C.EnvError as exc:
             print(f"FAILED: {exc}")
         print("\n== Thames Water overflows, raw (first one within 3 km)")

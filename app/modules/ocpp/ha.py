@@ -48,8 +48,16 @@ def _topic(cid: str, what: str) -> str:
 
 def discovery(cid: str) -> list[tuple[str, str, bool]]:
     s = get_settings()
-    dev = {"identifiers": [f"world_assistant_ocpp_{cid}"], "name": f"Charger {cid}", "manufacturer": "World Assistant (OCPP)"}
-    avail = {"availability_topic": _topic(cid, "online"), "payload_available": "online", "payload_not_available": "offline"}
+    dev = {
+        "identifiers": [f"world_assistant_ocpp_{cid}"],
+        "name": f"Charger {cid}",
+        "manufacturer": "World Assistant (OCPP)",
+    }
+    avail = {
+        "availability_topic": _topic(cid, "online"),
+        "payload_available": "online",
+        "payload_not_available": "offline",
+    }
     out = []
     for key, name, extra in SENSORS:
         uid = f"wa_ocpp_{cid.lower()}_{key}"
@@ -73,13 +81,17 @@ def discovery(cid: str) -> list[tuple[str, str, bool]]:
     return out
 
 
-def state(row: dict[str, Any], session: dict[str, Any] | None, mode: str = "auto") -> dict[str, Any]:
+def state(
+    row: dict[str, Any], session: dict[str, Any] | None, mode: str = "auto"
+) -> dict[str, Any]:
     m = row.get("meter") or {}
     session_kwh = None
     if session and session.get("meter_start_wh") is not None:
         last = session.get("last_meter_wh") or m.get("energy_wh")
         if last is not None:
-            session_kwh = round(max(0.0, (float(last) - float(session["meter_start_wh"])) / 1000), 3)
+            session_kwh = round(
+                max(0.0, (float(last) - float(session["meter_start_wh"])) / 1000), 3
+            )
     charging = row.get("status") == "Charging"
     return {
         "status": row.get("status") or "unknown",
@@ -98,7 +110,11 @@ async def _snapshot(hub: Hub, cid: str) -> tuple[dict[str, Any], bool]:
     from sqlalchemy import text
 
     async with hub.engine.connect() as conn:
-        row = (await conn.execute(text("SELECT * FROM ocpp_charger WHERE id = :c"), {"c": cid})).mappings().first()
+        row = (
+            (await conn.execute(text("SELECT * FROM ocpp_charger WHERE id = :c"), {"c": cid}))
+            .mappings()
+            .first()
+        )
         ses = (await conn.execute(text(
             "SELECT * FROM ocpp_session WHERE charger = :c ORDER BY started_at DESC LIMIT 1"), {"c": cid})).mappings().first()  # fmt: skip
     row = dict(row or {})
@@ -116,7 +132,10 @@ async def _publish(hub: Hub, cid: str, with_discovery: bool) -> None:
         return
     st, online = await _snapshot(hub, cid)
     msgs = discovery(cid) if with_discovery else []
-    msgs += [(_topic(cid, "state"), json.dumps(st), True), (_topic(cid, "online"), "online" if online else "offline", True)]
+    msgs += [
+        (_topic(cid, "state"), json.dumps(st), True),
+        (_topic(cid, "online"), "online" if online else "offline", True),
+    ]
     await publish(msgs, conf)
 
 
@@ -161,7 +180,11 @@ async def _listen(hub: Hub, cid: str) -> None:
                 async for msg in c.messages:
                     if cid not in hub.links:
                         return
-                    want = msg.payload.decode(errors="replace").strip().upper() if isinstance(msg.payload, bytes) else str(msg.payload).upper()
+                    want = (
+                        msg.payload.decode(errors="replace").strip().upper()
+                        if isinstance(msg.payload, bytes)
+                        else str(msg.payload).upper()
+                    )
                     link = hub.links[cid]
                     if str(msg.topic).endswith("/mode/set"):
                         from app.modules.ocpp import server, store
@@ -176,23 +199,52 @@ async def _listen(hub: Hub, cid: str) -> None:
                         continue
                     mode = await hub.mode()
                     if mode != "auto":
-                        await hub.keep(cid, events=[("command", f"Home Assistant asked to {want.lower()}: not done, the charger is set to {mode.capitalize()}", {})])
+                        await hub.keep(
+                            cid,
+                            events=[
+                                (
+                                    "command",
+                                    f"Home Assistant asked to {want.lower()}: not done, the charger is set to {mode.capitalize()}",
+                                    {},
+                                )
+                            ],
+                        )
                         changed(hub, cid)
                         continue
                     if hub.redis is not None and await hub.redis.get("wa:planner:acting"):
-                        await hub.keep(cid, events=[("command", f"Home Assistant asked to {want.lower()}: not done, World Assistant's planner is choosing when to charge", {})])
+                        await hub.keep(
+                            cid,
+                            events=[
+                                (
+                                    "command",
+                                    f"Home Assistant asked to {want.lower()}: not done, World Assistant's planner is choosing when to charge",
+                                    {},
+                                )
+                            ],
+                        )
                         continue
                     try:
                         if want in ("ON", "OFF"):
-                            await hub.want(cid, want == "ON")  # remembered, so a fault in between does not lose it
+                            await hub.want(
+                                cid, want == "ON"
+                            )  # remembered, so a fault in between does not lose it
                         if want == "ON":
-                            payload = protocol.command_payload("RemoteStartTransaction", {}, transaction_id=None)
+                            payload = protocol.command_payload(
+                                "RemoteStartTransaction", {}, transaction_id=None
+                            )
                             await hub.command(cid, "RemoteStartTransaction", payload)
                         elif want == "OFF":
-                            payload = protocol.command_payload("RemoteStopTransaction", {}, transaction_id=link.transaction)
+                            payload = protocol.command_payload(
+                                "RemoteStopTransaction", {}, transaction_id=link.transaction
+                            )
                             await hub.command(cid, "RemoteStopTransaction", payload)
                     except ValueError as exc:
-                        await hub.keep(cid, events=[("command", f"Home Assistant asked to {want.lower()}: {exc}", {})])
+                        await hub.keep(
+                            cid,
+                            events=[
+                                ("command", f"Home Assistant asked to {want.lower()}: {exc}", {})
+                            ],
+                        )
                     changed(hub, cid)
         except asyncio.CancelledError:
             raise

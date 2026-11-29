@@ -38,7 +38,8 @@ async def upsert_tracker(
 async def update_config(conn: AsyncConnection, tid: str, config: dict[str, Any]) -> None:
     """Change a tracker's settings (times, say) without resetting its route, timetable or live state."""
     await conn.execute(
-        text("UPDATE bus_tracker SET config = CAST(:c AS jsonb) WHERE id = :id"), {"id": tid, "c": _j(config)}
+        text("UPDATE bus_tracker SET config = CAST(:c AS jsonb) WHERE id = :id"),
+        {"id": tid, "c": _j(config)},
     )
 
 
@@ -181,10 +182,14 @@ async def ensure_day(conn: AsyncConnection, tid: str, day: date, slots: list[str
     )
 
 
-async def save_explained(conn: AsyncConnection, tid: str, day: date, explained: dict[str, Any]) -> None:
+async def save_explained(
+    conn: AsyncConnection, tid: str, day: date, explained: dict[str, Any]
+) -> None:
     """Why each missed bus missed (events.explain_misses), rewritten each poll."""
     await conn.execute(
-        text("UPDATE bus_target_day SET explained = CAST(:e AS jsonb) WHERE tracker = :t AND day = :d"),
+        text(
+            "UPDATE bus_target_day SET explained = CAST(:e AS jsonb) WHERE tracker = :t AND day = :d"
+        ),
         {"t": tid, "d": day, "e": _j(explained)},
     )
 
@@ -249,7 +254,9 @@ async def save_positions(conn: AsyncConnection, tid: str, vehicles: list[dict[st
     return int(result.rowcount or 0)
 
 
-async def occupancy_at(conn: AsyncConnection, tid: str, vehicle: str, at: float) -> dict[str, Any] | None:
+async def occupancy_at(
+    conn: AsyncConnection, tid: str, vehicle: str, at: float
+) -> dict[str, Any] | None:
     """How full a bus said it was in its GPS report nearest `at` (15 minutes before to 5 after): {occupancy,
     counts} (occupancy None: the report did not say). None when there was no report from it then."""
     row = (await conn.execute(text(
@@ -259,7 +266,9 @@ async def occupancy_at(conn: AsyncConnection, tid: str, vehicle: str, at: float)
     return {"occupancy": row[0], "counts": dict(row[1] or {})} if row else None
 
 
-async def latest_occupancy(conn: AsyncConnection, tid: str, vehicles: list[str]) -> dict[str, dict[str, Any]]:
+async def latest_occupancy(
+    conn: AsyncConnection, tid: str, vehicles: list[str]
+) -> dict[str, dict[str, Any]]:
     """Each bus's latest GPS report in the last 10 minutes: {vehicle: {occupancy, counts, recorded_at}}."""
     if not vehicles:
         return {}
@@ -267,7 +276,10 @@ async def latest_occupancy(conn: AsyncConnection, tid: str, vehicles: list[str])
         "SELECT DISTINCT ON (vehicle) vehicle, occupancy, occupancy_counts, recorded_at FROM bus_position "
         "WHERE tracker = :t AND vehicle = ANY(:v) AND recorded_at > now() - interval '10 minutes' "
         "ORDER BY vehicle, recorded_at DESC"), {"t": tid, "v": vehicles})  # fmt: skip
-    return {r[0]: {"occupancy": r[1], "counts": dict(r[2] or {}), "recorded_at": r[3].isoformat()} for r in res}
+    return {
+        r[0]: {"occupancy": r[1], "counts": dict(r[2] or {}), "recorded_at": r[3].isoformat()}
+        for r in res
+    }
 
 
 async def occupancy_summary(conn: AsyncConnection, tid: str, since: date) -> dict[str, Any]:
@@ -283,7 +295,8 @@ async def occupancy_summary(conn: AsyncConnection, tid: str, since: date) -> dic
 
 async def prune_positions(conn: AsyncConnection, days: int) -> None:
     await conn.execute(
-        text("DELETE FROM bus_position WHERE recorded_at < now() - make_interval(days => :d)"), {"d": days}
+        text("DELETE FROM bus_position WHERE recorded_at < now() - make_interval(days => :d)"),
+        {"d": days},
     )
 
 
@@ -291,5 +304,7 @@ async def stop_coords(conn: AsyncConnection, sids: list[str]) -> dict[str, tuple
     """(lat, lon) of each stop that the national stop register (NaPTAN) knows."""
     if not sids:
         return {}
-    rows = await conn.execute(text("SELECT atco, lat, lon FROM naptan_stop WHERE atco = ANY(:s)"), {"s": sids})
+    rows = await conn.execute(
+        text("SELECT atco, lat, lon FROM naptan_stop WHERE atco = ANY(:s)"), {"s": sids}
+    )
     return {r[0]: (float(r[1]), float(r[2])) for r in rows}

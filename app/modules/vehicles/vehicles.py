@@ -76,16 +76,27 @@ class VehicleIn(BaseModel):
     kind: str = Field("fuel", pattern="^(fuel|ev|electric|petrol|diesel|lpg)$")
     # petrol, diesel and LPG vehicles
     fuel: str | None = None
-    mpg: float | None = Field(default=None, gt=5, lt=150, description="real-world miles per UK gallon")
+    mpg: float | None = Field(
+        default=None, gt=5, lt=150, description="real-world miles per UK gallon"
+    )
     tank_litres: float | None = Field(default=None, gt=5, lt=300)
-    fuel_pence_per_litre: float | None = Field(default=None, gt=10, lt=400, description="your own price (LPG)")
+    fuel_pence_per_litre: float | None = Field(
+        default=None, gt=10, lt=400, description="your own price (LPG)"
+    )
     # electric vehicles
     battery_kwh: float | None = Field(default=None, gt=5, lt=300)
     soh_percent: float = Field(100.0, gt=30, le=100, description="battery state of health")
     miles_per_kwh: float | None = Field(default=None, gt=0.5, lt=10, description="real-world")
     home_pence_per_kwh: float | None = Field(default=None, gt=0, lt=200)
-    connector: str | None = Field(default=None, description="rapid charging: CCS, CHAdeMO or Type 2")
-    target_soc: float | None = Field(default=None, ge=50, le=100, description="charge to this %% (electric); blank means the usual 80")
+    connector: str | None = Field(
+        default=None, description="rapid charging: CCS, CHAdeMO or Type 2"
+    )
+    target_soc: float | None = Field(
+        default=None,
+        ge=50,
+        le=100,
+        description="charge to this %% (electric); blank means the usual 80",
+    )
 
     @field_validator("connector")
     @classmethod
@@ -123,7 +134,9 @@ class VehicleIn(BaseModel):
         if wanted:
             self.fuel = self.fuel or TYPES[wanted][0]
             if self.fuel not in TYPES[wanted]:
-                raise ValueError(f"{self.fuel} is not a {wanted} fuel (choose from {', '.join(TYPES[wanted])})")
+                raise ValueError(
+                    f"{self.fuel} is not a {wanted} fuel (choose from {', '.join(TYPES[wanted])})"
+                )
         else:
             self.fuel = self.fuel or "E10"
         if self.mpg is None:
@@ -151,7 +164,10 @@ async def cheapest_home_rate(engine: Any, now: datetime | None = None) -> dict[s
         tariff, periods = await energy_store.load(engine, now)
     except Exception:  # noqa: BLE001 - no energy data is a normal state, not an error
         return None
-    for start, end, span in ((now, now + timedelta(hours=48), "next 48 hours"), (now - timedelta(days=7), now, "past week")):
+    for start, end, span in (
+        (now, now + timedelta(hours=48), "next 48 hours"),
+        (now - timedelta(days=7), now, "past week"),
+    ):
         within = [p for p in periods if p.end > start and p.start < end]
         if within:
             best = min(within, key=lambda p: p.pence)
@@ -169,9 +185,7 @@ async def home_rate(request: Request) -> dict[str, Any]:
 @router.get("/vehicles")
 async def list_vehicles(request: Request) -> list[dict[str, Any]]:
     async with request.app.state.engine.connect() as conn:
-        rows = await conn.execute(
-            text(f"SELECT {_COLS} FROM vehicle ORDER BY name")
-        )
+        rows = await conn.execute(text(f"SELECT {_COLS} FROM vehicle ORDER BY name"))
         return [_shown(dict(r._mapping)) for r in rows]
 
 
@@ -217,8 +231,10 @@ async def set_boost(vehicle_id: str, body: BoostIn, request: Request) -> dict[st
     """The one-off "charge to 100% for a long drive". The planner charges to 100% while it is on, and clears it once
     the car gets there."""
     async with request.app.state.engine.begin() as conn:
-        result = await conn.execute(text("UPDATE vehicle SET charge_boost = :b WHERE id = :id"),
-                                    {"b": body.on, "id": vehicle_id})
+        result = await conn.execute(
+            text("UPDATE vehicle SET charge_boost = :b WHERE id = :id"),
+            {"b": body.on, "id": vehicle_id},
+        )
     if not result.rowcount:
         raise HTTPException(404, "no such vehicle")
     return {"id": vehicle_id, "charge_boost": body.on}
@@ -227,23 +243,38 @@ async def set_boost(vehicle_id: str, body: BoostIn, request: Request) -> dict[st
 async def ev_charge(conn: Any) -> dict[str, Any] | None:
     """The electric vehicle's charge settings for the planner: its id, target_soc (None means the usual 80) and
     charge_boost. The first electric vehicle by name; a single-EV home (the common case) is unambiguous."""
-    row = (await conn.execute(text(
-        "SELECT id, target_soc, charge_boost FROM vehicle WHERE kind = 'ev' ORDER BY name LIMIT 1"))).mappings().first()
+    row = (
+        (
+            await conn.execute(
+                text(
+                    "SELECT id, target_soc, charge_boost FROM vehicle WHERE kind = 'ev' ORDER BY name LIMIT 1"
+                )
+            )
+        )
+        .mappings()
+        .first()
+    )
     return dict(row) if row else None
 
 
 async def clear_boost(conn: Any, vehicle_id: str) -> None:
-    await conn.execute(text("UPDATE vehicle SET charge_boost = false WHERE id = :id"), {"id": vehicle_id})
+    await conn.execute(
+        text("UPDATE vehicle SET charge_boost = false WHERE id = :id"), {"id": vehicle_id}
+    )
 
 
 async def get_vehicle(request: Request, vehicle_id: str) -> dict[str, Any]:
     async with request.app.state.engine.connect() as conn:
         row = (
-            await conn.execute(
-                text(f"SELECT {_COLS} FROM vehicle WHERE id = :id"),
-                {"id": vehicle_id},
+            (
+                await conn.execute(
+                    text(f"SELECT {_COLS} FROM vehicle WHERE id = :id"),
+                    {"id": vehicle_id},
+                )
             )
-        ).mappings().first()
+            .mappings()
+            .first()
+        )
     if row is None:
         raise HTTPException(404, f"no vehicle {vehicle_id!r}")
     return dict(row)
@@ -260,24 +291,34 @@ async def trip_cost(
     v = await get_vehicle(request, vehicle)
     async with request.app.state.engine.connect() as conn:
         trip = (
-            await conn.execute(
-                text("SELECT name, corridor_id, distance_km, duration_s FROM trip WHERE id = :id"),
-                {"id": trip_id},
+            (
+                await conn.execute(
+                    text(
+                        "SELECT name, corridor_id, distance_km, duration_s FROM trip WHERE id = :id"
+                    ),
+                    {"id": trip_id},
+                )
             )
-        ).mappings().first()
+            .mappings()
+            .first()
+        )
     if trip is None:
         raise HTTPException(404, f"no trip {trip_id!r}")
     if trip["corridor_id"] is None or trip["distance_km"] is None:
         raise HTTPException(409, "this trip has no route yet; press Build route on /places")
     if v["kind"] == "ev":
-        cheapest = None if v["home_pence_per_kwh"] else await cheapest_home_rate(request.app.state.engine)
+        cheapest = (
+            None if v["home_pence_per_kwh"] else await cheapest_home_rate(request.app.state.engine)
+        )
         return _ev_trip_cost(trip, v, cheapest)
     engine = request.app.state.engine
     hits: list[FuelHit] = []
     if v["fuel"] not in NO_STATION_PRICES:
         corridor = next(c for c in await load_corridors(engine, only_enabled=False)
                         if c.id == trip["corridor_id"])  # fmt: skip
-        hits = await along_corridor(engine, corridor, within_km=within_km, fuel=v["fuel"], limit=10_000)
+        hits = await along_corridor(
+            engine, corridor, within_km=within_km, fuel=v["fuel"], limit=10_000
+        )
     litres = litres_for(trip["distance_km"], v["mpg"])
     out: dict[str, Any] = {
         "trip": trip["name"], "vehicle": v["name"], "fuel": v["fuel"], "type": type_of(v["kind"], v["fuel"]),
@@ -289,7 +330,9 @@ async def trip_cost(
         out["own_pence_per_litre"] = own
         out["cost_gbp_at_own_price"] = round(litres * own / 100, 2)
     elif v["fuel"] in NO_STATION_PRICES:
-        out["note"] = "No station prices are published for LPG: give the vehicle your own price per litre."
+        out["note"] = (
+            "No station prices are published for LPG: give the vehicle your own price per litre."
+        )
     if hits:
         typical = statistics.median(h.pence for h in hits)
         cheapest = min(h.pence for h in hits)
@@ -300,7 +343,9 @@ async def trip_cost(
     return out
 
 
-def _ev_trip_cost(trip: Any, v: dict[str, Any], cheapest: dict[str, Any] | None = None) -> dict[str, Any]:
+def _ev_trip_cost(
+    trip: Any, v: dict[str, Any], cheapest: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Energy, range check and home-charge cost. No public charging prices are available."""
     kwh = ev_kwh_for(trip["distance_km"], v["miles_per_kwh"])
     usable = usable_kwh(v["battery_kwh"], v["soh_percent"])
@@ -314,8 +359,15 @@ def _ev_trip_cost(trip: Any, v: dict[str, Any], cheapest: dict[str, Any] | None 
         "return_on_a_full_charge": 2 * kwh <= usable * (1 - RESERVE),
         "reserve_percent": round(RESERVE * 100),
     }  # fmt: skip
-    rate, source = (v["home_pence_per_kwh"], "yours") if v["home_pence_per_kwh"] else (
-        (cheapest["pence_per_kwh"], "the Energy tab's cheapest rate") if cheapest else (None, None))
+    rate, source = (
+        (v["home_pence_per_kwh"], "yours")
+        if v["home_pence_per_kwh"]
+        else (
+            (cheapest["pence_per_kwh"], "the Energy tab's cheapest rate")
+            if cheapest
+            else (None, None)
+        )
+    )
     if rate is not None:
         out["home_pence_per_kwh"] = rate
         out["home_rate_from"] = source

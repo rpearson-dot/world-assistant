@@ -30,7 +30,11 @@ def station_row(r: Any, full: bool = False) -> dict[str, Any]:
         out["facilities"] = f
     else:  # the few people look for
         fac = f.get("Facility", {})
-        out["has"] = {k: v for k, v in fac.items() if k in ("Lifts", "Toilets", "Car park", "Escalators", "WiFi")}
+        out["has"] = {
+            k: v
+            for k, v in fac.items()
+            if k in ("Lifts", "Toilets", "Car park", "Escalators", "WiFi")
+        }
     return out
 
 
@@ -49,7 +53,9 @@ async def related_ids(conn: AsyncConnection, ids: list[str]) -> list[str]:
     return sorted({*ids, *(r[0] for r in rows)})
 
 
-async def alerts_at(conn: AsyncConnection, ids: list[str], lifts_only: bool = False) -> list[dict[str, Any]]:
+async def alerts_at(
+    conn: AsyncConnection, ids: list[str], lifts_only: bool = False
+) -> list[dict[str, Any]]:
     every = await related_ids(conn, ids)
     sql = f"SELECT {ALERT_COLUMNS} FROM tfl_station_alert WHERE station_id = ANY(:ids)"
     if lifts_only:
@@ -59,7 +65,11 @@ async def alerts_at(conn: AsyncConnection, ids: list[str], lifts_only: bool = Fa
 
 
 @router.get("")
-async def search(request: Request, q: str = Query(min_length=2, max_length=60), limit: int = Query(10, ge=1, le=50)) -> dict[str, Any]:
+async def search(
+    request: Request,
+    q: str = Query(min_length=2, max_length=60),
+    limit: int = Query(10, ge=1, le=50),
+) -> dict[str, Any]:
     """Stations whose name contains q, with how many closures each has now."""
     async with request.app.state.engine.connect() as conn:
         rows = (await conn.execute(text(
@@ -90,7 +100,10 @@ async def near(request: Request, place: str | None = None, km: float = Query(2.0
             f"SELECT {', '.join('s.' + c for c in COLUMNS.split(', '))}, ST_Distance(s.geog, p.geog) / 1000.0 AS km "
             f"FROM tfl_station s CROSS JOIN {src} p WHERE ST_DWithin(s.geog, p.geog, :m) "  # fixed SQL
             "ORDER BY km LIMIT :limit"), {"p": pid, "m": km * 1000, "limit": limit, "lat": lat, "lon": lon})).all()  # fmt: skip
-        out = [{**station_row(r), "km": round(r.km, 2), "closures": await alerts_at(conn, [r.id])} for r in rows]
+        out = [
+            {**station_row(r), "km": round(r.km, 2), "closures": await alerts_at(conn, [r.id])}
+            for r in rows
+        ]
     return {"place": pid, "count": len(out), "stations": out}
 
 
@@ -115,7 +128,9 @@ async def alerts(request: Request, station: str | None = Query(None, description
         held = (await conn.execute(text("SELECT count(*) FROM tfl_station"))).scalar_one()
     out = {"count": len(items), "updated": _iso(seen), "stations_loaded": held, "alerts": items}
     if covered is not None:
-        out["covered"] = covered  # of the stations asked about, those TfL's data has (the rest: no lift data)
+        out["covered"] = (
+            covered  # of the stations asked about, those TfL's data has (the rest: no lift data)
+        )
     return out
 
 
@@ -132,7 +147,11 @@ async def one(station_id: str, request: Request) -> dict[str, Any]:
             "SELECT id, kind, name, lines, towards, lat, lon FROM tfl_station_part WHERE station_id = :id "
             "ORDER BY kind, name"), {"id": r.id})).all()  # fmt: skip
         out = station_row(r, full=True)
-        out["entrance_list"] = [{"id": p.id, "name": p.name, "lat": p.lat, "lon": p.lon} for p in parts if p.kind == "entrance"]
+        out["entrance_list"] = [
+            {"id": p.id, "name": p.name, "lat": p.lat, "lon": p.lon}
+            for p in parts
+            if p.kind == "entrance"
+        ]
         out["platform_list"] = [{"id": p.id, "name": p.name, "lines": list(p.lines or []), "towards": p.towards}
                                 for p in parts if p.kind == "platform"]  # fmt: skip
         out["closures"] = await alerts_at(conn, [r.id])

@@ -53,8 +53,12 @@ BATCH = 40  # items per call to the supermarket service
 
 _COUNT_WORDS = (r"packs?|tins?|cans?|bottles?|jars?|bags?|boxes?|loaves|loaf|tubs?|punnets?|cartons?|bunch(?:es)?"
                 r"|each|of")  # fmt: skip
-_COUNT = re.compile(rf"^\s*(?:x|×)?\s*(\d{{1,2}})\s*(?:x|×)?\s*(?:{_COUNT_WORDS})?\s*$", re.IGNORECASE)
-_LEADING = re.compile(rf"^\s*(?:x|×)?\s*(\d{{1,2}})\s*(?:x|×|{_COUNT_WORDS})\b\s*(.*)$", re.IGNORECASE)
+_COUNT = re.compile(
+    rf"^\s*(?:x|×)?\s*(\d{{1,2}})\s*(?:x|×)?\s*(?:{_COUNT_WORDS})?\s*$", re.IGNORECASE
+)
+_LEADING = re.compile(
+    rf"^\s*(?:x|×)?\s*(\d{{1,2}})\s*(?:x|×|{_COUNT_WORDS})\b\s*(.*)$", re.IGNORECASE
+)
 
 
 def quantity(description: str | None) -> tuple[int, str]:
@@ -90,7 +94,9 @@ def best(products: list[dict[str, Any]]) -> dict[str, Any] | None:
     return None
 
 
-def choose(products: list[dict[str, Any]], usual: dict[str, Any] | None) -> tuple[dict[str, Any] | None, str]:
+def choose(
+    products: list[dict[str, Any]], usual: dict[str, Any] | None
+) -> tuple[dict[str, Any] | None, str]:
     """The product for one item at one retailer, and why: usual (your confirmed one, found again), usual_missing
     (yours is not in the results, so the best match stands in), best, or none."""
     if usual:
@@ -127,7 +133,9 @@ def totals(items: list[dict[str, Any]], retailers: list[str]) -> dict[str, Any]:
 
 
 def price_items(
-    items: list[dict[str, Any]], retailers: list[str], found: dict[tuple[str, str], dict[str, Any]],
+    items: list[dict[str, Any]],
+    retailers: list[str],
+    found: dict[tuple[str, str], dict[str, Any]],
     usual: dict[tuple[str, str], dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """Each list item with, per retailer, the candidates, the chosen product, the line price and any error.
@@ -143,11 +151,19 @@ def price_items(
             res = found.get((r, q), {"products": [], "error": "not searched"})
             products = list(res.get("products") or [])
             if mine:  # the usual one may only turn up when searched by its own name
-                extra = found.get((r, query_for(mine.get("name", ""), "")), {}).get("products") or []
-                products += [p for p in extra if all(str(p.get("id")) != str(x.get("id")) for x in products)]
+                extra = (
+                    found.get((r, query_for(mine.get("name", ""), "")), {}).get("products") or []
+                )
+                products += [
+                    p for p in extra if all(str(p.get("id")) != str(x.get("id")) for x in products)
+                ]
             choice, why = choose(products, mine)
             row["retailers"][r] = {
-                "choice": choice, "why": why, "usual": mine, "candidates": products[:8], "error": res.get("error"),
+                "choice": choice,
+                "why": why,
+                "usual": mine,
+                "candidates": products[:8],
+                "error": res.get("error"),
                 "line": round(choice["price"] * qty, 2) if choice else 0.0,
             }
         out.append(row)
@@ -165,7 +181,9 @@ class SettingsIn(BaseModel):
 
 async def _get(request: Request, key: str) -> Any:
     async with request.app.state.engine.connect() as conn:
-        row = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})).first()
+        row = (
+            await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})
+        ).first()
     return row[0] if row else None
 
 
@@ -181,7 +199,11 @@ async def _put(request: Request, key: str, value: Any) -> None:
 async def load_settings(request: Request) -> dict[str, Any]:
     s = await _get(request, SETTINGS_KEY) or {}
     retailers = [r for r in s.get("retailers") or RETAILERS if r in RETAILERS]
-    return {"household_id": s.get("household_id"), "list_id": s.get("list_id"), "retailers": retailers}
+    return {
+        "household_id": s.get("household_id"),
+        "list_id": s.get("list_id"),
+        "retailers": retailers,
+    }
 
 
 # --- KitchenOwl ---------------------------------------------------------------------------------------------------
@@ -195,34 +217,54 @@ def _kitchenowl() -> tuple[str, str]:
 async def kitchenowl_get(path: str, transport: httpx.AsyncBaseTransport | None = None) -> Any:
     base, token = _kitchenowl()
     if not base:
-        raise HTTPException(409, "KitchenOwl is not set up: add docker-compose.kitchenowl.yml (docs/shopping.md)")
+        raise HTTPException(
+            409, "KitchenOwl is not set up: add docker-compose.kitchenowl.yml (docs/shopping.md)"
+        )
     if not token:
-        raise HTTPException(409, "No KitchenOwl token yet: make a long-lived token in the KitchenOwl app and save it here")
+        raise HTTPException(
+            409,
+            "No KitchenOwl token yet: make a long-lived token in the KitchenOwl app and save it here",
+        )
     try:
         async with httpx.AsyncClient(timeout=15, transport=transport) as c:
             r = await c.get(base + path, headers={"Authorization": f"Bearer {token}"})
     except httpx.HTTPError as exc:
-        raise HTTPException(503, f"KitchenOwl did not answer ({type(exc).__name__}); is its container running?") from exc
+        raise HTTPException(
+            503, f"KitchenOwl did not answer ({type(exc).__name__}); is its container running?"
+        ) from exc
     if r.status_code in (401, 403, 422):
-        raise HTTPException(409, "KitchenOwl refused the token: make a new long-lived token and save it here")
+        raise HTTPException(
+            409, "KitchenOwl refused the token: make a new long-lived token and save it here"
+        )
     if r.status_code >= 400:
         raise HTTPException(502, f"KitchenOwl answered HTTP {r.status_code}")
     return r.json()
 
 
-async def kitchenowl_post(path: str, body: Any, transport: httpx.AsyncBaseTransport | None = None) -> Any:
+async def kitchenowl_post(
+    path: str, body: Any, transport: httpx.AsyncBaseTransport | None = None
+) -> Any:
     base, token = _kitchenowl()
     if not base:
-        raise HTTPException(409, "KitchenOwl is not set up: add docker-compose.kitchenowl.yml (docs/shopping.md)")
+        raise HTTPException(
+            409, "KitchenOwl is not set up: add docker-compose.kitchenowl.yml (docs/shopping.md)"
+        )
     if not token:
-        raise HTTPException(409, "No KitchenOwl token yet: make a long-lived token in the KitchenOwl app and save it here")
+        raise HTTPException(
+            409,
+            "No KitchenOwl token yet: make a long-lived token in the KitchenOwl app and save it here",
+        )
     try:
         async with httpx.AsyncClient(timeout=15, transport=transport) as c:
             r = await c.post(base + path, json=body, headers={"Authorization": f"Bearer {token}"})
     except httpx.HTTPError as exc:
-        raise HTTPException(503, f"KitchenOwl did not answer ({type(exc).__name__}); is its container running?") from exc
+        raise HTTPException(
+            503, f"KitchenOwl did not answer ({type(exc).__name__}); is its container running?"
+        ) from exc
     if r.status_code in (401, 403, 422):
-        raise HTTPException(409, "KitchenOwl refused the token: make a new long-lived token and save it here")
+        raise HTTPException(
+            409, "KitchenOwl refused the token: make a new long-lived token and save it here"
+        )
     if r.status_code >= 400:
         raise HTTPException(502, f"KitchenOwl answered HTTP {r.status_code}")
     return r.json()
@@ -242,13 +284,17 @@ async def add_item(request: Request, name: str, description: str = "",
     if not st["household_id"] or not st["list_id"]:
         raise HTTPException(409, "Choose the KitchenOwl list first (Shopping page)")
     lists = await kitchenowl_get(f"/api/household/{st['household_id']}/shoppinglist", transport)
-    have = next((i for i in list_items(lists, st["list_id"]) if i["name"].lower() == name.lower()), None)
+    have = next(
+        (i for i in list_items(lists, st["list_id"]) if i["name"].lower() == name.lower()), None
+    )
     if have:
         return {"added": False, "already": True, "item": have}
     body: dict[str, Any] = {"name": name}
     if description.strip():
         body["description"] = description.strip()[:120]
-    got = await kitchenowl_post(f"/api/shoppinglist/{st['list_id']}/add-item-by-name", body, transport)
+    got = await kitchenowl_post(
+        f"/api/shoppinglist/{st['list_id']}/add-item-by-name", body, transport
+    )
     return {"added": True, "already": False, "item": {"key": f"ko:{got.get('id')}", "name": got.get("name", name),
                                                        "description": body.get("description", "")}}  # fmt: skip
 
@@ -257,7 +303,13 @@ async def remove_items(request: Request, keys: list[str], transport: httpx.Async
                        list_id: int | None = None) -> int:  # fmt: skip
     """Take items off the chosen KitchenOwl list, as ticking them in the app does (they stay in its recent items, so
     they are quick to add back). Keys are World Assistant's "ko:<item id>". Returns how many were asked for."""
-    ids = sorted({int(k.split(":", 1)[1]) for k in keys if k.startswith("ko:") and k.split(":", 1)[1].isdigit()})
+    ids = sorted(
+        {
+            int(k.split(":", 1)[1])
+            for k in keys
+            if k.startswith("ko:") and k.split(":", 1)[1].isdigit()
+        }
+    )
     if not ids:
         return 0
     st = await load_settings(request)
@@ -273,9 +325,13 @@ async def remove_items(request: Request, keys: list[str], transport: httpx.Async
             r = await c.request("DELETE", f"{base}/api/shoppinglist/{st['list_id']}/items",
                                 json={"items": [{"item_id": i} for i in ids]}, headers={"Authorization": f"Bearer {token}"})  # fmt: skip
     except httpx.HTTPError as exc:
-        raise HTTPException(503, f"KitchenOwl did not answer ({type(exc).__name__}); is its container running?") from exc
+        raise HTTPException(
+            503, f"KitchenOwl did not answer ({type(exc).__name__}); is its container running?"
+        ) from exc
     if r.status_code in (401, 403, 422):
-        raise HTTPException(409, "KitchenOwl refused the token: make a new long-lived token and save it here")
+        raise HTTPException(
+            409, "KitchenOwl refused the token: make a new long-lived token and save it here"
+        )
     if r.status_code >= 400:
         raise HTTPException(502, f"KitchenOwl answered HTTP {r.status_code}")
     return len(ids)
@@ -285,7 +341,9 @@ def _norm(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", (name or "").lower()).strip()
 
 
-def match_order(order: dict[str, Any], items: list[dict[str, Any]], products: dict[str, set[str]]) -> list[dict[str, Any]]:
+def match_order(
+    order: dict[str, Any], items: list[dict[str, Any]], products: dict[str, set[str]]
+) -> list[dict[str, Any]]:
     """The list items an order covers. products[item key] = the retailer product ids that item means (the one last
     priced, and your usual). An item matches by one of those ids, or else by having the same name as a line of the
     order (what was bought by hand, say)."""
@@ -301,7 +359,9 @@ def match_order(order: dict[str, Any], items: list[dict[str, Any]], products: di
     return out
 
 
-async def item_products(request: Request, retailer: str, items: list[dict[str, Any]]) -> dict[str, set[str]]:
+async def item_products(
+    request: Request, retailer: str, items: list[dict[str, Any]]
+) -> dict[str, set[str]]:
     """Per current list item, the product ids at this retailer it means: the last priced choice and your usual (found
     by the item's key or its name)."""
     out: dict[str, set[str]] = {}
@@ -326,7 +386,9 @@ def list_items(lists: list[dict[str, Any]], list_id: int) -> list[dict[str, Any]
     raise HTTPException(409, "The chosen KitchenOwl list is gone: choose the list again")
 
 
-async def current_items(request: Request, transport: httpx.AsyncBaseTransport | None = None) -> list[dict[str, Any]]:
+async def current_items(
+    request: Request, transport: httpx.AsyncBaseTransport | None = None
+) -> list[dict[str, Any]]:
     st = await load_settings(request)
     if not st["household_id"] or not st["list_id"]:
         raise HTTPException(409, "Choose the KitchenOwl list first")
@@ -341,39 +403,61 @@ async def service(method: str, path: str, body: Any = None, timeout: float = 60,
                   transport: httpx.AsyncBaseTransport | None = None) -> Any:  # fmt: skip
     base = get_settings().supermarket_url.rstrip("/")
     if not base:
-        raise HTTPException(409, "The supermarket service is not set up: add docker-compose.supermarket.yml (docs/shopping.md)")
+        raise HTTPException(
+            409,
+            "The supermarket service is not set up: add docker-compose.supermarket.yml (docs/shopping.md)",
+        )
     try:
         async with httpx.AsyncClient(timeout=timeout, transport=transport) as c:
             r = await c.request(method, base + path, json=body,
                                 headers={"Authorization": f"Bearer {read_secret('supermarket_api_token')}"})  # fmt: skip
     except httpx.HTTPError as exc:
-        raise HTTPException(503, f"The supermarket service did not answer ({type(exc).__name__})") from exc
+        raise HTTPException(
+            503, f"The supermarket service did not answer ({type(exc).__name__})"
+        ) from exc
     try:
         data = r.json()
     except ValueError:
         data = {}
     if r.status_code >= 400:
         msg = data.get("error") if isinstance(data, dict) else None
-        raise HTTPException(r.status_code if r.status_code < 500 else 502, msg or f"the supermarket service answered HTTP {r.status_code}")
+        raise HTTPException(
+            r.status_code if r.status_code < 500 else 502,
+            msg or f"the supermarket service answered HTTP {r.status_code}",
+        )
     return data
 
 
-async def service_image(path: str, transport: httpx.AsyncBaseTransport | None = None) -> tuple[bytes, str]:
+async def service_image(
+    path: str, transport: httpx.AsyncBaseTransport | None = None
+) -> tuple[bytes, str]:
     """A picture from the service (a login screenshot) and the name it was kept under."""
     base = get_settings().supermarket_url.rstrip("/")
     if not base:
-        raise HTTPException(409, "The supermarket service is not set up: add docker-compose.supermarket.yml (docs/shopping.md)")
+        raise HTTPException(
+            409,
+            "The supermarket service is not set up: add docker-compose.supermarket.yml (docs/shopping.md)",
+        )
     try:
         async with httpx.AsyncClient(timeout=20, transport=transport) as c:
-            r = await c.get(base + path, headers={"Authorization": f"Bearer {read_secret('supermarket_api_token')}"})
+            r = await c.get(
+                base + path,
+                headers={"Authorization": f"Bearer {read_secret('supermarket_api_token')}"},
+            )
     except httpx.HTTPError as exc:
-        raise HTTPException(503, f"The supermarket service did not answer ({type(exc).__name__})") from exc
+        raise HTTPException(
+            503, f"The supermarket service did not answer ({type(exc).__name__})"
+        ) from exc
     if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image/png"):
-        raise HTTPException(404 if r.status_code in (200, 404) else 502, "No screenshot kept for that retailer")
+        raise HTTPException(
+            404 if r.status_code in (200, 404) else 502, "No screenshot kept for that retailer"
+        )
     return r.content, r.headers.get("x-screenshot-name", "")
 
 
-async def search_all(request: Request, wanted: dict[str, set[str]], refresh: bool) -> dict[tuple[str, str], dict[str, Any]]:
+async def search_all(
+    request: Request, wanted: dict[str, set[str]], refresh: bool
+) -> dict[tuple[str, str], dict[str, Any]]:
     """Every (retailer, query) result, from the six-hour store where it is fresh, else from the service."""
     found: dict[tuple[str, str], dict[str, Any]] = {}
     since = datetime.now(UTC) - SEARCH_TTL
@@ -388,7 +472,9 @@ async def search_all(request: Request, wanted: dict[str, set[str]], refresh: boo
             )  # fmt: skip
             for q, products, error in rows:
                 found[(r, q)] = {"products": products, "error": error}
-    todo: dict[str, list[str]] = {r: sorted(q for q in qs if (r, q) not in found) for r, qs in wanted.items()}
+    todo: dict[str, list[str]] = {
+        r: sorted(q for q in qs if (r, q) not in found) for r, qs in wanted.items()
+    }
     for r, queries in todo.items():
         for i in range(0, len(queries), BATCH):
             chunk = queries[i : i + BATCH]
@@ -396,7 +482,10 @@ async def search_all(request: Request, wanted: dict[str, set[str]], refresh: boo
                                                       "limit": 6}, timeout=300)  # fmt: skip
             async with request.app.state.engine.begin() as conn:
                 for res in data.get("results", []):
-                    got = (res.get("providers") or {}).get(r) or {"products": [], "error": "no answer"}
+                    got = (res.get("providers") or {}).get(r) or {
+                        "products": [],
+                        "error": "no answer",
+                    }
                     found[(r, res["query"])] = got
                     await conn.execute(
                         text("INSERT INTO shopping_search (retailer, query, products, error, fetched_at) "
@@ -413,7 +502,9 @@ async def usual_matches(request: Request) -> dict[tuple[str, str], dict[str, Any
         return {(k, r): p for k, r, p in rows}
 
 
-async def usual_for_items(request: Request, items: list[dict[str, Any]]) -> dict[tuple[str, str], dict[str, Any]]:
+async def usual_for_items(
+    request: Request, items: list[dict[str, Any]]
+) -> dict[tuple[str, str], dict[str, Any]]:
     """Each current item's confirmed "usual" product per retailer, found by its KitchenOwl key or, failing that, by
     its name (newest confirmed wins) — so a usual survives an item being ticked off and re-added under a new id. The
     result is keyed by the current item's key, so callers look it up exactly as before."""
@@ -421,12 +512,16 @@ async def usual_for_items(request: Request, items: list[dict[str, Any]]) -> dict
     by_name: dict[tuple[str, str], dict[str, Any]] = {}
     async with request.app.state.engine.connect() as conn:
         rows = await conn.execute(
-            text("SELECT item_key, retailer, product, item_name FROM shopping_match ORDER BY confirmed_at")
+            text(
+                "SELECT item_key, retailer, product, item_name FROM shopping_match ORDER BY confirmed_at"
+            )
         )
         for key, retailer, product, name in rows:
             by_key[(key, retailer)] = product
             if name:
-                by_name[(_norm(name), retailer)] = product  # a later (newer) row overwrites an older one
+                by_name[(_norm(name), retailer)] = (
+                    product  # a later (newer) row overwrites an older one
+                )
     out: dict[tuple[str, str], dict[str, Any]] = {}
     for it in items:
         nk = _norm(it["name"])
@@ -435,7 +530,9 @@ async def usual_for_items(request: Request, items: list[dict[str, Any]]) -> dict
                 out[(it["key"], retailer)] = product
         for (name, retailer), product in by_name.items():
             if name == nk:
-                out.setdefault((it["key"], retailer), product)  # an exact key match wins over a name match
+                out.setdefault(
+                    (it["key"], retailer), product
+                )  # an exact key match wins over a name match
     return out
 
 
@@ -448,8 +545,10 @@ async def name_current_matches(request: Request, items: list[dict[str, Any]]) ->
     async with request.app.state.engine.begin() as conn:
         for key, name in unnamed:
             await conn.execute(
-                text("UPDATE shopping_match SET item_name = :n "
-                     "WHERE item_key = :k AND (item_name IS NULL OR item_name = '')"),
+                text(
+                    "UPDATE shopping_match SET item_name = :n "
+                    "WHERE item_key = :k AND (item_name IS NULL OR item_name = '')"
+                ),
                 {"n": name, "k": key},
             )
 
@@ -475,7 +574,9 @@ async def status(request: Request) -> dict[str, Any]:
         out["supermarket"].update(ok=True, providers=h.get("providers"), login=h.get("login"))
     except HTTPException as exc:
         out["supermarket"].update(ok=False, problem=exc.detail)
-    out["credentials"] = {r: bool(read_secret(f"{r}_email") and read_secret(f"{r}_password")) for r in RETAILERS}
+    out["credentials"] = {
+        r: bool(read_secret(f"{r}_email") and read_secret(f"{r}_password")) for r in RETAILERS
+    }
     return out
 
 
@@ -496,7 +597,11 @@ async def save_settings(body: SettingsIn, request: Request) -> dict[str, Any]:
     bad = [r for r in body.retailers if r not in RETAILERS]
     if bad or not body.retailers:
         raise HTTPException(422, f"retailers: choose from {', '.join(RETAILERS)}")
-    value = {"household_id": body.household_id, "list_id": body.list_id, "retailers": list(dict.fromkeys(body.retailers))}
+    value = {
+        "household_id": body.household_id,
+        "list_id": body.list_id,
+        "retailers": list(dict.fromkeys(body.retailers)),
+    }
     await _put(request, SETTINGS_KEY, value)
     return value
 
@@ -529,7 +634,9 @@ async def price(body: PriceIn, request: Request) -> dict[str, Any]:
     items = await current_items(request)
     if not items:
         raise HTTPException(409, "The list is empty")
-    await name_current_matches(request, items)  # name any older matches so their usuals survive a re-add
+    await name_current_matches(
+        request, items
+    )  # name any older matches so their usuals survive a re-add
     usual = await usual_for_items(request, items)
     wanted: dict[str, set[str]] = {r: set() for r in st["retailers"]}
     for it in items:
@@ -567,7 +674,9 @@ class MatchIn(BaseModel):
     item_key: str = Field(min_length=1, max_length=80)
     retailer: str
     product: Product | None = None  # none: forget the usual one
-    item_name: str | None = Field(default=None, max_length=120)  # so the usual can be re-found if the item's id changes
+    item_name: str | None = Field(
+        default=None, max_length=120
+    )  # so the usual can be re-found if the item's id changes
 
 
 def _retailer(r: str) -> str:
@@ -584,7 +693,9 @@ async def set_match(body: MatchIn, request: Request) -> dict[str, Any]:
     name = (body.item_name or "").strip() or None
     if not name:  # the page may not send it; find it on the current list by the item's key
         try:
-            name = next((i["name"] for i in await current_items(request) if i["key"] == body.item_key), None)
+            name = next(
+                (i["name"] for i in await current_items(request) if i["key"] == body.item_key), None
+            )
         except HTTPException:
             name = None
     async with request.app.state.engine.begin() as conn:
@@ -595,7 +706,11 @@ async def set_match(body: MatchIn, request: Request) -> dict[str, Any]:
                  "item_name = COALESCE(EXCLUDED.item_name, shopping_match.item_name), confirmed_at = now()"),
             {"k": body.item_key, "r": body.retailer, "p": body.product.model_dump_json(), "n": name},
         )  # fmt: skip
-    return {"item_key": body.item_key, "retailer": body.retailer, "product": body.product.model_dump()}
+    return {
+        "item_key": body.item_key,
+        "retailer": body.retailer,
+        "product": body.product.model_dump(),
+    }
 
 
 @router.delete("/match")
@@ -642,7 +757,9 @@ def _login_first(retailer: str, exc: HTTPException) -> HTTPException:
     """The retailer turning the basket away because nobody is logged in reads as that, not as an HTTP code."""
     words = str(exc.detail)
     if any(w in words for w in ("401", "403", "logged out", "session expired", "No CSRF token")):
-        return HTTPException(409, f"Log in to {LABEL[retailer]} first (Retailer logins, below), then send again")
+        return HTTPException(
+            409, f"Log in to {LABEL[retailer]} first (Retailer logins, below), then send again"
+        )
     return exc
 
 
@@ -663,17 +780,27 @@ async def send_to_basket(retailer: str, request: Request) -> dict[str, Any]:
     _retailer(retailer)
     items = basket_items(await _get(request, LAST_KEY), retailer)
     if not items:
-        raise HTTPException(409, f"Price the list first: there is nothing chosen at {LABEL[retailer]} to send")
+        raise HTTPException(
+            409, f"Price the list first: there is nothing chosen at {LABEL[retailer]} to send"
+        )
     try:
-        out = await service("POST", "/basket/add", {"provider": retailer, "items": items}, timeout=600)
+        out = await service(
+            "POST", "/basket/add", {"provider": retailer, "items": items}, timeout=600
+        )
     except HTTPException as exc:
         raise _login_first(retailer, exc) from exc
     names = {i["id"]: i["item"] for i in items}
     for r in out.get("results", []):
         r["item"] = names.get(r.get("id"), "")
     failed = [r for r in out.get("results", []) if r.get("status") == "failed"]
-    if failed and len(failed) == len(items) and any("401" in str(r.get("error")) or "403" in str(r.get("error")) for r in failed):
-        raise HTTPException(409, f"Log in to {LABEL[retailer]} first (Retailer logins, below), then send again")
+    if (
+        failed
+        and len(failed) == len(items)
+        and any("401" in str(r.get("error")) or "403" in str(r.get("error")) for r in failed)
+    ):
+        raise HTTPException(
+            409, f"Log in to {LABEL[retailer]} first (Retailer logins, below), then send again"
+        )
     return out  # type: ignore[no-any-return]
 
 
@@ -735,7 +862,12 @@ async def login_start(retailer: str) -> dict[str, Any]:
     email, password = read_secret(f"{retailer}_email"), read_secret(f"{retailer}_password")
     if not email or not password:
         raise HTTPException(409, f"Save the {LABEL[retailer]} email and password first")
-    return await service("POST", "/login/start", {"provider": retailer, "email": email, "password": password}, timeout=120)  # type: ignore[no-any-return]
+    return await service(
+        "POST",
+        "/login/start",
+        {"provider": retailer, "email": email, "password": password},
+        timeout=120,
+    )  # type: ignore[no-any-return]
 
 
 @router.post("/login/{retailer}/code")
@@ -743,7 +875,9 @@ async def login_code(retailer: str, body: CodeIn) -> dict[str, Any]:
     """The code the retailer texted (Sainsbury's) or emailed, while its login waits."""
     _retailer(retailer)
     _slots_cache.pop(retailer, None)
-    return await service("POST", "/login/code", {"code": body.code.strip(), "provider": retailer}, timeout=60)  # type: ignore[no-any-return]
+    return await service(
+        "POST", "/login/code", {"code": body.code.strip(), "provider": retailer}, timeout=60
+    )  # type: ignore[no-any-return]
 
 
 @router.post("/login/{retailer}/continue")
@@ -759,7 +893,11 @@ async def login_screenshot(retailer: str) -> Response:
     """The newest screenshot of the retailer's sign-in page: what it showed when a login failed or waited."""
     _retailer(retailer)
     data, name = await service_image(f"/login/screenshot?provider={retailer}")
-    return Response(data, media_type="image/png", headers={"Cache-Control": "no-store", "X-Screenshot-Name": name})
+    return Response(
+        data,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store", "X-Screenshot-Name": name},
+    )
 
 
 @router.post("/session/{retailer}")

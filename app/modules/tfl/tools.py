@@ -68,16 +68,34 @@ async def trains(request: Request, args: dict[str, Any]) -> dict[str, Any]:
 
 
 TOOLS: list[Tool] = [
-    Tool("trains", "Next trains from a saved board, or from any station by name or code — National Rail anywhere in "
-         "Great Britain (e.g. Stoneleigh, Waterloo, SNL) and London Tube, DLR, Overground and Elizabeth line (e.g. "
-         "Oxford Circus). When two stations share a name the nearest to home (or to the place, postcode or point you give) is taken if it is clearly the closer; otherwise it asks which.",
-         {"type": "object", "properties": _props(
-             board=("string", ("a saved board's id or name, or a station name or CRS code, "
-                               "e.g. 'Stoneleigh', 'Waterloo', 'SNL' or 'Oxford Circus'")),
-             count=("integer", "how many, default 3"),
-             **LOCATE_PROPS,
-             place=("string", "id of a saved place to measure \"nearest\" from when two stations share a name; default home")),
-          "required": ["board"]}, trains,
-         title="Next trains", summary="Next trains from a saved board or any National Rail, Tube, DLR, Overground or Elizabeth line station.",
-         phrases=("next trains from {board}", "when's my train", "next train from {board}"), kind="query"),
+    Tool(
+        "trains",
+        "Next trains from a saved board, or from any station by name or code — National Rail anywhere in "
+        "Great Britain (e.g. Stoneleigh, Waterloo, SNL) and London Tube, DLR, Overground and Elizabeth line (e.g. "
+        "Oxford Circus). When two stations share a name the nearest to home (or to the place, postcode or point you give) is taken if it is clearly the closer; otherwise it asks which.",
+        {
+            "type": "object",
+            "properties": _props(
+                board=(
+                    "string",
+                    (
+                        "a saved board's id or name, or a station name or CRS code, "
+                        "e.g. 'Stoneleigh', 'Waterloo', 'SNL' or 'Oxford Circus'"
+                    ),
+                ),
+                count=("integer", "how many, default 3"),
+                **LOCATE_PROPS,
+                place=(
+                    "string",
+                    'id of a saved place to measure "nearest" from when two stations share a name; default home',
+                ),
+            ),
+            "required": ["board"],
+        },
+        trains,
+        title="Next trains",
+        summary="Next trains from a saved board or any National Rail, Tube, DLR, Overground or Elizabeth line station.",
+        phrases=("next trains from {board}", "when's my train", "next train from {board}"),
+        kind="query",
+    ),
 ]

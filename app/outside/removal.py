@@ -22,9 +22,21 @@ async def begin(conn: Any, r: dict[str, Any]) -> dict[str, Any]:
     from app.outside.api import enqueue, event, save
 
     mid = r["id"]
-    refs = sorted({x for x in (r.get("ref"), (r.get("held") or {}).get("ref"), (r.get("candidate") or {}).get("ref")) if x})
+    refs = sorted(
+        {
+            x
+            for x in (
+                r.get("ref"),
+                (r.get("held") or {}).get("ref"),
+                (r.get("candidate") or {}).get("ref"),
+            )
+            if x
+        }
+    )
     await save(conn, mid, state="removing", message="removing every trace")
-    await conn.execute(text("DELETE FROM xmod_job WHERE module = :m AND state = 'waiting'"), {"m": mid})
+    await conn.execute(
+        text("DELETE FROM xmod_job WHERE module = :m AND state = 'waiting'"), {"m": mid}
+    )
     await enqueue(conn, mid, "remove", {"module": mid, "refs": refs}, "remove")
     await event(conn, mid, "remove", "removal started")
     return {"state": "removing", "report": f"/v1/outside/removed/{mid}"}
@@ -43,12 +55,21 @@ async def _retract(conn: Any, mid: str) -> tuple[int, str | None]:
     from app.mqtt import publish
     from app.mqtt_config import load
 
-    topics = (await conn.execute(text("SELECT topic FROM xmod_published WHERE module = :m"), {"m": mid})).scalars().all()
+    topics = (
+        (await conn.execute(text("SELECT topic FROM xmod_published WHERE module = :m"), {"m": mid}))
+        .scalars()
+        .all()
+    )
     if not topics:
         return 0, None
     conf, _ = await load(conn.engine)
     ok = await publish([(t, "", True) for t in topics], conf)
-    return len(topics), None if ok else "the MQTT broker could not be reached: its entities are taken back when it next can"
+    return (
+        len(topics),
+        None
+        if ok
+        else "the MQTT broker could not be reached: its entities are taken back when it next can",
+    )
 
 
 async def finish(conn: Any, mid: str, runner: dict[str, Any]) -> None:
@@ -67,7 +88,10 @@ async def finish(conn: Any, mid: str, runner: dict[str, Any]) -> None:
         await conn.execute(text("DELETE FROM xmod_published WHERE module = :m"), {"m": mid})
     await conn.execute(text("DELETE FROM notify_log WHERE key LIKE :k"), {"k": f"x:{mid}:%"})
     await conn.execute(text("DELETE FROM xmod_job WHERE module = :m"), {"m": mid})
-    await conn.execute(text("DELETE FROM xmod_event WHERE module = :m AND kind NOT IN ('install', 'remove')"), {"m": mid})
+    await conn.execute(
+        text("DELETE FROM xmod_event WHERE module = :m AND kind NOT IN ('install', 'remove')"),
+        {"m": mid},
+    )
     await conn.execute(text("DELETE FROM xmod WHERE id = :m"), {"m": mid})
     report = await search(conn, mid, runner)
     report["mqtt_topics_retracted"] = retracted
@@ -98,12 +122,22 @@ async def search(conn: Any, mid: str, runner: dict[str, Any]) -> dict[str, Any]:
     for label, sql in (
         ("its record and settings", "SELECT id FROM xmod WHERE id = :m"),
         ("jobs for the runner", "SELECT id::text FROM xmod_job WHERE module = :m"),
-        ("Home Assistant entities and MQTT topics", "SELECT topic FROM xmod_published WHERE module = :m"),
+        (
+            "Home Assistant entities and MQTT topics",
+            "SELECT topic FROM xmod_published WHERE module = :m",
+        ),
         ("notifications sent", "SELECT key FROM notify_log WHERE key LIKE :k"),
-        ("its history", "SELECT kind FROM xmod_event WHERE module = :m AND kind NOT IN ('install', 'remove', 'removed')"),
+        (
+            "its history",
+            "SELECT kind FROM xmod_event WHERE module = :m AND kind NOT IN ('install', 'remove', 'removed')",
+        ),
         ("settings saved elsewhere", "SELECT key FROM app_setting WHERE key LIKE :s"),
     ):
-        rows = (await conn.execute(text(sql), {"m": mid, "k": f"x:{mid}:%", "s": f"x.{mid}.%"})).scalars().all()
+        rows = (
+            (await conn.execute(text(sql), {"m": mid, "k": f"x:{mid}:%", "s": f"x.{mid}.%"}))
+            .scalars()
+            .all()
+        )
         places.append({"place": label, "found": [str(x) for x in rows]})
     if runner.get("error"):
         places.append({"place": "the runner", "found": [str(runner["error"])]})

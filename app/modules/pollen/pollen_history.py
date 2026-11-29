@@ -74,7 +74,9 @@ async def prune(engine: AsyncEngine, today: date) -> None:
         )
 
 
-def shape(rows: list[tuple[str, date, str, str | None, float]], first: date, last: date) -> dict[str, Any]:
+def shape(
+    rows: list[tuple[str, date, str, str | None, float]], first: date, last: date
+) -> dict[str, Any]:
     """Rows (place, day, allergen, name, value) into aligned series over first..last."""
     days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
     index = {d: i for i, d in enumerate(days)}
@@ -87,14 +89,18 @@ def shape(rows: list[tuple[str, date, str, str | None, float]], first: date, las
         if allergen == RISK:
             risk[i] = value
             continue
-        s = series.setdefault(allergen, {"id": allergen, "name": name, "values": [None] * len(days)})
+        s = series.setdefault(
+            allergen, {"id": allergen, "name": name, "values": [None] * len(days)}
+        )
         s["values"][i] = value
         s["name"] = name or s["name"]
     total: list[float | None] = []
     for i in range(len(days)):
         vals = [s["values"][i] for s in series.values() if s["values"][i] is not None]
         total.append(sum(vals) if vals else None)
-    ordered = sorted(series.values(), key=lambda s: -(max((v for v in s["values"] if v is not None), default=0)))
+    ordered = sorted(
+        series.values(), key=lambda s: -(max((v for v in s["values"] if v is not None), default=0))
+    )
     recorded = sum(1 for t in total if t is not None)
     return {
         "days": [d.isoformat() for d in days],
@@ -105,7 +111,9 @@ def shape(rows: list[tuple[str, date, str, str | None, float]], first: date, las
     }
 
 
-async def history(engine: AsyncEngine, place_id: str, today: date, days: int = KEEP_DAYS) -> dict[str, Any]:
+async def history(
+    engine: AsyncEngine, place_id: str, today: date, days: int = KEEP_DAYS
+) -> dict[str, Any]:
     days = max(1, min(days, KEEP_DAYS))
     first = today - timedelta(days=days - 1)
     async with engine.connect() as conn:
@@ -134,20 +142,35 @@ async def pollen_sync(ctx: dict[str, Any]) -> Any:
         engine: AsyncEngine = ctx["engine"]
         today = datetime.now(ZoneInfo(settings.local_tz)).date()
         async with engine.connect() as conn:
-            places = (await conn.execute(text("SELECT id, lat, lon FROM place WHERE origin IS DISTINCT FROM 'home-assistant' ORDER BY id"))).all()
+            places = (
+                await conn.execute(
+                    text(
+                        "SELECT id, lat, lon FROM place WHERE origin IS DISTINCT FROM 'home-assistant' ORDER BY id"
+                    )
+                )
+            ).all()
         fetched: dict[tuple[float, float], dict[str, Any]] = {}
         stored = 0
         limiter = PollenLimiter(ctx["redis"], settings.pollen_daily_limit)
-        async with PollenClient(settings.pollen_api_key, settings.pollen_base_url or DEFAULT_BASE, limiter=limiter) as c:
+        async with PollenClient(
+            settings.pollen_api_key, settings.pollen_base_url or DEFAULT_BASE, limiter=limiter
+        ) as c:
             for pid, lat, lon in places:
                 spot = (round(lat, 2), round(lon, 2))
                 try:
                     if spot not in fetched:
-                        fetched[spot] = await c.forecast(lat, lon, today, country=settings.pollen_country)
-                        out = {"source": "Austrian Pollen Information Service, www.polleninformation.at", **fetched[spot]}
+                        fetched[spot] = await c.forecast(
+                            lat, lon, today, country=settings.pollen_country
+                        )
+                        out = {
+                            "source": "Austrian Pollen Information Service, www.polleninformation.at",
+                            **fetched[spot],
+                        }
                         try:
                             await ctx["redis"].set(
-                                cache_key(lat, lon, settings.pollen_country, today), json.dumps(out), ex=CACHE_SECONDS
+                                cache_key(lat, lon, settings.pollen_country, today),
+                                json.dumps(out),
+                                ex=CACHE_SECONDS,
                             )
                         except Exception:  # noqa: BLE001 - the cache is optional
                             log.warning("could not warm the pollen cache")
@@ -177,7 +200,9 @@ async def _cli() -> int:
         await engine.dispose()
 
 
-if __name__ == "__main__":  # python -m app.modules.pollen.pollen_history: fetch and record once, now
+if (
+    __name__ == "__main__"
+):  # python -m app.modules.pollen.pollen_history: fetch and record once, now
     import asyncio
     import sys
 

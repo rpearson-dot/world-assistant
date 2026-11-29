@@ -57,7 +57,9 @@ def _j(v: Any) -> str:
     return json.dumps(v, default=str)
 
 
-async def sync(engine: AsyncEngine, client: GridserveClient, now: datetime | None = None) -> dict[str, Any]:
+async def sync(
+    engine: AsyncEngine, client: GridserveClient, now: datetime | None = None
+) -> dict[str, Any]:
     now = now or datetime.now(UTC)
     locations = await client.locations()
     sites, chargers = [], []
@@ -67,9 +69,15 @@ async def sync(engine: AsyncEngine, client: GridserveClient, now: datetime | Non
             sites.append(got[0])
             chargers += got[1]
     async with engine.connect() as conn:
-        stored = (await conn.execute(text("SELECT count(*) FROM ev_site WHERE operator = :o"), {"o": N.OPERATOR})).scalar_one()
+        stored = (
+            await conn.execute(
+                text("SELECT count(*) FROM ev_site WHERE operator = :o"), {"o": N.OPERATOR}
+            )
+        ).scalar_one()
     if stored and len(sites) < stored * SUSPICIOUS_DROP:
-        raise GridserveError(f"GRIDSERVE listed {len(sites)} sites where {stored} are stored; kept what is stored")
+        raise GridserveError(
+            f"GRIDSERVE listed {len(sites)} sites where {stored} are stored; kept what is stored"
+        )
     try:
         tariffs = [t for t in (N.tariff(x) for x in await client.tariffs()) if t]
     except GridserveError as exc:  # prices change rarely: keep the stored ones
@@ -88,7 +96,9 @@ async def sync(engine: AsyncEngine, client: GridserveClient, now: datetime | Non
         gone_sites = (await conn.execute(text("DELETE FROM ev_site WHERE operator = :o AND seen < :now"),
                                          {"o": N.OPERATOR, "now": now})).rowcount  # fmt: skip
         if tariffs:
-            await conn.execute(TARIFF_UPSERT, [{**t, "detail": _j(t["detail"]), "seen": now} for t in tariffs])
+            await conn.execute(
+                TARIFF_UPSERT, [{**t, "detail": _j(t["detail"]), "seen": now} for t in tariffs]
+            )
         # how each site stood at this read, kept to tell how reliable it is
         by_site: dict[str, list[dict[str, Any]]] = {s["id"]: [] for s in sites}
         for c in chargers:
@@ -97,12 +107,20 @@ async def sync(engine: AsyncEngine, client: GridserveClient, now: datetime | Non
         for sid, cs in by_site.items():
             got = N.summary(cs, {})
             if got["total"]:
-                log_rows.append({"site_id": sid, "at": now, **{k: got[k] for k in ("total", "working", "free", "out_of_order")}})
+                log_rows.append(
+                    {
+                        "site_id": sid,
+                        "at": now,
+                        **{k: got[k] for k in ("total", "working", "free", "out_of_order")},
+                    }
+                )
         if log_rows:
             await conn.execute(text("INSERT INTO ev_site_log (site_id, at, total, working, free, out_of_order) "
                                     "VALUES (:site_id, :at, :total, :working, :free, :out_of_order) "
                                     "ON CONFLICT DO NOTHING"), log_rows)  # fmt: skip
-        await conn.execute(text("DELETE FROM ev_site_log WHERE at < :now - interval '400 days'"), {"now": now})
+        await conn.execute(
+            text("DELETE FROM ev_site_log WHERE at < :now - interval '400 days'"), {"now": now}
+        )
     statuses: dict[str, int] = {}
     for c in chargers:
         statuses[c["status"]] = statuses.get(c["status"], 0) + 1

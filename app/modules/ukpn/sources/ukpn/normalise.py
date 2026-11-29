@@ -42,7 +42,11 @@ def when(v: Any) -> datetime | None:
     for fmt in (None, "%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y"):
         try:
             # the portal's day/month forms carry no zone: they are UTC
-            t = datetime.fromisoformat(s) if fmt is None else datetime.strptime(s, fmt).replace(tzinfo=UTC)
+            t = (
+                datetime.fromisoformat(s)
+                if fmt is None
+                else datetime.strptime(s, fmt).replace(tzinfo=UTC)
+            )
         except ValueError:
             continue
         return t if t.tzinfo else t.replace(tzinfo=UTC)
@@ -70,7 +74,10 @@ def point(rec: dict[str, Any]) -> tuple[float | None, float | None]:
                 c = geom.get("coordinates") or []
                 if len(c) >= 2:
                     return float(c[1]), float(c[0])
-    lat, lon = pick(rec, "latitude", ("lat",), avoid=("plate", "lateral")), pick(rec, "longitude", ("lon",), ("lng",))
+    lat, lon = (
+        pick(rec, "latitude", ("lat",), avoid=("plate", "lateral")),
+        pick(rec, "longitude", ("lon",), ("lng",)),
+    )
     try:
         return (float(lat), float(lon)) if lat is not None and lon is not None else (None, None)
     except (TypeError, ValueError):
@@ -99,7 +106,9 @@ def _id(rec: dict[str, Any], *wants: str | tuple[str, ...]) -> str:
     got = pick(rec, *wants)
     if got not in (None, ""):
         return str(got)
-    return hashlib.sha1(repr(sorted((k, str(v)) for k, v in rec.items())).encode(), usedforsecurity=False).hexdigest()[:20]
+    return hashlib.sha1(
+        repr(sorted((k, str(v)) for k, v in rec.items())).encode(), usedforsecurity=False
+    ).hexdigest()[:20]
 
 
 DONE = {"complete", "completed", "restored", "closed", "resolved", "cancelled"}
@@ -134,8 +143,15 @@ def fault(rec: dict[str, Any], now: datetime) -> dict[str, Any]:
         kind = str(pick(rec, ("type",), avoid=("status", "postcode", "geometry")) or "").lower()
         planned = True if "planned" in kind and "unplanned" not in kind else False if kind else None
     status = _s(exact(rec, "status", "statusname") or pick(rec, "status", avoid=("statusid",)))
-    off, back = _num(exact(rec, "confirmedoff", "customersoff")), _num(exact(rec, "restored", "customersrestored"))
-    customers = int(off + back) if off or back else _int(pick(rec, ("customer", "affected"), ("customers",)))
+    off, back = (
+        _num(exact(rec, "confirmedoff", "customersoff")),
+        _num(exact(rec, "restored", "customersrestored")),
+    )
+    customers = (
+        int(off + back)
+        if off or back
+        else _int(pick(rec, ("customer", "affected"), ("customers",)))
+    )
     ended = when(exact(rec, "dateofrestoration", "restorationdate", "actualrestoration"))
     return {
         "id": str(exact(rec, "faultid", "incidentreference", "incidentref") or _id(rec, ("incident", "reference"))),

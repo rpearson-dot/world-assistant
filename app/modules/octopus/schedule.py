@@ -80,7 +80,9 @@ def _occurrences(now: datetime, tz: ZoneInfo) -> list[datetime]:
     midnight = floor.replace(hour=0, minute=0)
     out = []
     for c in range(CELLS):
-        t = (midnight + c * STEP).replace(tzinfo=None).replace(tzinfo=tz)  # wall clock, whatever the offset
+        t = (
+            (midnight + c * STEP).replace(tzinfo=None).replace(tzinfo=tz)
+        )  # wall clock, whatever the offset
         if t < floor:
             t = (midnight + timedelta(days=1) + c * STEP).replace(tzinfo=None).replace(tzinfo=tz)
         out.append(t)
@@ -91,7 +93,9 @@ def _runs(cheap: list[bool], prices: list[float]) -> list[Run]:
     """Runs of cheap half hours around the clock (a run may cross midnight)."""
     if all(cheap) or not any(cheap):
         return []
-    first = next(c for c in range(CELLS) if not cheap[c])  # start the walk on an expensive half hour
+    first = next(
+        c for c in range(CELLS) if not cheap[c]
+    )  # start the walk on an expensive half hour
     runs: list[Run] = []
     for k in range(1, CELLS + 1):
         c = (first + k) % CELLS
@@ -153,7 +157,9 @@ def _boundaries(runs: list[Run]) -> dict[int, bool]:
         b[0] = state_at(0)
     while len(b) < SLOTS:  # split the longest slot in two
         starts = sorted(b)
-        lengths = [((starts[(i + 1) % len(starts)] - s) % CELLS) or CELLS for i, s in enumerate(starts)]
+        lengths = [
+            ((starts[(i + 1) % len(starts)] - s) % CELLS) or CELLS for i, s in enumerate(starts)
+        ]
         i = max(range(len(starts)), key=lambda j: lengths[j])
         if lengths[i] < 2:
             break
@@ -162,7 +168,9 @@ def _boundaries(runs: list[Run]) -> dict[int, bool]:
 
 
 def _joined(rows: list[dict[str, Any]] | None) -> list[datetime]:
-    return sorted(datetime.fromisoformat(r["start"]) for r in rows or [] if r.get("joined") and r.get("start"))
+    return sorted(
+        datetime.fromisoformat(r["start"]) for r in rows or [] if r.get("joined") and r.get("start")
+    )
 
 
 def build(periods: list[R.Period], now: datetime, tz: ZoneInfo, sessions: list[dict[str, Any]] | None = None,
@@ -187,7 +195,9 @@ def build(periods: list[R.Period], now: datetime, tz: ZoneInfo, sessions: list[d
     free_cells = [any(a <= when[c] < b for a, b in spans) for c in range(CELLS)]
     left_out: list[str] = []
     if any(free_cells):
-        split = _with_free(runs, free_cells, [0.0 if f else p for f, p in zip(free_cells, prices, strict=True)])
+        split = _with_free(
+            runs, free_cells, [0.0 if f else p for f, p in zip(free_cells, prices, strict=True)]
+        )
         if _edges(split) <= SLOTS:
             runs = split
             prices = [0.0 if f else p for f, p in zip(free_cells, prices, strict=True)]
@@ -212,12 +222,16 @@ def build(periods: list[R.Period], now: datetime, tz: ZoneInfo, sessions: list[d
                                 "next_start": when[s].isoformat()}  # fmt: skip
         if bounds[s]:
             run = next(r for r in runs if (s - r.start) % CELLS < r.length)
-            nxt = min(runs, key=lambda r: ((r.start - run.end) % CELLS) or CELLS)  # the next window (a free one too)
+            nxt = min(
+                runs, key=lambda r: ((r.start - run.end) % CELLS) or CELLS
+            )  # the next window (a free one too)
             cover = ((nxt.start - run.end) % CELLS) or CELLS
             if nxt is run:
                 cover = CELLS - run.length
             run_start = when[run.start]
-            if run_start - timedelta(days=1) + run.length * STEP > now:  # this window is under way now
+            if (
+                run_start - timedelta(days=1) + run.length * STEP > now
+            ):  # this window is under way now
                 run_start -= timedelta(days=1)
             run_end = run_start + run.length * STEP
             until_free = next((f for f in free_at if run_end <= f < run_end + cover * STEP), None)

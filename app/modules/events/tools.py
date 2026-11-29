@@ -22,7 +22,16 @@ async def events_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     days = int(args.get("days") or 7)
     kind = str(args.get("type") or "").upper() or None
     res = await _wrap(
-        call_route(events_near, request, place=place, radius_km=8.0, days=days, type=kind, keyword=None, limit=5)
+        call_route(
+            events_near,
+            request,
+            place=place,
+            radius_km=8.0,
+            days=days,
+            type=kind,
+            keyword=None,
+            limit=5,
+        )
     )
     ev = res["events"]
     where = res.get("place") or place
@@ -35,16 +44,30 @@ async def events_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
                      + (f" on {when}" if when else ""))  # fmt: skip
     more = f", and {res['total'] - len(parts)} more" if res["total"] > len(parts) else ""
     return {
-        "text": f"{res['total']} events near {where} in the next {days} days: " + "; ".join(parts) + more + ".",
+        "text": f"{res['total']} events near {where} in the next {days} days: "
+        + "; ".join(parts)
+        + more
+        + ".",
         "data": res,
     }
 
 
 TOOLS: list[Tool] = [
-    Tool("events_near", "What's on near a saved place: gigs, club nights, comedy, theatre, sport and more.",
-         {"type": "object", "properties": _props(
-             place=("string", "id of a saved place; default: home"), days=("number", "how many days ahead, default 7"),
-             type=("string", "optional: LIVE, CLUB, FEST, COMEDY, THEATRE, SPORT, KIDS, ARTS"))}, events_tool,
-         title="What's on nearby", summary="Gigs, club nights, comedy, theatre, sport and more near a saved place.",
-         phrases=("what's on near {place}", "any gigs this week"), kind="query"),
+    Tool(
+        "events_near",
+        "What's on near a saved place: gigs, club nights, comedy, theatre, sport and more.",
+        {
+            "type": "object",
+            "properties": _props(
+                place=("string", "id of a saved place; default: home"),
+                days=("number", "how many days ahead, default 7"),
+                type=("string", "optional: LIVE, CLUB, FEST, COMEDY, THEATRE, SPORT, KIDS, ARTS"),
+            ),
+        },
+        events_tool,
+        title="What's on nearby",
+        summary="Gigs, club nights, comedy, theatre, sport and more near a saved place.",
+        phrases=("what's on near {place}", "any gigs this week"),
+        kind="query",
+    ),
 ]

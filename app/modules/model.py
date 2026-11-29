@@ -49,13 +49,17 @@ class Module:
     core: bool = False  # always on, cannot be switched off
     # keys
     keys: tuple[str, ...] = ()  # secret names; empty = needs no key
-    more_keys: tuple[str, ...] = ()  # shown with the keys on the Keys page, but not needed to count as set up
+    more_keys: tuple[
+        str, ...
+    ] = ()  # shown with the keys on the Keys page, but not needed to count as set up
     any_key: bool = False  # one of the keys is enough
     key_optional: bool = False  # works without, better with
     extra_ready: tuple[str, ...] = ()  # settings attributes that count as "set up" too
     # status
     jobs: tuple[str, ...] = ()  # job_run names; empty = asked live, no stored runs
-    occasional: tuple[str, ...] = ()  # of those, ones that run only at times (a window, a season): not watched for going quiet
+    occasional: tuple[
+        str, ...
+    ] = ()  # of those, ones that run only at times (a window, a season): not watched for going quiet
     switch: str = ""  # settings attribute that turns the poll on
     link: str = ""
     note: str = ""
@@ -74,14 +78,22 @@ class Module:
     provides: dict[str, str] = field(default_factory=dict, compare=False)
     # how it relates to the rest
     needs: tuple[str, ...] = ()  # module ids it cannot work without
-    uses: tuple[str, ...] = ()  # module ids whose code it may use when they are there (it must cope without them)
+    uses: tuple[
+        str, ...
+    ] = ()  # module ids whose code it may use when they are there (it must cope without them)
     services: tuple[str, ...] = ()  # optional containers: compose file names
     coverage: tuple[str, ...] = ()  # region words ("london"); empty = everywhere
-    area: tuple[float, float, float, float] | None = None  # (min lat, min lon, max lat, max lon) of its coverage
+    area: tuple[float, float, float, float] | None = (
+        None  # (min lat, min lon, max lat, max lon) of its coverage
+    )
     # what it does with data (app/modules/flows.py explains each; the Setup page and the README show them)
     role: str = ""  # source | processor | output
-    reads: tuple[str, ...] = ()  # outside services, devices, Home Assistant (modules it uses are added from needs/uses)
-    gives: tuple[str, ...] = ()  # Home Assistant entities, notifications (pages and tools are added from tabs/tools)
+    reads: tuple[
+        str, ...
+    ] = ()  # outside services, devices, Home Assistant (modules it uses are added from needs/uses)
+    gives: tuple[
+        str, ...
+    ] = ()  # Home Assistant entities, notifications (pages and tools are added from tabs/tools)
     controls: tuple[str, ...] = ()  # what it changes in the real world; empty for most
     source: str = "builtin"  # builtin | the distribution name of an outside package
     extra: dict[str, Any] = field(default_factory=dict, compare=False)

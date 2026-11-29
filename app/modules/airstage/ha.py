@@ -218,14 +218,23 @@ async def entities(engine: Any) -> list[dict[str, str]]:
 
     async with engine.connect() as conn:
         us = await api.units(conn)
-        v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": STATUS_KEY})).scalar()
+        v = (
+            await conn.execute(
+                text("SELECT value FROM app_setting WHERE key = :k"), {"k": STATUS_KEY}
+            )
+        ).scalar()
     last = json.loads(v) if isinstance(v, str) else v
     note = ""
     if last and last.get("at"):
-        note = ("Last sent " if last.get("ok") else "Last attempt failed ") + str(last["at"])[11:16] + (
-            "." if last.get("ok") else f": {last.get('error', '')}"
+        note = (
+            ("Last sent " if last.get("ok") else "Last attempt failed ")
+            + str(last["at"])[11:16]
+            + ("." if last.get("ok") else f": {last.get('error', '')}")
         )
-    return [{"entity_id": f"climate.wa_aircon_{u['id']}", "group": "Air conditioners", "note": note} for u in us]
+    return [
+        {"entity_id": f"climate.wa_aircon_{u['id']}", "group": "Air conditioners", "note": note}
+        for u in us
+    ]
 
 
 async def resend(engine: Any) -> None:

@@ -24,10 +24,14 @@ API = "/api/explore/v2.1"
 # What this app uses, by the title the portal gives it (first that exists wins).
 TITLES: dict[str, tuple[str, ...]] = {
     "faults": ("National Energy Outage API", "Live Faults"),
-    "works_open": ("Open Street and Roadworks connected to UK Power Networks' activities",
-                   "Open Street and Roadworks associated with UK Power Networks' activities"),
-    "works_proposed": ("Proposed Street and Roadworks connected to UK Power Networks' activities",
-                       "Proposed Street and Roadworks associated with UK Power Networks' activities"),
+    "works_open": (
+        "Open Street and Roadworks connected to UK Power Networks' activities",
+        "Open Street and Roadworks associated with UK Power Networks' activities",
+    ),
+    "works_proposed": (
+        "Proposed Street and Roadworks connected to UK Power Networks' activities",
+        "Proposed Street and Roadworks associated with UK Power Networks' activities",
+    ),
     "boundary": ("UK Power Networks Boundary", "UK Power Networks Licence Boundaries"),
     "idno": ("Independent Distribution Network Operator areas",),
     "gsp": ("UK Power Networks Licence Area Grid Supply Points Areas",),
@@ -36,8 +40,11 @@ TITLES: dict[str, tuple[str, ...]] = {
     "rota": ("Rota Load Disconnection",),
 }
 # Known ids, tried when the catalogue search finds nothing (the portal's search can be fussy about punctuation).
-KNOWN_IDS = {"faults": ("ukpn-national-energy-outage", "ukpn-live-faults"), "works_open": ("ukpn-open-streetworks",),
-             "works_proposed": ("ukpn-proposed-streetworks",)}
+KNOWN_IDS = {
+    "faults": ("ukpn-national-energy-outage", "ukpn-live-faults"),
+    "works_open": ("ukpn-open-streetworks",),
+    "works_proposed": ("ukpn-proposed-streetworks",),
+}
 
 
 class UkpnError(Exception):
@@ -83,14 +90,18 @@ class UkpnClient:
         try:
             r = await self._http.get(API + path, params=params)
         except httpx.HTTPError as exc:
-            raise UkpnError(f"the UK Power Networks portal could not be reached: {type(exc).__name__}") from exc
+            raise UkpnError(
+                f"the UK Power Networks portal could not be reached: {type(exc).__name__}"
+            ) from exc
         if r.status_code in (401, 403):
             raise UkpnError("the UK Power Networks portal refused: log in to the portal, make an API key, and save "
                             "it as ukpn_api_key (Settings > Keys)")  # fmt: skip
         if r.status_code == 404:
             raise UkpnError(f"the portal has no {path}")
         if r.status_code != 200:
-            raise UkpnError(f"the UK Power Networks portal answered HTTP {r.status_code}: {r.text[:200]}")
+            raise UkpnError(
+                f"the UK Power Networks portal answered HTTP {r.status_code}: {r.text[:200]}"
+            )
         try:
             return r.json()
         except ValueError as exc:
@@ -109,7 +120,9 @@ class UkpnClient:
             return _found[kind]
         for title in TITLES[kind]:
             words = title.replace("'", " ").replace('"', " ")
-            found = await self._get("/catalog/datasets", {"where": f'search("{words}")', "limit": 20})
+            found = await self._get(
+                "/catalog/datasets", {"where": f'search("{words}")', "limit": 20}
+            )
             results = found.get("results") or []
             for d in results:
                 if _title(d).strip().lower() == title.lower():
@@ -145,16 +158,35 @@ class UkpnClient:
         """The records whose shape contains a point (which substation area, which rota block a place is in)."""
         if not ds.shape:
             raise UkpnError(f"{ds.title} has no shape field to look a place up in")
-        return await self.export(ds, where=f"intersects({ds.shape}, geom'POINT({lon} {lat})')", limit=20)
+        return await self.export(
+            ds, where=f"intersects({ds.shape}, geom'POINT({lon} {lat})')", limit=20
+        )
 
     async def near(self, ds: Dataset, lat: float, lon: float, km: float) -> list[dict[str, Any]]:
         geo = ds.point or ds.shape
         if not geo:
             raise UkpnError(f"{ds.title} has no position field")
-        return await self.export(ds, where=f"within_distance({geo}, geom'POINT({lon} {lat})', {km}km)")
+        return await self.export(
+            ds, where=f"within_distance({geo}, geom'POINT({lon} {lat})', {km}km)"
+        )
 
 
-_FILLER = {"a", "an", "and", "the", "of", "to", "with", "by", "for", "in", "on", "associated", "connected", "s"}
+_FILLER = {
+    "a",
+    "an",
+    "and",
+    "the",
+    "of",
+    "to",
+    "with",
+    "by",
+    "for",
+    "in",
+    "on",
+    "associated",
+    "connected",
+    "s",
+}
 
 
 def _words(title: str) -> set[str]:

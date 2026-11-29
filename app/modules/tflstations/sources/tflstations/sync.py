@@ -56,17 +56,27 @@ SHRINK_LIMIT = 0.5  # fewer than half the stations stored: a failed read, not 20
 
 def _client(redis: Redis) -> TflClient:
     key = get_settings().tfl_app_key
-    return TflClient(key, limiter=SlidingWindowLimiter(redis, "tfl", 250 if key else 30), timeout=180.0)
+    return TflClient(
+        key, limiter=SlidingWindowLimiter(redis, "tfl", 250 if key else 30), timeout=180.0
+    )
 
 
-async def store_stations(engine: AsyncEngine, rows: list[dict[str, Any]], parts: list[dict[str, Any]]) -> dict[str, int]:
+async def store_stations(
+    engine: AsyncEngine, rows: list[dict[str, Any]], parts: list[dict[str, Any]]
+) -> dict[str, int]:
     async with engine.begin() as conn:
         held = (await conn.execute(text("SELECT count(*) FROM tfl_station"))).scalar_one()
         if held and len(rows) < held * SHRINK_LIMIT:
-            raise TflError(f"TfL returned {len(rows)} stations against {held} stored; keeping the stored ones")
+            raise TflError(
+                f"TfL returned {len(rows)} stations against {held} stored; keeping the stored ones"
+            )
         if rows:
-            await conn.execute(UPSERT_STATION, [{**r, "facilities": json.dumps(r["facilities"])} for r in rows])
-            await conn.execute(text("DELETE FROM tfl_station WHERE seen < :n"), {"n": rows[0]["seen"]})
+            await conn.execute(
+                UPSERT_STATION, [{**r, "facilities": json.dumps(r["facilities"])} for r in rows]
+            )
+            await conn.execute(
+                text("DELETE FROM tfl_station WHERE seen < :n"), {"n": rows[0]["seen"]}
+            )
             await conn.execute(text("DELETE FROM tfl_station_part"))
             if parts:
                 await conn.execute(INSERT_PART, parts)
@@ -87,7 +97,9 @@ async def fetch_stations(c: TflClient) -> Any:
 
 
 async def fetch_alerts(c: TflClient) -> Any:
-    return await c.get(f"/StopPoint/Mode/{','.join(MODES)}/Disruption", {"includeRouteBlockedStops": "false"})
+    return await c.get(
+        f"/StopPoint/Mode/{','.join(MODES)}/Disruption", {"includeRouteBlockedStops": "false"}
+    )
 
 
 async def tfl_stations_sync(ctx: dict[str, Any]) -> Any:
@@ -127,7 +139,12 @@ async def _probe(c: TflClient) -> None:
     for r in sorted(rows, key=lambda r: -r["entrances"])[:3]:
         print("  ", {k: r[k] for k in ("id", "hub", "name", "modes", "zone", "step_free", "entrances", "platforms")},
               "facilities:", {k: list(v)[:6] for k, v in r["facilities"].items()})  # fmt: skip
-    kids = Counter(str(k.get("stopType")) for i in items if isinstance(i, dict) for k in i.get("children") or [])
+    kids = Counter(
+        str(k.get("stopType"))
+        for i in items
+        if isinstance(i, dict)
+        for k in i.get("children") or []
+    )
     print("child stop types:", dict(kids.most_common(10)))
     found = await fetch_alerts(c)
     got = alerts(found, datetime.now(UTC))
@@ -136,7 +153,9 @@ async def _probe(c: TflClient) -> None:
     for a in got[:3]:
         print("  ", {k: a[k] for k in ("station_id", "name", "kind")}, a["description"][:120])
     if isinstance(found, list) and found:
-        print("first raw keys:", sorted(found[0].keys()) if isinstance(found[0], dict) else found[0])
+        print(
+            "first raw keys:", sorted(found[0].keys()) if isinstance(found[0], dict) else found[0]
+        )
 
 
 async def _cli(argv: list[str]) -> int:

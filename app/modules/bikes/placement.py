@@ -69,13 +69,17 @@ def problems(part: dict[str, Any], *, bike: dict[str, Any] | None = None, wheel:
             out.append(f"{REAR_ONLY[kind].capitalize()} only goes on a rear wheel")
     if bike is not None and wheel is None:
         if k.on == "wheel":
-            out.append(f"{k.name} goes on a wheel: put it on the bike's {'rear' if kind in REAR_ONLY else part.get('position') or 'front or rear'} wheel")
+            out.append(
+                f"{k.name} goes on a wheel: put it on the bike's {'rear' if kind in REAR_ONLY else part.get('position') or 'front or rear'} wheel"
+            )
         if kind in ("helmet", "shoes", "cleats"):
             out.append(f"{k.name} is your kit, not part of a bike")
         if kind == "axs_battery":
             cfg = bike.get("config") or {}
             if cfg.get("shifting") != "axs" and cfg.get("dropper") != "wireless":
-                out.append(f"{bike.get('label', 'This bike')} has no AXS shifting or wireless dropper: change its answers first")
+                out.append(
+                    f"{bike.get('label', 'This bike')} has no AXS shifting or wireless dropper: change its answers first"
+                )
     cfg = ((bike or wheel_bike) or {}).get("config") or {}
     need = NEEDS.get(kind)
     if cfg and need and not out:
@@ -92,14 +96,20 @@ def problems(part: dict[str, Any], *, bike: dict[str, Any] | None = None, wheel:
         same = [p for p in there if p["kind"] == kind and p["id"] != part.get("id")
                 and (wheel is not None or (p.get("position") or None) == (part.get("position") or None))]  # fmt: skip
         if same:
-            where = f"the {wheel['label']}" if wheel is not None else (f"{bike['label']}" if bike else "there")  # type: ignore[index]
+            where = (
+                f"the {wheel['label']}"
+                if wheel is not None
+                else (f"{bike['label']}" if bike else "there")
+            )  # type: ignore[index]
             what = f"{name} ({end})" if end and wheel is None else name
             out.append(f"There is already {('an ' if what[0] in 'aeiou' else 'a ') + what} on {where}: replace it, or move "
                        "that one off first")  # fmt: skip
     return out
 
 
-def wheel_warnings(wheel: dict[str, Any], parts: list[dict[str, Any]], bike: dict[str, Any]) -> list[str]:
+def wheel_warnings(
+    wheel: dict[str, Any], parts: list[dict[str, Any]], bike: dict[str, Any]
+) -> list[str]:
     """What looks wrong when a whole wheel goes onto a bike: its parts checked against that bike's answers."""
     out = []
     for p in parts:

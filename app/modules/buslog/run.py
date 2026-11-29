@@ -36,7 +36,9 @@ MAX_GAP_S = 300  # two positions further apart than this say nothing about the s
 MAX_STEP_M = 3500  # nor two positions this far apart along the line (a jump, not a drive)
 ARRIVED_S = 150  # a prediction that ends within this of its time is an arrival
 LATE_S = 300  # a delay worth saying: five minutes against the timetable
-MATCH_S = 20 * 60  # a bus is running a timetabled journey whose time at the first stop is within this
+MATCH_S = (
+    20 * 60
+)  # a bus is running a timetabled journey whose time at the first stop is within this
 PLACES = {"kingston by-pass": "the A3 roundabout", "fountain roundabout": "the Fountain roundabout"}
 
 
@@ -56,7 +58,9 @@ class Path:
             self.at.append(self.at[-1] + math.hypot(x2 - x1, y2 - y1))
         self.length = self.at[-1]
 
-    def locate(self, lat: float, lon: float, near: float | None = None, within: float = 2500) -> tuple[float, float]:
+    def locate(
+        self, lat: float, lon: float, near: float | None = None, within: float = 2500
+    ) -> tuple[float, float]:
         """(metres along, metres off) of the closest point on the line; near: only consider the line within `within`
         metres of that measure (so a road the route uses twice is not confused)."""
         px, py = _xy(lat, lon, self.lat0, self.lon0)
@@ -100,7 +104,11 @@ def stops_along(path: Path, stops: list[dict[str, Any]]) -> list[dict[str, Any]]
     for s in stops:
         if s.get("lat") is None:
             continue
-        m, off = path.locate(s["lat"], s["lon"], near=last + 1500, within=3000) if out else path.locate(s["lat"], s["lon"])
+        m, off = (
+            path.locate(s["lat"], s["lon"], near=last + 1500, within=3000)
+            if out
+            else path.locate(s["lat"], s["lon"])
+        )
         out.append({**s, "m": m, "off": off})
         last = m
     return out
@@ -110,7 +118,11 @@ def place(path: Path, fixes: list[Fix]) -> list[Fix]:
     """Each position placed on the line, following on from the one before where it is close enough."""
     prev: Fix | None = None
     for f in fixes:
-        if prev is not None and prev.off <= OFF_ROUTE_M and (f.at - prev.at).total_seconds() <= MAX_GAP_S:
+        if (
+            prev is not None
+            and prev.off <= OFF_ROUTE_M
+            and (f.at - prev.at).total_seconds() <= MAX_GAP_S
+        ):
             m, off = path.locate(f.lat, f.lon, near=prev.m, within=MAX_STEP_M)
             if off > OFF_ROUTE_M:  # perhaps it is somewhere else on the line altogether
                 m2, off2 = path.locate(f.lat, f.lon)
@@ -125,7 +137,12 @@ def place(path: Path, fixes: list[Fix]) -> list[Fix]:
 
 def _cross(a: Fix, b: Fix, m: float) -> datetime | None:
     """When a bus going from a to b passed measure m (either way), if it did and the two fixes can say."""
-    if a.off > ON_ROUTE_M or b.off > ON_ROUTE_M or (b.at - a.at).total_seconds() > MAX_GAP_S or abs(b.m - a.m) > MAX_STEP_M:
+    if (
+        a.off > ON_ROUTE_M
+        or b.off > ON_ROUTE_M
+        or (b.at - a.at).total_seconds() > MAX_GAP_S
+        or abs(b.m - a.m) > MAX_STEP_M
+    ):
         return None
     lo, hi = sorted((a.m, b.m))
     if not (lo < m <= hi) or a.m == b.m:
@@ -141,7 +158,9 @@ def trips(vehicle: str, fixes: list[Fix], start_m: float) -> list[Trip]:
         t = _cross(a, b, start_m)
         if t and b.m > a.m:
             starts.append((i, t))
-    if not starts and fixes:  # first seen just past the stop, heading on: it left before the first fix
+    if (
+        not starts and fixes
+    ):  # first seen just past the stop, heading on: it left before the first fix
         head = [f for f in fixes[:3] if f.off <= ON_ROUTE_M]
         if len(head) >= 2 and start_m < head[0].m <= start_m + 1200 and head[-1].m > head[0].m:
             starts.append((0, None))  # type: ignore[arg-type]
@@ -152,7 +171,9 @@ def trips(vehicle: str, fixes: list[Fix], start_m: float) -> list[Trip]:
     return out
 
 
-def follow(trip: Trip, stops: list[dict[str, Any]], start: int, school: int, path_end: float) -> dict[str, Any]:
+def follow(
+    trip: Trip, stops: list[dict[str, Any]], start: int, school: int, path_end: float
+) -> dict[str, Any]:
     """What a trip did from the first stop: the stops it passed (probable times), where it turned or left the route,
     and what it missed. start, school: indexes in stops."""
     fx = trip.fixes
@@ -173,13 +194,18 @@ def follow(trip: Trip, stops: list[dict[str, Any]], start: int, school: int, pat
         if f.off <= ON_ROUTE_M or at_end:
             if run is not None:  # back on the route
                 run["rejoined_at"], run["rejoined_m"] = f.at, f.m
-                nxt = next((g for g in fx[i + 1:i + 3] if g.off <= ON_ROUTE_M), None)
+                nxt = next((g for g in fx[i + 1 : i + 3] if g.off <= ON_ROUTE_M), None)
                 run["heading_back"] = bool(nxt and nxt.m < f.m - 50)
                 off_runs.append(run)
                 run = None
             if turned is None and f.m > furthest:
                 furthest, furthest_fix = f.m, f
-            if turned is None and furthest_fix is not None and furthest - f.m >= TURNED_M and not at_end:
+            if (
+                turned is None
+                and furthest_fix is not None
+                and furthest - f.m >= TURNED_M
+                and not at_end
+            ):
                 turned = {"at": furthest_fix.at, "m": furthest, "seen_back_at": f.at}
             last_on = f
         elif f.off > OFF_ROUTE_M and turned is None:
@@ -189,7 +215,7 @@ def follow(trip: Trip, stops: list[dict[str, Any]], start: int, school: int, pat
             run["furthest_off_m"] = max(run["furthest_off_m"], f.off)
         if i + 1 < len(fx):
             b = fx[i + 1]
-            for s in stops[start + 1:]:
+            for s in stops[start + 1 :]:
                 t = _cross(f, b, s["m"])
                 if t is None:
                     continue
@@ -202,7 +228,9 @@ def follow(trip: Trip, stops: list[dict[str, Any]], start: int, school: int, pat
     # a run off the route that came back behind where it left, or came back heading towards Sutton, is a turn made
     # off the route
     for r in off_runs:
-        back = r["rejoined_m"] is not None and (r["rejoined_m"] < r["left_m"] - TURNED_M or r["heading_back"])
+        back = r["rejoined_m"] is not None and (
+            r["rejoined_m"] < r["left_m"] - TURNED_M or r["heading_back"]
+        )
         if back and (turned is None or r["left_at"] <= turned["at"]):
             turned = {"at": r["left_at"], "m": r["left_m"], "seen_back_at": r["rejoined_at"], "off_route": True,
                       "back_at_m": r["rejoined_m"]}  # fmt: skip
@@ -228,7 +256,12 @@ def place_name(stops: list[dict[str, Any]], m: float, before: bool = False) -> d
         s = max((x for x in stops if x["m"] <= m + 30), key=lambda x: x["m"], default=s)
     name = s.get("name") or s["stop"]
     known = next((v for k, v in PLACES.items() if k in name.lower()), None)
-    return {"stop": s["stop"], "name": name, "place": known, "words": f"{known} ({name})" if known else name}
+    return {
+        "stop": s["stop"],
+        "name": name,
+        "place": known,
+        "words": f"{known} ({name})" if known else name,
+    }
 
 
 # --- TfL's predictions for one bus at one stop ---------------------------------------------------------------------
@@ -242,16 +275,25 @@ def tfl_at_stop(rows: list[dict[str, Any]], scheduled: datetime | None) -> dict[
     if not live:
         return {}
     first, last = live[0], live[-1]
-    gone = next((r for r in rows if r["change"] == "gone" and r["seen_at"] >= last["seen_at"]), None)
+    gone = next(
+        (r for r in rows if r["change"] == "gone" and r["seen_at"] >= last["seen_at"]), None
+    )
     arrived = None
-    if gone is not None and abs((gone["seen_at"] - last["expected_at"]).total_seconds()) <= ARRIVED_S:
+    if (
+        gone is not None
+        and abs((gone["seen_at"] - last["expected_at"]).total_seconds()) <= ARRIVED_S
+    ):
         arrived = min(gone["seen_at"], max(last["expected_at"], last["seen_at"]))
     late = None
     if scheduled is not None:
         for r in live:
             d = (r["expected_at"] - scheduled).total_seconds()
             if d >= LATE_S:
-                late = {"seen_at": r["seen_at"], "late_s": round(d), "expected_at": r["expected_at"]}
+                late = {
+                    "seen_at": r["seen_at"],
+                    "late_s": round(d),
+                    "expected_at": r["expected_at"],
+                }
                 break
     return {"first_expected": first["expected_at"], "first_seen": first["seen_at"], "last_expected": last["expected_at"],
             "last_seen": last["seen_at"], "dropped_at": gone["seen_at"] if gone else None, "arrived": arrived,
@@ -261,7 +303,12 @@ def tfl_at_stop(rows: list[dict[str, Any]], scheduled: datetime | None) -> dict[
 # --- the morning ----------------------------------------------------------------------------------------------------
 
 
-def _journey_for(trips_: list[dict[str, Any]], journeys: dict[int, dict[str, datetime]], first: str, origin: str | None) -> None:
+def _journey_for(
+    trips_: list[dict[str, Any]],
+    journeys: dict[int, dict[str, datetime]],
+    first: str,
+    origin: str | None,
+) -> None:
     """Which timetabled journey each trip is: the one whose start from the route's origin matches the bus's own
     (BODS says), else the closest at the first stop, each journey once (closest first)."""
     used: set[int] = set()
@@ -289,11 +336,20 @@ def _journey_for(trips_: list[dict[str, Any]], journeys: dict[int, dict[str, dat
             used.add(j)
 
 
-def morning(route: list[dict[str, Any]], shape: list[list[float]] | None, other: list[dict[str, Any]],
-            timetable: list[dict[str, Any]], positions: dict[str, list[dict[str, Any]]],
-            predictions: list[dict[str, Any]], first: str, school: str, school_other: str | None,
-            window: tuple[datetime, datetime], by: datetime | None = None,
-            gaps: list[tuple[datetime, datetime]] | None = None) -> dict[str, Any]:
+def morning(
+    route: list[dict[str, Any]],
+    shape: list[list[float]] | None,
+    other: list[dict[str, Any]],
+    timetable: list[dict[str, Any]],
+    positions: dict[str, list[dict[str, Any]]],
+    predictions: list[dict[str, Any]],
+    first: str,
+    school: str,
+    school_other: str | None,
+    window: tuple[datetime, datetime],
+    by: datetime | None = None,
+    gaps: list[tuple[datetime, datetime]] | None = None,
+) -> dict[str, Any]:
     """The morning's school run.
 
     route: the stops towards Kingston in order [{stop, name, lat, lon}]; shape: its line (lon, lat points; the
@@ -303,18 +359,26 @@ def morning(route: list[dict[str, Any]], shape: list[list[float]] | None, other:
     expected_at}] (every direction); first, school, school_other: stop ids; window: the recording window (journeys
     timetabled at the first stop inside it are the morning's); by: when it must be at the school; gaps: spans
     with no positions answered (a bus not seen then is "no data", not "did not run")."""
-    path = Path(shape if shape and len(shape) >= 2 else [[s["lon"], s["lat"]] for s in route if s.get("lat") is not None])
+    path = Path(
+        shape
+        if shape and len(shape) >= 2
+        else [[s["lon"], s["lat"]] for s in route if s.get("lat") is not None]
+    )
     stops = stops_along(path, route)
     idx = {s["stop"]: i for i, s in enumerate(stops)}
     if first not in idx or school not in idx:
-        raise ValueError("the first stop and the school's stop must both be on the route towards Kingston")
+        raise ValueError(
+            "the first stop and the school's stop must both be on the route towards Kingston"
+        )
     a, b = idx[first], idx[school]
     names = {s["stop"]: s.get("name") or s["stop"] for s in [*route, *other]}
     origin = stops[0]["stop"]
     journeys: dict[int, dict[str, datetime]] = {}
     for r in timetable:
         journeys.setdefault(r["journey"], {})[r["stop"]] = r["scheduled_at"]
-    morning_j = {j: t for j, t in journeys.items() if first in t and window[0] <= t[first] < window[1]}
+    morning_j = {
+        j: t for j, t in journeys.items() if first in t and window[0] <= t[first] < window[1]
+    }
     by_bus: dict[str, list[dict[str, Any]]] = {}
     for p in sorted(predictions, key=lambda p: p["seen_at"]):
         by_bus.setdefault(_norm(p["vehicle"]), []).append(p)
@@ -339,13 +403,28 @@ def morning(route: list[dict[str, Any]], shape: list[list[float]] | None, other:
             continue  # a journey outside the morning's
         if j is None and not (window[0] <= t["first_at"] < window[1] + timedelta(minutes=15)):
             continue
-        buses.append(_bus(t, stops, a, b, sched, by_bus.get(_norm(t["vehicle"]), []), school_other, names, path.length, by))
+        buses.append(
+            _bus(
+                t,
+                stops,
+                a,
+                b,
+                sched,
+                by_bus.get(_norm(t["vehicle"]), []),
+                school_other,
+                names,
+                path.length,
+                by,
+            )
+        )
     seen = {x["journey"] for x in buses if x["journey"] is not None}
     for j, times in morning_j.items():
         if j in seen:
             continue
         due = times[first]
-        nodata = any(g0 - timedelta(minutes=5) <= due <= g1 + timedelta(minutes=5) for g0, g1 in gaps or [])
+        nodata = any(
+            g0 - timedelta(minutes=5) <= due <= g1 + timedelta(minutes=5) for g0, g1 in gaps or []
+        )
         buses.append({"vehicle": None, "journey": j, "due_first": due, "due_school": times.get(school), "left_first": None,
                       "outcome": "no_data" if nodata else "not_seen", "made_it": False, "in_time": False,
                       "words": "no positions came in around then: not known" if nodata else
@@ -354,7 +433,9 @@ def morning(route: list[dict[str, Any]], shape: list[list[float]] | None, other:
     recorded = [x for x in buses if x["vehicle"]]
     made = [x for x in recorded if x["made_it"]]
     summary = {
-        "timetabled": len(morning_j), "recorded": len(recorded), "made_it": len(made),
+        "timetabled": len(morning_j),
+        "recorded": len(recorded),
+        "made_it": len(made),
         "other_side": sum(1 for x in made if x["outcome"] == "other_side"),
         "in_time": sum(1 for x in made if x["in_time"]),
         "turned": sum(1 for x in recorded if x["outcome"] == "turned"),
@@ -382,9 +463,18 @@ def _norm(v: str) -> str:
     return "".join(ch for ch in v.upper() if ch.isalnum())
 
 
-def _bus(t: dict[str, Any], stops: list[dict[str, Any]], a: int, b: int, sched: dict[str, datetime],
-         preds: list[dict[str, Any]], school_other: str | None, names: dict[str, str], length: float,
-         by: datetime | None) -> dict[str, Any]:
+def _bus(
+    t: dict[str, Any],
+    stops: list[dict[str, Any]],
+    a: int,
+    b: int,
+    sched: dict[str, datetime],
+    preds: list[dict[str, Any]],
+    school_other: str | None,
+    names: dict[str, str],
+    length: float,
+    by: datetime | None,
+) -> dict[str, Any]:
     tr: Trip = t["trip"]
     seen = follow(tr, stops, a, b, length)
     v = t["vehicle"]
@@ -392,7 +482,11 @@ def _bus(t: dict[str, Any], stops: list[dict[str, Any]], a: int, b: int, sched: 
     end = seen["last_fix"] or tr.fixes[-1].at
     t1 = end + timedelta(minutes=10)
     # this journey's predictions: given before it ended, for times around it (not the bus's next journey)
-    mine = [p for p in preds if t0 <= p["seen_at"] <= t1 and (p.get("expected_at") is None or p["expected_at"] <= t1)]
+    mine = [
+        p
+        for p in preds
+        if t0 <= p["seen_at"] <= t1 and (p.get("expected_at") is None or p["expected_at"] <= t1)
+    ]
     at_stop: dict[str, list[dict[str, Any]]] = {}
     for p in mine:
         at_stop.setdefault(p["stop"], []).append(p)
@@ -423,7 +517,10 @@ def _bus(t: dict[str, Any], stops: list[dict[str, Any]], a: int, b: int, sched: 
                      "first_seen": tfl.get("first_seen"), "last_expected": tfl.get("last_expected"), "actual": actual,
                      "probable": gps, "late": tfl.get("late"), "note": note,
                      "capacity": _capacity_at(tr.fixes, actual or gps)})  # fmt: skip
-    reached_school = school in seen["passed"] or next((r["actual"] for r in rows if r["stop"] == school), None) is not None
+    reached_school = (
+        school in seen["passed"]
+        or next((r["actual"] for r in rows if r["stop"] == school), None) is not None
+    )
     other_side = None
     if not reached_school and school_other:
         if school in seen["backwards"]:
@@ -437,10 +534,21 @@ def _bus(t: dict[str, Any], stops: list[dict[str, Any]], a: int, b: int, sched: 
     arrived_school = school_row["actual"] or school_row["probable"] or other_side
     events: list[dict[str, Any]] = []
     if tr.left_at:
-        events.append({"at": tr.left_at, "vehicle": v, "kind": "left", "text": f"{v} left {names.get(stops[a]['stop'])}"})
+        events.append(
+            {
+                "at": tr.left_at,
+                "vehicle": v,
+                "kind": "left",
+                "text": f"{v} left {names.get(stops[a]['stop'])}",
+            }
+        )
     if reached_school or other_side:
         outcome = "made_it" if reached_school else "other_side"
-        words = "reached the school" if reached_school else "reached the school from the other side of the road"
+        words = (
+            "reached the school"
+            if reached_school
+            else "reached the school from the other side of the road"
+        )
         how = next((r for r in seen["off_route"] if r["turned"]), None)
         if not reached_school and how:
             words += (f": left the route after {place_name(stops, how['left_m'])['words']} and came back on it at "
@@ -449,13 +557,23 @@ def _bus(t: dict[str, Any], stops: list[dict[str, Any]], a: int, b: int, sched: 
         outcome = "turned"
         words = "turned at " + turn_place["words"]  # type: ignore[index]
         if turned.get("off_route"):
-            words = (f"left the route after {turn_place['words']} and came back on it at "  # type: ignore[index]
-                     f"{place_name(stops, turned['back_at_m'])['words']} heading back towards Sutton")
-    elif any(r["rejoined_m"] is not None and r["rejoined_m"] > stops[b]["m"] for r in seen["off_route"]):
+            words = (
+                f"left the route after {turn_place['words']} and came back on it at "  # type: ignore[index]
+                f"{place_name(stops, turned['back_at_m'])['words']} heading back towards Sutton"
+            )
+    elif any(
+        r["rejoined_m"] is not None and r["rejoined_m"] > stops[b]["m"] for r in seen["off_route"]
+    ):
         outcome = "skipped"
-        r = next(r for r in seen["off_route"] if r["rejoined_m"] is not None and r["rejoined_m"] > stops[b]["m"])
-        words = (f"left the route after {place_name(stops, r['left_m'])['words']} and rejoined at "
-                 f"{place_name(stops, r['rejoined_m'])['words']}: missed the school")
+        r = next(
+            r
+            for r in seen["off_route"]
+            if r["rejoined_m"] is not None and r["rejoined_m"] > stops[b]["m"]
+        )
+        words = (
+            f"left the route after {place_name(stops, r['left_m'])['words']} and rejoined at "
+            f"{place_name(stops, r['rejoined_m'])['words']}: missed the school"
+        )
     elif any(r["rejoined_m"] is None for r in seen["off_route"]):
         outcome = "left_route"
         r = next(r for r in seen["off_route"] if r["rejoined_m"] is None)
@@ -463,9 +581,20 @@ def _bus(t: dict[str, Any], stops: list[dict[str, Any]], a: int, b: int, sched: 
     else:
         outcome = "lost"
         last = place_name(stops, seen["furthest_m"]) if seen["furthest_m"] >= 0 else None
-        words = "positions stopped" + (f" near {last['words']}" if last else "") + " before the school: not known"
+        words = (
+            "positions stopped"
+            + (f" near {last['words']}" if last else "")
+            + " before the school: not known"
+        )
     if turned and not turned.get("off_route"):
-        events.append({"at": turned["at"], "vehicle": v, "kind": "turned", "text": f"{v} turned at {turn_place['words']}"})  # type: ignore[index]
+        events.append(
+            {
+                "at": turned["at"],
+                "vehicle": v,
+                "kind": "turned",
+                "text": f"{v} turned at {turn_place['words']}",
+            }
+        )  # type: ignore[index]
     for r in seen["off_route"]:
         events.append({"at": r["left_at"], "vehicle": v, "kind": "off_route",
                        "text": f"{v} left the route after {place_name(stops, r['left_m'])['words']}"})  # fmt: skip
@@ -503,8 +632,23 @@ def _bus(t: dict[str, Any], stops: list[dict[str, Any]], a: int, b: int, sched: 
 
 def reliability(days: list[dict[str, Any]]) -> dict[str, Any]:
     """Over days ({day, summary}): each day's figures and the totals."""
-    keys = ("timetabled", "recorded", "made_it", "other_side", "in_time", "turned", "skipped", "lost", "not_seen", "no_data")
+    keys = (
+        "timetabled",
+        "recorded",
+        "made_it",
+        "other_side",
+        "in_time",
+        "turned",
+        "skipped",
+        "lost",
+        "not_seen",
+        "no_data",
+    )
     total = {k: sum(d["summary"].get(k) or 0 for d in days) for k in keys}
-    total["percent"] = round(100 * total["made_it"] / total["recorded"]) if total["recorded"] else None
-    total["in_time_percent"] = round(100 * total["in_time"] / total["recorded"]) if total["recorded"] else None
+    total["percent"] = (
+        round(100 * total["made_it"] / total["recorded"]) if total["recorded"] else None
+    )
+    total["in_time_percent"] = (
+        round(100 * total["in_time"] / total["recorded"]) if total["recorded"] else None
+    )
     return {"days": days, "total": total}

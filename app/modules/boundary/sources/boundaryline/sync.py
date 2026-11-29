@@ -38,7 +38,11 @@ log = logging.getLogger("wa.boundary")
 BATCH = 300
 REFRESH_DAYS = 150  # published twice a year
 KINDS = ("region", "county", "district", "ward", "parish", "constituency")
-MIN_AREAS = {"region": 9, "county": 20, "district": 300}  # Great Britain has about 380 districts, 9 English regions
+MIN_AREAS = {
+    "region": 9,
+    "county": 20,
+    "district": 300,
+}  # Great Britain has about 380 districts, 9 English regions
 SUFFIX = re.compile(
     r"\s*(\((?:b|b\)|unitary|county)\)?|london boro|london borough|district|boro|borough|county|unitary authority|"
     r"co const|burgh const|boro const|p const|const|ed|cp|community|parish|city|metropolitan)\s*$", re.IGNORECASE)  # fmt: skip
@@ -121,7 +125,10 @@ async def load(engine: AsyncEngine, path: Path, kinds: set[str], tolerance_m: fl
             kind = kind_of(layer.table)
             if kind not in kinds:
                 continue
-            name_col, code_col = osgpkg.pick(layer.columns, "name", "names"), osgpkg.pick(layer.columns, "code", "gss_code", "gss_cd")
+            name_col, code_col = (
+                osgpkg.pick(layer.columns, "name", "names"),
+                osgpkg.pick(layer.columns, "code", "gss_code", "gss_cd"),
+            )
             if name_col is None:
                 log.warning("boundary layer %s has no name column; skipped", layer.table)
                 continue
@@ -135,7 +142,9 @@ async def load(engine: AsyncEngine, path: Path, kinds: set[str], tolerance_m: fl
                     batch.clear()
                     await asyncio.sleep(0)
 
-            for attrs, wkb, srs in osgpkg.features(db, layer, tuple(c for c in (name_col, code_col) if c)):
+            for attrs, wkb, srs in osgpkg.features(
+                db, layer, tuple(c for c in (name_col, code_col) if c)
+            ):
                 name = clean_name(str(attrs.get(name_col) or ""))
                 if not name:
                     continue
@@ -152,17 +161,25 @@ async def load(engine: AsyncEngine, path: Path, kinds: set[str], tolerance_m: fl
         db.close()
     short = {k: n for k, n in counts.items() if n < MIN_AREAS.get(k, 0)}
     if short or not counts:
-        raise IncompleteError(f"too few areas ({counts or 'none'}); kept what was there and removed nothing")
+        raise IncompleteError(
+            f"too few areas ({counts or 'none'}); kept what was there and removed nothing"
+        )
     async with engine.begin() as conn:
-        removed = (await conn.execute(
-            text("DELETE FROM boundary WHERE seen < :s AND kind = ANY(:k)"), {"s": started, "k": sorted(counts)})).rowcount
+        removed = (
+            await conn.execute(
+                text("DELETE FROM boundary WHERE seen < :s AND kind = ANY(:k)"),
+                {"s": started, "k": sorted(counts)},
+            )
+        ).rowcount
     return {"areas": counts, "removed": removed}
 
 
 async def due(engine: AsyncEngine, kinds: set[str]) -> bool:
     """A wanted kind is missing, or the oldest of them was loaded more than ~5 months ago."""
     async with engine.connect() as conn:
-        rows = (await conn.execute(text("SELECT kind, max(seen) FROM boundary GROUP BY kind"))).all()
+        rows = (
+            await conn.execute(text("SELECT kind, max(seen) FROM boundary GROUP BY kind"))
+        ).all()
     have = {k: s for k, s in rows}
     if not kinds <= set(have):
         return True
@@ -172,7 +189,9 @@ async def due(engine: AsyncEngine, kinds: set[str]) -> bool:
 async def download(url: str, dest: Path) -> int:
     size = 0
     async with (
-        httpx.AsyncClient(timeout=httpx.Timeout(900.0, connect=30.0), follow_redirects=True) as client,
+        httpx.AsyncClient(
+            timeout=httpx.Timeout(900.0, connect=30.0), follow_redirects=True
+        ) as client,
         client.stream("GET", url) as response,
     ):
         response.raise_for_status()
@@ -183,7 +202,9 @@ async def download(url: str, dest: Path) -> int:
     return size
 
 
-async def sync(engine: AsyncEngine, url: str, kinds: set[str], tolerance_m: float) -> dict[str, Any]:
+async def sync(
+    engine: AsyncEngine, url: str, kinds: set[str], tolerance_m: float
+) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="boundary-") as tmp:
         path = Path(tmp) / "boundary-line.zip"
         size = await download(url, path)
@@ -216,7 +237,9 @@ async def _cli(args: argparse.Namespace) -> int:
             with tempfile.TemporaryDirectory(prefix="boundary-") as tmp:
                 path = Path(args.file) if args.file else Path(tmp) / "boundary-line.zip"
                 if not args.file:
-                    print("Downloading the Boundary-Line file to look inside it (large; use --file to reuse one)...")
+                    print(
+                        "Downloading the Boundary-Line file to look inside it (large; use --file to reuse one)..."
+                    )
                     await download(settings.boundary_url, path)
                 gpkg = osgpkg.unpack(path, Path(tmp)) if zipfile.is_zipfile(path) else path
                 for row in describe(gpkg):
@@ -226,10 +249,16 @@ async def _cli(args: argparse.Namespace) -> int:
         try:
             if args.file:
                 with tempfile.TemporaryDirectory(prefix="boundary-") as tmp:
-                    gpkg = osgpkg.unpack(Path(args.file), Path(tmp)) if args.file.lower().endswith(".zip") else Path(args.file)
+                    gpkg = (
+                        osgpkg.unpack(Path(args.file), Path(tmp))
+                        if args.file.lower().endswith(".zip")
+                        else Path(args.file)
+                    )
                     print(await load(engine, gpkg, kinds, settings.boundary_simplify_m))
             else:
-                print(await sync(engine, settings.boundary_url, kinds, settings.boundary_simplify_m))
+                print(
+                    await sync(engine, settings.boundary_url, kinds, settings.boundary_simplify_m)
+                )
         finally:
             await engine.dispose()
         return 0
@@ -239,10 +268,20 @@ async def _cli(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Load Ordnance Survey Boundary-Line areas into the database.")
-    parser.add_argument("--file", help="a Boundary-Line zip or .gpkg you already have, instead of downloading")
-    parser.add_argument("--list", action="store_true", help="show the layers in --file and the kind each would load as")
-    parser.add_argument("--kinds", help="comma-separated: region,county,district,ward,parish,constituency")
+    parser = argparse.ArgumentParser(
+        description="Load Ordnance Survey Boundary-Line areas into the database."
+    )
+    parser.add_argument(
+        "--file", help="a Boundary-Line zip or .gpkg you already have, instead of downloading"
+    )
+    parser.add_argument(
+        "--list",
+        action="store_true",
+        help="show the layers in --file and the kind each would load as",
+    )
+    parser.add_argument(
+        "--kinds", help="comma-separated: region,county,district,ward,parish,constituency"
+    )
     return asyncio.run(_cli(parser.parse_args(argv)))
 
 
