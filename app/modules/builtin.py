@@ -351,7 +351,8 @@ BUILTIN: tuple[Module, ...] = (
            prefixes=("/v1/sunsynk", "/sunsynk"),
            worker=(Job("app.modules.sunsynk.api:sunsynk_sync", {"minute": _every(5, 2), "timeout": 120, "max_tries": 1}),),
            tools=("solar_battery",),
-           provides={"assistant.tools": "app.modules.sunsynk.tools:TOOLS"}),
+           provides={"assistant.tools": "app.modules.sunsynk.tools:TOOLS", "inverter.now": "app.modules.sunsynk.provide:now",
+                     "inverter.daily": "app.modules.sunsynk.provide:daily"}),
     Module("energyflow", "Energy flow", "Where the house's energy came from (solar, battery, grid) and where it went (house, "
            "car, heat pump, battery, export), drawn as a flow, from the hourly statistics Home Assistant keeps; the hourly "
            "figures are kept for the tariff comparison",

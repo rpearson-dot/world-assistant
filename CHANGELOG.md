@@ -4,6 +4,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+
+- **The planner and the Solar page can use the inverter's own readings.** The inverter module now offers its newest
+  reading (battery level, grid power, solar, house use) and each day's solar energy to the other modules. The planner
+  notes the inverter's battery level and export beside Home Assistant's at every check, and shows both on its page. A
+  new box, off by default, makes the planner use the inverter's figures instead of the Home Assistant entities: tick it
+  once the two agree. The Solar accuracy table fills any day Home Assistant has no figure for from the inverter's
+  "made today" counter.
+
 ## [0.79.0] - 2026-11-29
 
 Also includes 0.78.0, 0.78.1 and 0.78.2 below, which were not released separately.

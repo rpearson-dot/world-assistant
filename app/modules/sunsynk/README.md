@@ -14,7 +14,7 @@ Through the cloud, read about every five minutes; the inverter must be connected
 | Endpoints | `/v1/sunsynk`, `/sunsynk` |
 | Scheduled jobs | `sunsynk_sync` |
 | Assistant tools | `solar_battery` |
-| Plugs into | `assistant.tools` |
+| Plugs into | `assistant.tools`, `inverter.now`, `inverter.daily` |
 
 ## Files
 
@@ -23,6 +23,7 @@ Through the cloud, read about every five minutes; the inverter must be connected
 - `cloud.py`: The Sunsynk cloud (api.sunsynk.net, or pv.inteless.com for Deye accounts): sign in and read one inverter's solar, battery, grid and house-load power....
 - `config.py`: The inverter's configuration and its charge/discharge windows. Pure: parse the cloud's settings, check a change, and build the write. Nothing here talks to...
 - `page.py`: The inverter page (/sunsynk, Energy → Inverter): solar, house use, grid and battery now, today's energy, a day chart, and the inverter serial number(s)....
+- `provide.py`: What the inverter module offers other modules (the extension points inverter.now and inverter.daily).
 - `tools.py`: The assistant's tool for this module, served over MCP (/mcp) and to Siri (/v1/ask).
 
 _Written by `scripts/module-readmes.py` from the module's declaration (app/modules/builtin.py) and its files; run it after changing either._

@@ -30,7 +30,7 @@ ACTING = "wa:planner:acting"  # set while World Assistant acts; the charger's Ho
 DEFAULTS: dict[str, Any] = {
     "demand_statistic": "", "demand_days": 90, "evening_from": 16, "evening_to": 19,
     "battery_entity": "sensor.office_inverter_battery_soc", "grid_entity": "", "export_is_negative": True,
-    "solar_start_w": 3500, "solar_stop_w": 2500, "act": False,
+    "solar_start_w": 3500, "solar_stop_w": 2500, "act": False, "use_inverter": False,
     # sharing power between flexible loads (claude/flexible-loads-design.md); shadow only until a load is enabled
     "inverter_kw": 5.0, "mains_fuse_a": 100, "mains_margin_pct": 80, "phases": 1, "car_kw": 4.6,
     "weight_car": 50, "weight_battery": 30, "weight_water": 20, "weight_aircon": 20,
@@ -181,6 +181,7 @@ async def gather(engine: Any, redis: Any) -> tuple[charge.Now, dict[str, Any]]:
     n.battery_soc = _num(hv(st["battery_entity"])) if st["battery_entity"] else None
     g = _num(hv(st["grid_entity"])) if st["grid_entity"] else None
     n.export_w = None if g is None else (-g if st["export_is_negative"] else g)
+    await _inverter(engine, st, n, info)
     try:  # the charger on World Assistant's OCPP: its own state and the master switch
         from app.modules.ocpp import store as ostore
 
@@ -225,6 +226,32 @@ async def gather(engine: Any, redis: Any) -> tuple[charge.Now, dict[str, Any]]:
     last = await redis.get("wa:planner:solar") if redis is not None else None
     n.solar_before = (last.decode() if isinstance(last, bytes) else last) == "1"
     return n, info
+
+
+async def _inverter(engine: Any, st: dict[str, Any], n: charge.Now, info: dict[str, Any]) -> None:
+    """The inverter module's own reading (battery level, grid flow). Always noted beside Home Assistant's, so the two can
+    be compared; it replaces Home Assistant's figures only when `use_inverter` is on and the reading is current."""
+    from app.modules import registry
+
+    fn = registry.provider("inverter.now")
+    if fn is None:
+        return
+    try:
+        r = await fn(engine)
+    except Exception as exc:  # noqa: BLE001 - optional
+        info["inverter"] = f"not used: {exc}"[:120]
+        return
+    if not r:
+        info["inverter"] = "no current reading"
+        return
+    export = None if r.get("grid_w") is None else -float(r["grid_w"])  # the inverter's grid is positive for import
+    info["inverter"] = {"soc": r.get("soc"), "export_w": export, "pv_w": r.get("pv_w"), "age_min": r.get("age_min"),
+                        "ha_soc": n.battery_soc, "ha_export_w": n.export_w, "used": bool(st.get("use_inverter"))}  # fmt: skip
+    if st.get("use_inverter"):
+        if r.get("soc") is not None:
+            n.battery_soc = float(r["soc"])
+        if export is not None:
+            n.export_w = export
 
 
 def _accepted(r: dict[str, Any]) -> bool:
@@ -355,6 +382,7 @@ class SettingsIn(BaseModel):
     solar_start_w: int = Field(3500, ge=500, le=20000)
     solar_stop_w: int = Field(2500, ge=0, le=20000)
     act: bool = False
+    use_inverter: bool = False  # take the battery level and grid flow from the inverter module instead of Home Assistant
     inverter_kw: float = Field(5.0, gt=0, le=50)
     mains_fuse_a: int = Field(100, ge=16, le=200)
     mains_margin_pct: int = Field(80, ge=10, le=100)
