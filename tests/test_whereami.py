@@ -7,7 +7,15 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 
-PAGES = ["/pollen", "/events", "/fuel", "/map", "/environment", "/environment/floods", "/environment/tides"]
+PAGES = [
+    "/pollen",
+    "/events",
+    "/fuel",
+    "/map",
+    "/environment",
+    "/environment/floods",
+    "/environment/tides",
+]
 
 
 @pytest.mark.parametrize("path", PAGES)

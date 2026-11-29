@@ -13,7 +13,14 @@ NOW = datetime(2026, 10, 21, 12, 0, tzinfo=UTC)
 
 
 def test_land_mask_keeps_britain_and_ni_and_drops_the_sea_and_neighbours() -> None:
-    for place in [(51.5, -0.12), (55.95, -3.19), (51.48, -3.18), (54.6, -5.93), (57.48, -4.22), (50.12, -5.54)]:
+    for place in [
+        (51.5, -0.12),
+        (55.95, -3.19),
+        (51.48, -3.18),
+        (54.6, -5.93),
+        (57.48, -4.22),
+        (50.12, -5.54),
+    ]:
         assert on_land(*place), place
     for place in [(48.85, 2.35), (53.35, -6.26), (55.0, -10.0), (59.5, -3.0)]:
         assert not on_land(*place), place
@@ -58,13 +65,23 @@ def test_a_forecast_fetched_days_ago_is_read_from_today_onwards() -> None:
     assert f["dates"][0] == "2026-10-21" and len(f["dates"]) == 2  # two of its four days are left
     assert f["allergy_risk"] == [3, 4] and f["allergy_risk_label"] == ["c", "d"]
     assert f["allergens"][0]["levels"] == [2, 3] and f["allergens"][0]["labels"] == ["m", "h"]
-    assert nearest([_pt(51.5, -0.5, age_days=3)], 51.5, -0.5, NOW) is not None  # the last day still counts
-    future = {**_pt(51.5, -0.5), "forecast": {"dates": ["2026-10-30"], "allergy_risk": [1], "allergens": []}}
+    assert (
+        nearest([_pt(51.5, -0.5, age_days=3)], 51.5, -0.5, NOW) is not None
+    )  # the last day still counts
+    future = {
+        **_pt(51.5, -0.5),
+        "forecast": {"dates": ["2026-10-30"], "allergy_risk": [1], "allergens": []},
+    }
     assert nearest([future], 51.5, -0.5, NOW) is None
 
 
 def test_fingerprint_changes_only_with_the_forecast() -> None:
-    a = {"dates": ["d"], "allergens": [{"id": 1, "levels": [1, 2]}], "allergy_risk": [3.0], "allergy_risk_hourly": [[1]]}
+    a = {
+        "dates": ["d"],
+        "allergens": [{"id": 1, "levels": [1, 2]}],
+        "allergy_risk": [3.0],
+        "allergy_risk_hourly": [[1]],
+    }
     assert fingerprint(a) == fingerprint({**a, "allergy_risk_hourly": [[9]]})  # hourly is not kept
     assert fingerprint(a) != fingerprint({**a, "allergy_risk": [4.0]})
 
@@ -79,7 +96,9 @@ def test_home_assistant_pollen_tiles_carry_positions_and_no_home() -> None:
     d = ha_publish.pollen_device(pts)
     tiles = [s for s in d.sensors if s.key.startswith("tile_")]
     assert d.id == "pollen" and sorted(s.state for s in tiles) == [1, 2]
-    assert len(d.sensors) == len(tiles) + 3 and all("-" not in s.key for s in d.sensors)  # plus one sensor per point
+    assert len(d.sensors) == len(tiles) + 3 and all(
+        "-" not in s.key for s in d.sensors
+    )  # plus one sensor per point
     rows = [r for s in tiles for r in s.attributes["points"]]
     assert {(r["lat"], r["lon"]) for r in rows} == {(51.5, -0.5), (51.5, -1.5), (56.5, -3.5)}
     birch = next(r for r in rows if r["allergens"])
@@ -185,7 +204,9 @@ async def test_sync_gives_up_after_repeated_failures(monkeypatch: pytest.MonkeyP
 
 
 @pytest.mark.asyncio
-async def test_sync_does_a_limited_number_of_the_stalest_points_each_run(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_sync_does_a_limited_number_of_the_stalest_points_each_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     pts = grid_points(1.0)
     fresh = pts[:3]  # fetched a moment ago; everything else was never fetched
     have = [{"lat": a, "lon": b, "fetched_at": NOW} for a, b in fresh]
@@ -201,13 +222,17 @@ async def test_sync_does_a_limited_number_of_the_stalest_points_each_run(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_the_grid_leaves_part_of_the_daily_budget_for_other_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_the_grid_leaves_part_of_the_daily_budget_for_other_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     calls = _patch(monkeypatch)
     monkeypatch.setenv("WA_POLLEN_GRID_CALLS_PER_RUN", "50")
     from app.config import get_settings
 
     get_settings.cache_clear()
-    out = await pollen_grid.pollen_grid_sync({"engine": object(), "redis": _Redis(used=30)}, pause=0)
+    out = await pollen_grid.pollen_grid_sync(
+        {"engine": object(), "redis": _Redis(used=30)}, pause=0
+    )
     get_settings.cache_clear()
     assert out["budget_stop"] is True and len(calls) == 0  # 36 allowed, 30 used, 6 kept back
     redis = _Redis(used=20)
@@ -231,7 +256,9 @@ async def test_no_pollen_request_is_made_once_the_day_is_used_up() -> None:
 
 
 @pytest.mark.asyncio
-async def test_points_the_provider_cannot_answer_do_not_starve_the_rest(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_points_the_provider_cannot_answer_do_not_starve_the_rest(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Never-fetched points that always fail used to be "stalest" for ever: tried first every run, the run gave up,
     and the rest of the grid never refreshed. Now they wait behind the others, longer each time they fail."""
     from app.config import get_settings
@@ -240,7 +267,9 @@ async def test_points_the_provider_cannot_answer_do_not_starve_the_rest(monkeypa
     pts = grid_points(1.0)
     south = [q for q in pts if q[0] <= 54.0]
     north = [q for q in pts if q[0] > 54.0]
-    have = [{"lat": a, "lon": b, "fetched_at": NOW} for a, b in south]  # the south has (old) data; the north never
+    have = [
+        {"lat": a, "lon": b, "fetched_at": NOW} for a, b in south
+    ]  # the south has (old) data; the north never
     redis = _Redis()
     calls = _patch(monkeypatch, have=have, fail_north_of=54.0)
     per_run = 12
@@ -248,10 +277,14 @@ async def test_points_the_provider_cannot_answer_do_not_starve_the_rest(monkeypa
     for _ in range(4):
         calls.clear()
         redis.n = 0  # a run a day, so each has the day's budget
-        runs.append(await pollen_grid.pollen_grid_sync({"engine": object(), "redis": redis}, pause=0))
+        runs.append(
+            await pollen_grid.pollen_grid_sync({"engine": object(), "redis": redis}, pause=0)
+        )
     # failures of never-fetched points do not end a run early: each run uses its calls
     assert all(not r["gave_up"] and r["ok"] + r["failed"] == per_run for r in runs)
-    assert sum(r["failed"] for r in runs) == len(north)  # each northern point is tried once, then waits
+    assert sum(r["failed"] for r in runs) == len(
+        north
+    )  # each northern point is tried once, then waits
     assert runs[-1]["ok"] == per_run and runs[-1]["failed"] == 0  # and the south is refreshed again
     assert redis.ttl[pollen_grid.fail_key(*north[0])] == pollen_grid.FAIL_BACKOFF_S
 

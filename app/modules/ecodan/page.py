@@ -75,6 +75,15 @@ PAGE = """<!doctype html>
   <div class="row seg"><label>House target °C <input id="h_t" type="number" step="0.5" min="10" max="26" style="width:5em"></label>
     <label>Pre-heat up to target + <input id="h_tol" type="number" step="0.5" min="0" max="4" style="width:5em"> °C</label>
     <label>Running unit counts <input id="h_rw" type="number" step="0.1" min="0.1" max="1" style="width:5em"></label></div>
+  <details class="box"><summary>Sensor batteries and offline sensors</summary>
+    <p class="dim small">A battery sensor on the same device as a temperature sensor is found automatically. You are told on your phone
+    (ntfy) when a battery is low or a sensor goes quiet, once a day for each. While a sensor is offline the whole-house temperature
+    uses what it usually reads at that hour, marked estimated and counted at a reduced weight, until it has been gone too long.
+    It needs a few days of readings first.</p>
+    <div class="row seg"><label>Battery low at (%) <input id="sh_b" type="number" min="5" max="50" style="width:5em"></label>
+      <label>Silent for (hours) before telling you <input id="sh_o" type="number" min="1" max="72" style="width:5em"></label>
+      <label>Stand in for up to (hours) <input id="sh_m" type="number" min="0" max="336" style="width:5em"></label>
+      <label>An estimate counts <input id="sh_w" type="number" step="0.1" min="0.1" max="1" style="width:5em"></label></div></details>
   <div id="picker" class="small"></div>
   <p><button id="pk_reload" type="button">Reload sensors from Home Assistant</button> <span id="pk_msg" class="dim small"></span></p>
   <div class="row seg"><label>Solar target °C <input id="c_pv" type="number" step="1" min="30" max="60" style="width:5em"></label>
@@ -203,6 +212,7 @@ const inp = (cls, val, w, type) => { const i = el('input'); i.className = cls; i
 async function picker() {
   const box = $('picker'); box.replaceChildren(el('div', 'Reading Home Assistant...', 'dim'));
   try { PK = await api('/v1/ecodan/sensors'); } catch (e) { box.textContent = e.message; return; }
+  let HL = {}; try { HL = (await api('/v1/ecodan/sensors/health')).sensors || {}; } catch (e) { /* health is optional */ }
   box.replaceChildren();
   if (PK.error) box.append(el('div', PK.error, 'err'));
   const floors = [...new Set([...PK.sensors, ...PK.units].map(s => s.floor || ''))];
@@ -213,7 +223,8 @@ async function picker() {
     for (const s of PK.sensors.filter(x => (x.floor || '') === f)) {
       const r = el('div', null, 'row seg'), t = el('input'); t.type = 'checkbox'; t.className = 'pk'; t.checked = s.ticked; t.dataset.entity = s.entity; t.dataset.name = s.name;
       const rm = inp('pk_area', s.area, '9em'), fl = inp('pk_floor', s.floor, '7em');
-      r.append(t, el('span', s.name + (s.c != null ? '  ' + s.c + '°C' : '  (no reading)')), el('label', ' room '), rm, el('label', ' floor '), fl,
+      const h = HL[s.entity], badge = h ? el('span', h.status === 'ok' ? h.say : h.say, h.status === 'ok' ? 'dim small' : 'err small') : el('span', '');
+      r.append(t, el('span', s.name + (s.c != null ? '  ' + s.c + '°C' : '  (no reading)')), badge, el('label', ' room '), rm, el('label', ' floor '), fl,
         el('label', ' weight '), inp('pk_w', s.weight, '3.5em', 'number'), el('label', ' correction '), inp('pk_o', s.offset_c, '3.5em', 'number'));
       r.dataset.entity = s.entity; box.append(r);
     }
@@ -240,7 +251,7 @@ async function control() {
   try {
     const c = await api('/v1/ecodan/control'); $('cm').value = c.mode;
     $('cb_solar').checked = !!c.behaviours.solar_boost; $('cb_cheap').checked = !!c.behaviours.cheap_boost;
-    $('cb_pre').checked = !!c.behaviours.preheat; $('h_t').value = c.house_target_c; $('h_tol').value = c.preheat_tolerance_c; $('h_rw').value = c.running_weight;
+    $('cb_pre').checked = !!c.behaviours.preheat; $('h_t').value = c.house_target_c; $('h_tol').value = c.preheat_tolerance_c; $('h_rw').value = c.running_weight; $('sh_b').value = c.sensor_battery_low_pct; $('sh_o').value = c.sensor_offline_alert_h; $('sh_m').value = c.estimate_max_h; $('sh_w').value = c.estimate_weight;
     CUR = c; if (!PK) await picker();
     $('c_pv').value = c.pv_tank_c; $('c_ch').value = c.cheap_tank_c; $('c_mn').value = c.min_tank_c; $('c_kw').value = c.draw_kw;
     $('c_on').value = c.min_on_min; $('c_off').value = c.min_off_min;
@@ -265,6 +276,7 @@ $('csave').onclick = async () => {
     const r = await fetch('/v1/ecodan/control', { method: 'PUT', headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode: $('cm').value, behaviours: { solar_boost: $('cb_solar').checked, cheap_boost: $('cb_cheap').checked, preheat: $('cb_pre').checked },
         house_target_c: +$('h_t').value, preheat_tolerance_c: +$('h_tol').value, running_weight: +$('h_rw').value,
+        sensor_battery_low_pct: +$('sh_b').value, sensor_offline_alert_h: +$('sh_o').value, estimate_max_h: +$('sh_m').value, estimate_weight: +$('sh_w').value,
         ...picked(),
         pv_tank_c: +$('c_pv').value, cheap_tank_c: +$('c_ch').value, min_tank_c: +$('c_mn').value, draw_kw: +$('c_kw').value,
         min_on_min: +$('c_on').value, min_off_min: +$('c_off').value, quiet: q ? [{ days: [], start: q[1], end: q[2] }] : [] }) });

@@ -12,14 +12,24 @@ import pytest
 VERSIONS = Path(__file__).resolve().parent.parent / "migrations" / "versions"
 FROM = 48  # migrations before the staged updates came in are not held to it
 REMOVING = {"drop_column", "drop_table", "rename_table", "drop_table_comment"}
-SQL_WORDS = ("DROP TABLE", "DROP COLUMN", "RENAME", " TYPE ", "SET NOT NULL", "DROP VIEW", "DROP SCHEMA")
+SQL_WORDS = (
+    "DROP TABLE",
+    "DROP COLUMN",
+    "RENAME",
+    " TYPE ",
+    "SET NOT NULL",
+    "DROP VIEW",
+    "DROP SCHEMA",
+)
 
 
 def problems(source: str) -> list[str]:
     """What in a migration's upgrade() the version before could trip over, line by line."""
     tree = ast.parse(source)
     lines = source.splitlines()
-    up = next((n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "upgrade"), None)
+    up = next(
+        (n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "upgrade"), None
+    )
     out: list[str] = []
     if up is None:
         return out
@@ -44,11 +54,17 @@ def problems(source: str) -> list[str]:
         elif name == "add_column":
             col = next((a for a in node.args if isinstance(a, ast.Call)), None)
             ck = {k.arg: k.value for k in col.keywords if k.arg} if col else {}
-            not_null = isinstance(ck.get("nullable"), ast.Constant) and ck["nullable"].value is False
+            not_null = (
+                isinstance(ck.get("nullable"), ast.Constant) and ck["nullable"].value is False
+            )
             if not_null and "server_default" not in ck:
                 why = "a NOT NULL column without a server default (the running version's inserts would fail)"
         elif name == "execute":
-            sql = " ".join(a.value for a in ast.walk(node) if isinstance(a, ast.Constant) and isinstance(a.value, str)).upper()
+            sql = " ".join(
+                a.value
+                for a in ast.walk(node)
+                if isinstance(a, ast.Constant) and isinstance(a.value, str)
+            ).upper()
             hit = next((w.strip() for w in SQL_WORDS if w in f" {sql} "), None)
             if hit:
                 why = f"SQL with {hit}"
@@ -66,7 +82,7 @@ def test_a_migration_only_adds(path: Path) -> None:
 
 
 def test_the_check_catches_what_it_should() -> None:
-    bad = '''
+    bad = """
 def upgrade():
     op.drop_column("bike", "x")
     op.alter_column("bike", "y", new_column_name="z")
@@ -77,15 +93,15 @@ def upgrade():
 
 def downgrade():
     op.drop_column("bike", "v")
-'''
+"""
     got = problems(bad)
     assert len(got) == 5 and "line 3" in got[0] and not any("line 8" in g for g in got)
-    good = '''
+    good = """
 def upgrade():
     op.add_column("bike", sa.Column("v", sa.Text(), nullable=False, server_default="x"))
     op.add_column("bike", sa.Column("u", sa.Text()))
     op.alter_column("bike", "w", nullable=True)
     op.create_index("ix", "bike", ["v"])
     op.execute("UPDATE bike SET v = 'y'")
-'''
+"""
     assert problems(good) == []

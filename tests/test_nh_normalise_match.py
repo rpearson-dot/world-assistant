@@ -85,9 +85,7 @@ def _grouped_closure_payload() -> dict:
                             "validity": {"validityStatus": "planned"},
                             "roadOrCarriagewayOrLaneManagementType": {"value": "laneClosures"},
                             "locationReference": {
-                                "locLocationGroupByList": {
-                                    "locationContainedInGroup": [part, part]
-                                }
+                                "locLocationGroupByList": {"locationContainedInGroup": [part, part]}
                             },
                         }
                     }
@@ -178,7 +176,10 @@ def test_vms_parsed_and_matched() -> None:
                                 "vmsLocation": {
                                     "locPointLocation": {
                                         "pointByCoordinates": {
-                                            "pointCoordinates": {"latitude": 51.31, "longitude": -0.5}
+                                            "pointCoordinates": {
+                                                "latitude": 51.31,
+                                                "longitude": -0.5,
+                                            }
                                         },
                                         "supplementaryPositionalDescription": {
                                             "roadInformation": [{"roadName": "M25"}],

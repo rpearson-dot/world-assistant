@@ -60,23 +60,52 @@ PROPOSED = {  # Proposed Street and Roadworks, as sent (road_category1 is a numb
 def test_power_cuts_as_the_portal_sends_them() -> None:
     f = N.fault(NEO, NOW)
     assert (f["id"], f["planned"], f["status"], f["active"], f["customers"], f["off_now"]) == (
-        "INCD-123456-Z", False, "Awaiting", True, 143, 123)
-    assert f["postcodes"] == ["KT3 4", "KT3 3"] and f["restore_at"] == datetime(2026, 10, 24, 11, 30, tzinfo=UTC)
-    assert f["started_at"] == datetime(2026, 10, 24, 7, 41, tzinfo=UTC) and f["lat"] == pytest.approx(HOME[0] + 0.001)
+        "INCD-123456-Z",
+        False,
+        "Awaiting",
+        True,
+        143,
+        123,
+    )
+    assert f["postcodes"] == ["KT3 4", "KT3 3"] and f["restore_at"] == datetime(
+        2026, 10, 24, 11, 30, tzinfo=UTC
+    )
+    assert f["started_at"] == datetime(2026, 10, 24, 7, 41, tzinfo=UTC) and f[
+        "lat"
+    ] == pytest.approx(HOME[0] + 0.001)
     d = N.fault(DONE, NOW)
-    assert (d["active"], d["ended_at"], d["restore_at"].hour) == (False, datetime(2026, 10, 23, 2, 20, tzinfo=UTC), 3)
+    assert (d["active"], d["ended_at"], d["restore_at"].hour) == (
+        False,
+        datetime(2026, 10, 23, 2, 20, tzinfo=UTC),
+        3,
+    )
     g = N.fault(LIVE, NOW)
     assert (g["planned"], g["postcodes"], g["customers"]) == (True, ["CM23 2"], 12)
-    assert N.postcodes("KT3 3AA;KT3 3AB") == ["KT3 3AA", "KT3 3", "KT3 3AB"] and N.sector("kt3 4zz") == "KT3 4"
+    assert (
+        N.postcodes("KT3 3AA;KT3 3AB") == ["KT3 3AA", "KT3 3", "KT3 3AB"]
+        and N.sector("kt3 4zz") == "KT3 4"
+    )
 
 
 def test_works_and_areas_as_the_portal_sends_them() -> None:
     w = N.works(WORK, "open", NOW)
     assert (w["id"], w["street"], w["town"], w["category"], w["description"]) == (
-        "open:UK019-ABC-1", "Kingston Road", "New Malden", "Network Operations Faults", "Remedial works")
-    assert w["ends_at"].date().isoformat() == "2026-10-22" and w["lon"] == pytest.approx(HOME[1] - 0.001)
+        "open:UK019-ABC-1",
+        "Kingston Road",
+        "New Malden",
+        "Network Operations Faults",
+        "Remedial works",
+    )
+    assert w["ends_at"].date().isoformat() == "2026-10-22" and w["lon"] == pytest.approx(
+        HOME[1] - 0.001
+    )
     p = N.works(PROPOSED, "proposed", NOW)
-    assert (p["street"], p["town"], p["traffic"], p["category"]) == ("Kingston Road", "New Malden", "Road closure", "STANDARD")
+    assert (p["street"], p["town"], p["traffic"], p["category"]) == (
+        "Kingston Road",
+        "New Malden",
+        "Road closure",
+        "STANDARD",
+    )
     assert p["starts_at"].date().isoformat() == "2026-11-05"
     assert N.area({"dno": "SPN", "grid_supply_point": "BEDDINGTON (SPN)", "grid_supply_point_floc": "SPN-S000000009903"},
                   "gsp") == {"kind": "gsp", "code": "SPN-S000000009903", "name": "BEDDINGTON (SPN)"}  # fmt: skip
@@ -122,7 +151,11 @@ EXPORTS: dict[str, list[dict[str, Any]]] = {
 
 def portal(seen: list[str], key_required: bool = False) -> httpx.MockTransport:
     def answer(req: httpx.Request) -> httpx.Response:
-        seen.append(req.url.path + "?" + (req.url.query.decode() if isinstance(req.url.query, bytes) else str(req.url.query)))
+        seen.append(
+            req.url.path
+            + "?"
+            + (req.url.query.decode() if isinstance(req.url.query, bytes) else str(req.url.query))
+        )
         if key_required and req.headers.get("Authorization") != "Apikey k":
             return httpx.Response(401)
         path = req.url.path.removeprefix(uc.API)
@@ -170,7 +203,15 @@ def schema() -> Iterator[None]:
     assert spec and spec.loader
     mig = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mig)
-    tables = ("ukpn_carbon", "ukpn_place_area", "ukpn_works", "ukpn_fault_history", "ukpn_fault", "place", "app_setting")
+    tables = (
+        "ukpn_carbon",
+        "ukpn_place_area",
+        "ukpn_works",
+        "ukpn_fault_history",
+        "ukpn_fault",
+        "place",
+        "app_setting",
+    )
     with sync.begin() as conn:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
         for t in tables:
@@ -207,7 +248,9 @@ async def test_synced_and_asked_everywhere(schema: None, monkeypatch: pytest.Mon
     assert not await sync.covered(engine)  # nothing is read before the places are looked up
     async with uc.UkpnClient("k", transport=portal([])) as c:
         placed = await sync.sync_places(engine, c, now)
-        assert placed["areas"] == 4 and not placed.get("skipped")  # rota is a document, not looked up
+        assert placed["areas"] == 4 and not placed.get(
+            "skipped"
+        )  # rota is a document, not looked up
         assert await sync.covered(engine)
         got = await sync.sync_faults(engine, c, now)
         assert got == {"power_cuts": 2, "finished_in_feed": 1, "planned": 1, "placed": 2, "ended": 1, "at_home": True}  # fmt: skip
@@ -215,7 +258,9 @@ async def test_synced_and_asked_everywhere(schema: None, monkeypatch: pytest.Mon
         assert (await sync.sync_works(engine, c, "open", now))["open_works"] == 1
         assert (await sync.sync_works(engine, c, "proposed", now))["proposed_works"] == 1
         EXPORTS["ukpn-national-energy-outage"] = []
-        assert (await sync.sync_faults(engine, c, now))["power_cuts"] == 0  # 2 stored: an empty list is fine
+        assert (await sync.sync_faults(engine, c, now))[
+            "power_cuts"
+        ] == 0  # 2 stored: an empty list is fine
         EXPORTS["ukpn-national-energy-outage"] = [NEO, LIVE, DONE]
         await sync.sync_faults(engine, c, now)
 
@@ -224,11 +269,18 @@ async def test_synced_and_asked_everywhere(schema: None, monkeypatch: pytest.Mon
     c = TestClient(app)
     supply = c.get("/v1/power/supply", headers=h).json()
     assert supply["on_network"] is True and supply["power_cut_now"] is True
-    assert (supply["grid_supply_point"]["name"], supply["primary"]["code"], supply["secondary"]["name"]) == (
-        "BEDDINGTON (SPN)", "SPN-S000000008443", "substation 1123458")
+    assert (
+        supply["grid_supply_point"]["name"],
+        supply["primary"]["code"],
+        supply["secondary"]["name"],
+    ) == ("BEDDINGTON (SPN)", "SPN-S000000008443", "substation 1123458")
     cuts = c.get("/v1/power/cuts?km=5", headers=h).json()
-    assert cuts["count"] == 1 and cuts["cuts"][0]["at_place"] and cuts["across_network"] == 2  # Bishop's Stortford is far
-    at = c.get(f"/v1/power/cuts?km=5&lat={HOME[0]}&lon={HOME[1]}&postcode=KT3%204ZZ", headers=h).json()  # for Here
+    assert (
+        cuts["count"] == 1 and cuts["cuts"][0]["at_place"] and cuts["across_network"] == 2
+    )  # Bishop's Stortford is far
+    at = c.get(
+        f"/v1/power/cuts?km=5&lat={HOME[0]}&lon={HOME[1]}&postcode=KT3%204ZZ", headers=h
+    ).json()  # for Here
     assert at["count"] == 1 and at["cuts"][0]["at_place"] and at["place"] == "here"
     works = c.get("/v1/power/works", headers=h).json()
     assert (works["open"], works["proposed"]) == (1, 1)
@@ -248,18 +300,27 @@ async def test_synced_and_asked_everywhere(schema: None, monkeypatch: pytest.Mon
     said = (await assistant.run_tool(Req(), "power", {}))["text"]  # type: ignore[arg-type]
     assert said.startswith("There is a power cut at this place.") and "143 homes" in said
     fed = (await assistant.run_tool(Req(), "power", {"about": "supply"}))["text"]  # type: ignore[arg-type]
-    assert "grid supply point BEDDINGTON (SPN)" in fed and "local substation substation 1123458" in fed
+    assert (
+        "grid supply point BEDDINGTON (SPN)" in fed and "local substation substation 1123458" in fed
+    )
 
     dev = power_device(supply, cuts, works)
     states = {s.key: s.state for s in dev.sensors}
-    assert states["power_cut_home"] == "on" and states["power_cuts_near"] == 1 and "carbon_intensity" not in states
+    assert (
+        states["power_cut_home"] == "on"
+        and states["power_cuts_near"] == 1
+        and "carbon_intensity" not in states
+    )
 
     async with engine.connect() as conn:
         rows = [dict(r._mapping) for r in await conn.execute(text("SELECT place_id, kind, code, name FROM ukpn_place_area "
                                                                    "WHERE kind IN ('gsp', 'primary', 'secondary')"))]  # fmt: skip
     _, rels = model.power([], [], [], rows)
     chain = {(r.start, r.end) for r in rels}
-    assert (("Substation", "gsp:SPN-S000000009903"), ("Substation", "primary:SPN-S000000008443")) in chain
+    assert (
+        ("Substation", "gsp:SPN-S000000009903"),
+        ("Substation", "primary:SPN-S000000008443"),
+    ) in chain
     assert (("Substation", "secondary:SPN-S000000123458"), ("Place", "home")) in chain
     await engine.dispose()
     get_settings.cache_clear()
@@ -269,7 +330,9 @@ async def test_synced_and_asked_everywhere(schema: None, monkeypatch: pytest.Mon
 def test_graph_power_nodes_and_work_corridors() -> None:
     nodes, rels = model.power([{"id": "INCD-1", "planned": False, "customers": 5}],
                               [{"id": "open:W1", "stage": "open", "street": "A3"}], [("open:W1", "a3-corridor")], [])  # fmt: skip
-    assert {n.label for n in nodes} == {"PowerCut", "StreetWork"} and nodes[0].props["name"] == "Power cut (5 homes)"
+    assert {n.label for n in nodes} == {"PowerCut", "StreetWork"} and nodes[0].props[
+        "name"
+    ] == "Power cut (5 homes)"
     assert rels[0].type == "AFFECTS" and rels[0].end == ("Corridor", "a3-corridor")
     assert all(n.label in model.LABELS for n in nodes) and all(r.type in model.TYPES for r in rels)
 
@@ -284,17 +347,27 @@ def test_works_on_a_route_read_as_trip_conditions() -> None:
 
     from app.modules.conditions.conditions import ukpn_item, ukpn_level
 
-    assert (ukpn_level("Road closure"), ukpn_level("Two-way signals"), ukpn_level("Lane closure"), ukpn_level(None)) == (3, 2, 2, 1)
+    assert (
+        ukpn_level("Road closure"),
+        ukpn_level("Two-way signals"),
+        ukpn_level("Lane closure"),
+        ukpn_level(None),
+    ) == (3, 2, 2, 1)
     r = SimpleNamespace(id="proposed:UK019-NEXT", stage="proposed", street="Kingston Road", town="New Malden",
                         traffic="Road closure", category="Standard", description="Remedial works",
                         starts_at=NOW, ends_at=NOW + timedelta(days=2), metres=12.4)  # fmt: skip
     item = ukpn_item(r)
     assert (item["source"], item["level"], item["closure"]) == ("ukpn", 3, True)
-    assert item["headline"] == "Electricity works (proposed) (Road closure)" and item["where"] == "Kingston Road, New Malden"
+    assert (
+        item["headline"] == "Electricity works (proposed) (Road closure)"
+        and item["where"] == "Kingston Road, New Malden"
+    )
 
 
 @pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
-async def test_hourly_until_a_cut_is_at_home_and_every_cut_is_kept(schema: None, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_hourly_until_a_cut_is_at_home_and_every_cut_is_kept(
+    schema: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from app.config import get_settings
     from app.main import app
     from app.modules.ukpn.sources.ukpn import sync
@@ -326,25 +399,39 @@ async def test_hourly_until_a_cut_is_at_home_and_every_cut_is_kept(schema: None,
             feed[:] = [{**NEO, "confirmed_off": 190, "etr": (t1 + timedelta(hours=2)).isoformat()}]
             t2 = t1 + timedelta(minutes=15)
             got = await sync.sync_faults(engine, c, t2)
-            assert got["ended"] == 1  # the Bishop's Stortford cut left the feed: closed in the history
+            assert (
+                got["ended"] == 1
+            )  # the Bishop's Stortford cut left the feed: closed in the history
             t3 = t2 + timedelta(hours=3)  # power back at home: still listed, as Complete
             feed[:] = [{**NEO, "status": "Complete", "confirmed_off": 0, "restored": 210, "etr": (t1 + timedelta(hours=2)).isoformat(),
                         "date_of_restoration": (t3 - timedelta(minutes=5)).isoformat()}]  # fmt: skip
             got = await sync.sync_faults(engine, c, t3)
             assert (got["ended"], got["at_home"]) == (1, False)
-            assert not (await sync.faults_due(engine, t3 + timedelta(minutes=15)))[0]  # back to hourly
+            assert not (await sync.faults_due(engine, t3 + timedelta(minutes=15)))[
+                0
+            ]  # back to hourly
         async with engine.connect() as conn:
             kept = {r.id: r for r in await conn.execute(text("SELECT * FROM ukpn_fault_history"))}
         home = kept["INCD-123456-Z"]
         assert home.home and home.places == ["home"] and home.customers_max == 210
-        assert home.ended_at == t3 - timedelta(minutes=5)  # when UK Power Networks says power came back
-        assert home.first_restore_at == t0 + timedelta(hours=1) and home.last_restore_at == t1 + timedelta(hours=2)
+        assert home.ended_at == t3 - timedelta(
+            minutes=5
+        )  # when UK Power Networks says power came back
+        assert home.first_restore_at == t0 + timedelta(
+            hours=1
+        ) and home.last_restore_at == t1 + timedelta(hours=2)
         assert kept["INCD-999"].ended_at == t2 and not kept["INCD-999"].home
 
         app.state.engine = engine
         h = TestClient(app).get("/v1/power/history", headers={"Authorization": "Bearer tok"}).json()
-        assert (h["count"], h["unplanned"], h["late"]) == (1, 1, 1)  # back later than first promised
-        assert h["cuts"][0]["hours"] == pytest.approx(4.8, abs=0.1)  # from 30 minutes before t0 to t3 and h["recorded_network_wide"] == 2
+        assert (h["count"], h["unplanned"], h["late"]) == (
+            1,
+            1,
+            1,
+        )  # back later than first promised
+        assert h["cuts"][0]["hours"] == pytest.approx(
+            4.8, abs=0.1
+        )  # from 30 minutes before t0 to t3 and h["recorded_network_wide"] == 2
     finally:
         feed[:] = saved
         await engine.dispose()
@@ -357,6 +444,10 @@ def test_a_reworded_title_still_finds_its_dataset() -> None:
     job then failed every run. The same distinctive words, give or take filler, still count."""
     new = "Proposed Street and Roadworks connected to UK Power Networks' activities"
     assert new in uc.TITLES["works_proposed"]
-    assert uc._close(new, "Proposed Street and Roadworks associated with UK Power Networks' activities")
-    assert not uc._close("Open Street and Roadworks connected to UK Power Networks' activities", new)
+    assert uc._close(
+        new, "Proposed Street and Roadworks associated with UK Power Networks' activities"
+    )
+    assert not uc._close(
+        "Open Street and Roadworks connected to UK Power Networks' activities", new
+    )
     assert not uc._close("Proposed Street Lighting", new)

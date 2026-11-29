@@ -97,16 +97,24 @@ def test_setup_rejects_bad_choices_before_touching_the_database(client: TestClie
     assert r.status_code == 422 and "comes before" in r.json()["detail"]
 
 
-def test_the_way_back_must_be_fully_specified_and_workable(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_way_back_must_be_fully_specified_and_workable(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     h = {"Authorization": "Bearer tok"}
     body: dict[str, Any] = {"line": "213", "board": "OUT00002", "target": "OUT00005"}
     r = client.post("/v1/bus/setup", json={**body, "return_earliest": "15:00"}, headers=h)
-    assert r.status_code == 422 and "both" in r.json()["detail"]  # nothing was stored: that was checked first
+    assert (
+        r.status_code == 422 and "both" in r.json()["detail"]
+    )  # nothing was stored: that was checked first
     # a way back whose far side does not exist is explained, not half-created
     odd = {"outbound": SEQS["outbound"], "inbound": [{"id": "INB00009", "name": "Elsewhere"}]}
     fake = type("T", (_FakeTfl,), {"route_sequence": lambda s, line, d: _async(odd[d])})()
     monkeypatch.setattr(bus, "_tfl", lambda _r: fake)
-    r = client.post("/v1/bus/setup", json={**body, "return_earliest": "15:00", "return_deadline": "17:30"}, headers=h)
+    r = client.post(
+        "/v1/bus/setup",
+        json={**body, "return_earliest": "15:00", "return_deadline": "17:30"},
+        headers=h,
+    )
     assert r.status_code == 422 and "the way back" in r.json()["detail"]
 
 
@@ -121,11 +129,17 @@ def test_the_way_back_takes_chosen_stops_where_the_names_differ() -> None:
                                 {"id": "INB00003", "name": "Beta Lane"}, {"id": "INB00004", "name": "Station Road"},
                                 {"id": "INB00005", "name": "Depot"}]}  # fmt: skip
     found = return_stops(seqs, "OUT00002", "OUT00005")
-    assert found["board"] is None and found["target"] == "INB00004" and found["board_for"] == "School Close"
+    assert (
+        found["board"] is None
+        and found["target"] == "INB00004"
+        and found["board_for"] == "School Close"
+    )
     assert [c["id"] for c in found["choices"]][:2] == ["INB00001", "INB00002"]
     with pytest.raises(SetupError, match="no stop called School Close on the way back: choose"):
         return_config("213", seqs, "OUT00002", "OUT00005", "15:00", "17:30")
-    cfg = return_config("213", seqs, "OUT00002", "OUT00005", "15:00", "17:30", back_board="INB00002")
+    cfg = return_config(
+        "213", seqs, "OUT00002", "OUT00005", "15:00", "17:30", back_board="INB00002"
+    )
     m = TrackerConfig.model_validate(cfg)
     by = {s.key: s.sid for s in m.stops}
     assert by[m.target.board] == "INB00002" and by[m.target.alight] == "INB00004"  # type: ignore[union-attr]

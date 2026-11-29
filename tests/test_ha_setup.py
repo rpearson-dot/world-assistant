@@ -24,7 +24,9 @@ def test_the_manifest_matches_the_files() -> None:
     """Change a Home Assistant file and this fails until manifest.json says which release changed it."""
     listed = json.loads((ha_setup.HA_DIR / "manifest.json").read_text())["files"]
     on_disk = {p.relative_to(ha_setup.HA_DIR).as_posix() for p in ha_setup.HA_DIR.rglob("*.yaml")}
-    assert set(listed) == on_disk, "add new files to homeassistant/manifest.json (and remove deleted ones)"
+    assert set(listed) == on_disk, (
+        "add new files to homeassistant/manifest.json (and remove deleted ones)"
+    )
     for rel, meta in listed.items():
         digest = hashlib.sha256((ha_setup.HA_DIR / rel).read_bytes()).hexdigest()
         assert digest == meta["sha256"], (
@@ -37,8 +39,12 @@ def test_the_manifest_matches_the_files() -> None:
 def test_every_secret_a_package_uses_is_explained() -> None:
     used = {s for f in ha_setup.files() for s in f["secrets"]}
     assert used - {"wa_authorization"} <= set(ha_setup.SECRET_PATHS)
-    events = next(f for f in ha_setup.files() if f["path"] == "packages/world_assistant_events.yaml")
-    assert {"wa_events_url", "wa_authorization"} <= set(events["secrets"]) and events["kind"] == "package"
+    events = next(
+        f for f in ha_setup.files() if f["path"] == "packages/world_assistant_events.yaml"
+    )
+    assert {"wa_events_url", "wa_authorization"} <= set(events["secrets"]) and events[
+        "kind"
+    ] == "package"
     assert all(f["title"] and f["changed_in"] for f in ha_setup.files())
 
 
@@ -55,7 +61,9 @@ def test_only_the_shipped_files_can_be_fetched(client: TestClient) -> None:
     for bad in ("/v1/ha/files/dashboards/..%2F..%2Fapp%2Fconfig.py", "/v1/ha/files/x/manifest.json",
                 "/v1/ha/files/packages/nope.yaml"):  # fmt: skip
         assert client.get(bad, headers=H).status_code == 404, bad
-    assert client.get("/v1/ha/files/dashboards/fuel.yaml").status_code == 401  # TestClient is not local
+    assert (
+        client.get("/v1/ha/files/dashboards/fuel.yaml").status_code == 401
+    )  # TestClient is not local
 
 
 def test_the_page_loads(client: TestClient) -> None:

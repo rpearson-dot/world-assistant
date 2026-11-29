@@ -16,7 +16,10 @@ def test_boosts_on_spare_solar_when_the_tank_is_below_target() -> None:
 
 
 def test_cheap_window_uses_the_cheap_target() -> None:
-    assert control.intent(SHARE, 49.0, False, ST, "the cheap rate", False, None)[:2] == ("cheap_boost", "boost")
+    assert control.intent(SHARE, 49.0, False, ST, "the cheap rate", False, None)[:2] == (
+        "cheap_boost",
+        "boost",
+    )
     assert control.intent(SHARE, 51.0, False, ST, "the cheap rate", False, None)[1] == "hold"
 
 
@@ -36,13 +39,21 @@ def test_no_tank_reading_holds() -> None:
 
 
 def test_write_body_sets_flags_and_refuses_unknown_fields() -> None:
-    body = melcloud.write_body({"DeviceID": 1, "ForcedHotWaterMode": False}, {"ForcedHotWaterMode": True})
-    assert body["ForcedHotWaterMode"] is True and body["EffectiveFlags"] == melcloud.FLAGS["ForcedHotWaterMode"]
+    body = melcloud.write_body(
+        {"DeviceID": 1, "ForcedHotWaterMode": False}, {"ForcedHotWaterMode": True}
+    )
+    assert (
+        body["ForcedHotWaterMode"] is True
+        and body["EffectiveFlags"] == melcloud.FLAGS["ForcedHotWaterMode"]
+    )
     assert body["HasPendingCommand"] is True and body["DeviceID"] == 1
     with pytest.raises(melcloud.MelcloudError):
         melcloud.write_body({}, {"ProhibitHotWater": True})
     both = melcloud.write_body({}, {"ForcedHotWaterMode": True, "SetTankWaterTemperature": 50.0})
-    assert both["EffectiveFlags"] == melcloud.FLAGS["ForcedHotWaterMode"] | melcloud.FLAGS["SetTankWaterTemperature"]
+    assert (
+        both["EffectiveFlags"]
+        == melcloud.FLAGS["ForcedHotWaterMode"] | melcloud.FLAGS["SetTankWaterTemperature"]
+    )
 
 
 def test_preheat_needs_a_house_temperature_and_a_cheap_or_solar_window() -> None:

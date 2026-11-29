@@ -28,7 +28,15 @@ def test_daqi_bands_are_defras(p: str, value: float, index: int) -> None:
 
 
 def test_band_names() -> None:
-    assert [C.daqi_band(i) for i in (1, 3, 4, 6, 7, 9, 10)] == ["Low", "Low", "Moderate", "Moderate", "High", "High", "Very high"]
+    assert [C.daqi_band(i) for i in (1, 3, 4, 6, 7, 9, 10)] == [
+        "Low",
+        "Low",
+        "Moderate",
+        "Moderate",
+        "High",
+        "High",
+        "Very high",
+    ]
 
 
 @pytest.mark.parametrize(("label", "want"), [
@@ -53,7 +61,9 @@ def ukair() -> httpx.MockTransport:
     def answer(req: httpx.Request) -> httpx.Response:
         path, q = req.url.path, parse_qs(urlparse(str(req.url)).query)
         if path.endswith("/stations"):
-            assert "near" not in q  # UK-AIR's nearby search answers HTTP 500: every station is asked for
+            assert (
+                "near" not in q
+            )  # UK-AIR's nearby search answers HTTP 500: every station is asked for
             asked.append("stations")
             return httpx.Response(200, json=[
                 {"properties": {"id": 9, "label": "Edinburgh St Leonards"}, "geometry": {"coordinates": [-3.18, 55.95]}},
@@ -78,8 +88,16 @@ def ukair() -> httpx.MockTransport:
         if "/getData" in path:
             sid = path.split("/")[-2]
             n = 24 if sid == "ts_pm25" else 8
-            vals = [{"timestamp": MS(NOW - timedelta(hours=h)), "value": 20.0 if sid == "ts_pm25" else 110.0} for h in range(n)]
-            body = {sid: {"values": vals}} if sid == "ts_far_o3" else {"values": vals}  # both shapes
+            vals = [
+                {
+                    "timestamp": MS(NOW - timedelta(hours=h)),
+                    "value": 20.0 if sid == "ts_pm25" else 110.0,
+                }
+                for h in range(n)
+            ]
+            body = (
+                {sid: {"values": vals}} if sid == "ts_far_o3" else {"values": vals}
+            )  # both shapes
             return httpx.Response(200, json=body)
         return httpx.Response(404)
 
@@ -92,11 +110,21 @@ async def test_air_uses_the_means_defra_does_and_the_worst_pollutant_sets_the_in
         r = await C.air_near(c, *HOME, now=NOW)
     no2, pm25, o3 = r["readings"]["no2"], r["readings"]["pm25"], r["readings"]["o3"]
     assert (no2["mean"], no2["index"], no2["station"]) == (70.0, 2, "Sutton Worcester Park")
-    assert (pm25["value"], pm25["mean"], pm25["index"]) == (80.0, 20.0, 2)  # the 24-hour mean, not the last hour
-    assert (o3["station"], o3["mean"], o3["index"]) == ("Far Away", 110.0, 4)  # the near one is stale: the next one
+    assert (pm25["value"], pm25["mean"], pm25["index"]) == (
+        80.0,
+        20.0,
+        2,
+    )  # the 24-hour mean, not the last hour
+    assert (o3["station"], o3["mean"], o3["index"]) == (
+        "Far Away",
+        110.0,
+        4,
+    )  # the near one is stale: the next one
     assert "pm10" not in r["readings"]
     assert (r["index"], r["band"], r["worst"]) == (4, "Moderate", "Ozone")
-    assert not any(x["station"].startswith("Edinburgh") for x in r["readings"].values())  # beyond 20 km
+    assert not any(
+        x["station"].startswith("Edinburgh") for x in r["readings"].values()
+    )  # beyond 20 km
 
 
 async def test_the_station_list_is_kept_a_day_and_the_last_one_used_if_uk_air_fails() -> None:
@@ -107,7 +135,9 @@ async def test_the_station_list_is_kept_a_day_and_the_last_one_used_if_uk_air_fa
         C._cache.clear()  # the ten-minute cache gone: the station list is still kept
         await C.air_near(c, *HOME, now=NOW)
     assert asked == ["stations"]
-    C._ukair_stations["at"] -= C.STATIONS_S + 1  # a day on, and UK-AIR failing: the last list is used
+    C._ukair_stations["at"] -= (
+        C.STATIONS_S + 1
+    )  # a day on, and UK-AIR failing: the last list is used
     async with httpx.AsyncClient(transport=httpx.MockTransport(
             lambda r: httpx.Response(500) if r.url.path.endswith("/stations") else ukair().handle_request(r))) as c:  # fmt: skip
         assert len(await C.all_stations(c)) == 3
@@ -115,7 +145,9 @@ async def test_the_station_list_is_kept_a_day_and_the_last_one_used_if_uk_air_fa
 
 async def test_no_recent_reading_says_so() -> None:
     C.forget()
-    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=[]))) as c:
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda r: httpx.Response(200, json=[]))
+    ) as c:
         r = await C.air_near(c, *HOME, now=NOW)
     assert r["index"] is None and "six hours" in r["note"]
 
@@ -123,13 +155,21 @@ async def test_no_recent_reading_says_so() -> None:
 def far_only() -> httpx.MockTransport:
     def answer(req: httpx.Request) -> httpx.Response:
         if req.url.path.endswith("/stations"):
-            return httpx.Response(200, json=[
-                {"properties": {"id": 5, "label": "Distant Town"}, "geometry": {"coordinates": [-0.25, 51.65]}}])  # ~30 km north
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "properties": {"id": 5, "label": "Distant Town"},
+                        "geometry": {"coordinates": [-0.25, 51.65]},
+                    }
+                ],
+            )  # ~30 km north
         if req.url.path.endswith("/timeseries"):
             return httpx.Response(200, json=[
                 {"id": "ts_no2", "uom": "ug.m-3", "lastValue": {"timestamp": MS(NOW - timedelta(minutes=30)), "value": 40.0},
                  "parameters": {"phenomenon": {"label": "Nitrogen dioxide (air)"}}}])  # fmt: skip
         return httpx.Response(404)
+
     return httpx.MockTransport(answer)
 
 
@@ -175,7 +215,15 @@ def ea() -> httpx.MockTransport:
                 vals = [(1, 2.9), (0, 2.4)]
             else:
                 vals = [(h, 0.5) for h in range(24)] + [(0.25, 0.4)]
-            return httpx.Response(200, json={"items": [{"dateTime": (NOW - timedelta(hours=h)).isoformat(), "value": v} for h, v in vals]})
+            return httpx.Response(
+                200,
+                json={
+                    "items": [
+                        {"dateTime": (NOW - timedelta(hours=h)).isoformat(), "value": v}
+                        for h, v in vals
+                    ]
+                },
+            )
         return httpx.Response(404)
 
     return httpx.MockTransport(answer)
@@ -189,15 +237,27 @@ async def test_rivers_rain_and_tides_from_the_ea() -> None:
         td = await C.tides_near(c, *HOME, km=60, now=NOW)
     assert rv["count"] == 1  # the coastal gauge is not a river
     r = rv["rivers"][0]
-    assert (r["river"], r["level_m"], r["state"], r["trend"]) == ("Hogsmill", 1.12, "high", "rising")
+    assert (r["river"], r["level_m"], r["state"], r["trend"]) == (
+        "Hogsmill",
+        1.12,
+        "high",
+        "rising",
+    )
     g = rn["gauges"][0]
     assert (g["gauge"], g["last_hour_mm"], g["last_24h_mm"]) == ("Worcester Park rain", 0.9, 12.4)
-    assert (td["gauge"], td["level_m"], td["unit"], td["trend"]) == ("Sheerness", 2.4, "mAOD", "falling")
+    assert (td["gauge"], td["level_m"], td["unit"], td["trend"]) == (
+        "Sheerness",
+        2.4,
+        "mAOD",
+        "falling",
+    )
 
 
 async def test_no_tide_gauge_says_so() -> None:
     C.forget()
-    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"items": []}))) as c:
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"items": []}))
+    ) as c:
         assert (await C.tides_near(c, *HOME, now=NOW))["gauge"] is None
 
 
@@ -217,9 +277,20 @@ def test_home_assistant_gets_a_sensor_per_place_and_homes_water() -> None:
          "tide": {"gauge": "Sheerness", "level_m": 2.4, "unit": "mAOD", "trend": "falling"}},
     ]})  # fmt: skip
     got = {s.key: s for s in d.sensors}
-    assert set(got) == {"air_quality_home", "river_level_home", "rain_24h_home", "air_quality_mum_s", "tide_mum_s"}
-    assert got["air_quality_home"].state == 4 and got["river_level_home"].attributes["state"] == "high"
-    assert got["air_quality_mum_s"].state is None and "did not answer" in got["air_quality_mum_s"].attributes["error"]
+    assert set(got) == {
+        "air_quality_home",
+        "river_level_home",
+        "rain_24h_home",
+        "air_quality_mum_s",
+        "tide_mum_s",
+    }
+    assert (
+        got["air_quality_home"].state == 4 and got["river_level_home"].attributes["state"] == "high"
+    )
+    assert (
+        got["air_quality_mum_s"].state is None
+        and "did not answer" in got["air_quality_mum_s"].attributes["error"]
+    )
     with pytest.raises(ValueError):
         environment_device({"places": []})
 
@@ -234,20 +305,40 @@ async def test_the_tools_say_it_plainly(monkeypatch: pytest.MonkeyPatch) -> None
                     "station": "Sutton Worcester Park", "station_km": 0.7}}}  # fmt: skip
 
     async def rivers(request: Any, **kw: Any) -> dict[str, Any]:
-        return {"name": "Home", "rivers": [{"river": "Hogsmill", "station": "Kingston", "level_m": 1.12, "state": "high", "trend": "rising"}]}
+        return {
+            "name": "Home",
+            "rivers": [
+                {
+                    "river": "Hogsmill",
+                    "station": "Kingston",
+                    "level_m": 1.12,
+                    "state": "high",
+                    "trend": "rising",
+                }
+            ],
+        }
 
     async def rain(request: Any, **kw: Any) -> dict[str, Any]:
         return {"gauges": [{"gauge": "Worcester Park", "last_hour_mm": 0.9, "last_24h_mm": 12.4}]}
 
     async def tides(request: Any, **kw: Any) -> dict[str, Any]:
-        return {"name": "Home", "gauge": "Sheerness", "km": 62.0, "level_m": 2.4, "unit": "mAOD", "trend": "falling"}
+        return {
+            "name": "Home",
+            "gauge": "Sheerness",
+            "km": 62.0,
+            "level_m": 2.4,
+            "unit": "mAOD",
+            "trend": "falling",
+        }
 
     monkeypatch.setattr(E, "air", air)
     monkeypatch.setattr(E, "rivers", rivers)
     monkeypatch.setattr(E, "rain", rain)
     monkeypatch.setattr(E, "tides", tides)
     a = (await M.air_quality_tool(object(), {}))["text"]  # type: ignore[arg-type]
-    assert a.startswith("Air quality near Home: moderate, index 4 of 10 (worst: Ozone). Ozone 110 µg/m³ (8-hour mean), index 4")
+    assert a.startswith(
+        "Air quality near Home: moderate, index 4 of 10 (worst: Ozone). Ozone 110 µg/m³ (8-hour mean), index 4"
+    )
     assert a.endswith("Nearest station: Sutton Worcester Park, 0.7 km.")
     r = (await M.river_levels_tool(object(), {}))["text"]  # type: ignore[arg-type]
     assert r == ("Rivers near Home: Hogsmill at Kingston: 1.12 m, high for there, rising. "
@@ -269,7 +360,14 @@ def hub(pages: list[list[dict[str, Any]]], seen: list[dict[str, list[str]]]) -> 
     return httpx.MockTransport(answer)
 
 
-def spill(i: str, river: str, status: int, dlat: float, start: datetime | None = None, end: datetime | None = None) -> dict[str, Any]:
+def spill(
+    i: str,
+    river: str,
+    status: int,
+    dlat: float,
+    start: datetime | None = None,
+    end: datetime | None = None,
+) -> dict[str, Any]:
     return {"Id": i, "Company": "Thames Water", "Status": status, "StatusStart": MS(start or NOW - timedelta(hours=3)),
             "LatestEventStart": MS(start or NOW - timedelta(hours=3)), "LatestEventEnd": MS(end) if end else None,
             "Latitude": HOME[0] + dlat, "Longitude": HOME[1], "ReceivingWaterCourse": river,
@@ -289,8 +387,14 @@ async def test_overflows_near_and_on_watched_rivers() -> None:
     ]  # fmt: skip
     async with httpx.AsyncClient(transport=hub(pages, seen)) as c:
         r = await C.overflows_near(c, *HOME, km=3, rivers=["hogsmill", "Thames"], now=NOW)
-    assert seen[0]["distance"] == ["15000"] and seen[0]["inSR"] == ["4326"] and seen[1]["resultOffset"] == ["2"]
-    assert [o["id"] for o in r["discharging"]] == ["TWL1", "TWL3"] and r["discharging"][0]["hours"] == 5.0
+    assert (
+        seen[0]["distance"] == ["15000"]
+        and seen[0]["inSR"] == ["4326"]
+        and seen[1]["resultOffset"] == ["2"]
+    )
+    assert [o["id"] for o in r["discharging"]] == ["TWL1", "TWL3"] and r["discharging"][0][
+        "hours"
+    ] == 5.0
     assert r["discharging"][1]["watched"] and not r["discharging"][0]["km"] > 3
     assert [o["id"] for o in r["recent"]] == ["TWL2"] and r["offline"] == 1 and r["count"] == 4
     C.forget()
@@ -308,7 +412,9 @@ def test_an_overflow_reads_words_or_numbers() -> None:
 
 async def test_a_layer_error_is_an_enverror() -> None:
     C.forget()
-    t = httpx.MockTransport(lambda r: httpx.Response(200, json={"error": {"code": 400, "message": "Invalid query"}}))
+    t = httpx.MockTransport(
+        lambda r: httpx.Response(200, json={"error": {"code": 400, "message": "Invalid query"}})
+    )
     async with httpx.AsyncClient(transport=t) as c:
         with pytest.raises(C.EnvError, match="Invalid query"):
             await C.overflows_near(c, *HOME, now=NOW)
@@ -319,8 +425,14 @@ def test_home_assistant_counts_the_spills() -> None:
         "discharging": [{"name": "TWL1", "river": "Hogsmill River", "km": 1.1, "hours": 5.0}],
         "recent": [{"name": "TWL2"}], "offline": 1, "rivers": ["Hogsmill"], "count": 3}}]})  # fmt: skip
     s = {x.key: x for x in d.sensors}["storm_overflows_home"]
-    assert s.state == 1 and s.attributes["discharging"][0]["river"] == "Hogsmill River" and len(s.attributes["last_48h"]) == 1
-    d = environment_device({"places": [{"place": "home", "name": "Home", "air": {}, "overflows": {"error": "down"}}]})
+    assert (
+        s.state == 1
+        and s.attributes["discharging"][0]["river"] == "Hogsmill River"
+        and len(s.attributes["last_48h"]) == 1
+    )
+    d = environment_device(
+        {"places": [{"place": "home", "name": "Home", "air": {}, "overflows": {"error": "down"}}]}
+    )
     assert {x.key: x for x in d.sensors}["storm_overflows_home"].state is None
 
 
@@ -369,8 +481,12 @@ def test_watched_rivers_are_saved(monkeypatch: pytest.MonkeyPatch) -> None:
         assert c.get("/v1/environment/overflows/rivers", headers=h).json() == {"rivers": []}
         assert c.put("/v1/environment/overflows/rivers", json={"rivers": [" Hogsmill ", "", "Thames"]}, headers=h).json() == {
             "rivers": ["Hogsmill", "Thames"]}  # fmt: skip
-        assert c.get("/v1/environment/overflows/rivers", headers=h).json() == {"rivers": ["Hogsmill", "Thames"]}
-        assert c.put("/v1/environment/overflows/rivers", json={"rivers": []}, headers=h).json() == {"rivers": []}
+        assert c.get("/v1/environment/overflows/rivers", headers=h).json() == {
+            "rivers": ["Hogsmill", "Thames"]
+        }
+        assert c.put("/v1/environment/overflows/rivers", json={"rivers": []}, headers=h).json() == {
+            "rivers": []
+        }
     finally:
         with sync.begin() as conn:
             conn.execute(text("DROP TABLE IF EXISTS app_setting"))

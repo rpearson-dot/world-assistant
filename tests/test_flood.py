@@ -52,7 +52,12 @@ def test_an_item_becomes_a_warning_and_an_area() -> None:
     parsed = parse_item(item())
     assert parsed is not None
     w, a = parsed["warning"], parsed["area"]
-    assert (w["id"], w["area"], w["severity_level"], w["is_tidal"]) == ("112WAF1", "112WAF1", 2, True)
+    assert (w["id"], w["area"], w["severity_level"], w["is_tidal"]) == (
+        "112WAF1",
+        "112WAF1",
+        2,
+        True,
+    )
     assert (a["label"], a["county"], a["river_or_sea"], a["ea_area"]) == (
         "River Thames at Westminster", "London", "River Thames", "Thames")  # fmt: skip
     assert a["polygon_url"].endswith("/112WAF1/polygon")
@@ -81,7 +86,12 @@ def test_a_boundary_comes_out_of_a_feature_or_a_collection() -> None:
     assert geometry_of(feature) == geometry
     assert geometry_of({"type": "FeatureCollection", "features": [feature]}) == geometry
     assert geometry_of(geometry) == geometry
-    for junk in (None, [], {"type": "Point", "coordinates": [0, 0]}, {"type": "FeatureCollection", "features": []}):
+    for junk in (
+        None,
+        [],
+        {"type": "Point", "coordinates": [0, 0]},
+        {"type": "FeatureCollection", "features": []},
+    ):
         assert geometry_of(junk) is None
 
 
@@ -128,22 +138,35 @@ async def rows(engine: Any, sql: str) -> list[Any]:
 
 
 @needs_db
-async def test_warnings_are_stored_their_boundaries_fetched_and_ended_ones_dropped(schema: None) -> None:
+async def test_warnings_are_stored_their_boundaries_fetched_and_ended_ones_dropped(
+    schema: None,
+) -> None:
     engine = create_async_engine(URL)  # type: ignore[arg-type]
     try:
         polygons = {"A": {"type": "Polygon", "coordinates": AROUND_HOME},
                     "B": {"type": "Polygon", "coordinates": AROUND_BRUM}}  # fmt: skip
-        first = await sync.sync(engine, feed([item("A"), item("B", level=3), item("old", level=4), {}], polygons))
+        first = await sync.sync(
+            engine, feed([item("A"), item("B", level=3), item("old", level=4), {}], polygons)
+        )
         assert first["warnings"] == 3 and first["live"] == 2 and first["skipped"] == 1
         assert first["boundaries"] == 2  # the ended one needs no shape
 
-        assert [r[0] for r in await rows(engine, "SELECT id FROM flood_warning ORDER BY id")] == ["A", "B", "old"]
-        assert (await rows(engine, "SELECT count(*) FROM flood_area WHERE geom IS NOT NULL"))[0][0] == 2
+        assert [r[0] for r in await rows(engine, "SELECT id FROM flood_warning ORDER BY id")] == [
+            "A",
+            "B",
+            "old",
+        ]
+        assert (await rows(engine, "SELECT count(*) FROM flood_area WHERE geom IS NOT NULL"))[0][
+            0
+        ] == 2
 
         # the next quarter hour: A has ended and left the list; B is still there and is not fetched again
         again = await sync.sync(engine, feed([item("B", level=3), item("old", level=4)], {}))
         assert again["ended"] == 1 and again["boundaries"] == 0
-        assert [r[0] for r in await rows(engine, "SELECT id FROM flood_warning ORDER BY id")] == ["B", "old"]
+        assert [r[0] for r in await rows(engine, "SELECT id FROM flood_warning ORDER BY id")] == [
+            "B",
+            "old",
+        ]
     finally:
         await engine.dispose()
 
@@ -177,7 +200,9 @@ async def test_a_boundary_that_will_not_load_is_retried_not_fatal(schema: None) 
     try:
         result = await sync.sync(engine, feed([item("A")], {}))  # the polygon URL answers 404
         assert result["boundaries"] == 0 and result["boundaries_failed"] == 1
-        result = await sync.sync(engine, feed([item("A")], {"A": {"type": "Polygon", "coordinates": AROUND_HOME}}))
+        result = await sync.sync(
+            engine, feed([item("A")], {"A": {"type": "Polygon", "coordinates": AROUND_HOME}})
+        )
         assert result["boundaries"] == 1
     finally:
         await engine.dispose()
@@ -195,7 +220,10 @@ def test_what_covers_a_point(schema: None, monkeypatch: pytest.MonkeyPatch) -> N
     async def load() -> None:
         engine = create_async_engine(URL)  # type: ignore[arg-type]
         try:
-            await sync.sync(engine, feed([item("A", level=2), item("B", level=3), item("old", level=4)], polygons))
+            await sync.sync(
+                engine,
+                feed([item("A", level=2), item("B", level=3), item("old", level=4)], polygons),
+            )
         finally:
             await engine.dispose()
 
@@ -207,8 +235,13 @@ def test_what_covers_a_point(schema: None, monkeypatch: pytest.MonkeyPatch) -> N
         assert c.get("/v1/floods").status_code == 401
 
         live = c.get("/v1/floods", headers=h).json()
-        assert [w["id"] for w in live["warnings"]] == ["A", "B"]  # most serious first; the ended one is out
-        assert [w["id"] for w in c.get("/v1/floods?max_level=2", headers=h).json()["warnings"]] == ["A"]
+        assert [w["id"] for w in live["warnings"]] == [
+            "A",
+            "B",
+        ]  # most serious first; the ended one is out
+        assert [w["id"] for w in c.get("/v1/floods?max_level=2", headers=h).json()["warnings"]] == [
+            "A"
+        ]
         assert len(c.get("/v1/floods?max_level=4", headers=h).json()["warnings"]) == 3
 
         here = c.get(f"/v1/floods/at?lat={HOME[0]}&lon={HOME[1]}", headers=h).json()

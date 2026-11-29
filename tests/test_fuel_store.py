@@ -182,8 +182,10 @@ async def test_from_capture_and_api(engine: AsyncEngine, monkeypatch: pytest.Mon
     sync_db = sa.create_engine(URL)  # type: ignore[arg-type]
     with sync_db.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS raw_capture CASCADE"))
-        conn.execute(text("""CREATE TABLE raw_capture (id bigint GENERATED ALWAYS AS IDENTITY
-            PRIMARY KEY, run_id uuid, call_name text, page_index int, body jsonb)"""))
+        conn.execute(
+            text("""CREATE TABLE raw_capture (id bigint GENERATED ALWAYS AS IDENTITY
+            PRIMARY KEY, run_id uuid, call_name text, page_index int, body jsonb)""")
+        )
         run = "11111111-1111-1111-1111-111111111111"
         for name, body in (("ff_stations", STATIONS), ("ff_prices", [price("a", 140.0), price("b", 130.0),
                            price("c", 150.0), price("far", 120.0)])):  # fmt: skip

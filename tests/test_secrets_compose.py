@@ -23,4 +23,6 @@ def test_no_new_secret_files() -> None:
     for name in ("docker-compose.yml",):
         doc = yaml.safe_load((ROOT / name).read_text())
         new = set(doc.get("secrets") or {}) - EXISTING
-        assert not new, f"{name}: new secret files {sorted(new)} would stop the next update; store them through the Keys page instead"
+        assert not new, (
+            f"{name}: new secret files {sorted(new)} would stop the next update; store them through the Keys page instead"
+        )

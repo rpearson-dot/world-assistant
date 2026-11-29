@@ -50,11 +50,15 @@ def test_the_api_refuses_before_reaching_neo4j(monkeypatch: pytest.MonkeyPatch) 
     assert r.status_code == 422 and "not allowed" in r.json()["detail"]
     assert c.post("/v1/graph/query", json={"preset": "nope"}, headers=h).status_code == 404
     assert c.get("/v1/graph/presets", headers=h).json()["presets"]
-    assert c.get("/v1/graph/overview", headers=h).status_code == 503  # the graph is off in tests: said so
+    assert (
+        c.get("/v1/graph/overview", headers=h).status_code == 503
+    )  # the graph is off in tests: said so
 
 
 @pytest.mark.asyncio
-async def test_queries_run_as_read_transactions_with_a_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_queries_run_as_read_transactions_with_a_time_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Against the driver's own rules: inside a transaction function, run() takes a string, not a Query."""
     from neo4j import READ_ACCESS
 
@@ -74,7 +78,9 @@ async def test_queries_run_as_read_transactions_with_a_time_limit(monkeypatch: p
 
     class Tx:
         async def run(self, query: object, **params: object) -> Result:
-            assert isinstance(query, str)  # the real driver raises TypeError for a Query object here
+            assert isinstance(
+                query, str
+            )  # the real driver raises TypeError for a Query object here
             seen["query"] = query
             return Result()
 

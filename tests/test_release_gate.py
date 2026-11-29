@@ -46,7 +46,13 @@ def runs(**states: str) -> dict:
     return {"check_runs": out}
 
 
-GREEN = {"test": "completed/success", "secrets": "completed/success", "image": "completed/success", "stack": "completed/success", "rollout": "completed/success"}
+GREEN = {
+    "test": "completed/success",
+    "secrets": "completed/success",
+    "image": "completed/success",
+    "stack": "completed/success",
+    "rollout": "completed/success",
+}
 
 
 @pytest.fixture
@@ -78,7 +84,9 @@ def gate(tmp_path: Path):  # type: ignore[no-untyped-def]
             "PATH": f"{bindir}:{os.environ['PATH']}", "SCENARIO": str(sc), "REPO": "o/r", "SHA": SHA,
             "VERSION": "1.2.3", "EVENT": event, "WAIT_SECONDS": str(wait), "POLL_SECONDS": "1",
         }  # fmt: skip
-        return subprocess.run(["bash", str(GATE)], env=env, capture_output=True, text=True, timeout=60, check=False)
+        return subprocess.run(
+            ["bash", str(GATE)], env=env, capture_output=True, text=True, timeout=60, check=False
+        )
 
     return run
 
@@ -94,8 +102,14 @@ def test_ignores_checks_that_are_not_required(gate) -> None:  # type: ignore[no-
 
 
 def test_a_failed_check_stops_at_once(gate) -> None:  # type: ignore[no-untyped-def]
-    r = gate(runs(test="completed/failure", secrets="in_progress/", image="completed/success"), wait=60)
-    assert r.returncode == 1 and "'test' finished as 'failure'" in r.stderr and "Waiting" not in r.stdout
+    r = gate(
+        runs(test="completed/failure", secrets="in_progress/", image="completed/success"), wait=60
+    )
+    assert (
+        r.returncode == 1
+        and "'test' finished as 'failure'" in r.stderr
+        and "Waiting" not in r.stdout
+    )
 
 
 def test_cancelled_counts_as_failed(gate) -> None:  # type: ignore[no-untyped-def]
@@ -108,13 +122,19 @@ def test_waits_for_ci_then_passes(gate) -> None:  # type: ignore[no-untyped-def]
 
 
 def test_times_out_when_ci_never_finishes(gate) -> None:  # type: ignore[no-untyped-def]
-    r = gate(runs(test="in_progress/", secrets="completed/success", image="completed/success"), wait=2)
+    r = gate(
+        runs(test="in_progress/", secrets="completed/success", image="completed/success"), wait=2
+    )
     assert r.returncode == 1 and "did not finish within 2s" in r.stderr
 
 
 def test_missing_checks_count_as_not_started(gate) -> None:  # type: ignore[no-untyped-def]
     r = gate(runs(test="completed/success"), wait=2)
-    assert r.returncode == 1 and "secrets (not started)" in r.stderr and "image (not started)" in r.stderr
+    assert (
+        r.returncode == 1
+        and "secrets (not started)" in r.stderr
+        and "image (not started)" in r.stderr
+    )
 
 
 def test_a_rerun_replaces_an_earlier_failure(gate) -> None:  # type: ignore[no-untyped-def]

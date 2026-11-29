@@ -107,6 +107,10 @@ class ControlIn(BaseModel):
     stale_min: int = 45
     outlier_c: float = 4.0
     min_sensors: int = 2
+    sensor_battery_low_pct: float = 20.0
+    sensor_offline_alert_h: float = 6.0
+    estimate_max_h: float = 48.0
+    estimate_weight: float = 0.5
 
 
 @router.get("/house")
@@ -118,6 +122,15 @@ async def house(request: Request) -> dict[str, Any]:
     async with request.app.state.engine.connect() as conn:
         st = await control.settings(conn)
     return await control.house_temp(request.app.state.engine, st)
+
+
+@router.get("/sensors/health")
+async def sensor_health(request: Request) -> dict[str, Any]:
+    """Each ticked sensor's battery and whether it is reporting, as last checked (every 15 minutes), and which readings
+    the whole-house temperature is standing in for with the sensor's usual reading."""
+    from app.modules.ecodan import health
+
+    return await health.saved(request.app.state.engine)
 
 
 @router.get("/sensors")
@@ -210,6 +223,16 @@ async def put_control(request: Request, body: ControlIn) -> dict[str, Any]:
         or not 1 <= body.min_sensors <= 12
     ):
         raise HTTPException(422, "target 10-26 °C, running weight 0.1-1, minimum sensors 1-12")
+    if (
+        not 5 <= body.sensor_battery_low_pct <= 50
+        or not 1 <= body.sensor_offline_alert_h <= 72
+        or not 0 <= body.estimate_max_h <= 336
+        or not 0.1 <= body.estimate_weight <= 1
+    ):
+        raise HTTPException(
+            422,
+            "battery warning 5-50%, offline warning 1-72 h, stand in for 0-336 h, estimate weight 0.1-1",
+        )
     sensors = []
     for x in body.house_sensors[:60]:
         ent = str(x.get("entity") or "").strip()

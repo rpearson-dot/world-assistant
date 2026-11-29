@@ -4,6 +4,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+
+- **Sensor batteries and offline sensors.** The Home Assistant temperature sensors that make up the whole-house temperature are
+  checked every 15 minutes. A battery sensor on the same device is found automatically (or a battery level on the sensor
+  itself). You get a phone notification (ntfy) when a battery is low (20% to start, a lower warning at half that) or a sensor
+  has said nothing for six hours, once a day for each. The Heat pump page's sensor list shows each sensor's battery and state.
+- **A sensor that goes offline no longer drops out at once.** The whole-house temperature uses what the sensor usually reads at
+  that hour (from its own readings over the last two weeks), counted at half weight and marked estimated, for up to 48 hours;
+  after that it is left out. It needs a few days of readings before it can stand in. The four limits are settings.
+
 ## [0.80.0] - 2026-11-29
 
 ### Added

@@ -34,9 +34,13 @@ def _route_signatures(path: Path) -> dict[str, tuple[list[str], list[str]]]:
         if isinstance(n, (ast.AsyncFunctionDef, ast.FunctionDef)):
             a = n.args
             pos = a.posonlyargs + a.args
-            defaults: list[ast.expr | None] = [None] * (len(pos) - len(a.defaults)) + list(a.defaults)
+            defaults: list[ast.expr | None] = [None] * (len(pos) - len(a.defaults)) + list(
+                a.defaults
+            )
             fast = [p.arg for p, d in zip(pos, defaults, strict=True) if _param_kind(d)]
-            fast += [p.arg for p, d in zip(a.kwonlyargs, a.kw_defaults, strict=True) if _param_kind(d)]
+            fast += [
+                p.arg for p, d in zip(a.kwonlyargs, a.kw_defaults, strict=True) if _param_kind(d)
+            ]
             out[n.name] = (fast, [p.arg for p in pos + a.kwonlyargs])
     return out
 
@@ -61,7 +65,9 @@ def _direct_calls_missing_defaults() -> list[str]:
                     imported[a.asname or a.name] = (n.module, a.name)
         sigs: dict[Path, dict[str, tuple[list[str], list[str]]]] = {}
         for n in ast.walk(tree):
-            if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in imported):
+            if not (
+                isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in imported
+            ):
                 continue
             module, original = imported[n.func.id]
             mf = _module_file(module)
@@ -71,7 +77,9 @@ def _direct_calls_missing_defaults() -> list[str]:
             given = {k.arg for k in n.keywords if k.arg} | set(order[: len(n.args)])
             missing = [p for p in fast if p not in given]
             if missing:
-                problems.append(f"{tf.relative_to(APP.parent)}:{n.lineno} calls {original}() without {missing}")
+                problems.append(
+                    f"{tf.relative_to(APP.parent)}:{n.lineno} calls {original}() without {missing}"
+                )
     return problems
 
 
@@ -96,14 +104,25 @@ def test_call_route_fills_in_declared_defaults() -> None:
 
     assert asyncio.run(call_route(route, "r", place="home", need=3)) == ("home", None, "all", 5, 3)
     # what is given always wins, positionally or by name
-    assert asyncio.run(call_route(route, "r", "x", 51.0, source="skiddle", need=1)) == ("x", 51.0, "skiddle", 5, 1)
+    assert asyncio.run(call_route(route, "r", "x", 51.0, source="skiddle", need=1)) == (
+        "x",
+        51.0,
+        "skiddle",
+        5,
+        1,
+    )
 
 
 @pytest.mark.parametrize(
     ("module", "tool", "route", "expect"),
     [
         ("app.modules.pollen.tools", "pollen_tool", "pollen_near", {"lat": None, "lon": None}),
-        ("app.modules.events.tools", "events_tool", "events_near", {"lat": None, "lon": None, "source": "all", "show_muted": False}),
+        (
+            "app.modules.events.tools",
+            "events_tool",
+            "events_near",
+            {"lat": None, "lon": None, "source": "all", "show_muted": False},
+        ),
     ],
 )
 def test_the_tools_that_broke_over_mcp_now_pass_real_values(
@@ -116,7 +135,13 @@ def test_the_tools_that_broke_over_mcp_now_pass_real_values(
 
     async def fake(request: Request, **kw: Any) -> dict[str, Any]:
         seen.update(kw)
-        return {"place": "Home", "events": [], "total": 0, "allergens": [], "allergy_risk_label": [None]}
+        return {
+            "place": "Home",
+            "events": [],
+            "total": 0,
+            "allergens": [],
+            "allergy_risk_label": [None],
+        }
 
     # call_route reads the real signature, so wrap the real route's signature around the fake
     import functools
@@ -127,7 +152,9 @@ def test_the_tools_that_broke_over_mcp_now_pass_real_values(
     async def wrapped(request: Request, *a: Any, **kw: Any) -> dict[str, Any]:
         import inspect
 
-        got = inspect.signature(real).bind(request, *a, **kw).arguments  # however the call spelled them
+        got = (
+            inspect.signature(real).bind(request, *a, **kw).arguments
+        )  # however the call spelled them
         return await fake(request, **{k: v for k, v in got.items() if k != "request"})
 
     monkeypatch.setattr(mod, route, wrapped)

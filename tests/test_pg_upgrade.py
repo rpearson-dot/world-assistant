@@ -23,7 +23,9 @@ def test_without_settings_an_existing_install_keeps_postgres_16_and_its_folder()
 def test_the_upgrade_new_installs_and_ci_agree_on_18() -> None:
     up = (ROOT / "scripts" / "pg-upgrade.sh").read_text()
     want = {"WA_PG_TAG": "18-3.6", "WA_PG_DIR": "pg18", "WA_PG_MOUNT": "/var/lib/postgresql"}
-    assert re.search(r"^NEW_TAG=18-3.6$", up, re.MULTILINE) and re.search(r"^NEW_DIR=pg18$", up, re.MULTILINE)
+    assert re.search(r"^NEW_TAG=18-3.6$", up, re.MULTILINE) and re.search(
+        r"^NEW_DIR=pg18$", up, re.MULTILINE
+    )
     assert re.search(r"^NEW_MOUNT=/var/lib/postgresql$", up, re.MULTILINE)
     assert _settings("setup.sh") == want and _settings("ci-stack.sh") == want
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
@@ -37,7 +39,9 @@ def test_the_scripts_parse() -> None:
 
 def test_the_upgrade_refuses_to_start_without_a_settings_file(tmp_path: Path) -> None:
     (tmp_path / "scripts").mkdir()
-    (tmp_path / "scripts" / "pg-upgrade.sh").write_text((ROOT / "scripts" / "pg-upgrade.sh").read_text())
+    (tmp_path / "scripts" / "pg-upgrade.sh").write_text(
+        (ROOT / "scripts" / "pg-upgrade.sh").read_text()
+    )
     r = subprocess.run(["bash", "scripts/pg-upgrade.sh", "--yes"], cwd=tmp_path, capture_output=True, text=True,
                        timeout=20, check=False)  # fmt: skip
     assert r.returncode == 1 and "no .env here" in r.stdout

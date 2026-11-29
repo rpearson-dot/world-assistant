@@ -159,6 +159,7 @@ FLOWS: dict[str, dict[str, Any]] = {
         ),
         "gives": (
             f"{HA}: tank temperature and target, flow/return and outdoor temperatures, and a hot-water-boost sensor",
+            "notifications: a low battery or an offline sensor among those toward the whole-house temperature",
         ),
         "controls": (
             "the heat pump's hot-water boost, on spare solar and in cheap windows (shadow only until switched on)",

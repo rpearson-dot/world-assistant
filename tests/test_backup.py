@@ -51,7 +51,10 @@ def test_round_trip_restores_data_and_sequences(db, tmp_path: Path) -> None:  # 
 
     rows = db.execute(f"SELECT id, name, extra FROM {SCHEMA}.place ORDER BY id").fetchall()
     assert rows == [("home", "Home, Epsom", {"a": [1, 2]}), ("w", "tab\there", None)]
-    assert db.execute(f"SELECT note FROM {SCHEMA}.trip ORDER BY id").fetchall() == [("line1\nline2",), (None,)]
+    assert db.execute(f"SELECT note FROM {SCHEMA}.trip ORDER BY id").fetchall() == [
+        ("line1\nline2",),
+        (None,),
+    ]
     # the serial continues after the restored rows, not from 1
     db.execute(f"INSERT INTO {SCHEMA}.trip (from_place) VALUES ('home')")
     assert db.execute(f"SELECT max(id) FROM {SCHEMA}.trip").fetchone() == (3,)
@@ -159,7 +162,11 @@ def test_partitioned_tables_are_kept_once(db, tmp_path: Path) -> None:  # type: 
         INSERT INTO {SCHEMA}.log VALUES ('2026-11-14', 1), ('2030-01-01', 2);
     """)
     info = backup.create(tmp_path, schema=SCHEMA, conninfo=_conninfo())
-    assert info["tables"]["log"] == 2 and "log_2026" not in info["tables"] and "log_default" not in info["tables"]
+    assert (
+        info["tables"]["log"] == 2
+        and "log_2026" not in info["tables"]
+        and "log_default" not in info["tables"]
+    )
     done = backup.restore(tmp_path / info["name"], schema=SCHEMA, conninfo=_conninfo())
     assert done["log"] == 2
     assert db.execute(f"SELECT count(*) FROM {SCHEMA}.log").fetchone() == (2,)

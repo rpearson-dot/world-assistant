@@ -38,12 +38,16 @@ def test_parse_event_matches_the_shared_shape() -> None:
     e = parse_event(RAW, (51.5074, -0.1278))
     assert e["name"] == "Big Gig" and e["date"] == "2026-10-25" and e["doors_open"] == "19:30"
     assert e["type"] == "Music" and e["venue"] == "Hall" and e["town"] == "Kingston upon Thames"
-    assert e["price"] == "£25.00 to £60.00" and e["status"] == "onsale" and 7 < e["distance_km"] < 10
+    assert (
+        e["price"] == "£25.00 to £60.00" and e["status"] == "onsale" and 7 < e["distance_km"] < 10
+    )
     assert e["url"] == "https://www.ticketmaster.co.uk/event/1"
 
 
 def test_parse_event_survives_missing_fields() -> None:
-    e = parse_event({"id": "x", "url": "http://insecure", "_embedded": {"venues": []}, "dates": None})
+    e = parse_event(
+        {"id": "x", "url": "http://insecure", "_embedded": {"venues": []}, "dates": None}
+    )
     assert e["name"] is None and e["venue"] is None and e["url"] is None and e["price"] is None
 
 
@@ -53,7 +57,9 @@ async def test_search_params_and_parsing() -> None:
     def handler(req: httpx.Request) -> httpx.Response:
         seen.update(dict(req.url.params))
         assert req.url.path == "/discovery/v2/events.json"
-        return httpx.Response(200, json={"_embedded": {"events": [RAW]}, "page": {"totalElements": 42}})
+        return httpx.Response(
+            200, json={"_embedded": {"events": [RAW]}, "page": {"totalElements": 42}}
+        )
 
     async with client(handler) as c:
         res = await c.search(
@@ -183,7 +189,9 @@ def test_all_sources_failing_is_a_502(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_source_filter_and_no_keys(monkeypatch: pytest.MonkeyPatch) -> None:
-    c = _setup(monkeypatch, [{"name": "S", "date": "2026-10-27"}], [{"name": "T", "date": "2026-10-22"}])
+    c = _setup(
+        monkeypatch, [{"name": "S", "date": "2026-10-27"}], [{"name": "T", "date": "2026-10-22"}]
+    )
     d = c.get("/v1/events/near?place=home&source=skiddle", headers=H).json()
     assert d["sources"] == ["skiddle"] and [e["name"] for e in d["events"]] == ["S"]
     monkeypatch.delenv("SKIDDLE_API_KEY")
@@ -195,8 +203,14 @@ def test_availability_is_the_sale_status_not_seat_counts() -> None:
     from app.modules.events.sources.ticketmaster.client import _availability
 
     now = datetime(2026, 10, 21, tzinfo=UTC)
-    assert _availability("onsale", {"public": {"startDateTime": "2026-01-01T10:00:00Z"}}, now) == "On sale"
-    assert _availability("onsale", {"public": {"startDateTime": "2026-11-05T09:00:00Z"}}, now) == "On sale from 2026-11-05"
+    assert (
+        _availability("onsale", {"public": {"startDateTime": "2026-01-01T10:00:00Z"}}, now)
+        == "On sale"
+    )
+    assert (
+        _availability("onsale", {"public": {"startDateTime": "2026-11-05T09:00:00Z"}}, now)
+        == "On sale from 2026-11-05"
+    )
     assert _availability("offsale", None, now).startswith("Off sale")  # type: ignore[union-attr]
     assert _availability("canceled", None, now) == "Cancelled"
     assert _availability("postponed", None, now) == "Postponed"

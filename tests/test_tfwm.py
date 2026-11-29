@@ -37,14 +37,25 @@ def stop_update(stop: str, t: int, delay: int = 0) -> bytes:
 
 def entity(eid: str, route: str, vehicle: str, stops: bytes, deleted: bool = False) -> bytes:
     trip = text(1, "T" + eid) + text(3, "20261023") + text(5, route) + num(6, 1)
-    update = raw(1, trip) + stops + raw(3, text(1, vehicle) + text(2, "label")) + num(4, 1_790_000_000)
-    body = text(1, eid) + (num(2, 1) if deleted else b"") + raw(3, update) + num(99, 7)  # 99: a field it does not know
+    update = (
+        raw(1, trip) + stops + raw(3, text(1, vehicle) + text(2, "label")) + num(4, 1_790_000_000)
+    )
+    body = (
+        text(1, eid) + (num(2, 1) if deleted else b"") + raw(3, update) + num(99, 7)
+    )  # 99: a field it does not know
     return raw(2, body)
 
 
-FEED = (raw(1, text(1, "2.0") + num(3, 1_790_000_100))
-        + entity("a", "907", "E1205", stop_update("43000123", 1_790_000_300) + stop_update("43000124", 1_790_000_420, delay=-30))
-        + entity("b", "11", "X1", stop_update("43000999", 1_790_000_500), deleted=True))
+FEED = (
+    raw(1, text(1, "2.0") + num(3, 1_790_000_100))
+    + entity(
+        "a",
+        "907",
+        "E1205",
+        stop_update("43000123", 1_790_000_300) + stop_update("43000124", 1_790_000_420, delay=-30),
+    )
+    + entity("b", "11", "X1", stop_update("43000999", 1_790_000_500), deleted=True)
+)
 
 
 def test_a_feed_gives_trips_vehicles_and_predicted_times() -> None:
@@ -52,7 +63,11 @@ def test_a_feed_gives_trips_vehicles_and_predicted_times() -> None:
     assert stamp == 1_790_000_100
     assert len(updates) == 1  # the entity flagged deleted is left out
     u = updates[0]
-    assert u["trip"]["route_id"] == "907" and u["trip"]["trip_id"] == "Ta" and u["trip"]["direction"] == 1
+    assert (
+        u["trip"]["route_id"] == "907"
+        and u["trip"]["trip_id"] == "Ta"
+        and u["trip"]["direction"] == 1
+    )
     assert u["vehicle"] == {"id": "E1205", "label": "label", "plate": ""}
     assert [s["stop_id"] for s in u["stops"]] == ["43000123", "43000124"]
     assert u["stops"][0]["arrival"]["time"] == 1_790_000_300
@@ -71,4 +86,6 @@ def test_the_client_needs_both_keys_and_uses_https_by_default() -> None:
     with pytest.raises(TfwmError, match="not both set"):
         TfwmClient("id", "")
     assert TfwmClient("id", "key").secure and DEFAULT_BASE.startswith("https://")
-    assert not TfwmClient("id", "key", "http://api.tfwm.org.uk").secure  # only when asked for by name
+    assert not TfwmClient(
+        "id", "key", "http://api.tfwm.org.uk"
+    ).secure  # only when asked for by name

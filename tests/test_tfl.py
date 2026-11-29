@@ -316,8 +316,10 @@ async def test_cache_serves_stale_on_error_and_coalesces(monkeypatch: pytest.Mon
 
 # ---- live station resolution (no stored list): CRS, National Rail name, Tube/TfL name, disambiguation ----
 
+
 def _req_without_saved_board() -> Any:
     """A request whose board table has no match, so resolve_board falls through to the live lookups."""
+
     class _NoRow:
         def mappings(self) -> Any:
             return self
@@ -329,7 +331,9 @@ def _req_without_saved_board() -> Any:
     async def connect() -> Any:
         yield SimpleNamespace(execute=lambda *a, **k: _async(_NoRow()))
 
-    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=SimpleNamespace(connect=connect))))
+    return SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(engine=SimpleNamespace(connect=connect)))
+    )
 
 
 async def _async(v: Any) -> Any:
@@ -372,7 +376,9 @@ def test_parse_arrivals_uses_expected_arrival() -> None:
     ]  # fmt: skip
     deps = parse_arrivals(recs)
     assert [d.destination for d in deps] == ["Brixton", "Walthamstow Central"]
-    kept = select(deps, include=[], exclude=[], now=datetime(2026, 10, 20, 20, 0, tzinfo=UTC), limit=5)
+    kept = select(
+        deps, include=[], exclude=[], now=datetime(2026, 10, 20, 20, 0, tzinfo=UTC), limit=5
+    )
     assert [d.when.strftime("%H:%M") for d in kept] == ["20:05", "20:08"]
 
 
@@ -404,28 +410,46 @@ async def test_resolve_board_national_rail_name(monkeypatch: pytest.MonkeyPatch)
 
 async def test_resolve_board_tube_name_uses_live_arrivals(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(tfl, "_rail_client", lambda _r: _Rail([]))
-    monkeypatch.setattr(tfl, "_client",
-                        lambda _r: _Tfl([{"id": "940GZZLUOXC", "name": "Oxford Circus", "modes": ["tube"]}]))
+    monkeypatch.setattr(
+        tfl,
+        "_client",
+        lambda _r: _Tfl([{"id": "940GZZLUOXC", "name": "Oxford Circus", "modes": ["tube"]}]),
+    )
     board = await tfl.resolve_board(_req_without_saved_board(), "Oxford Circus")
-    assert board["source"] == "tfl" and board["station"] == "940GZZLUOXC" and board["method"] == "arrivals"
+    assert (
+        board["source"] == "tfl"
+        and board["station"] == "940GZZLUOXC"
+        and board["method"] == "arrivals"
+    )
 
 
 async def test_resolve_board_ambiguous_returns_candidates(monkeypatch: pytest.MonkeyPatch) -> None:
     _stored_rail(monkeypatch, [{"crs": "VIC", "name": "Victoria"}])
-    monkeypatch.setattr(tfl, "_client",
-                        lambda _r: _Tfl([{"id": "940GZZLUVIC", "name": "Victoria", "modes": ["tube"]}]))
+    monkeypatch.setattr(
+        tfl,
+        "_client",
+        lambda _r: _Tfl([{"id": "940GZZLUVIC", "name": "Victoria", "modes": ["tube"]}]),
+    )
     out = await tfl.resolve_board(_req_without_saved_board(), "Victoria")
     assert "candidates" in out
-    assert {(c["name"], c["type"]) for c in out["candidates"]} == {("Victoria", "National Rail"), ("Victoria", "Tube")}
+    assert {(c["name"], c["type"]) for c in out["candidates"]} == {
+        ("Victoria", "National Rail"),
+        ("Victoria", "Tube"),
+    }
 
 
-async def test_resolve_board_underground_hint_skips_national_rail(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_resolve_board_underground_hint_skips_national_rail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     def _no(_r: Any) -> Any:
         raise AssertionError("National Rail must not be searched when 'underground' is said")
 
     monkeypatch.setattr(tfl, "_rail_client", _no)
-    monkeypatch.setattr(tfl, "_client",
-                        lambda _r: _Tfl([{"id": "940GZZLUWLO", "name": "Waterloo", "modes": ["tube"]}]))
+    monkeypatch.setattr(
+        tfl,
+        "_client",
+        lambda _r: _Tfl([{"id": "940GZZLUWLO", "name": "Waterloo", "modes": ["tube"]}]),
+    )
     board = await tfl.resolve_board(_req_without_saved_board(), "Waterloo underground")
     assert board["source"] == "tfl" and board["method"] == "arrivals"
 
@@ -437,8 +461,10 @@ async def test_trains_tool_formats_and_asks_when_ambiguous(monkeypatch: pytest.M
         return tfl._adhoc_nr_board("SNL", "Stoneleigh")
 
     async def board_dep(request: Any, board: dict[str, Any]) -> dict[str, Any]:
-        return {"board": "Stoneleigh",
-                "departures": [{"destination": "London Waterloo", "minutes": 8, "platform": "2"}]}
+        return {
+            "board": "Stoneleigh",
+            "departures": [{"destination": "London Waterloo", "minutes": 8, "platform": "2"}],
+        }
 
     monkeypatch.setattr(T, "resolve_board", one)
     monkeypatch.setattr(T, "board_departures", board_dep)
@@ -446,8 +472,12 @@ async def test_trains_tool_formats_and_asks_when_ambiguous(monkeypatch: pytest.M
     assert out["text"] == "Stoneleigh: London Waterloo in 8 minutes, platform 2."
 
     async def many(request: Any, token: str, ref: Any = None) -> dict[str, Any]:
-        return {"candidates": [{"id": "VIC", "name": "London Victoria", "type": "National Rail", "source": "nr"},
-                               {"id": "940GZZLUVIC", "name": "Victoria", "type": "Tube", "source": "tfl"}]}
+        return {
+            "candidates": [
+                {"id": "VIC", "name": "London Victoria", "type": "National Rail", "source": "nr"},
+                {"id": "940GZZLUVIC", "name": "Victoria", "type": "Tube", "source": "tfl"},
+            ]
+        }
 
     monkeypatch.setattr(T, "resolve_board", many)
     out2 = await T.trains(object(), {"board": "Victoria"})

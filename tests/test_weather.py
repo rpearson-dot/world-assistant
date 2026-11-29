@@ -38,7 +38,9 @@ def test_hours_and_a_day_in_brief() -> None:
     assert rows[0]["at"] == start and rows[0]["code"] == 3 and rows[16]["temp_c"] == 3.5
     s = meteo.summary(rows, day, LON)
     assert (s["low_c"], s["high_c"], s["hours"], s["mostly"]) == (3.5, 8.0, 24, "overcast")
-    assert s["evening_c"] == 3.5 and s["evening_degree_hours"] == 36.0  # 3 hours, 12 degrees under 15.5
+    assert (
+        s["evening_c"] == 3.5 and s["evening_degree_hours"] == 36.0
+    )  # 3 hours, 12 degrees under 15.5
     assert s["degree_hours"] == round(16 * 10.5 + 3 * 12 + 5 * 7.5, 1)
     assert s["rain_mm"] == 4.8 and s["sun_kwh_m2"] == 2.4
     with pytest.raises(ValueError):
@@ -53,21 +55,39 @@ def db() -> Iterator[str]:
     mig = importlib.import_module("migrations.versions.0053_weather")
     sync = sa.create_engine(URL)  # type: ignore[arg-type]
     with sync.begin() as conn:
-        conn.execute(text("DROP TABLE IF EXISTS weather_hour; DROP TABLE IF EXISTS job_run; DROP TABLE IF EXISTS place"))
-        conn.execute(text("CREATE TABLE place (id text primary key, name text, kind text, lat float8, lon float8)"))
+        conn.execute(
+            text(
+                "DROP TABLE IF EXISTS weather_hour; DROP TABLE IF EXISTS job_run; DROP TABLE IF EXISTS place"
+            )
+        )
+        conn.execute(
+            text(
+                "CREATE TABLE place (id text primary key, name text, kind text, lat float8, lon float8)"
+            )
+        )
         conn.execute(text("INSERT INTO place VALUES ('home', 'Home', 'home', 51.38, -0.24)"))
-        conn.execute(text("CREATE TABLE job_run (id bigserial primary key, job text, started_at timestamptz default now(), "
-                          "finished_at timestamptz, status text default 'running', result jsonb, error text)"))
+        conn.execute(
+            text(
+                "CREATE TABLE job_run (id bigserial primary key, job text, started_at timestamptz default now(), "
+                "finished_at timestamptz, status text default 'running', result jsonb, error text)"
+            )
+        )
         with Operations.context(MigrationContext.configure(conn)):
             mig.upgrade()
     yield URL  # type: ignore[misc]
     with sync.begin() as conn:
-        conn.execute(text("DROP TABLE IF EXISTS weather_hour; DROP TABLE IF EXISTS job_run; DROP TABLE IF EXISTS place"))
+        conn.execute(
+            text(
+                "DROP TABLE IF EXISTS weather_hour; DROP TABLE IF EXISTS job_run; DROP TABLE IF EXISTS place"
+            )
+        )
     sync.dispose()
 
 
 @pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
-def test_the_job_keeps_the_forecast_and_fills_in_the_past(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_job_keeps_the_forecast_and_fills_in_the_past(
+    db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import NullPool
 
@@ -84,7 +104,9 @@ def test_the_job_keeps_the_forecast_and_fills_in_the_past(db: str, monkeypatch: 
         return httpx.Response(200, json=_body(now - timedelta(hours=48), [7.0] * (48 + 24 * 7)))
 
     real = httpx.AsyncClient
-    monkeypatch.setattr(api.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handle), **kw))
+    monkeypatch.setattr(
+        api.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handle), **kw)
+    )
 
     async def no_ha(_e: Any, _p: str) -> None:
         return None
@@ -95,7 +117,13 @@ def test_the_job_keeps_the_forecast_and_fills_in_the_past(db: str, monkeypatch: 
         engine = create_async_engine(db, poolclass=NullPool)
         out = await api.weather_sync({"engine": engine})
         async with engine.connect() as c:
-            n = dict((await c.execute(text("SELECT source, count(*) FROM weather_hour GROUP BY source"))).all())
+            n = dict(
+                (
+                    await c.execute(
+                        text("SELECT source, count(*) FROM weather_hour GROUP BY source")
+                    )
+                ).all()
+            )
         await engine.dispose()
         return out, n
 
@@ -113,7 +141,12 @@ def test_open_meteo_busy_for_a_moment_is_asked_again(monkeypatch) -> None:  # ty
     from app.modules.weather import meteo
 
     monkeypatch.setattr(meteo, "RETRY_AFTER_S", (0, 0))
-    answers = [httpx.Response(503), httpx.Response(200, json={"hourly": {"time": ["2026-11-15T08:00"], "temperature_2m": [7.5]}})]
+    answers = [
+        httpx.Response(503),
+        httpx.Response(
+            200, json={"hourly": {"time": ["2026-11-15T08:00"], "temperature_2m": [7.5]}}
+        ),
+    ]
     seen = []
 
     def handler(req: httpx.Request) -> httpx.Response:

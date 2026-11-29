@@ -14,7 +14,9 @@ GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
 
 
 def sh(*cmd: str, cwd: Path, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(list(cmd), cwd=cwd, env=env, capture_output=True, text=True, check=False, timeout=60)
+    return subprocess.run(
+        list(cmd), cwd=cwd, env=env, capture_output=True, text=True, check=False, timeout=60
+    )
 
 
 def commit(repo: Path, name: str, text: str, tag: str | None = None) -> str:
@@ -35,7 +37,9 @@ def world(tmp_path: Path) -> dict[str, object]:
     (work / "scripts").mkdir()
     for f in ("lib-git.sh", "git-setup.sh", "sync.sh"):
         shutil.copy(ROOT / "scripts" / f, work / "scripts" / f)
-    (work / "scripts" / "deploy.sh").write_text("#!/usr/bin/env bash\necho deployed-$(cat VERSION) > ../deployed.txt\n")
+    (work / "scripts" / "deploy.sh").write_text(
+        "#!/usr/bin/env bash\necho deployed-$(cat VERSION) > ../deployed.txt\n"
+    )
     c1 = commit(work, "VERSION", "0.5.0", "v0.5.0")
     c2 = commit(work, "VERSION", "0.6.0", "v0.6.0")
     c3 = commit(work, "VERSION", "0.7.0-dev")
@@ -58,12 +62,16 @@ def head(proj: Path) -> str:
     return sh("git", "rev-parse", "HEAD", cwd=proj).stdout.strip()
 
 
-def test_setup_turns_the_folder_into_a_checkout_and_keeps_local_files(world: dict[str, object]) -> None:
+def test_setup_turns_the_folder_into_a_checkout_and_keeps_local_files(
+    world: dict[str, object],
+) -> None:
     proj, env, (_, _, c3) = world["proj"], world["env"], world["commits"]  # type: ignore[misc]
     r = sh("bash", "scripts/git-setup.sh", cwd=proj, env=env)  # type: ignore[arg-type]
     assert r.returncode == 0, r.stdout + r.stderr
     assert head(proj) == c3 and (proj / "VERSION").read_text() == "0.7.0-dev"
-    assert (proj / ".env").read_text() == "WA_API_PORT=8010\n" and (proj / "stray.txt").read_text() == "mine"
+    assert (proj / ".env").read_text() == "WA_API_PORT=8010\n" and (
+        proj / "stray.txt"
+    ).read_text() == "mine"
     assert list((world["tmp"] / "data").glob("project-before-git-*.tar.gz"))  # type: ignore[operator]
     # run again: harmless
     assert sh("bash", "scripts/git-setup.sh", cwd=proj, env=env).returncode == 0  # type: ignore[arg-type]
@@ -99,7 +107,9 @@ def test_sync_refuses_an_unknown_release_and_changes_nothing(world: dict[str, ob
     assert r.returncode == 1 and "No such release" in r.stdout and head(proj) == c3
 
 
-def test_sync_discards_edits_to_tracked_files_but_not_untracked_ones(world: dict[str, object]) -> None:
+def test_sync_discards_edits_to_tracked_files_but_not_untracked_ones(
+    world: dict[str, object],
+) -> None:
     proj, env = world["proj"], world["env"]
     sh("bash", "scripts/git-setup.sh", cwd=proj, env=env)  # type: ignore[arg-type]
     (proj / "VERSION").write_text("edited on the server")  # type: ignore[operator]
@@ -128,13 +138,17 @@ def test_the_token_never_appears_in_arguments_or_config(world: dict[str, object]
     assert "SECRETSECRET" not in (proj / ".git" / "config").read_text()  # type: ignore[operator]
 
 
-def test_with_a_pinned_release_image_sync_takes_the_newest_release_not_main(world: dict[str, object]) -> None:
+def test_with_a_pinned_release_image_sync_takes_the_newest_release_not_main(
+    world: dict[str, object],
+) -> None:
     proj, env, (_, c2, c3) = world["proj"], world["env"], world["commits"]  # type: ignore[misc]
     sh("bash", "scripts/git-setup.sh", cwd=proj, env=env)  # type: ignore[arg-type]
     with (proj / ".env").open("a") as f:  # type: ignore[operator]
         f.write("WA_IMAGE=ghcr.io/o/wa@sha256:" + "a" * 64 + "\n")
     r = sh("bash", "scripts/sync.sh", cwd=proj, env=env)  # type: ignore[arg-type]
     assert r.returncode == 0, r.stdout + r.stderr
-    assert head(proj) == c2 and "newest release, v0.6.0" in r.stdout  # so the files match a release image
+    assert (
+        head(proj) == c2 and "newest release, v0.6.0" in r.stdout
+    )  # so the files match a release image
     r = sh("bash", "scripts/sync.sh", "--main", cwd=proj, env=env)  # type: ignore[arg-type]
     assert r.returncode == 0 and head(proj) == c3

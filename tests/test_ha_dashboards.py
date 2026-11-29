@@ -29,15 +29,27 @@ def _jinja() -> Any:
 
 
 def test_the_static_dashboards_are_here() -> None:
-    assert {p.stem for p in DASHBOARDS} == {"pollen", "fuel", "roads", "events", "manage", "home-charging"}
+    assert {p.stem for p in DASHBOARDS} == {
+        "pollen",
+        "fuel",
+        "roads",
+        "events",
+        "manage",
+        "home-charging",
+    }
 
 
 def _cards(view: dict) -> list[dict]:
     """A view's cards: masonry views list them, sections views keep them in each section."""
-    return list(view.get("cards") or []) + [c for sec in view.get("sections") or [] for c in sec.get("cards") or []]
+    return list(view.get("cards") or []) + [
+        c for sec in view.get("sections") or [] for c in sec.get("cards") or []
+    ]
 
 
-FOOTER_TYPES = {"buttons", "graph"}  # all Home Assistant accepts; anything else is a Configuration error
+FOOTER_TYPES = {
+    "buttons",
+    "graph",
+}  # all Home Assistant accepts; anything else is a Configuration error
 
 
 @pytest.mark.parametrize("path", DASHBOARDS, ids=lambda p: p.stem)
@@ -46,16 +58,29 @@ def test_card_footers_are_a_type_home_assistant_knows(path: Path) -> None:
     doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     for view in doc["views"]:
         for card in _cards(view):
-            for c in [card, *(card.get("cards") or []), *( [card["card"]] if card.get("card") else [])]:
+            for c in [
+                card,
+                *(card.get("cards") or []),
+                *([card["card"]] if card.get("card") else []),
+            ]:
                 foot = c.get("footer") if isinstance(c, dict) else None
                 if foot:
-                    assert foot.get("type") in FOOTER_TYPES, f"{c.get('title')}: footer {foot.get('type')!r}"
+                    assert foot.get("type") in FOOTER_TYPES, (
+                        f"{c.get('title')}: footer {foot.get('type')!r}"
+                    )
 
 
 @pytest.mark.parametrize("path", DASHBOARDS, ids=lambda p: p.stem)
 def test_dashboard_is_valid(path: Path) -> None:
     env = _jinja().Environment()
-    for name in ("as_local", "from_json", "to_json", "as_datetime", "as_timestamp", "timestamp_custom"):  # Home Assistant's
+    for name in (
+        "as_local",
+        "from_json",
+        "to_json",
+        "as_datetime",
+        "as_timestamp",
+        "timestamp_custom",
+    ):  # Home Assistant's
         env.filters.setdefault(name, lambda v, *a: v)
     doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert doc["title"] and doc["views"]
@@ -97,9 +122,14 @@ class _States:
     def __init__(self, entities: dict[str, tuple[str, dict[str, Any]]]) -> None:
         # "_heard" in the attributes sets last_reported (when Home Assistant last got a report); else 2 minutes ago
         self.e = {
-            k: types.SimpleNamespace(entity_id=k, state=v[0], name=v[1].get("friendly_name", k),
-                                     attributes=_Attrs({a: b for a, b in v[1].items() if a != "_heard"}),
-                                     last_reported=v[1].get("_heard", NOW - timedelta(minutes=2)), last_updated=None)
+            k: types.SimpleNamespace(
+                entity_id=k,
+                state=v[0],
+                name=v[1].get("friendly_name", k),
+                attributes=_Attrs({a: b for a, b in v[1].items() if a != "_heard"}),
+                last_reported=v[1].get("_heard", NOW - timedelta(minutes=2)),
+                last_updated=None,
+            )
             for k, v in entities.items()
         }
 
@@ -136,7 +166,10 @@ class _States:
 
 def _km(a: float, b: float, c: float, d: float) -> float:
     p = math.pi / 180
-    h = math.sin((c - a) * p / 2) ** 2 + math.cos(a * p) * math.cos(c * p) * math.sin((d - b) * p / 2) ** 2
+    h = (
+        math.sin((c - a) * p / 2) ** 2
+        + math.cos(a * p) * math.cos(c * p) * math.sin((d - b) * p / 2) ** 2
+    )
     return 12742 * math.asin(math.sqrt(h))
 
 
@@ -144,8 +177,15 @@ def _env(ents: dict[str, tuple[str, dict[str, Any]]], **ctx: Any) -> Any:
     jinja2 = _jinja()
     st = _States(ents)
     env = jinja2.Environment()
-    env.globals.update(states=st, state_attr=st.attr, distance=_km, now=lambda: NOW,
-                       is_state=lambda e, v: st(e) == v, as_datetime=__import__("datetime").datetime.fromisoformat, **ctx)
+    env.globals.update(
+        states=st,
+        state_attr=st.attr,
+        distance=_km,
+        now=lambda: NOW,
+        is_state=lambda e, v: st(e) == v,
+        as_datetime=__import__("datetime").datetime.fromisoformat,
+        **ctx,
+    )
     env.tests["search"] = lambda v, p: re.search(p, v) is not None
     env.tests["in"] = lambda v, c: v in c
     return env
@@ -158,13 +198,29 @@ FAR = {"latitude": 52.5, "longitude": -1.9, "gps_accuracy": 20}
 
 
 def _card(name: str, index: int = 0) -> str:
-    doc = yaml.safe_load((ROOT / "homeassistant" / "dashboards" / f"{name}.yaml").read_text(encoding="utf-8"))
+    doc = yaml.safe_load(
+        (ROOT / "homeassistant" / "dashboards" / f"{name}.yaml").read_text(encoding="utf-8")
+    )
     return doc["views"][0]["cards"][index]["content"]  # type: ignore[no-any-return]
 
 
 def test_fuel_card_shows_each_viewer_prices_where_that_viewer_is() -> None:
-    near_home = {"name": "Home Shell", "brand": "Shell", "postcode": "H1", "lat": 51.51, "lon": -0.12, "pence": 130.0}
-    near_alex = {"name": "Away BP", "brand": "BP", "postcode": "A1", "lat": 52.5, "lon": -1.9, "pence": 128.0}
+    near_home = {
+        "name": "Home Shell",
+        "brand": "Shell",
+        "postcode": "H1",
+        "lat": 51.51,
+        "lon": -0.12,
+        "pence": 130.0,
+    }
+    near_alex = {
+        "name": "Away BP",
+        "brand": "BP",
+        "postcode": "A1",
+        "lat": 52.5,
+        "lon": -1.9,
+        "pence": 128.0,
+    }
     ents = {
         "zone.home": ("zoning", {"latitude": 51.5, "longitude": -0.12, "friendly_name": "Home"}),
         "person.alex": ("Birmingham", {**FAR, "friendly_name": "Alex"}),
@@ -173,13 +229,22 @@ def test_fuel_card_shows_each_viewer_prices_where_that_viewer_is() -> None:
     }
     out = lambda who: _env(ents, user=who).from_string(_card("fuel", 2)).render()
     alex, sam = out("Alex"), out("Sam")
-    assert "Away BP" in alex and "Home Shell" not in alex and "your location" in alex  # 100 miles away
+    assert (
+        "Away BP" in alex and "Home Shell" not in alex and "your location" in alex
+    )  # 100 miles away
     assert "Home Shell" in sam and "Away BP" not in sam and "Home" in sam
     assert "petrol" in sam and "diesel" not in sam
 
 
 def test_fuel_card_follows_the_fuel_dropdown() -> None:
-    stn = {"name": "Diesel Stop", "brand": "X", "postcode": "D1", "lat": 51.51, "lon": -0.12, "pence": 140.0}
+    stn = {
+        "name": "Diesel Stop",
+        "brand": "X",
+        "postcode": "D1",
+        "lat": 51.51,
+        "lon": -0.12,
+        "pence": 140.0,
+    }
     ents = {
         "zone.home": ("zoning", {"latitude": 51.5, "longitude": -0.12, "friendly_name": "Home"}),
         "sensor.wa_fuel_tile_b7_standard_1_m1": ("1", {"stations": [stn]}),
@@ -198,17 +263,26 @@ def test_fuel_package_offers_petrol_and_diesel() -> None:
 
 def test_events_package_asks_for_the_home_zone_and_keeps_the_token_secret() -> None:
     env = _jinja().Environment()
-    doc = yaml.load((PACKAGES / "world_assistant_events.yaml").read_text(encoding="utf-8"), Loader=_HaLoader)
+    doc = yaml.load(
+        (PACKAGES / "world_assistant_events.yaml").read_text(encoding="utf-8"), Loader=_HaLoader
+    )
     (r,) = doc["rest"]
     assert r["resource"] == "<secret>" and r["headers"]["Authorization"] == "<secret>"
     assert "zone.home" in r["params"]["lat"] and "zone.home" in r["params"]["lon"]
     for v in r["params"].values():
         env.from_string(v)
-    assert {s["unique_id"] for s in r["sensor"]} == {"wa_events_home_upcoming", "wa_events_home_next"}
+    assert {s["unique_id"] for s in r["sensor"]} == {
+        "wa_events_home_upcoming",
+        "wa_events_home_next",
+    }
 
 
 def test_events_card_lists_the_events_near_home() -> None:
-    ev = {"events": [{"name": "Home Gig", "date": "2026-10-25", "distance_km": 1.0}], "days": 7, "radius_km": 8}
+    ev = {
+        "events": [{"name": "Home Gig", "date": "2026-10-25", "distance_km": 1.0}],
+        "days": 7,
+        "radius_km": 8,
+    }
     ents = {"zone.home": ("zoning", {"latitude": 51.5, "longitude": -0.12, "friendly_name": "Home"}),
             "sensor.wa_events_home_upcoming": ("1", ev)}  # fmt: skip
     out = _env(ents, user="Anyone").from_string(_card("events")).render()
@@ -223,7 +297,9 @@ def test_event_names_link_to_their_page_when_there_is_one() -> None:
             "sensor.wa_events_place_work": ("1", {"friendly_name": "Events near Work", "place": "Work", "events": evs[:1] + [{**evs[1], "url": "https://x.test/2"}]})}  # fmt: skip
     for card in (0, 1):
         out = _env(ents, user="Anyone").from_string(_card("events", card)).render()
-        assert "[**Linked (live)**](https://example.com/e/1)" in out  # brackets in a name cannot break the link
+        assert (
+            "[**Linked (live)**](https://example.com/e/1)" in out
+        )  # brackets in a name cannot break the link
         assert "**Plain Gig**" in out or "[**Plain Gig**](https://x.test/2)" in out
 
 
@@ -241,15 +317,27 @@ POLLEN_ENTS = {
     "zone.home": ("zoning", {"latitude": 51.5, "longitude": -0.12, "friendly_name": "Home"}),
     "person.alex": ("Birmingham", {**FAR, "friendly_name": "Alex"}),
     "person.sam": ("home", {"friendly_name": "Sam", "latitude": 51.5, "longitude": -0.12}),
-    "sensor.wa_pollen_tile_25_m1": ("1", {"points": [_point(51.5, -0.5, 3.0, "low", 1)]}),  # near home
-    "sensor.wa_pollen_tile_26_m1": ("1", {"points": [_point(52.5, -1.5, 8.0, "very high", 4)]}),  # near Alex
+    "sensor.wa_pollen_tile_25_m1": (
+        "1",
+        {"points": [_point(51.5, -0.5, 3.0, "low", 1)]},
+    ),  # near home
+    "sensor.wa_pollen_tile_26_m1": (
+        "1",
+        {"points": [_point(52.5, -1.5, 8.0, "very high", 4)]},
+    ),  # near Alex
 }
 
 
 def test_home_pollen_sensors_read_the_nearest_point_to_the_home_zone() -> None:
     doc = yaml.load(POLLEN_PACKAGE.read_text(encoding="utf-8"), Loader=_HaLoader)
     sensors = {t["unique_id"]: t for t in doc["template"][0]["sensor"]}
-    assert set(sensors) == {"wa_pollen_home_allergy_risk", *(f"wa_pollen_home_{n}" for n in ("alder", "birch", "grasses", "mugwort", "olive", "ragweed"))}
+    assert set(sensors) == {
+        "wa_pollen_home_allergy_risk",
+        *(
+            f"wa_pollen_home_{n}"
+            for n in ("alder", "birch", "grasses", "mugwort", "olive", "ragweed")
+        ),
+    }
     env = _env(POLLEN_ENTS)
 
     def run(uid: str) -> str:
@@ -257,14 +345,33 @@ def test_home_pollen_sensors_read_the_nearest_point_to_the_home_zone() -> None:
 
     assert run("wa_pollen_home_allergy_risk") == "3.0"  # the point near home, not the one near Alex
     assert run("wa_pollen_home_birch") == "1" and run("wa_pollen_home_grasses") == "0"
-    assert run("wa_pollen_home_alder") == "None"  # not in the forecast: no value (Home Assistant shows unknown), not the text "unknown"
-    far = _env({"zone.home": POLLEN_ENTS["zone.home"], "sensor.wa_pollen_tile_x": ("1", {"points": [_point(57.0, -4.0, 9, "high", 3)]})})
-    assert far.from_string(sensors["wa_pollen_home_allergy_risk"]["state"]).render().strip() == "None"  # too far to trust
+    assert (
+        run("wa_pollen_home_alder") == "None"
+    )  # not in the forecast: no value (Home Assistant shows unknown), not the text "unknown"
+    far = _env(
+        {
+            "zone.home": POLLEN_ENTS["zone.home"],
+            "sensor.wa_pollen_tile_x": ("1", {"points": [_point(57.0, -4.0, 9, "high", 3)]}),
+        }
+    )
+    assert (
+        far.from_string(sensors["wa_pollen_home_allergy_risk"]["state"]).render().strip() == "None"
+    )  # too far to trust
     # the dashboard graphs only sensors this package defines
-    dash = yaml.safe_load((ROOT / "homeassistant" / "dashboards" / "pollen.yaml").read_text(encoding="utf-8"))
-    graphed = {e["entity"] for c in dash["views"][0]["cards"] if c["type"] == "history-graph" for e in c["entities"]}
+    dash = yaml.safe_load(
+        (ROOT / "homeassistant" / "dashboards" / "pollen.yaml").read_text(encoding="utf-8")
+    )
+    graphed = {
+        e["entity"]
+        for c in dash["views"][0]["cards"]
+        if c["type"] == "history-graph"
+        for e in c["entities"]
+    }
     assert graphed and {g.removeprefix("sensor.") for g in graphed} <= set(sensors)
-    assert any(c["type"] == "picture-entity" and c["entity"] == "image.wa_pollen_map" for c in dash["views"][0]["cards"])
+    assert any(
+        c["type"] == "picture-entity" and c["entity"] == "image.wa_pollen_map"
+        for c in dash["views"][0]["cards"]
+    )
 
 
 def test_pollen_card_shows_each_viewer_the_forecast_nearest_them() -> None:
@@ -295,7 +402,10 @@ def test_events_card_lists_whatever_places_exist() -> None:
     ents = {
         "sensor.wa_events_place_mum_s_house": place("Mum's house", "Mum Gig"),
         "sensor.wa_events_place_work": place("Work", "Work Play"),
-        "sensor.wa_events_locations": ("2", {"max": 8, "ttl_days": 30, "provider_calls_per_day": 32}),
+        "sensor.wa_events_locations": (
+            "2",
+            {"max": 8, "ttl_days": 30, "provider_calls_per_day": 32},
+        ),
     }
     out = _env(ents, user="Anyone").from_string(_card("events", 1)).render()
     assert "Mum's house" in out and "Mum Gig" in out and "Work Play" in out
@@ -308,9 +418,13 @@ def test_events_package_commands_render_valid_json() -> None:
     import json
 
     env = _jinja().Environment()
-    doc = yaml.load((PACKAGES / "world_assistant_events.yaml").read_text(encoding="utf-8"), Loader=_HaLoader)
+    doc = yaml.load(
+        (PACKAGES / "world_assistant_events.yaml").read_text(encoding="utf-8"), Loader=_HaLoader
+    )
     add = doc["rest_command"]["wa_add_location"]
-    body = json.loads(env.from_string(add["payload"]).render(name='Mum\'s "house"', lat=52.4, lon=-1.9))
+    body = json.loads(
+        env.from_string(add["payload"]).render(name='Mum\'s "house"', lat=52.4, lon=-1.9)
+    )
     assert body == {"name": 'Mum\'s "house"', "lat": 52.4, "lon": -1.9}
     body = json.loads(env.from_string(add["payload"]).render(name="x", lat=1, lon=2, radius_km=12))
     assert body["radius_km"] == 12
@@ -321,7 +435,9 @@ def test_events_package_commands_render_valid_json() -> None:
 
 def _script_vars(name: str, ents: dict[str, tuple[str, dict[str, Any]]]) -> dict[str, Any]:
     """Render a manage-package script's `variables` step in order, as Home Assistant would."""
-    doc = yaml.load((PACKAGES / "world_assistant_manage.yaml").read_text(encoding="utf-8"), Loader=_HaLoader)
+    doc = yaml.load(
+        (PACKAGES / "world_assistant_manage.yaml").read_text(encoding="utf-8"), Loader=_HaLoader
+    )
     step = next(x for x in doc["script"][name]["sequence"] if "variables" in x)
     env = _env(ents)
     out: dict[str, Any] = {}
@@ -339,7 +455,11 @@ ZONES = {
 def test_manage_scripts_read_a_zone_or_a_position() -> None:
     ents = {**ZONES, "input_text.wa_place": ("zone.work", {}), "input_text.wa_place_name": ("", {})}
     v = _script_vars("wa_add_location", ents)
-    assert (float(v["lat"]), float(v["lon"]), v["place_name"]) == (51.5, -0.12, "Work")  # name comes from the zone
+    assert (float(v["lat"]), float(v["lon"]), v["place_name"]) == (
+        51.5,
+        -0.12,
+        "Work",
+    )  # name comes from the zone
     ents["input_text.wa_place"] = ("52.48, -1.9", {})
     ents["input_text.wa_place_name"] = ("Mum's house", {})
     v = _script_vars("wa_add_location", ents)
@@ -350,7 +470,11 @@ def test_manage_scripts_read_a_zone_or_a_position() -> None:
 
 
 def test_manage_route_script_reads_both_ends() -> None:
-    ents = {**ZONES, "input_text.wa_route_from": ("zone.work", {}), "input_text.wa_route_to": ("51.37, -0.25", {})}
+    ents = {
+        **ZONES,
+        "input_text.wa_route_from": ("zone.work", {}),
+        "input_text.wa_route_to": ("51.37, -0.25", {}),
+    }
     v = _script_vars("wa_add_route", ents)
     assert (float(v["from_lat"]), float(v["to_lat"]), float(v["to_lon"])) == (51.5, 51.37, -0.25)
     assert v["from_name"] == "Work" and v["to_name"] == "51.37, -0.25"
@@ -363,25 +487,47 @@ def test_manage_rest_commands_send_valid_json_even_for_awkward_names() -> None:
 
     env = _jinja().Environment()
     env.policies["json.dumps_function"] = json.dumps
-    doc = yaml.load((PACKAGES / "world_assistant_manage.yaml").read_text(encoding="utf-8"), Loader=_HaLoader)
+    doc = yaml.load(
+        (PACKAGES / "world_assistant_manage.yaml").read_text(encoding="utf-8"), Loader=_HaLoader
+    )
     cmd = doc["rest_command"]["wa_add_route"]
     assert cmd["url"] == "<secret>" and cmd["headers"]["Authorization"] == "<secret>"
     body = json.loads(env.from_string(cmd["payload"]).render(
         from_name='Mum\'s "house"', from_lat=51.5, from_lon=-0.1, to_name="Work", to_lat=51.4, to_lon=-0.2))  # fmt: skip
     assert body["from_name"] == 'Mum\'s "house"' and body["to_lat"] == 51.4
-    gone = json.loads(env.from_string(doc["rest_command"]["wa_remove_route"]["payload"]).render(from_name="A", to_name="B"))
+    gone = json.loads(
+        env.from_string(doc["rest_command"]["wa_remove_route"]["payload"]).render(
+            from_name="A", to_name="B"
+        )
+    )
     assert gone == {"from_name": "A", "to_name": "B"}
 
 
 def test_manage_dashboard_lists_what_is_set_up() -> None:
     ents = {
-        "sensor.wa_events_place_mum_s_house": ("3", {"friendly_name": "Mum's house", "place": "Mum's house"}),
-        "sensor.wa_roads_corridor_trip_ha_home_to_work": ("1", {"friendly_name": "Home to Work: active works"}),
+        "sensor.wa_events_place_mum_s_house": (
+            "3",
+            {"friendly_name": "Mum's house", "place": "Mum's house"},
+        ),
+        "sensor.wa_roads_corridor_trip_ha_home_to_work": (
+            "1",
+            {"friendly_name": "Home to Work: active works"},
+        ),
         "sensor.wa_events_locations": ("1", {"max": 8}),
     }
-    card = next(c for c in yaml.safe_load((ROOT / "homeassistant" / "dashboards" / "manage.yaml").read_text(encoding="utf-8"))["views"][0]["cards"] if c["type"] == "markdown")
+    card = next(
+        c
+        for c in yaml.safe_load(
+            (ROOT / "homeassistant" / "dashboards" / "manage.yaml").read_text(encoding="utf-8")
+        )["views"][0]["cards"]
+        if c["type"] == "markdown"
+    )
     out = _env(ents, user="Anyone").from_string(card["content"]).render()
-    assert "Mum's house: 3 events" in out and "Home to Work: 1 active works" in out and "Watching 1 of 8 places" in out
+    assert (
+        "Mum's house: 3 events" in out
+        and "Home to Work: 1 active works" in out
+        and "Watching 1 of 8 places" in out
+    )
     empty = _env({}, user="Anyone").from_string(card["content"]).render()
     assert empty.count("- none") == 2
 
@@ -392,7 +538,9 @@ def test_home_charging_plan_table_renders() -> None:
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
-    doc = yaml.safe_load((ROOT / "homeassistant" / "dashboards" / "home-charging.yaml").read_text(encoding="utf-8"))
+    doc = yaml.safe_load(
+        (ROOT / "homeassistant" / "dashboards" / "home-charging.yaml").read_text(encoding="utf-8")
+    )
     cards = [c for v in doc["views"] for c in _cards(v) if c["type"] == "markdown"]
     env = _jinja().Environment()
     env.filters |= {"as_local": lambda d: d.astimezone(ZoneInfo("Europe/London")), "from_json": json.loads,
@@ -409,20 +557,34 @@ def test_home_charging_plan_table_renders() -> None:
           "sensor.wa_energy_free_electricity_next_start#upcoming": [
               {"start": "2026-10-25T13:00:00+00:00", "end": "2026-10-25T14:00:00+00:00", "joined": True},
               {"start": "2026-10-25T14:00:00+00:00", "end": "2026-10-25T15:00:00+00:00", "joined": False}]}  # fmt: skip
-    st |= {f"number.office_inverter_time_slot_{n}_capacity": f"{v}.0" for n, v in enumerate([10, 80, 10, 70, 10, 80], 1)}
-    st |= {f"text.office_inverter_time_slot_{n}_start": t for n, t in enumerate(starts, 1)} | {"text.office_inverter_time_slot_6_start": "23:00"}
+    st |= {
+        f"number.office_inverter_time_slot_{n}_capacity": f"{v}.0"
+        for n, v in enumerate([10, 80, 10, 70, 10, 80], 1)
+    }
+    st |= {f"text.office_inverter_time_slot_{n}_start": t for n, t in enumerate(starts, 1)} | {
+        "text.office_inverter_time_slot_6_start": "23:00"
+    }
     funcs = {"states": lambda e: str(st.get(e, "unknown")), "is_state": lambda e, v: st.get(e) == v,
              "state_attr": lambda e, a: st.get(f"{e}#{a}"), "as_datetime": datetime.fromisoformat}  # fmt: skip
-    free = env.from_string(next(c for c in cards if "upcoming" in c["content"])["content"]).render(**funcs)
-    plan = env.from_string(next(c for c in cards if "wa_charge_targets" in c["content"])["content"]).render(**funcs)
+    free = env.from_string(next(c for c in cards if "upcoming" in c["content"])["content"]).render(
+        **funcs
+    )
+    plan = env.from_string(
+        next(c for c in cards if "wa_charge_targets" in c["content"])["content"]
+    ).render(**funcs)
     assert "- Sun 13:00-14:00: ✅ joined" in free and "- Sun 14:00-15:00: not joined" in free
     assert "Charging free now**: slot 4 until 14:00, then put back to 70%." in free
     lines = [x for x in plan.splitlines() if x.startswith("|")]
-    assert len(lines) == 8 and lines[5] == "| 4 | 13:00 | on | 16:00-22:00 | 95% | **80%** ⚠️ | 70% |"
+    assert (
+        len(lines) == 8 and lines[5] == "| 4 | 13:00 | on | 16:00-22:00 | 95% | **80%** ⚠️ | 70% |"
+    )
     assert lines[0].startswith("| Slot | From | Grid charge | Covers | Needed |")
     assert lines[2] == "| 1 | 00:00 | off | discharge to the floor | 20% | **20%** | 10% |"
     assert lines[7] == "| 6 | 22:00 | on | x-y | 50% | **50%** | 80% (starts 23:00) |"
-    assert "Suggest raising the health max**: slot 4 (13:00) wants 95%" in plan and "**E-1R-COSY-22-12-08-C**" in plan
+    assert (
+        "Suggest raising the health max**: slot 4 (13:00) wants 95%" in plan
+        and "**E-1R-COSY-22-12-08-C**" in plan
+    )
     assert "Charging from the grid at 4.8 kW (12% an hour)" in plan
 
 
@@ -441,7 +603,9 @@ def test_files_name_package_sensors_by_the_id_home_assistant_gives_them() -> Non
     for f in files:
         if "packages" not in f.parts:
             continue
-        for block in (yaml.load(f.read_text(encoding="utf-8"), Loader=Loader) or {}).get("template") or []:
+        for block in (yaml.load(f.read_text(encoding="utf-8"), Loader=Loader) or {}).get(
+            "template"
+        ) or []:
             for domain, items in block.items():
                 for x in items if isinstance(items, list) else []:
                     slug = re.sub(r"[^a-z0-9]+", "_", str(x.get("name", "")).lower()).strip("_")
@@ -450,4 +614,6 @@ def test_files_name_package_sensors_by_the_id_home_assistant_gives_them() -> Non
     for f in files:
         text = f.read_text(encoding="utf-8")
         for bad, good in wrong.items():
-            assert not re.search(re.escape(bad) + r"(?![a-z0-9_])", text), f"{f.name} names {bad}; Home Assistant calls it {good}"
+            assert not re.search(re.escape(bad) + r"(?![a-z0-9_])", text), (
+                f"{f.name} names {bad}; Home Assistant calls it {good}"
+            )

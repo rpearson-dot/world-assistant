@@ -80,7 +80,9 @@ async def engine() -> AsyncIterator[AsyncEngine]:
 
 
 def _event(rid: str, status: str = "active", lat: float = 51.31) -> RoadEvent:
-    seg = Segment("M25", "clockwise", "M25 clockwise within J11", ((lat, -0.499), (lat + 0.001, -0.499)))
+    seg = Segment(
+        "M25", "clockwise", "M25 clockwise within J11", ((lat, -0.499), (lat + 0.001, -0.499))
+    )
     return RoadEvent("speed", rid, "s", status, None, None, None, "mandatory", 40, (seg,))
 
 
@@ -102,9 +104,14 @@ async def test_events_tagged_cleared_and_revived(engine: AsyncEngine) -> None:
     await upsert_corridor(engine, NEAR)
     await upsert_corridor(engine, FAR)
     t0 = datetime.now(UTC)
-    hit = await save_events(engine, [_event("a"), _event("b", lat=60.0)], [NEAR, FAR], "unplanned", t0)
+    hit = await save_events(
+        engine, [_event("a"), _event("b", lat=60.0)], [NEAR, FAR], "unplanned", t0
+    )
     assert hit == 1
-    assert await _count(engine, "SELECT count(*) FROM nh_event_corridor WHERE corridor_id = 'near'") == 1
+    assert (
+        await _count(engine, "SELECT count(*) FROM nh_event_corridor WHERE corridor_id = 'near'")
+        == 1
+    )
 
     # second poll only returns "a": "b" is cleared
     t1 = t0 + timedelta(minutes=5)
@@ -144,7 +151,9 @@ async def test_sign_history_only_on_change(engine: AsyncEngine) -> None:
     await save_signs(engine, [sign((), t0 + timedelta(minutes=14))], t0 + timedelta(minutes=15))
     assert await _count(engine, "SELECT count(*) FROM nh_sign_message") == 2
     # a real change after that is logged
-    await save_signs(engine, [sign(("CAUTION",), t0 + timedelta(minutes=19))], t0 + timedelta(minutes=20))
+    await save_signs(
+        engine, [sign(("CAUTION",), t0 + timedelta(minutes=19))], t0 + timedelta(minutes=20)
+    )
     assert await _count(engine, "SELECT count(*) FROM nh_sign_message") == 3
     assert await _count(engine, "SELECT count(*) FROM nh_sign") == 1
 
@@ -193,7 +202,9 @@ async def test_failed_fetch_does_not_clear(engine: AsyncEngine) -> None:
 
     await upsert_corridor(engine, NEAR)
     settings = Settings()
-    await poll_live_with(engine, _FakeClient({c.SPEED_MANAGED_AREAS: _speed_payload(), c.VMS: {}}), settings)  # type: ignore[arg-type]
+    await poll_live_with(
+        engine, _FakeClient({c.SPEED_MANAGED_AREAS: _speed_payload(), c.VMS: {}}), settings
+    )  # type: ignore[arg-type]
 
     class _Failing(_FakeClient):
         async def pages(self, path: str, params: dict[str, str], *, max_pages: int = 1):

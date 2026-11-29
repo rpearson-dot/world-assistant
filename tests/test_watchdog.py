@@ -15,7 +15,9 @@ NOW = datetime(2026, 11, 14, 12, 0, tzinfo=UTC)
 URL = os.environ.get("WA_TEST_DATABASE_URL")
 
 
-def _every(minutes: int, n: int, last_ago: timedelta, status: str = "ok") -> list[tuple[datetime, str, str | None]]:
+def _every(
+    minutes: int, n: int, last_ago: timedelta, status: str = "ok"
+) -> list[tuple[datetime, str, str | None]]:
     end = NOW - last_ago
     return [(end - timedelta(minutes=minutes * i), status, None) for i in range(n)][::-1]
 
@@ -25,7 +27,7 @@ def test_a_stopped_job_is_noticed_and_a_quiet_one_is_not() -> None:
             "ha_sync": _every(5, 30, timedelta(minutes=4)),          # fine
             "nightly": _every(1440, 10, timedelta(hours=20)),        # daily, last ran 20 h ago: fine
             "new_job": _every(5, 3, timedelta(hours=5)),             # too new to judge
-            "bikes_sync": _every(10, 30, timedelta(hours=3))}        # its module is off  # fmt: skip
+            "bikes_sync": _every(10, 30, timedelta(hours=3))}  # its module is off  # fmt: skip
     keys = {p["key"] for p in watchdog.job_problems(runs, NOW, {"bikes_sync"})}
     assert keys == {"stopped:fuel_poll"}
 
@@ -49,7 +51,12 @@ def test_backups_and_restore_checks() -> None:
     assert watchdog.backup_problems(None, None, NOW)[0]["key"] == "backup:none"
     assert watchdog.backup_problems(NOW - timedelta(days=3), None, NOW)[0]["key"] == "backup:old"
     assert watchdog.backup_problems(NOW - timedelta(hours=5), {"ok": True}, NOW) == []
-    assert watchdog.backup_problems(NOW - timedelta(hours=5), {"ok": False, "error": "x"}, NOW)[0]["key"] == "restore:failed"
+    assert (
+        watchdog.backup_problems(NOW - timedelta(hours=5), {"ok": False, "error": "x"}, NOW)[0][
+            "key"
+        ]
+        == "restore:failed"
+    )
 
 
 @pytest.mark.skipif(not URL, reason="needs WA_TEST_DATABASE_URL")
@@ -68,7 +75,9 @@ def test_the_restore_check_restores_into_a_scratch_schema(tmp_path: Path) -> Non
         out = watchdog.restore_check_sync(ci, tmp_path)
         assert out["ok"] and out["tables"] == 2 and out["rows"] == 5 and out["mismatches"] is None
         with psycopg.connect(ci) as c:  # the scratch schema is gone, the source untouched
-            assert c.execute("SELECT count(*) FROM pg_namespace WHERE nspname = 'wa_restore_check'").fetchone() == (0,)
+            assert c.execute(
+                "SELECT count(*) FROM pg_namespace WHERE nspname = 'wa_restore_check'"
+            ).fetchone() == (0,)
             assert c.execute("SELECT count(*) FROM rc_src.log").fetchone() == (3,)
         assert watchdog.restore_check_sync(ci, tmp_path / "none")["ok"] is False
     finally:

@@ -31,7 +31,10 @@ def test_the_car_moves_into_the_cheap_hours() -> None:
 def test_a_flat_tariff_has_nothing_to_move_into() -> None:
     flat = [20.0] * 48
     hrs = day(car=10.0)
-    assert reshift.simulate(hrs, flat, TZ, battery=False)["pence"] == reshift.simulate(hrs, flat, TZ, battery=False, shift_car=False)["pence"]
+    assert (
+        reshift.simulate(hrs, flat, TZ, battery=False)["pence"]
+        == reshift.simulate(hrs, flat, TZ, battery=False, shift_car=False)["pence"]
+    )
 
 
 def test_a_battery_cuts_the_bill_and_a_long_gap_limits_it() -> None:
@@ -43,13 +46,24 @@ def test_a_battery_cuts_the_bill_and_a_long_gap_limits_it() -> None:
     one = pat([1, 2, 3, 4, 5, 6, 7])  # one longer window
     none = reshift.simulate(hrs, three, TZ, opts, battery=False)["pence"]
     assert reshift.simulate(hrs, three, TZ, opts)["pence"] < none
-    assert reshift.simulate(hrs, one, TZ, opts)["pence"] < reshift.simulate(hrs, one, TZ, opts, battery=False)["pence"]
+    assert (
+        reshift.simulate(hrs, one, TZ, opts)["pence"]
+        < reshift.simulate(hrs, one, TZ, opts, battery=False)["pence"]
+    )
 
 
 def test_verdict_says_why_and_includes_the_exit_fee() -> None:
     hrs = day(car=10.0)
     now = {"name": "now", "pattern": pat([4, 5, 6, 13, 14, 15, 22, 23]), "standing_p": 50}
-    new = {"name": "new", "pattern": pat([1, 2, 3, 4, 5, 6, 7], lo=7.0), "standing_p": 50, "exit_fee_p": 0}
+    new = {
+        "name": "new",
+        "pattern": pat([1, 2, 3, 4, 5, 6, 7], lo=7.0),
+        "standing_p": 50,
+        "exit_fee_p": 0,
+    }
     v = reshift.verdict(hrs, now, new, TZ, {"capacity_kwh": 10.0})
-    assert set(v["saving"]) == {"as_used", "car_and_water", "with_battery", "battery_only"} and v["why"]
+    assert (
+        set(v["saving"]) == {"as_used", "car_and_water", "with_battery", "battery_only"}
+        and v["why"]
+    )
     assert v["days"] == 1

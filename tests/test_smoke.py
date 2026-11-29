@@ -42,8 +42,12 @@ def toy(*, broken_route: bool = False, bad_page: bool = False, open_api: bool = 
         return {"ok": True}
 
     for p in off:  # as the module gate answers a page of a module switched off at /modules
-        app.get(p, response_class=HTMLResponse)(lambda p=p: HTMLResponse(
-            f"<!doctype html><title>Off</title><body><h1>{p} is switched off</h1></body>", status_code=404))
+        app.get(p, response_class=HTMLResponse)(
+            lambda p=p: HTMLResponse(
+                f"<!doctype html><title>Off</title><body><h1>{p} is switched off</h1></body>",
+                status_code=404,
+            )
+        )
     for p in [x for x in smoke.PAGES if x not in off]:
         body = PAGE.replace("<nav>", "/*BASE_CSS*/<nav>") if (bad_page and p == "/fuel") else PAGE
         app.get(p, response_class=HTMLResponse)(lambda body=body: body)
@@ -56,22 +60,26 @@ def toy(*, broken_route: bool = False, bad_page: bool = False, open_api: bool = 
         app.get(f"/v1/thing{i}", dependencies=[Depends(auth)])(lambda i=i: {"i": i})
 
     if broken_route:
+
         @app.get("/v1/boom", dependencies=[Depends(auth)])
         def boom() -> dict:
             raise RuntimeError("bug")
 
     if json_503:
+
         @app.get("/v1/needs-key", dependencies=[Depends(auth)])
         def needs_key() -> dict:
             raise HTTPException(503, "key not set")
 
     if slow:
+
         @app.get("/v1/crime", dependencies=[Depends(auth)])
         def crime() -> dict:
             time.sleep(1.5)
             return {}
 
     if plain_503:
+
         @app.get("/v1/down", dependencies=[Depends(auth)])
         def down() -> JSONResponse:
             return JSONResponse({"error": "no detail field"}, status_code=503)
@@ -179,8 +187,9 @@ def test_an_unreachable_server_fails_cleanly() -> None:
     assert any(line.startswith("FAIL") for line in lines)
 
 
-
-def test_the_local_check_is_skipped_when_local_access_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_local_check_is_skipped_when_local_access_is_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("WA_LOCAL_NO_TOKEN", "false")
     code, text = go(toy())
     assert code == 0 and "local network needs no token" not in text

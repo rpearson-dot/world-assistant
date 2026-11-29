@@ -65,10 +65,15 @@ def test_records_in_the_window_on_school_days_and_every_day_while_testing() -> N
     saturday = datetime(2026, 11, 14, 7, 30, tzinfo=LON)
     assert recording(saturday, st, CAL, False) == (False, "weekend")
     assert recording(saturday, {**st, "every_day": True}, CAL, False) == (True, "every day (test)")
-    assert not recording(datetime(2026, 11, 14, 12, 0, tzinfo=LON), {**st, "every_day": True}, CAL, False)[0]
+    assert not recording(
+        datetime(2026, 11, 14, 12, 0, tzinfo=LON), {**st, "every_day": True}, CAL, False
+    )[0]
     # record now: any time, until it runs out
     noon = datetime(2026, 11, 14, 12, 0, tzinfo=LON)
-    assert recording(noon, st, CAL, False, until=noon.timestamp() + 60) == (True, "recording now, as asked")
+    assert recording(noon, st, CAL, False, until=noon.timestamp() + 60) == (
+        True,
+        "recording now, as asked",
+    )
     assert not recording(noon, st, CAL, False, until=noon.timestamp() - 1)[0]
 
 
@@ -102,7 +107,10 @@ def test_predictions_are_recorded_when_new_moved_or_gone() -> None:
     second = parse.arrivals([_arr("LJ1", "A", "2026-11-16T07:15:10Z"), _arr("LJ2", "A", "2026-11-16T07:27:00Z"),
                              _arr("LJ3", "B", "2026-11-16T07:40:00Z")])  # fmt: skip
     rows, state = parse.changes(state, second)
-    assert {(r["vehicle"], r["change"], r["moved_s"]) for r in rows} == {("LJ2", "moved", 120), ("LJ3", "new", None)}
+    assert {(r["vehicle"], r["change"], r["moved_s"]) for r in rows} == {
+        ("LJ2", "moved", 120),
+        ("LJ3", "new", None),
+    }
     # LJ1 is no longer predicted at A: gone, with the time it was last expected
     rows, _ = parse.changes(state, [r for r in second if r["vehicle"] != "LJ1"])
     assert [(r["vehicle"], r["change"]) for r in rows] == [("LJ1", "gone")]
@@ -138,9 +146,18 @@ def test_bods_positions_keep_every_field() -> None:
     rows = parse.positions(SIRI, "213")
     assert [r["vehicle"] for r in rows] == ["LJ16EZX", "OTHER"]
     b = rows[0]
-    assert (b["lat"], b["lon"], b["bearing"], b["journey_ref"], b["block_ref"]) == (51.3901, -0.2601, 120.0, "1234", "77")
+    assert (b["lat"], b["lon"], b["bearing"], b["journey_ref"], b["block_ref"]) == (
+        51.3901,
+        -0.2601,
+        120.0,
+        "1234",
+        "77",
+    )
     assert b["origin_aimed_departure"] == datetime(2026, 11, 16, 6, 55, tzinfo=UTC)
-    assert b["fields"]["Extensions.VehicleJourney.DriverRef"] == "5" and b["fields"]["ItemIdentifier"] == "x1"
+    assert (
+        b["fields"]["Extensions.VehicleJourney.DriverRef"] == "5"
+        and b["fields"]["ItemIdentifier"] == "x1"
+    )
     assert rows[1]["lat"] is None
 
 
@@ -187,7 +204,9 @@ def test_the_timetable_is_the_days_schedule_at_every_stop() -> None:
 
 
 def test_status_takes_the_worst_and_keeps_every_disruption() -> None:
-    s = parse.status([{"lineStatuses": [{"statusSeverity": 10, "statusSeverityDescription": "Good Service"}]}])
+    s = parse.status(
+        [{"lineStatuses": [{"statusSeverity": 10, "statusSeverityDescription": "Good Service"}]}]
+    )
     assert s == {"severity": "Good Service", "reason": None, "disruptions": []}
     s = parse.status([{"lineStatuses": [{"statusSeverity": 6, "statusSeverityDescription": "Severe Delays", "reason": "Road works",
                                          "disruption": {"description": "Diverted"}}]}])  # fmt: skip
@@ -222,7 +241,11 @@ def db() -> Iterator[str]:
         for t in mig.TABLES:
             conn.execute(text(f"DROP TABLE IF EXISTS {t} CASCADE"))
         conn.execute(text("DROP TABLE IF EXISTS app_setting"))
-        conn.execute(text("CREATE TABLE app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"))
+        conn.execute(
+            text(
+                "CREATE TABLE app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"
+            )
+        )
         with Operations.context(MigrationContext.configure(conn)):
             mig.upgrade()
     yield URL  # type: ignore[misc]
@@ -241,21 +264,34 @@ def _upstream(fail_arrivals: bool) -> httpx.MockTransport:
             return httpx.Response(200, content=SIRI, headers={"content-type": "application/xml"})
         if p.endswith("/Arrivals"):
             if fail_arrivals:
-                return httpx.Response(503, text="<html>busy</html>", headers={"content-type": "text/html"})
+                return httpx.Response(
+                    503, text="<html>busy</html>", headers={"content-type": "text/html"}
+                )
             return httpx.Response(200, json=[_arr("LJ1", "490B", "2026-11-16T07:15:00Z")])
         if "/Route/Sequence/" in p:
             return httpx.Response(200, json=ROUTE)
         if "/Timetable/" in p:
             return httpx.Response(200, json=TIMETABLE)
         if p.endswith("/Status"):
-            return httpx.Response(200, json=[{"lineStatuses": [{"statusSeverity": 10, "statusSeverityDescription": "Good Service"}]}])
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "lineStatuses": [
+                            {"statusSeverity": 10, "statusSeverityDescription": "Good Service"}
+                        ]
+                    }
+                ],
+            )
         return httpx.Response(404)
 
     return httpx.MockTransport(handle)
 
 
 @pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
-def test_a_minute_records_every_request_and_a_failure_is_not_a_missing_bus(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_minute_records_every_request_and_a_failure_is_not_a_missing_bus(
+    db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import NullPool
 
@@ -280,33 +316,51 @@ def test_a_minute_records_every_request_and_a_failure_is_not_a_missing_bus(db: s
 
     redis = FakeRedis()
     first = asyncio.run(run(False, redis, prepared=False))
-    assert first["prepared"]["outbound"] == 3 and first["prepared"]["outbound_schedule"] == "Monday to Friday"
+    assert (
+        first["prepared"]["outbound"] == 3
+        and first["prepared"]["outbound_schedule"] == "Monday to Friday"
+    )
     assert first["requests"]["bods"] == {"ok": 1, "failed": 0, "empty": 0}
     second = asyncio.run(run(True, redis, prepared=True))
     assert second["requests"]["tfl-arrivals"] == {"ok": 0, "failed": 1, "empty": 0}
 
     sync = sa.create_engine(db)
     with sync.connect() as c:
-        polls = c.execute(text("SELECT source, ok, status, error, url FROM buslog_poll ORDER BY id")).all()
+        polls = c.execute(
+            text("SELECT source, ok, status, error, url FROM buslog_poll ORDER BY id")
+        ).all()
         assert all("bk" not in p.url and "app_key" not in p.url for p in polls)  # keys never stored
         failed = [p for p in polls if not p.ok]
-        assert [(p.source, p.status, p.error) for p in failed] == [("tfl-arrivals", 503, "HTTP 503")]
+        assert [(p.source, p.status, p.error) for p in failed] == [
+            ("tfl-arrivals", 503, "HTTP 503")
+        ]
         # the failed request's answer is kept as it came
-        body = c.execute(text("SELECT r.body FROM buslog_raw r JOIN buslog_poll p ON p.id = r.poll_id WHERE NOT p.ok")).scalar()
+        body = c.execute(
+            text(
+                "SELECT r.body FROM buslog_raw r JOIN buslog_poll p ON p.id = r.poll_id WHERE NOT p.ok"
+            )
+        ).scalar()
         assert gzip.decompress(body) == b"<html>busy</html>"
         # one "new" prediction, and no "gone" from the failed request
         assert c.execute(text("SELECT change FROM buslog_prediction")).scalars().all() == ["new"]
         pos = c.execute(text("SELECT vehicle, round(off_route_m) IS NOT NULL, fields->>'BlockRef' FROM buslog_position "
                              "WHERE lat IS NOT NULL")).all()  # fmt: skip
         assert pos and pos[0][0] == "LJ16EZX" and pos[0][1]
-        assert c.execute(text("SELECT count(*) FROM buslog_timetable")).scalar() == 8  # 2 journeys x 2 stops x 2 ways
-        assert c.execute(text("SELECT count(*) FROM buslog_route WHERE shape IS NOT NULL")).scalar() == 2
+        assert (
+            c.execute(text("SELECT count(*) FROM buslog_timetable")).scalar() == 8
+        )  # 2 journeys x 2 stops x 2 ways
+        assert (
+            c.execute(text("SELECT count(*) FROM buslog_route WHERE shape IS NOT NULL")).scalar()
+            == 2
+        )
         assert json.loads(redis.d["wa:buslog:pred:213:2026-11-16"]).keys() == {"LJ1|490B"}
     sync.dispose()
 
 
 @pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
-def test_the_api_shows_the_switches_and_the_record(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_api_shows_the_switches_and_the_record(
+    db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from fastapi.testclient import TestClient
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import NullPool
@@ -319,21 +373,39 @@ def test_the_api_shows_the_switches_and_the_record(db: str, monkeypatch: pytest.
     app.state.redis = FakeRedis()
     c = TestClient(app)
     assert c.get("/v1/buslog/status").status_code == 401
-    assert c.put("/v1/buslog/settings", json={"every_day": True}, headers=h).json()["every_day"] is True
+    assert (
+        c.put("/v1/buslog/settings", json={"every_day": True}, headers=h).json()["every_day"]
+        is True
+    )
     s = c.get("/v1/buslog/status", headers=h).json()
     tomorrow = (datetime.now(LON).date() + __import__("datetime").timedelta(days=1)).isoformat()
-    assert s["settings"]["every_day"] is True and s["next_days"][0]["day"] == tomorrow  # every day counts while testing
-    assert c.put("/v1/buslog/settings", json={"start": "09:00", "end": "08:00"}, headers=h).status_code == 422
+    assert (
+        s["settings"]["every_day"] is True and s["next_days"][0]["day"] == tomorrow
+    )  # every day counts while testing
+    assert (
+        c.put("/v1/buslog/settings", json={"start": "09:00", "end": "08:00"}, headers=h).status_code
+        == 422
+    )
     assert c.post("/v1/buslog/record-now", json={"minutes": 30}, headers=h).json()["record_until"]
     assert c.get("/v1/buslog/status", headers=h).json()["recording"] is True
     c.delete("/v1/buslog/record-now", headers=h)
     cal = c.get("/v1/buslog/calendar", headers=h).json()
     assert cal["school"] == "Coombe Girls School"
-    future = (date.today() + timedelta(days=30)).isoformat()  # a future INSET day: past ones are dropped on save
-    assert c.put("/v1/buslog/calendar", json={**cal, "inset": [future]}, headers=h).json()["inset"] == [future]
+    future = (
+        date.today() + timedelta(days=30)
+    ).isoformat()  # a future INSET day: past ones are dropped on save
+    assert c.put("/v1/buslog/calendar", json={**cal, "inset": [future]}, headers=h).json()[
+        "inset"
+    ] == [future]
     assert c.get("/v1/buslog/raw/999", headers=h).status_code == 404
-    for path in ("/v1/buslog/route", "/v1/buslog/positions", "/v1/buslog/polls", "/v1/buslog/predictions?stop=490B",
-                 "/v1/buslog/stop/490B", "/v1/buslog/vehicle/LJ16EZX"):
+    for path in (
+        "/v1/buslog/route",
+        "/v1/buslog/positions",
+        "/v1/buslog/polls",
+        "/v1/buslog/predictions?stop=490B",
+        "/v1/buslog/stop/490B",
+        "/v1/buslog/vehicle/LJ16EZX",
+    ):
         assert c.get(path, headers=h).status_code == 200, path
     page = c.get("/buslog", headers=h)
     assert page.status_code == 200 and "busicon" in page.text
@@ -348,7 +420,12 @@ def test_a_bus_is_matched_to_its_journey_and_told_early_or_late() -> None:
     from app.modules.buslog import compare
 
     t0 = datetime(2026, 11, 16, 7, 0, tzinfo=UTC)
-    stops = [{"seq": i, "stop": s, "name": n} for i, (s, n) in enumerate([("A", "Fairfield"), ("B", "Malden"), ("C", "Worcester Park"), ("D", "Sutton")])]
+    stops = [
+        {"seq": i, "stop": s, "name": n}
+        for i, (s, n) in enumerate(
+            [("A", "Fairfield"), ("B", "Malden"), ("C", "Worcester Park"), ("D", "Sutton")]
+        )
+    ]
     tt = [{"direction": "outbound", "journey": j, "stop": s["stop"], "scheduled_at": t0 + timedelta(minutes=10 * j + 9 * s["seq"])}
           for j in range(4) for s in stops]  # fmt: skip
     # journey 1 (07:10), now at B: 3 min late at Malden, 30 s late at Worcester Park, 2 min early at Sutton
@@ -358,11 +435,22 @@ def test_a_bus_is_matched_to_its_journey_and_told_early_or_late() -> None:
     r = compare.bus_run("LJ16EZX", preds, stops, tt)
     assert r["journey"] == 1 and r["destination"] == "Sutton" and r["now"] == "3 min late"
     assert [(s["stop"], s["verdict"], s["words"]) for s in r["stops"]] == [
-        ("B", "late", "3 min late"), ("C", "on time", "on time"), ("D", "early", "2 min early")]
+        ("B", "late", "3 min late"),
+        ("C", "on time", "on time"),
+        ("D", "early", "2 min early"),
+    ]
     assert compare.bus_run("X", [], stops, tt)["stops"] == []
     # the stop's next hour from 07:15: timetable and TfL
-    h = compare.stop_hour("B", t0 + timedelta(minutes=15), tt, [{**preds[0], "vehicle": "LJ16EZX"}], {"outbound": "Sutton"})
-    assert [e["scheduled_at"].minute for e in h["scheduled"]] == [19, 29, 39] and h["expected"][0]["to"] == "Sutton"
+    h = compare.stop_hour(
+        "B",
+        t0 + timedelta(minutes=15),
+        tt,
+        [{**preds[0], "vehicle": "LJ16EZX"}],
+        {"outbound": "Sutton"},
+    )
+    assert [e["scheduled_at"].minute for e in h["scheduled"]] == [19, 29, 39] and h["expected"][0][
+        "to"
+    ] == "Sutton"
 
 
 def test_what_is_over_leaves_the_school_calendar() -> None:
@@ -376,4 +464,6 @@ def test_what_is_over_leaves_the_school_calendar() -> None:
            "inset": ["2026-09-02", "2026-11-14", "2027-01-04"], "notes": [{"date": "2026-11-13", "note": "x"}]}  # fmt: skip
     got = drop_past(cal, date(2026, 11, 14))
     assert [t["name"] for t in got["terms"]] == ["Autumn"] and got["breaks"] == []
-    assert got["inset"] == ["2026-11-14", "2027-01-04"] and got["notes"] == [] and got["school"] == "X"
+    assert (
+        got["inset"] == ["2026-11-14", "2027-01-04"] and got["notes"] == [] and got["school"] == "X"
+    )

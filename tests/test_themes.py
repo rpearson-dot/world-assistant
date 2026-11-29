@@ -11,7 +11,9 @@ import pytest
 from app import themes as T
 
 APP = Path("app")
-RAW = re.compile(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{8}\b|['\"( :]#[0-9a-fA-F]{3}\b|\brgba?\(|\bhsla?\(")
+RAW = re.compile(
+    r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{8}\b|['\"( :]#[0-9a-fA-F]{3}\b|\brgba?\(|\bhsla?\("
+)
 HEX = re.compile(r"^#[0-9a-f]{6}$")
 
 
@@ -34,11 +36,20 @@ def test_every_token_a_page_uses_is_defined() -> None:
         used |= set(re.findall(r"(?:tok|shade)\('([a-z0-9-]+)'\)", s))
         used |= set(re.findall(r"colour: '([a-z0-9-]+)'", s))  # the map's layers
     graph = (APP / "modules" / "graph" / "graph_page.py").read_text()
-    used |= set(re.findall(r"[A-Za-z]+: '([a-z]+(?:-[0-9]+)?)'", graph[graph.index("const COLORS"):graph.index("const shade")]))
-    local: set[str] = set()  # a page's own properties, set by its script (a tile's wear, --w, and its colour, --c)
+    used |= set(
+        re.findall(
+            r"[A-Za-z]+: '([a-z]+(?:-[0-9]+)?)'",
+            graph[graph.index("const COLORS") : graph.index("const shade")],
+        )
+    )
+    local: set[str] = (
+        set()
+    )  # a page's own properties, set by its script (a tile's wear, --w, and its colour, --c)
     for p in _sources():
         local |= set(re.findall(r"setProperty\('--([a-z0-9-]+)'", p.read_text()))
-    missing = sorted(u for u in used - known - local if not u.endswith('-'))  # 'series-' + n: built in the page
+    missing = sorted(
+        u for u in used - known - local if not u.endswith("-")
+    )  # 'series-' + n: built in the page
     assert not missing, missing
 
 
@@ -50,7 +61,20 @@ def test_each_theme_is_complete_and_readable(theme: str, mode: str) -> None:
     assert set(T.THEMES[theme][mode]) <= set(t), "a token Standard does not have"
     for k, v in t.items():
         if k in T.SURFACES:  # bevels, mixes, references to other tokens, blurs and gradients
-            assert v == "none" or v.startswith(("var(--", "color-mix(", "inset ", "blur(", "radial-gradient(", "linear-gradient(")) or HEX.match(v), (k, v)
+            assert (
+                v == "none"
+                or v.startswith(
+                    (
+                        "var(--",
+                        "color-mix(",
+                        "inset ",
+                        "blur(",
+                        "radial-gradient(",
+                        "linear-gradient(",
+                    )
+                )
+                or HEX.match(v)
+            ), (k, v)
         else:
             assert HEX.match(v) or v.startswith("rgb("), (k, v)
     # the graph's colour picker takes #rrggbb: the colours it starts from must be that
@@ -73,7 +97,9 @@ def test_each_theme_is_complete_and_readable(theme: str, mode: str) -> None:
                          ("bar-ink", "bar-here", 4.5), ("link", "card", 4.5), ("link-done", "card", 4.5), ("ink", "field", 7)):  # fmt: skip
         if not (HEX.match(t[fg]) and HEX.match(t[bg])):
             continue  # made from other tokens, checked as those
-        assert ratio(t[fg], t[bg]) >= need, f"{theme} {mode}: {fg} on {bg} is {ratio(t[fg], t[bg]):.2f}, needs {need}"
+        assert ratio(t[fg], t[bg]) >= need, (
+            f"{theme} {mode}: {fg} on {bg} is {ratio(t[fg], t[bg]):.2f}, needs {need}"
+        )
 
 
 def test_the_stylesheet_has_every_theme_and_pages_choose_before_drawing() -> None:
@@ -81,10 +107,15 @@ def test_the_stylesheet_has_every_theme_and_pages_choose_before_drawing() -> Non
 
     for tid in T.THEMES:
         if tid != T.DEFAULT:
-            assert f':root[data-theme="{tid}"]' in BASE_CSS and f':root[data-theme="{tid}"][data-dark]' in BASE_CSS
+            assert (
+                f':root[data-theme="{tid}"]' in BASE_CSS
+                and f':root[data-theme="{tid}"][data-dark]' in BASE_CSS
+            )
     assert ":root[data-dark]" in BASE_CSS and "prefers-color-scheme: dark" in BASE_CSS
     assert T.HEAD_SCRIPT in HEAD
-    page = themed("<html><head><style>/*BASE_CSS*/</style></head><body><!--NAV--></body></html>", "map")
+    page = themed(
+        "<html><head><style>/*BASE_CSS*/</style></head><body><!--NAV--></body></html>", "map"
+    )
     assert page.index("waTheme") < page.index("<body")
 
 
@@ -106,7 +137,9 @@ def test_the_look_tab_lists_the_themes(tmp_path: Path) -> None:
         subprocess.run(["node", "--check", str(f)], check=True)
 
 
-def test_the_servers_default_goes_into_every_page_until_a_device_chooses(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_servers_default_goes_into_every_page_until_a_device_chooses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from fastapi.testclient import TestClient
 
     from app import look
@@ -117,8 +150,12 @@ def test_the_servers_default_goes_into_every_page_until_a_device_chooses(monkeyp
     assert "D=['standard','auto']" in themed(page, "map")
     monkeypatch.setitem(T.SERVER, "theme", "glass")
     monkeypatch.setitem(T.SERVER, "mode", "dark")
-    assert "D=['glass','dark']" in themed(page, "map") and "D=['standard','auto']" not in themed(page, "map")
-    assert "D=['standard','auto']" in T.head_script("nope", "nope")  # never anything but a known theme and mode
+    assert "D=['glass','dark']" in themed(page, "map") and "D=['standard','auto']" not in themed(
+        page, "map"
+    )
+    assert "D=['standard','auto']" in T.head_script(
+        "nope", "nope"
+    )  # never anything but a known theme and mode
 
     saved: dict[str, str] = {}
 
@@ -140,8 +177,15 @@ def test_the_servers_default_goes_into_every_page_until_a_device_chooses(monkeyp
     monkeypatch.setattr(app.state, "engine", Engine(), raising=False)
     c = TestClient(app)
     h = {"Authorization": "Bearer s3cret"}
-    assert c.put("/v1/settings/look", json={"theme": "teal", "mode": "auto"}, headers=h).status_code == 422
+    assert (
+        c.put("/v1/settings/look", json={"theme": "teal", "mode": "auto"}, headers=h).status_code
+        == 422
+    )
     r = c.put("/v1/settings/look", json={"theme": "win95", "mode": "light"}, headers=h)
-    assert r.json() == {"theme": "win95", "mode": "light"} and T.SERVER["theme"] == "win95" and "win95" in saved["v"]
+    assert (
+        r.json() == {"theme": "win95", "mode": "light"}
+        and T.SERVER["theme"] == "win95"
+        and "win95" in saved["v"]
+    )
     assert c.get("/v1/settings/look", headers=h).json()["theme"] == "win95"
     assert look.KEY == saved["k"]

@@ -42,7 +42,12 @@ def row(pc: str = "SW1A1AA", q: str = "10", e: str = "529090", n: str = "179645"
 def test_a_row_becomes_a_postcode_with_a_spaced_form() -> None:
     p = sync.parse_row(row())
     assert p is not None
-    assert (p["pc"], p["postcode"], p["easting"], p["northing"]) == ("SW1A1AA", "SW1A 1AA", 529090, 179645)
+    assert (p["pc"], p["postcode"], p["easting"], p["northing"]) == (
+        "SW1A1AA",
+        "SW1A 1AA",
+        529090,
+        179645,
+    )
     assert p["country"] == "E92000001" and p["district"] == "E09000033" and p["ward"] == "E05013806"
 
 
@@ -63,14 +68,20 @@ def test_a_row_without_a_usable_position_is_left_out(bad: list[str]) -> None:
 def make_zip(path: Path, files: dict[str, list[list[str]]]) -> Path:
     with zipfile.ZipFile(path, "w") as z:
         z.writestr("Doc/licence.txt", "licence")
-        z.writestr("Doc/Code-Point_Open_Column_Headers.csv", "POSTCODE,QUALITY\n")  # a header file, not data
+        z.writestr(
+            "Doc/Code-Point_Open_Column_Headers.csv", "POSTCODE,QUALITY\n"
+        )  # a header file, not data
         for name, rows in files.items():
-            z.writestr(f"Data/CSV/{name}.csv", "".join(",".join(f'"{c}"' for c in r) + "\n" for r in rows))
+            z.writestr(
+                f"Data/CSV/{name}.csv", "".join(",".join(f'"{c}"' for c in r) + "\n" for r in rows)
+            )
     return path
 
 
 def test_read_rows_takes_every_data_csv_and_ignores_the_docs(tmp_path: Path) -> None:
-    z = make_zip(tmp_path / "x.zip", {"sw": [row()], "ab": [row("AB101AA"), row("AB101AB", q="90")]})
+    z = make_zip(
+        tmp_path / "x.zip", {"sw": [row()], "ab": [row("AB101AA"), row("AB101AB", q="90")]}
+    )
     assert [p["pc"] for p in sync.read_rows(z)] == ["AB101AA", "SW1A1AA"]
     empty = tmp_path / "e.zip"
     with zipfile.ZipFile(empty, "w") as zf:
@@ -109,7 +120,9 @@ async def test_the_grid_reference_becomes_the_right_latitude_and_longitude(
     try:
         await sync.load(engine, make_zip(tmp_path / "x.zip", {"sw": [row()]}))
         async with engine.connect() as conn:
-            lat, lon = (await conn.execute(text("SELECT lat, lon FROM postcode WHERE pc = 'SW1A1AA'"))).one()
+            lat, lon = (
+                await conn.execute(text("SELECT lat, lon FROM postcode WHERE pc = 'SW1A1AA'"))
+            ).one()
         assert lat == pytest.approx(51.5014, abs=0.001) and lon == pytest.approx(-0.1419, abs=0.001)
     finally:
         await engine.dispose()
@@ -122,8 +135,13 @@ async def test_a_reload_replaces_and_a_short_file_removes_nothing(
     monkeypatch.setattr(sync, "MIN_POSTCODES", 2)
     engine = create_async_engine(URL)  # type: ignore[arg-type]
     try:
-        first = make_zip(tmp_path / "1.zip", {"a": [row("AB101AA"), row("AB101AB"), row("AB101AB")]})
-        assert await sync.load(engine, first) == {"postcodes": 2, "removed": 0}  # the repeat is ignored
+        first = make_zip(
+            tmp_path / "1.zip", {"a": [row("AB101AA"), row("AB101AB"), row("AB101AB")]}
+        )
+        assert await sync.load(engine, first) == {
+            "postcodes": 2,
+            "removed": 0,
+        }  # the repeat is ignored
 
         later = datetime.now(UTC) + timedelta(seconds=5)
         second = make_zip(tmp_path / "2.zip", {"a": [row("AB101AA"), row("AB101AC")]})
@@ -165,25 +183,39 @@ async def test_a_local_lookup_answers_or_says_to_ask_someone_else(
     try:
         await sync.load(engine, make_zip(tmp_path / "x.zip", {"a": [row()]}))
         got = await local_postcode(engine, "sw1a 1aa")
-        assert isinstance(got, Located) and got.postcode == "SW1A 1AA" and got.lat == pytest.approx(51.5014, abs=0.001)
-        assert await local_postcode(engine, "AB10 1AA") is None  # not in the file: postcodes.io's job
+        assert (
+            isinstance(got, Located)
+            and got.postcode == "SW1A 1AA"
+            and got.lat == pytest.approx(51.5014, abs=0.001)
+        )
+        assert (
+            await local_postcode(engine, "AB10 1AA") is None
+        )  # not in the file: postcodes.io's job
         assert await local_postcode(engine, "nonsense") is None  # malformed: the fallback complains
         async with engine.begin() as conn:
             await conn.execute(text("DROP TABLE postcode"))
-        assert await local_postcode(engine, "SW1A 1AA") is None  # no table at all: still just falls back
+        assert (
+            await local_postcode(engine, "SW1A 1AA") is None
+        )  # no table at all: still just falls back
     finally:
         await engine.dispose()
 
 
 @needs_db
-def test_the_postcode_endpoints(schema: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_postcode_endpoints(
+    schema: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("API_TOKEN", "tok")
     monkeypatch.setattr(sync, "MIN_POSTCODES", 1)
 
     async def load() -> None:
         engine = create_async_engine(URL)  # type: ignore[arg-type]
         try:
-            rows = [row("SW1A1AA"), row("SW1A1AB", e="529095", n="179650"), row("AB101AA", e="394251", n="806376")]
+            rows = [
+                row("SW1A1AA"),
+                row("SW1A1AB", e="529095", n="179650"),
+                row("AB101AA", e="394251", n="806376"),
+            ]
             await sync.load(engine, make_zip(tmp_path / "x.zip", {"a": rows}))
         finally:
             await engine.dispose()
@@ -199,17 +231,28 @@ def test_the_postcode_endpoints(schema: None, tmp_path: Path, monkeypatch: pytes
         assert c.get("/v1/postcodes/ZZ99 9ZZ", headers=h).status_code == 404
         assert c.get("/v1/postcodes/nonsense", headers=h).status_code == 422
 
-        near = c.get(f"/v1/postcodes/near?lat={one['lat']}&lon={one['lon']}&radius_km=1", headers=h).json()
-        assert [p["postcode"] for p in near["postcodes"]] == ["SW1A 1AA", "SW1A 1AB"]  # Aberdeen is far
+        near = c.get(
+            f"/v1/postcodes/near?lat={one['lat']}&lon={one['lon']}&radius_km=1", headers=h
+        ).json()
+        assert [p["postcode"] for p in near["postcodes"]] == [
+            "SW1A 1AA",
+            "SW1A 1AB",
+        ]  # Aberdeen is far
         assert near["postcodes"][0]["km"] < 0.01
     finally:
         asyncio.run(engine.dispose())
 
 
-def test_the_download_url_and_a_failing_download_are_surfaced(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_the_download_url_and_a_failing_download_are_surfaced(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     transport = httpx.MockTransport(lambda r: httpx.Response(403))
     real = httpx.AsyncClient
 
-    monkeypatch.setattr(sync.httpx, "AsyncClient", lambda **kw: real(transport=transport, **{k: v for k, v in kw.items() if k != "transport"}))
+    monkeypatch.setattr(
+        sync.httpx,
+        "AsyncClient",
+        lambda **kw: real(transport=transport, **{k: v for k, v in kw.items() if k != "transport"}),
+    )
     with pytest.raises(httpx.HTTPStatusError):
         asyncio.run(sync.download("https://example.invalid/codepo", tmp_path / "x.zip"))

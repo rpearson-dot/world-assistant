@@ -27,11 +27,17 @@ def _request(rows_first: Any = None) -> Any:
 
         yield SimpleNamespace(execute=execute)
 
-    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=SimpleNamespace(connect=connect))))
+    return SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(engine=SimpleNamespace(connect=connect)))
+    )
 
 
 def test_a_described_place_is_put_to_the_geocoder_in_the_ways_it_understands() -> None:
-    assert geo.query_variants("the O2 in London") == ["the O2 in London", "O2 in London", "O2, London"]
+    assert geo.query_variants("the O2 in London") == [
+        "the O2 in London",
+        "O2 in London",
+        "O2, London",
+    ]
     assert geo.query_variants("  Waterloo  ") == ["Waterloo"]
     assert geo.query_variants("Marks and Spencer near Epsom") == [
         "Marks and Spencer near Epsom",
@@ -45,7 +51,13 @@ async def test_search_places_tries_the_next_wording_only_when_the_last_found_not
     def handler(req: httpx.Request) -> httpx.Response:
         q = req.url.params["q"]
         asked.append(q)
-        row = {"lat": "51.503", "lon": "0.003", "name": "The O2", "type": "attraction", "address": {"city": "London"}}
+        row = {
+            "lat": "51.503",
+            "lon": "0.003",
+            "name": "The O2",
+            "type": "attraction",
+            "address": {"city": "London"},
+        }
         return httpx.Response(200, content=json.dumps([row] if q == "O2, London" else []))
 
     tried: list[str] = []
@@ -56,7 +68,12 @@ async def test_search_places_tries_the_next_wording_only_when_the_last_found_not
     assert asked == tried == ["the O2 in London", "O2 in London", "O2, London"]
 
     asked.clear()
-    assert await geo.search_places("Brixton", transport=httpx.MockTransport(lambda r: httpx.Response(200, content="[]"))) == []
+    assert (
+        await geo.search_places(
+            "Brixton", transport=httpx.MockTransport(lambda r: httpx.Response(200, content="[]"))
+        )
+        == []
+    )
 
 
 async def test_a_station_by_name_falls_back_to_national_rail_with_no_place_saved(
@@ -80,11 +97,15 @@ async def test_stations_near_a_point_list_tfl_and_railway_stations_without_a_sav
 ) -> None:
     seen: dict[str, Any] = {}
 
-    async def tfl_near(request: Any, place: Any, km: Any, limit: Any, lat: Any, lon: Any) -> dict[str, Any]:
+    async def tfl_near(
+        request: Any, place: Any, km: Any, limit: Any, lat: Any, lon: Any
+    ) -> dict[str, Any]:
         seen.update(place=place, lat=lat, lon=lon)
         return {"place": "here", "count": 0, "stations": []}  # outside London: none of TfL's
 
-    async def stops(request: Any, lat: Any, lon: Any, radius_km: Any, kind: Any, limit: Any) -> dict[str, Any]:
+    async def stops(
+        request: Any, lat: Any, lon: Any, radius_km: Any, kind: Any, limit: Any
+    ) -> dict[str, Any]:
         assert kind == "rail"
         return {"stops": [
             {"id": "a", "name": "Stoneleigh Rail Station", "stop_type": "RLY", "km": 0.8},
@@ -114,7 +135,9 @@ def _bus_request(tracker_ids: list[str]) -> Any:
 
         yield SimpleNamespace(execute=execute)
 
-    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=SimpleNamespace(connect=connect))))
+    return SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(engine=SimpleNamespace(connect=connect)))
+    )
 
 
 async def test_bus_with_no_tracker_shows_the_next_buses_at_the_stops_near_a_point(
@@ -124,7 +147,9 @@ async def test_bus_with_no_tracker_shows_the_next_buses_at_the_stops_near_a_poin
 
     seen: dict[str, Any] = {}
 
-    async def departures(request: Any, lat: Any, lon: Any, radius_m: Any, stops: Any) -> dict[str, Any]:
+    async def departures(
+        request: Any, lat: Any, lon: Any, radius_m: Any, stops: Any
+    ) -> dict[str, Any]:
         seen.update(lat=lat, lon=lon, radius_m=radius_m)
         return {"stops": [
             {"id": "490A", "name": "Cunliffe Road", "indicator": "SE-bound", "buses": [
@@ -136,7 +161,10 @@ async def test_bus_with_no_tracker_shows_the_next_buses_at_the_stops_near_a_poin
     monkeypatch.setattr("app.modules.bods.bods.departures", departures)
     out = await B.bus(_bus_request([]), {"lat": 51.36, "lon": -0.23})
     assert seen == {"lat": 51.36, "lon": -0.23, "radius_m": 400.0}
-    assert "Cunliffe Road (SE-bound): 213 to Sutton, 4 min; 406 to Kingston, timetabled 10:15, 10:45" in out["text"]
+    assert (
+        "Cunliffe Road (SE-bound): 213 to Sutton, 4 min; 406 to Kingston, timetabled 10:15, 10:45"
+        in out["text"]
+    )
     assert "Willow Tree" not in out["text"]  # nothing to say about a stop with no buses
     only = await B.bus(_bus_request([]), {"lat": 51.36, "lon": -0.23, "line": "406"})
     assert "213" not in only["text"] and "406 to Kingston" in only["text"]
@@ -146,14 +174,18 @@ async def test_bus_picks_a_tracker_only_when_that_is_what_was_asked_about() -> N
     from app.modules.bus import tools as B
 
     assert await B._tracker(_bus_request(["school"]), {}) == "school"  # the only one: "my bus"
-    assert await B._tracker(_bus_request(["school"]), {"postcode": "KT4 7EH"}) is None  # a place: not a tracker
+    assert (
+        await B._tracker(_bus_request(["school"]), {"postcode": "KT4 7EH"}) is None
+    )  # a place: not a tracker
     assert await B._tracker(_bus_request([]), {}) is None  # none set up: look near home instead
     assert await B._tracker(_bus_request(["a", "b"]), {"tracker": "b"}) == "b"
     with pytest.raises(ToolError, match="Say which bus tracker"):
         await B._tracker(_bus_request(["a", "b"]), {})
 
 
-async def test_the_evening_demand_answer_says_which_side_is_short(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_the_evening_demand_answer_says_which_side_is_short(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from app.modules.planner import tools as P
 
     async def report(engine: Any, redis: Any = None) -> dict[str, Any]:
@@ -175,11 +207,17 @@ def _naptan_request(names: list[str]) -> Any:
     async def connect() -> Any:
         async def execute(sql: Any, *_a: Any, **_k: Any) -> Any:
             rows = [(n,) for n in names] if "naptan_stop" in str(sql) else []
-            return SimpleNamespace(first=lambda: None, all=lambda: rows, mappings=lambda: SimpleNamespace(first=lambda: None))
+            return SimpleNamespace(
+                first=lambda: None,
+                all=lambda: rows,
+                mappings=lambda: SimpleNamespace(first=lambda: None),
+            )
 
         yield SimpleNamespace(execute=execute)
 
-    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=SimpleNamespace(connect=connect))))
+    return SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(engine=SimpleNamespace(connect=connect)))
+    )
 
 
 async def test_a_station_name_only_naptan_knows_is_confirmed_and_the_code_asked_for(
@@ -193,13 +231,17 @@ async def test_a_station_name_only_naptan_knows_is_confirmed_and_the_code_asked_
 
     monkeypatch.setattr("app.modules.tflstations.stations.search", no_tfl)
     monkeypatch.setattr("app.modules.tfl.tfl.rail_stations_named", no_rail)
-    out = await T.station_tool(_naptan_request(["Worcester Park Rail Station"]), {"name": "Worcester Park"})
+    out = await T.station_tool(
+        _naptan_request(["Worcester Park Rail Station"]), {"name": "Worcester Park"}
+    )
     assert "Worcester Park: a railway station" in out["text"]
     assert "three-letter station code" in out["text"]
     assert "No station matches" not in out["text"]
 
 
-async def test_a_board_by_a_name_only_naptan_knows_says_to_give_the_code(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_board_by_a_name_only_naptan_knows_says_to_give_the_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from fastapi import HTTPException
 
     from app.modules.tfl import tfl
@@ -229,9 +271,25 @@ async def test_search_places_prefers_the_wording_whose_results_are_what_was_name
     def handler(req: httpx.Request) -> httpx.Response:
         q = req.url.params["q"]
         if q == "the O2 in London":  # the literal wording finds an unrelated building
-            rows = [{"lat": "51.505", "lon": "-0.02", "name": "University of Cumbria", "type": "university", "address": {}}]
+            rows = [
+                {
+                    "lat": "51.505",
+                    "lon": "-0.02",
+                    "name": "University of Cumbria",
+                    "type": "university",
+                    "address": {},
+                }
+            ]
         elif q == "O2, London":
-            rows = [{"lat": "51.503", "lon": "0.003", "name": "The O2", "type": "attraction", "address": {}}]
+            rows = [
+                {
+                    "lat": "51.503",
+                    "lon": "0.003",
+                    "name": "The O2",
+                    "type": "attraction",
+                    "address": {},
+                }
+            ]
         else:
             rows = []
         return httpx.Response(200, content=json.dumps(rows))

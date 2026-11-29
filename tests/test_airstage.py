@@ -19,15 +19,34 @@ RAW = {"iu_onoff": "1", "iu_op_mode": "4", "iu_fan_spd": "8", "iu_set_tmp": "215
 
 def test_values_are_read_as_people_say_them() -> None:
     s = unit.state(RAW)
-    assert (s["power"], s["mode"], s["fan"], s["target_c"], s["indoor_c"], s["outdoor_c"]) == (True, "heat", "medium", 21.5, 20.5, 6.3)
-    assert s["swing_horizontal"] is None and s["economy"] is True and s["error_code"] is None and s["energy"] == 1234.0
+    assert (s["power"], s["mode"], s["fan"], s["target_c"], s["indoor_c"], s["outdoor_c"]) == (
+        True,
+        "heat",
+        "medium",
+        21.5,
+        20.5,
+        6.3,
+    )
+    assert (
+        s["swing_horizontal"] is None
+        and s["economy"] is True
+        and s["error_code"] is None
+        and s["energy"] == 1234.0
+    )
     assert unit.state({**RAW, "iu_err_code": "E5"})["error_code"] == "E5"
 
 
 def test_a_change_is_checked_before_it_is_sent() -> None:
     cur = unit.state(RAW)
-    assert unit.changes({"power": True, "mode": "cool", "target_c": 22.3}, cur) == [("iu_onoff", "1"), ("iu_op_mode", "1"), ("iu_set_tmp", "225")]
-    assert unit.changes({"fan": "quiet", "swing_vertical": True}, cur) == [("iu_fan_spd", "2"), ("iu_af_swg_vrt", "1")]
+    assert unit.changes({"power": True, "mode": "cool", "target_c": 22.3}, cur) == [
+        ("iu_onoff", "1"),
+        ("iu_op_mode", "1"),
+        ("iu_set_tmp", "225"),
+    ]
+    assert unit.changes({"fan": "quiet", "swing_vertical": True}, cur) == [
+        ("iu_fan_spd", "2"),
+        ("iu_af_swg_vrt", "1"),
+    ]
     with pytest.raises(ValueError, match="16 to 30"):
         unit.changes({"target_c": 14}, cur)  # heat: 16 to 30
     with pytest.raises(ValueError, match="fan mode"):
@@ -44,7 +63,9 @@ def test_the_units_own_api_is_asked_politely() -> None:
         seen.append((req.url.path, body))
         if req.url.path == "/GetParam":
             assert len(body["list"]) <= 20 and body["device_id"] == "A0B1C2D3E4F5"
-            return httpx.Response(200, json={"result": "OK", "value": {k: RAW.get(k, "65535") for k in body["list"]}})
+            return httpx.Response(
+                200, json={"result": "OK", "value": {k: RAW.get(k, "65535") for k in body["list"]}}
+            )
         return httpx.Response(200, json={"result": "OK"})
 
     async def go() -> dict[str, Any]:
@@ -59,9 +80,15 @@ def test_the_units_own_api_is_asked_politely() -> None:
 
 
 def test_home_assistant_sees_a_climate_entity_and_its_commands_are_changes() -> None:
-    topic, cfg, _ = ha.discovery({"id": "bedroom", "name": "Bedroom", "ip": "10.0.2.150", "device_id": "x"})
+    topic, cfg, _ = ha.discovery(
+        {"id": "bedroom", "name": "Bedroom", "ip": "10.0.2.150", "device_id": "x"}
+    )
     c = json.loads(cfg)
-    assert topic.endswith("/climate/wa_aircon_bedroom/config") and "heat" in c["modes"] and c["temp_step"] == 0.5
+    assert (
+        topic.endswith("/climate/wa_aircon_bedroom/config")
+        and "heat" in c["modes"]
+        and c["temp_step"] == 0.5
+    )
     assert ha.payload({**unit.state(RAW), "power": False})["hvac"] == "off"
     assert ha.payload(unit.state(RAW))["hvac"] == "heat"
     assert ha.command("mode", "off") == {"power": False}
@@ -71,8 +98,21 @@ def test_home_assistant_sees_a_climate_entity_and_its_commands_are_changes() -> 
 
 
 def test_odd_answers_never_break_the_reading() -> None:
-    s = unit.state({**RAW, "iu_onoff": ["1"], "iu_set_tmp": "215.0", "iu_pow_cons": "12.5", "iu_indoor_tmp": {"x": 1}})
-    assert s["power"] is True and s["target_c"] == 21.5 and s["energy"] == 12.5 and s["indoor_c"] is None
+    s = unit.state(
+        {
+            **RAW,
+            "iu_onoff": ["1"],
+            "iu_set_tmp": "215.0",
+            "iu_pow_cons": "12.5",
+            "iu_indoor_tmp": {"x": 1},
+        }
+    )
+    assert (
+        s["power"] is True
+        and s["target_c"] == 21.5
+        and s["energy"] == 12.5
+        and s["indoor_c"] is None
+    )
     assert unit.state("not a reading")["power"] is None  # type: ignore[arg-type]
 
 
@@ -115,7 +155,11 @@ def test_the_page_lists_units_that_have_answered() -> None:
         with sync.begin() as conn:
             conn.execute(sa.text("DROP TABLE IF EXISTS airstage_reading"))
         sync.dispose()
-    assert got["lounge"]["ok"] is False and got["lounge"]["state"]["target_c"] == 21.5 and got["lounge"]["good_at"] is not None
+    assert (
+        got["lounge"]["ok"] is False
+        and got["lounge"]["state"]["target_c"] == 21.5
+        and got["lounge"]["good_at"] is not None
+    )
     assert got["hall"]["state"] is None and got["hall"]["error"] == "no answer"
 
 
@@ -128,12 +172,18 @@ def test_renaming_keeps_a_unit_id_so_history_and_the_ha_entity_stay() -> None:
     taken: set[str] = set()
     a = _clean(UnitIn(name="Bedroom", ip="10.0.2.150", device_id="A0:B1:C2:D3:E4:F5"), taken)
     assert a["id"].startswith("u") and a["name"] == "Bedroom" and a["device_id"] == "A0B1C2D3E4F5"
-    b = _clean(UnitIn(id=a["id"], name="Master Bedroom", ip="10.0.2.151", device_id="A0B1C2D3E4F5"), set())
-    assert b["id"] == a["id"] and b["name"] == "Master Bedroom" and b["ip"] == "10.0.2.151"  # renamed, id kept
+    b = _clean(
+        UnitIn(id=a["id"], name="Master Bedroom", ip="10.0.2.151", device_id="A0B1C2D3E4F5"), set()
+    )
+    assert (
+        b["id"] == a["id"] and b["name"] == "Master Bedroom" and b["ip"] == "10.0.2.151"
+    )  # renamed, id kept
     c = _clean(UnitIn(name="Hall", ip="10.0.2.152", device_id="FFEEDDCCBBAA"), {a["id"]})
     assert c["id"] != a["id"]  # a new unit gets its own id
     with pytest.raises(HTTPException):
-        _clean(UnitIn(name="X", ip="8.8.8.8", device_id="A0B1C2D3E4F5"), set())  # not a home-network address
+        _clean(
+            UnitIn(name="X", ip="8.8.8.8", device_id="A0B1C2D3E4F5"), set()
+        )  # not a home-network address
 
 
 @pytest.mark.skipif(not URL, reason="needs WA_TEST_DATABASE_URL")
@@ -146,7 +196,11 @@ def test_units_are_added_edited_renamed_and_removed() -> None:
     sync = sa.create_engine(URL)  # type: ignore[arg-type]
     with sync.begin() as conn:
         conn.execute(sa.text("DROP TABLE IF EXISTS app_setting"))
-        conn.execute(sa.text("CREATE TABLE app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"))
+        conn.execute(
+            sa.text(
+                "CREATE TABLE app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"
+            )
+        )
 
     class Req:
         def __init__(self, engine: Any) -> None:
@@ -156,15 +210,33 @@ def test_units_are_added_edited_renamed_and_removed() -> None:
         engine = create_async_engine(URL)  # type: ignore[arg-type]
         r = Req(engine)
         try:
-            a = (await api.add_unit(r, api.UnitIn(name="Bedroom", ip="10.0.2.150", device_id="A0B1C2D3E4F5")))["unit"]
+            a = (
+                await api.add_unit(
+                    r, api.UnitIn(name="Bedroom", ip="10.0.2.150", device_id="A0B1C2D3E4F5")
+                )
+            )["unit"]
             assert a["id"].startswith("u")
-            edited = (await api.edit_unit(r, a["id"], api.UnitIn(name="Master Bedroom", ip="10.0.2.151", device_id="A0B1C2D3E4F5")))["unit"]
-            assert edited["id"] == a["id"] and edited["name"] == "Master Bedroom" and edited["ip"] == "10.0.2.151"
-            await api.add_unit(r, api.UnitIn(name="Hall", ip="10.0.2.152", device_id="FFEEDDCCBBAA"))
+            edited = (
+                await api.edit_unit(
+                    r,
+                    a["id"],
+                    api.UnitIn(name="Master Bedroom", ip="10.0.2.151", device_id="A0B1C2D3E4F5"),
+                )
+            )["unit"]
+            assert (
+                edited["id"] == a["id"]
+                and edited["name"] == "Master Bedroom"
+                and edited["ip"] == "10.0.2.151"
+            )
+            await api.add_unit(
+                r, api.UnitIn(name="Hall", ip="10.0.2.152", device_id="FFEEDDCCBBAA")
+            )
             from fastapi import HTTPException
 
             try:  # the other unit's name is refused
-                await api.edit_unit(r, a["id"], api.UnitIn(name="Hall", ip="10.0.2.151", device_id="A0B1C2D3E4F5"))
+                await api.edit_unit(
+                    r, a["id"], api.UnitIn(name="Hall", ip="10.0.2.151", device_id="A0B1C2D3E4F5")
+                )
                 raise AssertionError("duplicate name was allowed")
             except HTTPException as exc:
                 assert exc.status_code == 422
@@ -176,7 +248,9 @@ def test_units_are_added_edited_renamed_and_removed() -> None:
                 us = await api.units(conn)
             assert [u["name"] for u in us] == ["Hall"]
             try:
-                await api.edit_unit(r, a["id"], api.UnitIn(name="X", ip="10.0.2.150", device_id="A0B1C2D3E4F5"))
+                await api.edit_unit(
+                    r, a["id"], api.UnitIn(name="X", ip="10.0.2.150", device_id="A0B1C2D3E4F5")
+                )
                 raise AssertionError("editing a removed unit was allowed")
             except HTTPException as exc:
                 assert exc.status_code == 404

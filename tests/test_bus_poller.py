@@ -25,7 +25,9 @@ TZ = ZoneInfo("Europe/London")
 # A recent weekday (not today), computed so these fixtures always stay inside the database's retention window however
 # long after the test was written it runs; 07:00 local handles the BST/GMT change on its own.
 _today = datetime.now(TZ).date()
-DAY = next(_today - timedelta(days=i) for i in range(3, 12) if (_today - timedelta(days=i)).weekday() < 5)
+DAY = next(
+    _today - timedelta(days=i) for i in range(3, 12) if (_today - timedelta(days=i)).weekday() < 5
+)
 T0 = datetime(DAY.year, DAY.month, DAY.day, 7, 0, tzinfo=TZ).timestamp()  # 07:00 local
 
 
@@ -140,7 +142,12 @@ def test_first_sighting_is_recorded_once_per_run() -> None:
         anomalies += out["anomalies"]
         now += 30
     seen = [a for a in anomalies if a["type"] == "first_seen"]
-    assert len(seen) == 1 and seen[0]["vehicle"] == "V1" and seen[0]["stop"] == "Middle stop" and seen[0]["pos"] == 1
+    assert (
+        len(seen) == 1
+        and seen[0]["vehicle"] == "V1"
+        and seen[0]["stop"] == "Middle stop"
+        and seen[0]["pos"] == 1
+    )
     assert first_sightings(state, {}) == []
 
 
@@ -163,7 +170,10 @@ def explained(feeds: list[tuple[str, dict[str, float]]], start: float, end: floa
     return out["explained"]
 
 
-SEQ_BACK = [*SEQ, {"direction": "inbound", "pos": 1, "sid": "AAAA0005", "name": "Back the other way"}]
+SEQ_BACK = [
+    *SEQ,
+    {"direction": "inbound", "pos": 1, "sid": "AAAA0005", "name": "Back the other way"},
+]
 
 
 def test_a_missed_bus_that_turned_back_after_boarding_says_where_and_which_bus() -> None:
@@ -171,9 +181,15 @@ def test_a_missed_bus_that_turned_back_after_boarding_says_where_and_which_bus()
     why = explained([("LJ12ABC", {"AAAA0001": board, "AAAA0002": board + 600, "AAAA0005": board + 900})],
                     board - 600, T0 + 95 * 60, SEQ_BACK)  # to 08:35  # fmt: skip
     assert why["07:30"]["vehicle"] == "LJ12ABC" and why["07:30"]["kind"] == "turned back"
-    assert why["07:30"]["why"].startswith("Left Start stop 07:30; turned back at Middle stop at 07:40, 2 stops short")
+    assert why["07:30"]["why"].startswith(
+        "Left Start stop 07:30; turned back at Middle stop at 07:40, 2 stops short"
+    )
     assert "then due at Back the other way" in why["07:30"]["why"]
-    assert why["08:00"] == {"vehicle": None, "kind": "not seen", "why": "No bus was seen leaving Start stop for this one"}
+    assert why["08:00"] == {
+        "vehicle": None,
+        "kind": "not seen",
+        "why": "No bus was seen leaving Start stop for this one",
+    }
 
 
 def test_a_missed_bus_that_arrived_after_the_deadline_says_so() -> None:
@@ -218,7 +234,11 @@ def _migration(name: str) -> Any:
 
 @pytest.fixture
 def schema() -> Iterator[None]:
-    m11, m26, m36 = _migration("0011_bus_tracking"), _migration("0026_bus_position"), _migration("0036_bus_miss_why_occupancy")
+    m11, m26, m36 = (
+        _migration("0011_bus_tracking"),
+        _migration("0026_bus_position"),
+        _migration("0036_bus_miss_why_occupancy"),
+    )
     eng = sa.create_engine(URL)  # type: ignore[arg-type]
     with eng.begin() as conn:
         for t in ("bus_position", "bus_timetable", "bus_target_hit", "bus_target_day", "bus_anomaly",
@@ -292,9 +312,14 @@ async def test_poll_stores_hit_and_api_reports_it(
         assert "reached the target stop" in t["summary"]
         assert t["pending"] and "07:30" not in t["pending"]
         j = {x["slot"]: x for x in t["journeys"]}
-        assert j["07:30"]["vehicle"] == "V9" and j["07:30"]["occupancy"] is None  # no GPS here: not shared
+        assert (
+            j["07:30"]["vehicle"] == "V9" and j["07:30"]["occupancy"] is None
+        )  # no GPS here: not shared
         assert t["occupancy"]["shared"] is False
-        assert j["07:00"]["status"] == "missed" and j["07:00"]["why"] == "No bus was seen leaving Start stop for this one"
+        assert (
+            j["07:00"]["status"] == "missed"
+            and j["07:00"]["why"] == "No bus was seen leaving Start stop for this one"
+        )
         fails = [b for d in c.get("/v1/bus/trackers/main/log?days=90", headers=h).json()["days"] for b in d["buses"]
                  if b["slot"] == "07:00"]  # fmt: skip
         assert fails and fails[0]["why"] == "No bus was seen leaving Start stop for this one"
@@ -310,7 +335,12 @@ async def test_poll_stores_hit_and_api_reports_it(
                                     "VALUES ('main', 'V7', 'reverse_movement', '{}')"))  # fmt: skip
         shown = c.get("/v1/bus/trackers/main/anomalies", headers=h).json()
         assert all(a["type"] != "reverse_movement" for a in shown)
-        assert c.get("/v1/bus/trackers/main/anomalies?type=reverse_movement", headers=h).json()[0]["vehicle"] == "V7"
+        assert (
+            c.get("/v1/bus/trackers/main/anomalies?type=reverse_movement", headers=h).json()[0][
+                "vehicle"
+            ]
+            == "V7"
+        )
         assert c.post("/v1/bus/trackers/main/refresh-route", headers=h).status_code == 200
         assert c.delete("/v1/bus/trackers/main", headers=h).status_code == 204
     finally:
@@ -364,7 +394,9 @@ async def test_backfill_records_a_missed_run_once_from_the_stored_state(
     try:
         async with engine.begin() as conn:
             await store.upsert_tracker(conn, "main", cfg_dict(), True)
-        monkeypatch.setattr(poller, "compute_hits", lambda *a, **k: [])  # as if live matching had missed the bus
+        monkeypatch.setattr(
+            poller, "compute_hits", lambda *a, **k: []
+        )  # as if live matching had missed the bus
         client = _FakeClient()
         now = _FakeClient.board - 600
         while now <= _FakeClient.board + 1500:
@@ -375,14 +407,23 @@ async def test_backfill_records_a_missed_run_once_from_the_stored_state(
             await poll_one(engine, client, row, now)  # type: ignore[arg-type]
             now += 30
         async with engine.connect() as conn:
-            assert (await conn.execute(text("SELECT count(*) FROM bus_target_hit"))).scalar_one() == 0
+            assert (
+                await conn.execute(text("SELECT count(*) FROM bus_target_hit"))
+            ).scalar_one() == 0
         monkeypatch.undo()
         out = await backfill(engine, "main", DAY, now=_FakeClient.board + 2000)
-        assert out["ok"] is True and out["found"] == 1 and out["buses"][0]["vehicle"] == "V9" and out["buses"][0]["slot"] == "07:30"
+        assert (
+            out["ok"] is True
+            and out["found"] == 1
+            and out["buses"][0]["vehicle"] == "V9"
+            and out["buses"][0]["slot"] == "07:30"
+        )
         again = await backfill(engine, "main", DAY, now=_FakeClient.board + 2000)
         assert again["found"] == 1  # it finds it again, but...
         async with engine.connect() as conn:
-            assert (await conn.execute(text("SELECT count(*) FROM bus_target_hit"))).scalar_one() == 1  # ...saves it once
+            assert (
+                await conn.execute(text("SELECT count(*) FROM bus_target_hit"))
+            ).scalar_one() == 1  # ...saves it once
         assert (await backfill(engine, "nope", DAY))["ok"] is False
     finally:
         await engine.dispose()

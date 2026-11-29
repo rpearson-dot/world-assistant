@@ -11,6 +11,7 @@ import pytest
 
 from app.ha_setup import PAGE as HA
 from app.modules.airstage.page import PAGE as AIRCON
+from app.modules.ecodan.page import PAGE as ECODAN
 from app.modules.energyflow import overview as flow_overview
 from app.modules.energyflow.page import PAGE as FLOW
 from app.modules.planner import overview as plan_overview

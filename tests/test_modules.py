@@ -55,8 +55,12 @@ def test_keys_are_known_secrets_and_reach_the_containers() -> None:
             assert key in known, f"{m.id}: {key} is not in secretstore.KNOWN"
             if key not in FILES_BEFORE_0_53:
                 continue  # newer keys live where the Keys page saves them, never in a secret file (test_secrets_compose)
-            assert re.search(rf"^\s+- {key}$", compose, re.MULTILINE), f"{m.id}: {key} is not given to a container"
-            assert re.search(rf"^  {key}:$", compose, re.MULTILINE), f"{m.id}: {key} has no secret file entry"
+            assert re.search(rf"^\s+- {key}$", compose, re.MULTILINE), (
+                f"{m.id}: {key} is not given to a container"
+            )
+            assert re.search(rf"^  {key}:$", compose, re.MULTILINE), (
+                f"{m.id}: {key} has no secret file entry"
+            )
     names = {k.name for k in secretstore.KNOWN}
     assert not [k for m in registry.modules() for k in m.keys if k not in names]
 
@@ -64,7 +68,13 @@ def test_keys_are_known_secrets_and_reach_the_containers() -> None:
 def test_every_key_the_keys_page_saves_has_a_field_there() -> None:
     """The Keys page shows a field for each key of each listed source; a key that can be saved but belongs to no
     listed source has nowhere to go (the what3words key and Data Thistle's refresh token, in 0.37.0)."""
-    elsewhere = {"kitchenowl_token", "sainsburys_email", "sainsburys_password", "ocado_email", "ocado_password"}  # Shopping
+    elsewhere = {
+        "kitchenowl_token",
+        "sainsburys_email",
+        "sainsburys_password",
+        "ocado_email",
+        "ocado_password",
+    }  # Shopping
     shown = {k for m in registry.modules() if m.listed for k in (*m.keys, *m.more_keys)}
     assert not sorted(secretstore.WEB_KEYS - shown - elsewhere)
 
@@ -78,16 +88,30 @@ def test_switches_and_status_names_exist() -> None:
             assert hasattr(s, attr)
 
 
-def test_every_route_of_a_switchable_module_is_under_its_prefixes_and_no_two_modules_share_one() -> None:
+def test_every_route_of_a_switchable_module_is_under_its_prefixes_and_no_two_modules_share_one() -> (
+    None
+):
     for m in registry.modules():
         if m.core:
             continue
         for r in m.routers:
             for route in registry.import_string(r).routes:
                 path = getattr(route, "path", "")
-                assert any(registry.path_matches(path, p) for p in m.prefixes), f"{m.id}: {path} would stay up when it is off"
-    for path in ("/v1/fuel/near", "/fuel", "/v1/trips/abc/conditions", "/v1/trips/abc/cost", "/v1/bus/trackers"):
-        owners = [m.id for m in registry.modules() if any(registry.path_matches(path, p) for p in m.prefixes)]
+                assert any(registry.path_matches(path, p) for p in m.prefixes), (
+                    f"{m.id}: {path} would stay up when it is off"
+                )
+    for path in (
+        "/v1/fuel/near",
+        "/fuel",
+        "/v1/trips/abc/conditions",
+        "/v1/trips/abc/cost",
+        "/v1/bus/trackers",
+    ):
+        owners = [
+            m.id
+            for m in registry.modules()
+            if any(registry.path_matches(path, p) for p in m.prefixes)
+        ]
         assert len(owners) == 1, (path, owners)
     assert registry.module_for_path("/v1/trips/abc") is None  # trips themselves are core
     assert registry.module_for_path("/v1/fuelish") is None  # whole segments only
@@ -104,7 +128,17 @@ def test_the_setup_list_still_has_what_it_had() -> None:
 
     ids = [m.id for m in sources()]
     assert ids[:6] == ["nh", "fuel", "tfl", "nr", "bods", "tfwm"]
-    assert {"events", "pollen", "octopus", "floods", "tflroads", "naptan", "boundary", "usrn", "codepoint"} <= set(ids)
+    assert {
+        "events",
+        "pollen",
+        "octopus",
+        "floods",
+        "tflroads",
+        "naptan",
+        "boundary",
+        "usrn",
+        "codepoint",
+    } <= set(ids)
 
 
 # --- which are on ---------------------------------------------------------------------------------------------
@@ -119,9 +153,13 @@ def test_with_no_choice_everything_is_on_so_an_upgrade_changes_nothing() -> None
 
 
 def test_all_but_and_only_modes_and_the_core_stays_on() -> None:
-    off = selection.enabled_ids(mods(), selection.Selection("all", off=frozenset({"fuel", "core"}), chosen=True))
+    off = selection.enabled_ids(
+        mods(), selection.Selection("all", off=frozenset({"fuel", "core"}), chosen=True)
+    )
     assert "fuel" not in off and "core" in off  # the core cannot be switched off
-    only = selection.enabled_ids(mods(), selection.Selection("only", on=frozenset({"bus"}), chosen=True))
+    only = selection.enabled_ids(
+        mods(), selection.Selection("only", on=frozenset({"bus"}), chosen=True)
+    )
     assert only == {"core", "bankholidays", "logs", "bus"}  # every core module stays on
 
 
@@ -129,7 +167,9 @@ def test_what_a_module_needs_comes_with_it() -> None:
     a = Module("a", "A", "x", needs=("b",))
     b = Module("b", "B", "x")
     c = Module("c", "C", "x")
-    assert selection.enabled_ids([a, b, c], selection.Selection("only", on=frozenset({"a"}), chosen=True)) == {"a", "b"}
+    assert selection.enabled_ids(
+        [a, b, c], selection.Selection("only", on=frozenset({"a"}), chosen=True)
+    ) == {"a", "b"}
 
 
 def test_a_saved_choice_round_trips_and_garbage_means_no_choice() -> None:
@@ -190,18 +230,28 @@ async def test_a_job_stands_down_while_its_module_is_off() -> None:
     assert gated(job, "core") is job
 
 
-def test_the_web_answers_404_for_a_module_that_is_off_and_pages_explain(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_web_answers_404_for_a_module_that_is_off_and_pages_explain(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("API_TOKEN", "tok")
     app.state.engine = FakeEngine({"mode": "all", "off": ["fuel"]})
     try:
         c = TestClient(app)
         r = c.get("/v1/fuel/near", headers={"Authorization": "Bearer tok"})
-        assert r.status_code == 404 and r.json()["module"] == "fuel" and "/modules" in r.json()["detail"]
+        assert (
+            r.status_code == 404
+            and r.json()["module"] == "fuel"
+            and "/modules" in r.json()["detail"]
+        )
         page = c.get("/fuel")
         assert page.status_code == 404 and "switched off" in page.text and "/modules" in page.text
         assert c.get("/healthz").status_code == 200  # the core is untouched
-        listed = c.get("/v1/ask", headers={"Authorization": "Bearer tok"}).json()  # core, and the tool list is filtered
-        assert "fuel_cheapest" not in [t["tool"] for t in listed] and "pollen" in [t["tool"] for t in listed]
+        listed = c.get(
+            "/v1/ask", headers={"Authorization": "Bearer tok"}
+        ).json()  # core, and the tool list is filtered
+        assert "fuel_cheapest" not in [t["tool"] for t in listed] and "pollen" in [
+            t["tool"] for t in listed
+        ]
     finally:
         del app.state.engine
 
@@ -230,13 +280,19 @@ def test_regional_modules_are_suggested_for_where_you_live() -> None:
     assert "tfl" in london and "tflroads" in london and "tfwm" not in london
     brum = suggest(mods(), (52.55, -1.83, ["West Midlands"]))
     assert "tfwm" in brum and "tfl" not in brum
-    assert "fuel" not in london and "bods" not in london  # everywhere-modules are not "suggested for here"
+    assert (
+        "fuel" not in london and "bods" not in london
+    )  # everywhere-modules are not "suggested for here"
     assert suggest(mods(), None) == {}
 
 
 def test_a_region_name_is_enough_when_the_box_misses() -> None:
     tfwm = registry.get("tfwm")
-    assert tfwm and tfwm.covers(52.9, -2.5, ["West Midlands Region"]) and not tfwm.covers(52.9, -2.5, ["East Midlands"])
+    assert (
+        tfwm
+        and tfwm.covers(52.9, -2.5, ["West Midlands Region"])
+        and not tfwm.covers(52.9, -2.5, ["East Midlands"])
+    )
 
 
 # --- a module from outside the image ---------------------------------------------------------------------------
@@ -266,7 +322,9 @@ def test_an_outside_module_is_added_by_import_string_and_cannot_take_a_builtin_i
         assert registry.module_of_tool("demo_tool") == "demo"
         # and it can be switched off like any other
         assert "demo" not in selection.enabled_ids(
-            list(registry.modules()), selection.Selection("all", off=frozenset({"demo"}), chosen=True))
+            list(registry.modules()),
+            selection.Selection("all", off=frozenset({"demo"}), chosen=True),
+        )
     finally:
         monkeypatch.delenv("WA_EXTRA_MODULES")
         registry.reload()
@@ -314,11 +372,15 @@ def settings_table() -> Iterator[None]:
 
 
 @pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
-def test_choose_switch_and_reset_through_the_api(monkeypatch: pytest.MonkeyPatch, settings_table: None) -> None:
+def test_choose_switch_and_reset_through_the_api(
+    monkeypatch: pytest.MonkeyPatch, settings_table: None
+) -> None:
     monkeypatch.setenv("API_TOKEN", "tok")
     app.state.engine = create_async_engine(URL, poolclass=NullPool)  # type: ignore[arg-type]
     try:
-        c = TestClient(app, raise_server_exceptions=False)  # a module that is on may fail on this bare database
+        c = TestClient(
+            app, raise_server_exceptions=False
+        )  # a module that is on may fail on this bare database
         first = c.get("/v1/modules", headers=H).json()
         assert first["chosen"] is False and all(m["enabled"] for m in first["modules"])
         assert {"files", "vault", "command"} == {x["id"] for x in first["secrets"]["choices"]}
@@ -327,19 +389,32 @@ def test_choose_switch_and_reset_through_the_api(monkeypatch: pytest.MonkeyPatch
         only = c.put("/v1/modules", headers=H, json={"mode": "only", "on": ["bus"]}).json()
         on = {m["id"] for m in only["modules"] if m["enabled"]}
         assert only["chosen"] and on == {"core", "bankholidays", "logs", "bus"}
-        assert c.get("/v1/fuel/near", headers=H).status_code == 404  # off, and nothing needed a restart
+        assert (
+            c.get("/v1/fuel/near", headers=H).status_code == 404
+        )  # off, and nothing needed a restart
         assert c.get("/v1/ask", headers=H).status_code == 200
 
         turned = c.post("/v1/modules/fuel/enable", headers=H).json()
-        assert {m["id"] for m in turned["modules"] if m["enabled"]} == {"core", "bankholidays", "logs", "bus", "fuel"}
+        assert {m["id"] for m in turned["modules"] if m["enabled"]} == {
+            "core",
+            "bankholidays",
+            "logs",
+            "bus",
+            "fuel",
+        }
         assert c.get("/v1/fuel/near", headers=H).status_code != 404
         c.post("/v1/modules/bus/disable", headers=H)
         assert c.get("/v1/bus/trackers", headers=H).status_code == 404
 
         assert c.post("/v1/modules/core/disable", headers=H).status_code == 409
         assert c.post("/v1/modules/nope/enable", headers=H).status_code == 404
-        assert c.put("/v1/modules", headers=H, json={"mode": "only", "on": ["nope"]}).status_code == 422
-        assert c.post("/v1/modules/pollen/test", headers=H).json()["ok"] is None  # no live test for this one
+        assert (
+            c.put("/v1/modules", headers=H, json={"mode": "only", "on": ["nope"]}).status_code
+            == 422
+        )
+        assert (
+            c.post("/v1/modules/pollen/test", headers=H).json()["ok"] is None
+        )  # no live test for this one
         assert c.get("/v1/modules").status_code == 401  # behind the token
 
         back = c.delete("/v1/modules", headers=H).json()
@@ -349,7 +424,9 @@ def test_choose_switch_and_reset_through_the_api(monkeypatch: pytest.MonkeyPatch
 
 
 @pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
-def test_all_but_mode_keeps_the_rest_when_one_is_flipped(monkeypatch: pytest.MonkeyPatch, settings_table: None) -> None:
+def test_all_but_mode_keeps_the_rest_when_one_is_flipped(
+    monkeypatch: pytest.MonkeyPatch, settings_table: None
+) -> None:
     monkeypatch.setenv("API_TOKEN", "tok")
     app.state.engine = create_async_engine(URL, poolclass=NullPool)  # type: ignore[arg-type]
     try:
@@ -375,7 +452,9 @@ def test_every_setting_in_env_example_reaches_the_containers() -> None:
     named = set(re.findall(r"\bWA_[A-Z0-9_]+", (root / ".env.example").read_text()))
     compose = (root / "docker-compose.yml").read_text()
     host_only = {"WA_HOST"}  # read by docker-compose.traefik.yml, not the app
-    missing = sorted(v for v in named - host_only if f"{v}:" not in compose and f"${{{v}" not in compose)
+    missing = sorted(
+        v for v in named - host_only if f"{v}:" not in compose and f"${{{v}" not in compose
+    )
     assert not missing, f"in .env.example but not passed by docker-compose.yml: {missing}"
 
 
@@ -383,14 +462,26 @@ def test_shopping_tabs_leave_out_switched_off_parts(monkeypatch) -> None:  # typ
     from app import pagestyle
     from app.modules import selection
 
-    monkeypatch.setitem(selection._cache, "sel", selection.Selection("all", off=frozenset({"wishlist", "outdoors"}), chosen=True))
-    assert 'class="subtabs"' not in pagestyle.themed("<body><!--NAV-->", "shopping")  # both off: no tabs at all
-    monkeypatch.setitem(selection._cache, "sel", selection.Selection("all", off=frozenset({"wishlist"}), chosen=True))
+    monkeypatch.setitem(
+        selection._cache,
+        "sel",
+        selection.Selection("all", off=frozenset({"wishlist", "outdoors"}), chosen=True),
+    )
+    assert 'class="subtabs"' not in pagestyle.themed(
+        "<body><!--NAV-->", "shopping"
+    )  # both off: no tabs at all
+    monkeypatch.setitem(
+        selection._cache,
+        "sel",
+        selection.Selection("all", off=frozenset({"wishlist"}), chosen=True),
+    )
     page = pagestyle.themed("<body><!--NAV-->", "shopping")
     assert 'href="/outdoors"' in page and 'href="/wishlist"' not in page.split('class="subtabs"')[1]
 
 
-@pytest.mark.skipif(not __import__("os").environ.get("WA_TEST_DATABASE_URL"), reason="WA_TEST_DATABASE_URL not set")
+@pytest.mark.skipif(
+    not __import__("os").environ.get("WA_TEST_DATABASE_URL"), reason="WA_TEST_DATABASE_URL not set"
+)
 def test_a_new_install_starts_from_the_essentials_and_an_old_one_is_left_alone() -> None:
     import asyncio
     import os
@@ -404,31 +495,55 @@ def test_a_new_install_starts_from_the_essentials_and_an_old_one_is_left_alone()
     url = os.environ["WA_TEST_DATABASE_URL"]
     eng = sa.create_engine(url)
     with eng.begin() as c:
-        c.execute(sa.text("CREATE TABLE IF NOT EXISTS app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"))
-        c.execute(sa.text("CREATE TABLE IF NOT EXISTS place (id text primary key, name text, lat float, lon float)"))
+        c.execute(
+            sa.text(
+                "CREATE TABLE IF NOT EXISTS app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"
+            )
+        )
+        c.execute(
+            sa.text(
+                "CREATE TABLE IF NOT EXISTS place (id text primary key, name text, lat float, lon float)"
+            )
+        )
         saved = c.execute(sa.text("SELECT id, name, lat, lon FROM place")).all()
         before = c.execute(sa.text("SELECT value FROM app_setting WHERE key = 'modules'")).first()
         c.execute(sa.text("DELETE FROM app_setting WHERE key = 'modules'"))
         c.execute(sa.text("DELETE FROM place"))
     aeng = create_async_engine(url, poolclass=NullPool)
     try:
-        assert asyncio.run(selection.first_start(aeng)) is True  # nothing chosen, nothing set up: the essentials
+        assert (
+            asyncio.run(selection.first_start(aeng)) is True
+        )  # nothing chosen, nothing set up: the essentials
         sel = asyncio.run(selection.load(aeng, fresh=True))
         assert sel.mode == "only" and not sel.on and sel.new_install
         assert asyncio.run(selection.first_start(aeng)) is False  # once only
         with eng.begin() as c:
             c.execute(sa.text("DELETE FROM app_setting WHERE key = 'modules'"))
-            c.execute(sa.text("INSERT INTO place (id, name, lat, lon) VALUES ('home', 'Home', 51.5074, -0.1278)"))
-        assert asyncio.run(selection.first_start(aeng)) is False  # an install already in use keeps every module on
+            c.execute(
+                sa.text(
+                    "INSERT INTO place (id, name, lat, lon) VALUES ('home', 'Home', 51.5074, -0.1278)"
+                )
+            )
+        assert (
+            asyncio.run(selection.first_start(aeng)) is False
+        )  # an install already in use keeps every module on
         assert asyncio.run(selection.load(aeng, fresh=True)).chosen is False
     finally:
         with eng.begin() as c:
             c.execute(sa.text("DELETE FROM app_setting WHERE key = 'modules'"))
             c.execute(sa.text("DELETE FROM place"))
             for r in saved:
-                c.execute(sa.text("INSERT INTO place (id, name, lat, lon) VALUES (:i, :n, :a, :o)"), {"i": r[0], "n": r[1], "a": r[2], "o": r[3]})
+                c.execute(
+                    sa.text("INSERT INTO place (id, name, lat, lon) VALUES (:i, :n, :a, :o)"),
+                    {"i": r[0], "n": r[1], "a": r[2], "o": r[3]},
+                )
             if before:
-                c.execute(sa.text("INSERT INTO app_setting (key, value) VALUES ('modules', CAST(:v AS jsonb))"), {"v": __import__("json").dumps(before[0])})
+                c.execute(
+                    sa.text(
+                        "INSERT INTO app_setting (key, value) VALUES ('modules', CAST(:v AS jsonb))"
+                    ),
+                    {"v": __import__("json").dumps(before[0])},
+                )
         selection.clear_cache()
         asyncio.run(aeng.dispose())
         eng.dispose()

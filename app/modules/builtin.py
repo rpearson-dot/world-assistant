@@ -772,7 +772,7 @@ BUILTIN: tuple[Module, ...] = (
         "read-only for now (PV-to-hot-water and tariff-aligned hot water come next, shadow-first)",
         category="home",
         keys=("melcloud_email", "melcloud_password"),
-        jobs=("ecodan_sync", "ecodan_control"),
+        jobs=("ecodan_sync", "ecodan_control", "ecodan_sensor_health"),
         sdk=3,
         tabs=(("climate", "ecodan", "/ecodan", "Heat pump"),),
         link="https://app.melcloud.com",
@@ -787,6 +787,10 @@ BUILTIN: tuple[Module, ...] = (
             Job(
                 "app.modules.ecodan.api:ecodan_control",
                 {"minute": _every(10, 4), "timeout": 120, "max_tries": 1},
+            ),
+            Job(
+                "app.modules.ecodan.health:ecodan_sensor_health",
+                {"minute": _every(15, 2), "timeout": 120, "max_tries": 1},
             ),
         ),
         tools=("ecodan_status",),

@@ -26,6 +26,7 @@ CORE: dict[str, str] = {
     "app.geoquery": "distance SQL for PostGIS (POINT, within_sql, distance_km) and haversine_km",
     "app.nearest": "choosing between places that share a name: rank, best_group, clear_winner (nearest, or ask which)",
     "app.loads": "flexible loads: Load, allocate (sharing power by floors then weights), quiet_now, car_weight, window_kw",
+    "app.sensorhealth": "whether Home Assistant sensors can be trusted: battery, offline, and their usual reading at an hour",
     "app.housetemp": "the whole-house temperature: Sample, combine (many room sensors weighted into one reading)",
     "app.corridor": "a route's corridor (centreline and buffer)",
     "app.ratelimit": "the shared rate limiter for outside services",

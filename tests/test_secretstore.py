@@ -9,7 +9,13 @@ from app import config, secretsctl, secretstore
 
 @pytest.fixture(autouse=True)
 def clean(monkeypatch: pytest.MonkeyPatch, tmp_path):  # type: ignore[no-untyped-def]
-    for k in ("WA_SECRETS_BACKEND", "WA_VAULT_ADDR", "WA_SECRETS_COMMAND", "API_TOKEN", "VAULT_TOKEN"):
+    for k in (
+        "WA_SECRETS_BACKEND",
+        "WA_VAULT_ADDR",
+        "WA_SECRETS_COMMAND",
+        "API_TOKEN",
+        "VAULT_TOKEN",
+    ):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(config, "SECRETS_DIR", tmp_path)
     secretstore.clear_cache()
@@ -50,7 +56,9 @@ def test_vault_token_reads_kv2_document(tmp_path, monkeypatch) -> None:  # type:
         calls.append(req)
         assert req.url.path == "/v1/secret/data/world-assistant"
         assert req.headers["X-Vault-Token"] == "tok"
-        return httpx.Response(200, json={"data": {"data": {"api_token": "from-vault", "tfl_app_key": "k"}}})
+        return httpx.Response(
+            200, json={"data": {"data": {"api_token": "from-vault", "tfl_app_key": "k"}}}
+        )
 
     _vault(monkeypatch, handler)
     (tmp_path / "vault_token").write_text("tok")
@@ -71,7 +79,9 @@ def test_vault_approle_login(tmp_path, monkeypatch) -> None:  # type: ignore[no-
     def handler(req: httpx.Request) -> httpx.Response:
         if req.url.path == "/v1/auth/approle/login":
             assert json.loads(req.content) == {"role_id": "r", "secret_id": "s"}
-            return httpx.Response(200, json={"auth": {"client_token": "t2", "lease_duration": 3600}})
+            return httpx.Response(
+                200, json={"auth": {"client_token": "t2", "lease_duration": 3600}}
+            )
         assert req.headers["X-Vault-Token"] == "t2"
         return httpx.Response(200, json={"data": {"data": {"api_token": "x"}}})
 
@@ -118,7 +128,7 @@ def test_command_backend(tmp_path, monkeypatch) -> None:  # type: ignore[no-unty
 
 def test_command_failure_falls_back(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setenv("WA_SECRETS_BACKEND", "command")
-    monkeypatch.setenv("WA_SECRETS_COMMAND", f"{sys.executable} -c \"raise SystemExit(1)\" {{name}}")
+    monkeypatch.setenv("WA_SECRETS_COMMAND", f'{sys.executable} -c "raise SystemExit(1)" {{name}}')
     (tmp_path / "tfl_app_key").write_text("fromfile")
     assert secretstore.resolve("tfl_app_key", tmp_path) == ("fromfile", "file")
 

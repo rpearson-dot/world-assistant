@@ -8,7 +8,9 @@ from app.modules.fuel.sources.fuelfinder.queries import (
 
 
 def hit(i: str, brand: str | None, pence: float, km: float, supermarket: bool = False) -> FuelHit:
-    return FuelHit(i, i, brand, "KT1", "Kingston", 51.4, -0.3, "E10", pence, 2.0, km, False, supermarket)
+    return FuelHit(
+        i, i, brand, "KT1", "Kingston", 51.4, -0.3, "E10", pence, 2.0, km, False, supermarket
+    )
 
 
 HITS = [
@@ -92,7 +94,10 @@ def test_feed_spellings_are_one_brand() -> None:
 def test_known_supermarket_brand_counts_even_when_the_feed_flag_is_false() -> None:
     from app.modules.fuel.sources.fuelfinder.queries import SUPERMARKET_BRANDS, brand_key
 
-    assert brand_key("SAINSBURYS") in SUPERMARKET_BRANDS and brand_key("Shell") not in SUPERMARKET_BRANDS
+    assert (
+        brand_key("SAINSBURYS") in SUPERMARKET_BRANDS
+        and brand_key("Shell") not in SUPERMARKET_BRANDS
+    )
 
 
 def test_hit_builder_marks_sainsburys_a_supermarket_and_tidies_the_name() -> None:
