@@ -4,6 +4,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+
+- **Connect Nest from its page.** Enter the Device Access project ID and the OAuth client ID and secret, open the Google
+  link WA makes, allow access, then paste back the google.com address you land on. WA trades the code for the refresh
+  token and keeps all four keys, so nothing is copied by hand. The page reminds you to put the consent screen "In
+  production" (in Testing, Google ends the connection after 7 days).
+
 ## [0.79.0] - 2026-11-29
 
 Also includes 0.78.0, 0.78.1 and 0.78.2 below, which were not released separately.
