@@ -1,8 +1,8 @@
 # Energy flow (`energyflow`)
 
-Where the house's energy came from (solar, battery, grid) and where it went (house, car, heat pump, battery, export), drawn as a flow, from the hourly statistics Home Assistant keeps; the hourly figures are kept for the tariff comparison.
+Where the house's energy came from (solar, battery, grid) and where it went (house, car, heat pump, battery, export), drawn as a flow, from the data sources you pick (Home Assistant statistics, the charger, the Ecodan); the hourly figures are kept for the tariff comparison.
 
-Pick the Home Assistant energy statistics on the page; nothing is read until you do
+Pick the data sources on the page; nothing is read until you do
 
 | | |
 |---|---|

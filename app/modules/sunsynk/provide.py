@@ -50,3 +50,31 @@ async def daily(engine: Any, start: date, end: date, tz: ZoneInfo) -> dict[str, 
         rows = (await conn.execute(text(
             "SELECT at, pv_today_kwh FROM sunsynk_reading WHERE at >= :a AND at < :b"), {"a": lo, "b": hi})).all()  # fmt: skip
     return by_day([(r[0], r[1]) for r in rows], tz)
+
+
+# the energy flow's part and the inverter's "so far today" counter that measures it
+ENERGY_COUNTERS = {
+    "solar": "pv_today_kwh", "load": "load_today_kwh", "grid_import": "grid_import_today_kwh",
+    "grid_export": "grid_export_today_kwh", "battery_charge": "battery_charge_today_kwh",
+    "battery_discharge": "battery_discharge_today_kwh",
+}  # fmt: skip
+
+
+async def energy_hours(engine: Any, start: datetime, end: datetime) -> dict[str, list[tuple[datetime, float]]]:
+    """`inverter.energy_hours`: for each part of the energy flow (solar, load, grid_import, grid_export, battery_charge,
+    battery_discharge), the kWh in each hour between start and end, from the inverter's own daily counters kept by the
+    five-minute sync. A part with no readings is left out."""
+    from app.counters import MAX_GAP, hourly
+
+    async with engine.connect() as conn:
+        rows = (await conn.execute(text(
+            "SELECT inverter, at, pv_today_kwh, load_today_kwh, grid_import_today_kwh, grid_export_today_kwh, "
+            "battery_charge_today_kwh, battery_discharge_today_kwh FROM sunsynk_reading "
+            "WHERE at >= :s AND at < :e ORDER BY at"), {"s": start - MAX_GAP, "e": end})).mappings().all()  # fmt: skip
+    out: dict[str, list[tuple[datetime, float]]] = {}
+    for part, col in ENERGY_COUNTERS.items():
+        series = [(h, v) for h, v in hourly([{"device": r["inverter"], "at": r["at"], "kwh": r[col]} for r in rows])
+                  if start <= h < end]  # fmt: skip
+        if series:
+            out[part] = series
+    return out

@@ -675,6 +675,7 @@ BUILTIN: tuple[Module, ...] = (
         tools=("charger",),
         provides={
             "assistant.tools": "app.modules.ocpp.tools:TOOLS",
+            "ocpp.energy_hours": "app.modules.ocpp.energy:hours",
             "startup": "app.modules.ocpp.lifecycle:startup",
             "shutdown": "app.modules.ocpp.lifecycle:shutdown",
         },
@@ -822,6 +823,7 @@ BUILTIN: tuple[Module, ...] = (
         provides={
             "assistant.tools": "app.modules.ecodan.tools:TOOLS",
             "planner.loads": "app.modules.ecodan.control:provider",
+            "ecodan.energy_hours": "app.modules.ecodan.energy:hours",
         },
     ),
     Module(
@@ -894,18 +896,19 @@ BUILTIN: tuple[Module, ...] = (
             "assistant.tools": "app.modules.sunsynk.tools:TOOLS",
             "inverter.now": "app.modules.sunsynk.provide:now",
             "inverter.daily": "app.modules.sunsynk.provide:daily",
+            "inverter.energy_hours": "app.modules.sunsynk.provide:energy_hours",
         },
     ),
     Module(
         "energyflow",
         "Energy flow",
         "Where the house's energy came from (solar, battery, grid) and where it went (house, "
-        "car, heat pump, battery, export), drawn as a flow, from the hourly statistics Home Assistant keeps; the hourly "
+        "car, heat pump, battery, export), drawn as a flow, from the data sources you pick (Home Assistant statistics, the charger, the Ecodan); the hourly "
         "figures are kept for the tariff comparison",
         category="energy",
         jobs=("energyflow_sync",),
         sdk=3,
-        note="Pick the Home Assistant energy statistics on the page; nothing is read until you do",
+        note="Pick the data sources on the page; nothing is read until you do",
         tabs=(("energy", "energyflow", "/energyflow", "Energy flow"),),
         routers=("app.modules.energyflow.api:router", "app.modules.energyflow.page:page_router"),
         prefixes=("/v1/energyflow", "/energyflow"),

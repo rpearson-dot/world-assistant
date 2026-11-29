@@ -4,6 +4,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.81.3] - 2026-11-29
+
+### Changed
+- Energy flow: every part now defaults to World Assistant's own records instead of a Home Assistant statistic. Solar, grid in and out, battery in and out and the house use the Sunsynk inverter's daily counters (read every five minutes, turned into hourly kWh); the car uses the charger's OCPP sessions, each session's kWh shared across the hours it ran; the heat pump uses the Ecodan's MELCloud counters. The flow and the planner's tariff comparison use those hours.
+- Energy flow: "Which Home Assistant statistics" is now "Which data sources". Each part can still be set to a Home Assistant energy statistic, or to "not used". A part you had already set to a statistic keeps it; one that was blank now uses the default.
+- Energy flow: a part with no stored hours yet is filled from the last sixty days, so a newly defaulted part fills in at once. If Home Assistant is not answering, the parts that do not come from it still update.
+
 ## [0.81.2] - 2026-11-29
 
 ### Fixed

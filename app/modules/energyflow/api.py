@@ -1,6 +1,6 @@
 """Energy flow (/v1/energyflow, the Energy → Energy flow tab): where the house's energy came from and went, from Home
 Assistant's long-term statistics kept by the hour: solar, the grid in and out, the battery in and out, the house, the car
-and the heat pump. Each part is a Home Assistant energy statistic you pick; any left blank is worked out or left out.
+and the heat pump. Each part is a data source you pick: a Home Assistant energy statistic or, for the car and the heat pump, World Assistant's own record of the charger or the Ecodan. Any left blank is worked out or left out.
 The hourly figures are kept so the tariff comparison can use them. Reading only."""
 
 from __future__ import annotations
@@ -25,6 +25,16 @@ router = APIRouter(
 KEY = "energyflow.settings"
 DEFAULTS: dict[str, Any] = {"statistics": {k: "" for k in flow.KEYS}}
 FIRST_DAYS, REFRESH_DAYS = 60, 3
+# World Assistant's own records, in place of a Home Assistant statistic: where each is read (a registry point), which
+# parts of the flow it can give, and what to call it. A blank choice means the part's own record where there is one.
+OWN: dict[str, tuple[str, set[str], str]] = {
+    "inverter": ("inverter.energy_hours", {"solar", "load", "grid_import", "grid_export", "battery_charge", "battery_discharge"},
+                 "the inverter (Sunsynk)"),
+    "ocpp": ("ocpp.energy_hours", {"car"}, "the charger (OCPP)"),
+    "melcloud": ("ecodan.energy_hours", {"heat_pump"}, "the heat pump (Ecodan, MELCloud)"),
+}  # fmt: skip
+DEFAULT_SOURCE = {k: src for src, (_p, keys, _n) in OWN.items() for k in keys}
+NOT_USED = "none"  # a part left out on purpose
 
 
 def _json(v: Any) -> Any:
@@ -49,17 +59,24 @@ class SettingsIn(BaseModel):
 
 @router.get("/settings")
 async def get_settings_(request: Request) -> dict[str, Any]:
+    """The choice for each part ("" is World Assistant's own record where it has one, "none" leaves it out), and what the
+    blank choice means for each part."""
     async with request.app.state.engine.connect() as conn:
-        return await settings(conn)
+        st = await settings(conn)
+    return {**st, "defaults": {k: OWN[v][2] for k, v in DEFAULT_SOURCE.items()}}
 
 
 @router.put("/settings")
 async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
-    """Which Home Assistant energy statistic is each part of the flow (blank to leave one out)."""
+    """Which data source is each part of the flow: a Home Assistant energy statistic, "ocpp" for the car or "melcloud"
+    for the heat pump (blank to leave one out)."""
     bad = [k for k in body.statistics if k not in flow.KEYS]
     if bad:
         raise HTTPException(422, f"not a part of the flow: {', '.join(bad)}")
     st = {"statistics": {k: (body.statistics.get(k) or "").strip() for k in flow.KEYS}}
+    for k, v in st["statistics"].items():
+        if v in OWN and k not in OWN[v][1]:
+            raise HTTPException(422, f"{v} cannot be used for {k.replace('_', ' ')}")
     async with request.app.state.engine.begin() as conn:
         await conn.execute(text(
             "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
@@ -95,18 +112,19 @@ async def energy_flow(request: Request, days: int = Query(7, ge=1, le=90)) -> di
     """Source-to-target links for the last `days` days, and which parts are set up."""
     async with request.app.state.engine.connect() as conn:
         st, hrs = await settings(conn), await hours(conn, days)
-    chosen = {k: v for k, v in st["statistics"].items() if v}
+    chosen = effective(st["statistics"])
     s = flow.summary(flow.totals(hrs))
     s |= {
         "days": days,
         "hours": len(hrs),
         "statistics": st["statistics"],
+        "defaults": {k: OWN[v][2] for k, v in DEFAULT_SOURCE.items()},
         "set_up": bool(chosen),
         "text": flow.say(s, days),
     }
     if not chosen:
         s["not_set_up"] = (
-            "Choose the Home Assistant energy statistics for solar, grid, battery and the house on this page"
+            "Choose the data sources for solar, grid, battery and the house on this page"
         )
     return s
 
@@ -153,27 +171,59 @@ async def refresh(request: Request) -> dict[str, Any]:
     )
 
 
+def effective(statistics: dict[str, str]) -> dict[str, str]:
+    """Where each part of the flow is read from: the choice, or World Assistant's own record for a blank one, and
+    nothing for a part left out on purpose. Pure."""
+    out: dict[str, str] = {}
+    for key in flow.KEYS:
+        v = (statistics.get(key) or "").strip()
+        if v == NOT_USED:
+            continue
+        v = v or DEFAULT_SOURCE.get(key, "")
+        if v:
+            out[key] = v
+    return out
+
+
 async def sync(engine: Any, days: int | None = None) -> dict[str, Any]:
     from app.ha_stats import HassError, hourly_kwh
+    from app.modules import registry
 
     async with engine.connect() as conn:
         st = await settings(conn)
-        have = (await conn.execute(text("SELECT count(*) FROM energy_hour"))).scalar() or 0
-    chosen = {k: v for k, v in st["statistics"].items() if v}
+        have = {r[0] for r in (await conn.execute(text("SELECT DISTINCT key FROM energy_hour"))).all()}
+    chosen = effective(st["statistics"])
     if not chosen:
-        return {"not_set_up": "No Home Assistant statistics chosen yet (Energy → Energy flow)"}
+        return {"not_set_up": "No data sources chosen yet (Energy → Energy flow)"}
     end = datetime.now(UTC)
-    start = end - timedelta(days=days or (REFRESH_DAYS if have else FIRST_DAYS))
     rows: list[dict[str, Any]] = []
     failed: dict[str, str] = {}
-    for key, stat in chosen.items():
+    own: dict[str, Any] = {}  # each own source asked once for all the parts it gives
+    ha_down = False
+    for key, src in chosen.items():
+        # a part with no hours yet is filled from further back than one that is only being topped up
+        start = end - timedelta(days=days or (REFRESH_DAYS if key in have else FIRST_DAYS))
         try:
-            for at, kwh in await hourly_kwh(engine, stat, start, end):
+            if src in OWN:
+                pull = registry.provider(OWN[src][0])
+                if pull is None:
+                    if (st["statistics"].get(key) or "").strip():  # asked for by name: say so; a default just is not there
+                        failed[key] = f"{OWN[src][2]} is not switched on"
+                    continue
+                if (src, start) not in own:
+                    got = await pull(engine, start, end)
+                    own[(src, start)] = got if isinstance(got, dict) else {key_: got for key_ in OWN[src][1]}
+                series = own[(src, start)].get(key) or []
+            elif ha_down:
+                continue
+            else:
+                series = await hourly_kwh(engine, src, start, end)
+            for at, kwh in series:
                 rows.append({"h": at, "k": key, "v": kwh})
         except HassError as exc:
             failed[key] = str(exc)[:100]
-            break
-        except Exception as exc:  # noqa: BLE001 - one bad statistic must not stop the others
+            ha_down = True  # Home Assistant is not answering: the parts that are not from it carry on
+        except Exception as exc:  # noqa: BLE001 - one bad source must not stop the others
             failed[key] = str(exc)[:100]
     if rows:
         async with engine.begin() as conn:
@@ -190,7 +240,7 @@ async def sync(engine: Any, days: int | None = None) -> dict[str, Any]:
 
 
 async def energyflow_sync(ctx: dict[str, Any]) -> Any:
-    """Each hour: the last few days of the chosen statistics (the first time, sixty days)."""
+    """Each hour: the last few days of the chosen sources (the first time, sixty days)."""
     return await tracked(ctx["engine"], "energyflow_sync", lambda: sync(ctx["engine"]))
 
 
