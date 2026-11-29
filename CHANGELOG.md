@@ -15,8 +15,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
   ids, but the thermostat's device id has capital letters, so the check looked for an id that cannot exist. It now
   compares ignoring case and also finds the thermostat by its unique id.
 - **A car command's answer now shows beside that car's buttons,** not at the bottom of the page under every vehicle.
-  When World Assistant can't reach the car it says "Connection to the car is not available" with the reason (no broker
-  set, the car has not reported yet, or the broker refused), instead of "The car did not do that".
+  When World Assistant can't reach the broker it says "Connection to the car is not available" with the reason (no
+  broker set, the car has not reported yet, or the broker refused). When the car itself is offline (no 4G or Wi-Fi, so
+  it does not answer) it says so and when the car last reported, instead of "The car did not do that".
 
 ## [0.81.0] - 2026-11-29
 
