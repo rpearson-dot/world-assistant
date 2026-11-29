@@ -155,7 +155,7 @@ class LoadsIn(BaseModel):
 
 @router.get("/loads")
 async def get_loads(request: Request) -> dict[str, Any]:
-    """Per-unit and per-group settings for the planner: comfort floor, quiet hours, pre-heat/pre-cool, draw. What applies to each unit is shown."""
+    """Per-unit and per-group settings for the planner: warm-below and cool-above temperatures, quiet hours, pre-heat/pre-cool, draw. What applies to each unit is shown."""
     from app.modules.airstage import loads
 
     async with request.app.state.engine.connect() as conn:
@@ -174,7 +174,15 @@ async def put_loads(request: Request, body: LoadsIn) -> dict[str, Any]:
             if bad:
                 raise HTTPException(422, f"{kind} {key}: unknown setting {', '.join(sorted(bad))}")
             if v.get("floor_c") is not None and not 5 <= float(v["floor_c"]) <= 25:
-                raise HTTPException(422, f"{kind} {key}: the comfort floor is between 5 and 25 °C")
+                raise HTTPException(
+                    422, f"{kind} {key}: it warms below a temperature between 5 and 25 °C"
+                )
+            if v.get("ceiling_c") is not None and not 20 <= float(v["ceiling_c"]) <= 35:
+                raise HTTPException(
+                    422, f"{kind} {key}: it cools above a temperature between 20 and 35 °C"
+                )
+            if v.get("group") not in (None, "", "1", "2", "3", "4"):
+                raise HTTPException(422, f"{kind} {key}: the group is 1 to 4, or none")
     conf = {"units": body.units, "groups": body.groups}
     async with request.app.state.engine.begin() as conn:
         await _save_loads(conn, conf, loads.KEY)

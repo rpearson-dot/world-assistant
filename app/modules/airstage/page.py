@@ -56,12 +56,11 @@ details.box > summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
 <p class="dim small" style="margin-top:14px">Whether the units are reaching Home Assistant is on the <a href="/ha">Home Assistant</a> tab.</p>
 <div class="card" style="margin-top:14px"><details class="box" id="planbox"><summary>Planning: comfort, quiet hours and shifting</summary>
   <p class="dim">How each unit takes part in shifting energy use (the planner is in shadow: it only records what it would do).
-  A unit can belong to a <b>group</b> (type the same name on several units) and inherit the group's values: the
-  first unit's value for a group is used where the others are left blank. <b>Quiet hours</b> (such as 22:00-07:00) mean
-  the unit is never started or changed by the plan then. <b>Comfort floor</b> is the temperature the room should not drop
-  below. <b>Run quietly below the floor</b> lets a unit that is the only heat on its floor run at its quietest in quiet
-  hours if the room is about to get too cold.</p>
-  <table><thead><tr><th>Unit</th><th>Group</th><th>Floor °C</th><th>Quiet hours</th><th>kW</th><th>Pre-heat</th><th>Pre-cool</th><th>Quiet override</th></tr></thead>
+  Units in the same <b>group</b> (1 to 4) share their settings: the first unit's values are used for the group.
+  A unit <b>always warms</b> its room below the first temperature and <b>always cools</b> it above the second.
+  Between <b>quiet from</b> and <b>quiet to</b> the plan never starts or changes the unit, unless it is ticked to
+  <b>run quietly in quiet hours when the room needs it</b>.</p>
+  <table><thead><tr><th>Unit</th><th>Group</th><th>Warm below °C</th><th>Cool above °C</th><th>Quiet from</th><th>Quiet to</th><th>Pre-heat</th><th>Pre-cool</th><th>Run quietly when needed</th></tr></thead>
   <tbody id="planrows"></tbody></table>
   <div class="row" style="margin-top:8px"><button id="plansave" type="button" class="primary">Save planning settings</button></div>
   <p id="planmsg" class="dim"></p>
@@ -219,9 +218,11 @@ async function planning() {
       const cell = (k, type, w, v) => { const td = el('td'), i = el('input'); i.type = type; i.dataset.k = k; i.style.width = w;
         if (type === 'checkbox') i.checked = !!v; else i.value = v == null ? '' : v; td.append(i); tr.append(td); };
       tr.append(el('td', u.name));
-      cell('group', 'text', '7em', o.group); cell('floor_c', 'number', '4.5em', o.floor_c);
-      const q = (o.quiet && o.quiet[0]) ? o.quiet[0].start + '-' + o.quiet[0].end : '';
-      cell('quiet', 'text', '8em', q); cell('draw_kw', 'number', '4em', o.draw_kw);
+      const gi = el('select'); gi.dataset.k = 'group'; ['', '1', '2', '3', '4'].forEach(g => { const op = el('option', g || 'None'); op.value = g; gi.append(op); });
+      gi.value = o.group || ''; const gtd = el('td'); gtd.append(gi); tr.append(gtd);
+      cell('floor_c', 'number', '4.5em', o.floor_c == null ? 16 : o.floor_c); cell('ceiling_c', 'number', '4.5em', o.ceiling_c == null ? 27 : o.ceiling_c);
+      const q = (o.quiet && o.quiet[0]) || {};
+      cell('quiet_from', 'time', '7em', q.start || ''); cell('quiet_to', 'time', '7em', q.end || '');
       cell('pre_heat', 'checkbox', '', o.pre_heat); cell('pre_cool', 'checkbox', '', o.pre_cool); cell('quiet_override', 'checkbox', '', o.quiet_override);
       body.append(tr);
     }
@@ -231,12 +232,12 @@ $('plansave').onclick = async () => {
   const units = {}, groups = {};
   for (const tr of $('planrows').children) {
     const v = k => tr.querySelector('[data-k=' + k + ']'), o = {};
-    const q = v('quiet').value.trim();
-    if (q && !/^\\d\\d:\\d\\d-\\d\\d:\\d\\d$/.test(q)) { $('planmsg').textContent = tr.firstChild.textContent + ': quiet hours look like 22:00-07:00.'; return; }
-    o.group = v('group').value.trim();
+    const qf = v('quiet_from').value, qt = v('quiet_to').value;
+    if (!!qf !== !!qt) { $('planmsg').textContent = tr.firstChild.textContent + ': give both a quiet-from and a quiet-to time, or leave both empty.'; return; }
+    o.group = v('group').value;
     if (v('floor_c').value !== '') o.floor_c = +v('floor_c').value;
-    if (v('draw_kw').value !== '') o.draw_kw = +v('draw_kw').value;
-    if (q) o.quiet = [{ days: [], start: q.slice(0, 5), end: q.slice(6) }];
+    if (v('ceiling_c').value !== '') o.ceiling_c = +v('ceiling_c').value;
+    if (qf) o.quiet = [{ days: [], start: qf, end: qt }];
     o.pre_heat = v('pre_heat').checked; o.pre_cool = v('pre_cool').checked; o.quiet_override = v('quiet_override').checked;
     units[tr.dataset.id] = o;
     if (o.group && !groups[o.group]) { const { group, ...rest } = o; groups[o.group] = rest; }  // the group takes the first unit's values
