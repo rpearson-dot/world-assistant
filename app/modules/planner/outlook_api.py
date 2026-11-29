@@ -143,6 +143,11 @@ async def now_block(
             s.get("today_kwh"),
             s.get("tomorrow_kwh"),
         )
+        out["solar_today_hours"], out["solar_tomorrow_hours"] = (
+            s.get("today_hours"),
+            s.get("tomorrow_hours"),
+        )
+        out["solar_power_now_w"] = s.get("power_now_w")
     except Exception:  # noqa: BLE001 - optional
         out["solar_today_kwh"] = out["solar_tomorrow_kwh"] = None
     try:  # the evening's expected use, from the cached demand report (never recomputed here)
@@ -160,6 +165,31 @@ async def now_block(
     return out
 
 
+async def house_block(engine: Any) -> dict[str, Any]:
+    """The hot water tank, the house and the outside, for the gauges and the flow picture. Each is None when unknown."""
+    out: dict[str, Any] = {
+        "tank_c": None, "tank_target_c": None, "house_c": None, "house_target_c": None,
+        "outdoor_c": None, "hot_water_cop": None,
+    }  # fmt: skip
+    try:
+        from app.modules.ecodan import control
+        from app.modules.ecodan.api import latest
+
+        async with engine.connect() as conn:
+            units, st = await latest(conn), await control.settings(conn)
+        if units and units[0].get("tank_c") is not None:
+            out["tank_c"] = float(units[0]["tank_c"])
+        out["tank_target_c"] = float(st["cheap_tank_c"])
+        out["hot_water_cop"] = float(st["hot_water_cop"])
+        out["house_target_c"] = float(st["house_target_c"])
+        h = await control.house_temp(engine, st)
+        out["house_c"] = h.get("c")
+    except Exception:
+        log.debug("house block", exc_info=True)
+    out["outdoor_c"] = await loadplan.outdoor_c(engine)
+    return out
+
+
 async def compute(engine: Any, redis: Any) -> dict[str, Any]:
     from app.modules.planner import api
 
@@ -171,6 +201,10 @@ async def compute(engine: Any, redis: Any) -> dict[str, Any]:
     min_p = float(n.settings.get("min_saving_p", 30))
     out = O.build(now, slots, nd, idle, min_p, tz)
     out["now"] = await now_block(engine, redis, n, rate)
+    out["now"].update(await house_block(engine))
+    out["slots"] = [
+        {"start": x.start.isoformat(), "end": x.end.isoformat(), "pence": x.pence} for x in slots
+    ]
     out["acting"] = bool(n.settings.get("act"))
     out["computed_at"] = now.isoformat()
     return out
@@ -222,6 +256,32 @@ async def outlook_job(ctx: dict[str, Any]) -> Any:
         }
 
     return await tracked(ctx["engine"], "planner_outlook", run)
+
+
+@router.get("/live")
+async def live(request: Request) -> dict[str, Any]:
+    """What is happening now, for the flow picture: the inverter's power flows, the stores and the efficiencies (the
+    battery's and the car's are assumptions, shown as such; the heat pump's is the one set on the Air conditioning page)."""
+    from app.modules import registry
+
+    engine = request.app.state.engine
+    inv = None
+    prov = registry.provider("inverter.now")
+    if prov:
+        try:
+            inv = await prov(engine)
+        except Exception:
+            log.debug("inverter.now", exc_info=True)
+    out = await compute(engine, request.app.state.redis)
+    return {
+        "inverter": inv
+        and {k: inv.get(k) for k in ("pv_w", "grid_w", "battery_w", "load_w", "soc", "age_min")},
+        "now": out["now"],
+        "days": out["days"],
+        "idle": out["idle"],
+        "efficiency": {"battery": 0.92, "car": 0.89, "assumed": ["battery", "car"]},
+        "computed_at": out["computed_at"],
+    }
 
 
 PERIODS = {"day": "day", "week": "week", "month": "month", "year": "year"}

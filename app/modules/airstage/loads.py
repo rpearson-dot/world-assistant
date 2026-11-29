@@ -33,13 +33,24 @@ def effective(conf: dict[str, Any], uid: str) -> dict[str, Any]:
 
 
 async def settings(conn: Any) -> dict[str, Any]:
-    v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})).scalar()
+    v = (
+        await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})
+    ).scalar()
     v = json.loads(v) if isinstance(v, str) else v
     return {"units": {}, "groups": {}, **(v or {})}
 
 
-def unit_load(uid: str, name: str, st: dict[str, Any] | None, eff: dict[str, Any], weight: float, now: Any,
-              cheap: bool, free: bool, solar: bool) -> L.Load | None:
+def unit_load(
+    uid: str,
+    name: str,
+    st: dict[str, Any] | None,
+    eff: dict[str, Any],
+    weight: float,
+    now: Any,
+    cheap: bool,
+    free: bool,
+    solar: bool,
+) -> L.Load | None:
     """One unit as a load, or None when there is nothing to plan (no reading, or off with no pre-heat/cool in play). Pure."""
     if not st or st.get("indoor_c") is None:
         return None
@@ -47,7 +58,10 @@ def unit_load(uid: str, name: str, st: dict[str, Any] | None, eff: dict[str, Any
     quiet = L.quiet_now(eff["quiet"], now)
     cold = indoor < float(eff["floor_c"])
     cheap_now = cheap or free or solar
-    pre = cheap_now and ((eff["pre_heat"] and mode in ("heat", "auto", "")) or (eff["pre_cool"] and mode in ("cool", "auto")))
+    pre = cheap_now and (
+        (eff["pre_heat"] and mode in ("heat", "auto", ""))
+        or (eff["pre_cool"] and mode in ("cool", "auto"))
+    )
     wants = float(eff["draw_kw"]) if (st.get("power") or cold or pre) else 0.0
     # Below the floor a unit has a floor share; quiet hours hold it unless the override allows it to run quietly.
     floor = float(eff["draw_kw"]) if cold and (not quiet or eff["quiet_override"]) else 0.0

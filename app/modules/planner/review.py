@@ -30,7 +30,9 @@ def rate_at(at: datetime, rates: list[tuple[datetime, datetime, float]]) -> floa
     return None
 
 
-def judge(decisions: list[dict[str, Any]], rates: list[tuple[datetime, datetime, float]]) -> dict[str, Any]:
+def judge(
+    decisions: list[dict[str, Any]], rates: list[tuple[datetime, datetime, float]]
+) -> dict[str, Any]:
     """decisions: {at, plan, ha_plan, inputs: {status, car_w}} every five minutes, in time order."""
     dearest = max((p for _, _, p in rates), default=None)
     real_kwh = real_p = 0.0
@@ -124,7 +126,14 @@ async def planner_review(ctx: dict[str, Any]) -> Any:
                 "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"),
                 {"k": KEY + r["month"], "v": json.dumps(r, default=str)})  # fmt: skip
         if r["checks"]:
-            await notify.send(engine, "home", f"planner:review:{r['month']}", "The planner's month", r["summary"], click="/planner")
+            await notify.send(
+                engine,
+                "home",
+                f"planner:review:{r['month']}",
+                "The planner's month",
+                r["summary"],
+                click="/planner",
+            )
         return {"month": r["month"], "saving_pounds": r.get("saving_pounds")}
 
     return await tracked(engine, "planner_review", work)

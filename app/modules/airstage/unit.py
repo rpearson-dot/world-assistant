@@ -18,7 +18,15 @@ import httpx
 NOT_AVAILABLE = "65535"
 MODES = {"0": "auto", "1": "cool", "2": "dry", "3": "fan_only", "4": "heat"}
 MODE_CODES = {v: k for k, v in MODES.items()}
-FANS = {"0": "auto", "2": "quiet", "5": "low", "7": "medium_low", "8": "medium", "9": "medium_high", "11": "high"}
+FANS = {
+    "0": "auto",
+    "2": "quiet",
+    "5": "low",
+    "7": "medium_low",
+    "8": "medium",
+    "9": "medium_high",
+    "11": "high",
+}
 FAN_CODES = {v: k for k, v in FANS.items()}
 # what is read: no more than 20 names in one request (the unit's limit), with a pause between requests
 READ = (["iu_model", "iu_wifi_led", "iu_indoor_tmp", "iu_outdoor_tmp", "iu_pow_cons", "iu_err_code", "iu_demand",
@@ -108,7 +116,9 @@ def changes(want: dict[str, Any], current: dict[str, Any]) -> list[tuple[str, st
     return out
 
 
-async def _post(client: httpx.AsyncClient, ip: str, path: str, body: dict[str, Any], tries: int = 3) -> dict[str, Any]:
+async def _post(
+    client: httpx.AsyncClient, ip: str, path: str, body: dict[str, Any], tries: int = 3
+) -> dict[str, Any]:
     last = ""
     for n in range(tries):
         try:
@@ -127,23 +137,43 @@ async def read(client: httpx.AsyncClient, ip: str, device_id: str) -> dict[str, 
     for i, names in enumerate(READ):
         if i:
             await asyncio.sleep(1)  # back-to-back requests are dropped
-        body = {"device_id": device_id, "device_sub_id": 0, "req_id": "", "modified_by": "", "set_level": "03", "list": names}
+        body = {
+            "device_id": device_id,
+            "device_sub_id": 0,
+            "req_id": "",
+            "modified_by": "",
+            "set_level": "03",
+            "list": names,
+        }
         r = await _post(client, ip, "GetParam", body)
         if r.get("result") != "OK":
             raise UnitError(f"the unit refused to answer ({r.get('error') or r.get('result')})")
         value = r.get("value") or {}
         if isinstance(value, list):  # [{"name": ..., "value": ...}] from some firmware
-            value = {x.get("name"): x.get("value") for x in value if isinstance(x, dict) and x.get("name")}
+            value = {
+                x.get("name"): x.get("value")
+                for x in value
+                if isinstance(x, dict) and x.get("name")
+            }
         if isinstance(value, dict):
             raw.update(value)
     return raw
 
 
-async def write(client: httpx.AsyncClient, ip: str, device_id: str, params: list[tuple[str, str]]) -> None:
+async def write(
+    client: httpx.AsyncClient, ip: str, device_id: str, params: list[tuple[str, str]]
+) -> None:
     for i, (name, value) in enumerate(params):
         if i:
             await asyncio.sleep(1)
-        body = {"device_id": device_id, "device_sub_id": 0, "req_id": "", "modified_by": "", "set_level": "02", "value": {name: value}}
+        body = {
+            "device_id": device_id,
+            "device_sub_id": 0,
+            "req_id": "",
+            "modified_by": "",
+            "set_level": "02",
+            "value": {name: value},
+        }
         r = await _post(client, ip, "SetParam", body)
         if r.get("result") not in (None, "OK"):
             raise UnitError(f"the unit refused {name} ({r.get('error') or r.get('result')})")

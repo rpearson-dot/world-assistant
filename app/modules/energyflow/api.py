@@ -19,7 +19,9 @@ from app.jobs import tracked
 from app.modules.energyflow import flow
 
 log = logging.getLogger("wa.energyflow")
-router = APIRouter(prefix="/v1/energyflow", tags=["energyflow"], dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/v1/energyflow", tags=["energyflow"], dependencies=[Depends(require_token)]
+)
 KEY = "energyflow.settings"
 DEFAULTS: dict[str, Any] = {"statistics": {k: "" for k in flow.KEYS}}
 FIRST_DAYS, REFRESH_DAYS = 60, 3
@@ -30,7 +32,14 @@ def _json(v: Any) -> Any:
 
 
 async def settings(conn: Any) -> dict[str, Any]:
-    v = _json((await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})).scalar()) or {}
+    v = (
+        _json(
+            (
+                await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})
+            ).scalar()
+        )
+        or {}
+    )
     return {"statistics": {**DEFAULTS["statistics"], **(v.get("statistics") or {})}}
 
 
@@ -55,7 +64,9 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
         await conn.execute(text(
             "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
             "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"k": KEY, "v": json.dumps(st)})  # fmt: skip
-        await conn.execute(text("DELETE FROM energy_hour"))  # a changed choice would leave old hours under a new meaning
+        await conn.execute(
+            text("DELETE FROM energy_hour")
+        )  # a changed choice would leave old hours under a new meaning
     return st
 
 
@@ -86,15 +97,60 @@ async def energy_flow(request: Request, days: int = Query(7, ge=1, le=90)) -> di
         st, hrs = await settings(conn), await hours(conn, days)
     chosen = {k: v for k, v in st["statistics"].items() if v}
     s = flow.summary(flow.totals(hrs))
-    s |= {"days": days, "hours": len(hrs), "statistics": st["statistics"], "set_up": bool(chosen), "text": flow.say(s, days)}
+    s |= {
+        "days": days,
+        "hours": len(hrs),
+        "statistics": st["statistics"],
+        "set_up": bool(chosen),
+        "text": flow.say(s, days),
+    }
     if not chosen:
-        s["not_set_up"] = "Choose the Home Assistant energy statistics for solar, grid, battery and the house on this page"
+        s["not_set_up"] = (
+            "Choose the Home Assistant energy statistics for solar, grid, battery and the house on this page"
+        )
     return s
+
+
+@router.get("/history")
+async def history(request: Request, days: int = Query(14, ge=2, le=90)) -> dict[str, Any]:
+    """Today hour by hour (solar, battery, grid, kWh) and each earlier day's share of the house's power by source."""
+    from zoneinfo import ZoneInfo
+
+    from app.config import get_settings
+
+    tz = ZoneInfo(get_settings().local_tz)
+    async with request.app.state.engine.connect() as conn:
+        hrs = await hours(conn, days)
+    today = datetime.now(UTC).astimezone(tz).date()
+    by_hour: dict[int, dict[str, float]] = {}
+    per_day: dict[str, dict[str, float]] = {}
+    for at, h in sorted(hrs.items()):
+        local = at.astimezone(tz)
+        k = flow.hour_links(h)
+        src = {
+            s: sum(v for (a, _t), v in k.items() if a == s and _t != "export") for s in flow.SOURCES
+        }
+        if local.date() == today:
+            by_hour[local.hour] = {s: round(v, 3) for s, v in src.items()}
+        d = per_day.setdefault(local.date().isoformat(), {s: 0.0 for s in flow.SOURCES})
+        for s, v in src.items():
+            d[s] += v
+    series = []
+    for day, d in sorted(per_day.items()):
+        tot = sum(d.values())
+        series.append({"day": day, **{s: round(v, 2) for s, v in d.items()}, "total": round(tot, 2),
+                       "share": {s: (round(100 * v / tot) if tot else 0) for s, v in d.items()}})  # fmt: skip
+    return {
+        "today": [{"hour": h, **by_hour.get(h, {})} for h in range(24) if h in by_hour],
+        "days": series,
+    }
 
 
 @router.post("/refresh")
 async def refresh(request: Request) -> dict[str, Any]:
-    return await tracked(request.app.state.engine, "energyflow_sync", lambda: sync(request.app.state.engine))
+    return await tracked(
+        request.app.state.engine, "energyflow_sync", lambda: sync(request.app.state.engine)
+    )
 
 
 async def sync(engine: Any, days: int | None = None) -> dict[str, Any]:
@@ -124,7 +180,9 @@ async def sync(engine: Any, days: int | None = None) -> dict[str, Any]:
             await conn.execute(text(
                 "INSERT INTO energy_hour (hour, key, kwh) VALUES (:h, :k, :v) "
                 "ON CONFLICT (hour, key) DO UPDATE SET kwh = EXCLUDED.kwh"), rows)  # fmt: skip
-            await conn.execute(text("DELETE FROM energy_hour WHERE hour < now() - interval '800 days'"))
+            await conn.execute(
+                text("DELETE FROM energy_hour WHERE hour < now() - interval '800 days'")
+            )
     out: dict[str, Any] = {"rows": len(rows), "parts": len(chosen)}
     if failed:
         out["failed"] = failed

@@ -45,7 +45,9 @@ def _tz() -> ZoneInfo:
 
 
 async def settings(conn: Any) -> dict[str, Any]:
-    v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})).scalar()
+    v = (
+        await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})
+    ).scalar()
     v = json.loads(v) if isinstance(v, str) else v
     return {**DEFAULTS, **(v or {})}
 
@@ -93,15 +95,23 @@ async def demand_report(engine: Any, redis: Any = None) -> dict[str, Any]:
         if cached:
             return json.loads(cached)
     tz, now = _tz(), datetime.now(UTC)
-    out: dict[str, Any] = {"statistic": st["demand_statistic"], "window": f"{st['evening_from']:02d}:00 to {st['evening_to']:02d}:00"}
+    out: dict[str, Any] = {
+        "statistic": st["demand_statistic"],
+        "window": f"{st['evening_from']:02d}:00 to {st['evening_to']:02d}:00",
+    }
     try:
         choices = await hass.energy_statistics(engine)
     except Exception as exc:  # noqa: BLE001 - shown on the page
         return {**out, "error": f"Home Assistant: {exc}"}
     out["choices"] = choices
-    stat = st["demand_statistic"] or next((c["id"] for c in choices if "load" in c["id"].lower()), "")
+    stat = st["demand_statistic"] or next(
+        (c["id"] for c in choices if "load" in c["id"].lower()), ""
+    )
     if not stat:
-        return {**out, "error": "choose the statistic that is the house's total use (the inverter's load energy)"}
+        return {
+            **out,
+            "error": "choose the statistic that is the house's total use (the inverter's load energy)",
+        }
     out["statistic"] = stat
     start = now - timedelta(days=int(st["demand_days"]))
     hourly = await hass.hourly_kwh(engine, stat, start, now)
@@ -117,17 +127,41 @@ async def demand_report(engine: Any, redis: Any = None) -> dict[str, Any]:
         d = datetime.fromisoformat(day).date()
         s = meteo.summary(wrows, d, tz)
         if s["hours"] >= 20:
-            dh = meteo.degree_hours(meteo.window(wrows, datetime(d.year, d.month, d.day, st["evening_from"], tzinfo=tz).astimezone(UTC),
-                                                 datetime(d.year, d.month, d.day, st["evening_to"], tzinfo=tz).astimezone(UTC)))
+            dh = meteo.degree_hours(
+                meteo.window(
+                    wrows,
+                    datetime(d.year, d.month, d.day, st["evening_from"], tzinfo=tz).astimezone(UTC),
+                    datetime(d.year, d.month, d.day, st["evening_to"], tzinfo=tz).astimezone(UTC),
+                )
+            )
             points.append((dh, kwh))
             table.append({"day": day, "evening_kwh": kwh, "evening_degree_hours": dh})
     f = demand.fit(points)
     weather_days = len({r["at"].astimezone(tz).date() for r in wrows if r["at"] < now})
-    out["counts"] = {"ha_hours": len(hourly), "ha_evenings": len(eve), "weather_days": weather_days, "both": len(points)}
+    out["counts"] = {
+        "ha_hours": len(hourly),
+        "ha_evenings": len(eve),
+        "weather_days": weather_days,
+        "both": len(points),
+    }
     tomorrow = (now.astimezone(tz) + timedelta(days=1)).date()
-    tdh = meteo.degree_hours(meteo.window(wrows, datetime(tomorrow.year, tomorrow.month, tomorrow.day, st["evening_from"], tzinfo=tz).astimezone(UTC),
-                                          datetime(tomorrow.year, tomorrow.month, tomorrow.day, st["evening_to"], tzinfo=tz).astimezone(UTC)))
-    out |= {"fit": f, "tomorrow": demand.predict(f, tdh), "days": table[-60:], "computed_at": now.isoformat()}
+    tdh = meteo.degree_hours(
+        meteo.window(
+            wrows,
+            datetime(
+                tomorrow.year, tomorrow.month, tomorrow.day, st["evening_from"], tzinfo=tz
+            ).astimezone(UTC),
+            datetime(
+                tomorrow.year, tomorrow.month, tomorrow.day, st["evening_to"], tzinfo=tz
+            ).astimezone(UTC),
+        )
+    )
+    out |= {
+        "fit": f,
+        "tomorrow": demand.predict(f, tdh),
+        "days": table[-60:],
+        "computed_at": now.isoformat(),
+    }
     try:  # what the panels should make tomorrow, from the solar forecast module when it is on
         from app.modules.solar.api import summary as solar
 
@@ -174,10 +208,15 @@ async def gather(engine: Any, redis: Any) -> tuple[charge.Now, dict[str, Any]]:
     n.status, n.soc = hv("sensor.wa_charger_status"), _num(hv("sensor.wa_car_charge_level"))
     n.car_w = (_num(hv("sensor.wa_charger_power")) or 0.0) * 1000
     # the target lives on the car; the Home Assistant helper is a fallback for a home with no electric vehicle saved
-    n.target = (ev.get("target_soc") if ev else None) or _num(hv("input_number.wa_ev_target_soc")) or 80.0
+    n.target = (
+        (ev.get("target_soc") if ev else None) or _num(hv("input_number.wa_ev_target_soc")) or 80.0
+    )
     if boost:  # boost to 100% for a long drive, overriding the usual target until it gets there
         n.target = 100.0
-    n.low, n.low_on = _num(hv("input_number.wa_ev_min_soc")) or 20.0, hv("input_boolean.wa_ev_low_enabled") == "on"
+    n.low, n.low_on = (
+        _num(hv("input_number.wa_ev_min_soc")) or 20.0,
+        hv("input_boolean.wa_ev_low_enabled") == "on",
+    )
     n.battery_soc = _num(hv(st["battery_entity"])) if st["battery_entity"] else None
     g = _num(hv(st["grid_entity"])) if st["grid_entity"] else None
     n.export_w = None if g is None else (-g if st["export_is_negative"] else g)
@@ -192,7 +231,9 @@ async def gather(engine: Any, redis: Any) -> tuple[charge.Now, dict[str, Any]]:
         if rows:
             c = rows[0]
             n.status, info["charger"] = c["status"], c["id"]
-            n.car_w = float((c["meter"] or {}).get("power_w") or 0) if c["status"] == "Charging" else 0.0
+            n.car_w = (
+                float((c["meter"] or {}).get("power_w") or 0) if c["status"] == "Charging" else 0.0
+            )
     except Exception as exc:  # noqa: BLE001 - no OCPP module: Home Assistant's charger
         info["ocpp"] = f"not used: {exc}"[:120]
     try:  # the car's own reading wins: it is the dashboard figure and the one on the charger page; the Home Assistant helper
@@ -206,7 +247,9 @@ async def gather(engine: Any, redis: Any) -> tuple[charge.Now, dict[str, Any]]:
                 d = vparse.display_soc({k: val for k, (val, _at) in m.items()})
                 if d is not None:
                     if n.soc is not None and abs(n.soc - d) >= 5:
-                        info["soc_disagree"] = f"Home Assistant says {n.soc:.0f}%, the car says {d:.0f}%"
+                        info["soc_disagree"] = (
+                            f"Home Assistant says {n.soc:.0f}%, the car says {d:.0f}%"
+                        )
                     n.soc = d
                     break
     except Exception as exc:  # noqa: BLE001
@@ -220,7 +263,9 @@ async def gather(engine: Any, redis: Any) -> tuple[charge.Now, dict[str, Any]]:
         tariff, periods = await estore.load(engine)
         s = esum.summarise(tariff, periods, now)
         n.cheap, n.cheap_pence = bool(s.get("cheap_now")), (s.get("now") or {}).get("pence")
-        n.free = bool(sess.summarise(await estore.load_sessions(engine), now)["free"].get("now_joined"))
+        n.free = bool(
+            sess.summarise(await estore.load_sessions(engine), now)["free"].get("now_joined")
+        )
     except Exception as exc:  # noqa: BLE001
         info["octopus_error"] = str(exc)[:120]
     last = await redis.get("wa:planner:solar") if redis is not None else None
@@ -244,7 +289,9 @@ async def _inverter(engine: Any, st: dict[str, Any], n: charge.Now, info: dict[s
     if not r:
         info["inverter"] = "no current reading"
         return
-    export = None if r.get("grid_w") is None else -float(r["grid_w"])  # the inverter's grid is positive for import
+    export = (
+        None if r.get("grid_w") is None else -float(r["grid_w"])
+    )  # the inverter's grid is positive for import
     info["inverter"] = {"soc": r.get("soc"), "export_w": export, "pv_w": r.get("pv_w"), "age_min": r.get("age_min"),
                         "ha_soc": n.battery_soc, "ha_export_w": n.export_w, "used": bool(st.get("use_inverter"))}  # fmt: skip
     if st.get("use_inverter"):
@@ -279,11 +326,15 @@ async def act(engine: Any, redis: Any, plan: str, info: dict[str, Any]) -> str |
         # the ocpp2mqtt bridge over MQTT), not always the built-in one.
         if backend == "ocpp2mqtt":
             from app.modules.ocpp import bridge
+
             return await bridge.command(engine, cid, action, payload)
         return await server.ask(redis, cid, action, payload)
 
     if plan == "charge" and tid is None:
-        r = await send("RemoteStartTransaction", protocol.command_payload("RemoteStartTransaction", {}, transaction_id=None))
+        r = await send(
+            "RemoteStartTransaction",
+            protocol.command_payload("RemoteStartTransaction", {}, transaction_id=None),
+        )
         return "started" if _accepted(r) else f"start refused: {r.get('error') or r.get('answer')}"
     if plan in ("wait", "full") and tid is not None:
         r = await send("RemoteStopTransaction", {"transactionId": tid})
@@ -298,7 +349,9 @@ async def planner_tick(ctx: dict[str, Any]) -> Any:
 
 async def tick(engine: Any, redis: Any) -> dict[str, Any]:
     n, info = await gather(engine, redis)
-    if info.get("boost") and info.get("vehicle") and n.soc is not None and n.soc >= 99.5:  # full: the boost clears itself
+    if (
+        info.get("boost") and info.get("vehicle") and n.soc is not None and n.soc >= 99.5
+    ):  # full: the boost clears itself
         await _clear_boost(engine, info["vehicle"])
         info["boost"] = False
     plan, why = charge.decide(n)
@@ -310,7 +363,20 @@ async def tick(engine: Any, redis: Any) -> dict[str, Any]:
             acted = await act(engine, redis, plan, info)
         except Exception as exc:  # noqa: BLE001 - recorded
             acted = f"could not act: {exc}"[:200]
-    inputs = {k: getattr(n, k) for k in ("mode", "status", "soc", "target", "cheap", "free", "battery_soc", "export_w", "car_w")} | info
+    inputs = {
+        k: getattr(n, k)
+        for k in (
+            "mode",
+            "status",
+            "soc",
+            "target",
+            "cheap",
+            "free",
+            "battery_soc",
+            "export_w",
+            "car_w",
+        )
+    } | info
     try:  # the shadow plan for every flexible load; never acts, never stops the decision above
         from app.modules.planner import loadplan
 
@@ -321,7 +387,9 @@ async def tick(engine: Any, redis: Any) -> dict[str, Any]:
         await conn.execute(text(
             "INSERT INTO planner_decision (plan, why, ha_plan, mode, acted, inputs) VALUES (:p, :w, :h, :m, :a, CAST(:i AS jsonb))"),
             {"p": plan, "w": why, "h": info.get("ha_plan"), "m": n.mode, "a": acted, "i": json.dumps(inputs, default=str)})  # fmt: skip
-        await conn.execute(text("DELETE FROM planner_decision WHERE at < now() - interval '400 days'"))
+        await conn.execute(
+            text("DELETE FROM planner_decision WHERE at < now() - interval '400 days'")
+        )
     return {"plan": plan, "ha": info.get("ha_plan"), "acted": acted}
 
 
@@ -348,8 +416,20 @@ async def charging(request: Request, days: int = Query(3, ge=1, le=60)) -> dict[
     agree = [x for _, x in judged if x is not None]
     differ, prev = [], None
     for r, x in judged:  # each run of disagreement once, at its start
-        if x is False and (prev is None or prev[0]["plan"] != r["plan"] or prev[0]["ha_plan"] != r["ha_plan"] or prev[1] is not False):
-            differ.append({"at": r["at"], "planner": r["plan"], "home_assistant": r["ha_plan"], "why": r["why"]})
+        if x is False and (
+            prev is None
+            or prev[0]["plan"] != r["plan"]
+            or prev[0]["ha_plan"] != r["ha_plan"]
+            or prev[1] is not False
+        ):
+            differ.append(
+                {
+                    "at": r["at"],
+                    "planner": r["plan"],
+                    "home_assistant": r["ha_plan"],
+                    "why": r["why"],
+                }
+            )
         prev = (r, x)
     return {"act": st["act"], "boost": bool(ev and ev.get("charge_boost")), "vehicle": ev["id"] if ev else None,
             "target_soc": (ev.get("target_soc") if ev else None), "latest": rows[-1] if rows else None, "checks": len(rows),
@@ -366,8 +446,12 @@ async def reviews(request: Request) -> dict[str, Any]:
     today = datetime.now(tz).date()
     async with request.app.state.engine.connect() as conn:
         past = await R.months(conn)
-    so_far = await R.review(request.app.state.engine, today.replace(day=1), today + timedelta(days=1), tz)
-    so_far["summary"] = R.summary(so_far).replace(datetime.now(tz).strftime("%B") + ":", "So far this month:", 1)
+    so_far = await R.review(
+        request.app.state.engine, today.replace(day=1), today + timedelta(days=1), tz
+    )
+    so_far["summary"] = R.summary(so_far).replace(
+        datetime.now(tz).strftime("%B") + ":", "So far this month:", 1
+    )
     return {"so_far": so_far, "months": past}
 
 
@@ -382,7 +466,9 @@ class SettingsIn(BaseModel):
     solar_start_w: int = Field(3500, ge=500, le=20000)
     solar_stop_w: int = Field(2500, ge=0, le=20000)
     act: bool = False
-    min_saving_p: int = Field(30, ge=0, le=5000)  # a day's shift must save at least this many pence to be proposed
+    min_saving_p: int = Field(
+        30, ge=0, le=5000
+    )  # a day's shift must save at least this many pence to be proposed
     use_inverter: bool = False  # take the battery level and grid flow from the inverter module instead of Home Assistant
     inverter_kw: float = Field(5.0, gt=0, le=50)
     mains_fuse_a: int = Field(100, ge=16, le=200)
@@ -412,7 +498,9 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
         raise HTTPException(422, "the evening must end after it starts")
     for e in (body.battery_entity, body.grid_entity):
         if e and (e.count(".") != 1 or " " in e):
-            raise HTTPException(422, f"{e!r} is not an entity id such as sensor.inverter_grid_power")
+            raise HTTPException(
+                422, f"{e!r} is not an entity id such as sensor.inverter_grid_power"
+            )
     st = body.model_dump()
     async with request.app.state.engine.begin() as conn:
         await conn.execute(text(
@@ -426,6 +514,7 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
 
 async def demand_job(ctx: dict[str, Any]) -> Any:
     """Each morning: the demand fit worked out afresh (it also serves the page for six hours)."""
+
     async def work() -> dict[str, Any]:
         await ctx["redis"].delete(DEMAND_KEY)
         r = await demand_report(ctx["engine"], ctx["redis"])

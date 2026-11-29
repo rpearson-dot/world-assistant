@@ -7,6 +7,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
+from app.modules.planner import overview
 from app.pagestyle import themed
 
 page_router = APIRouter()
@@ -31,12 +32,15 @@ table.t { width: 100%; border-collapse: collapse; font-size: .9em; } table.t td,
 .chk { display: flex; gap: 7px; align-items: flex-start; }
 .chk input { margin-top: 2px; flex: none; }
 p.hint { margin: 7px 0 0; }
+/*OVERVIEW_CSS*/
+.fset > summary { font-weight: 650; cursor: pointer; padding: 2px 4px; }
 </style></head><body><main>
 <!--NAV-->
 <h1>Planner</h1>
 <div class="bar"><input id="t" type="password" placeholder="API token" autocomplete="current-password">
 <button id="go" class="primary" type="button">Load</button></div>
 <p id="msg" class="err"></p>
+<!--OVERVIEW-->
 <div class="card"><h2>Car charging</h2>
   <div><div class="dim">World Assistant's plan</div><div class="big" id="wa">–</div><div id="why"></div></div>
   <p class="dim small" id="mode"></p></div>
@@ -54,7 +58,7 @@ p.hint { margin: 7px 0 0; }
   <p id="tomorrow"></p></div>
 <details class="card"><summary>Settings</summary>
 <form id="f">
-  <fieldset class="fset"><legend>Evening demand (the house, not the car)</legend>
+  <details class="fset"><summary>Evening demand (the house, not the car)</summary>
     <div class="grid">
       <label>House use statistic (kWh) <select id="demand_statistic"></select></label>
       <label>Days of history <input id="demand_days" type="number" min="14" max="365"></label>
@@ -62,8 +66,8 @@ p.hint { margin: 7px 0 0; }
       <label>Evening to (hour) <input id="evening_to" type="number" min="1" max="24"></label>
     </div>
     <p class="dim small hint">How closely the house's evening use follows the cold. This section is about household electricity; it has nothing to do with charging the car.</p>
-  </fieldset>
-  <fieldset class="fset"><legend>Charging the car from spare solar</legend>
+  </details>
+  <details class="fset"><summary>Charging the car from spare solar</summary>
     <p class="dim small">Once the house battery is full and the panels are making more than the house is using, World Assistant can send the surplus to the <strong>car charger</strong>. The house battery below is read only as a signal — it is never charged or controlled here.</p>
     <div class="grid">
       <label>House battery level (entity) <input id="battery_entity" placeholder="sensor.office_inverter_battery_soc"></label>
@@ -75,8 +79,8 @@ p.hint { margin: 7px 0 0; }
     <label class="chk"><input id="export_is_negative" type="checkbox"> <span>Export shows as a negative figure on the grid-power entity</span></label>
     <label class="chk"><input id="use_inverter" type="checkbox"> <span>Take the battery level and grid power from the <strong>inverter</strong> (the Inverter page) instead of these entities</span></label>
     <p class="dim small" id="invline"></p>
-  </fieldset>
-  <fieldset class="fset"><legend>Sharing power between loads</legend>
+  </details>
+  <details class="fset"><summary>Sharing power between loads</summary>
     <p class="dim small">The two limits, and how the car, battery and other loads share what is left. See the design in the project docs.</p>
     <div class="grid">
       <label>Inverter limit (kW) <input id="inverter_kw" type="number" step="0.1" min="0.1" max="50"></label>
@@ -92,11 +96,11 @@ p.hint { margin: 7px 0 0; }
       <label>Car priority tapers from (%) <input id="taper_from_soc" type="number" min="10" max="99"></label>
       <label>Car priority when warm (% of cold) <input id="warm_factor_pct" type="number" min="0" max="100"></label>
     </div>
-  </fieldset>
-  <fieldset class="fset"><legend>Control the car charger</legend>
+  </details>
+  <details class="fset"><summary>Control the car charger</summary>
     <label class="chk"><input id="act" type="checkbox"> <span>Let World Assistant start and stop the <strong>car charger</strong> itself</span></label>
     <p class="dim small hint">In Auto only, and only for a charger on World Assistant's OCPP. This controls the car's charger — never the house battery.</p>
-  </fieldset>
+  </details>
 </form>
 <p><button id="save" type="button">Save</button> <span id="saved" class="dim"></span></p></details>
 <script>
@@ -122,7 +126,9 @@ function scatter(days, fit) {
   days.forEach(d => { const c = svg('circle', { cx: px(d.evening_degree_hours), cy: py(d.evening_kwh), r: 4 });
     const ti = svg('title', {}); ti.textContent = d.day + ': ' + d.evening_kwh + ' kWh, ' + d.evening_degree_hours + ' degree-hours'; c.append(ti); s.append(c); });
 }
+/*OVERVIEW_JS*/
 async function load() {
+  overview();
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   msg.textContent = '';
   try {
@@ -172,4 +178,10 @@ load();
 
 @page_router.get("/planner", response_class=HTMLResponse, include_in_schema=False)
 async def planner_page(request: Request) -> str:
-    return themed(PAGE, "planner", request)
+    return themed(
+        PAGE.replace("/*OVERVIEW_CSS*/", overview.CSS)
+        .replace("<!--OVERVIEW-->", overview.HTML)
+        .replace("/*OVERVIEW_JS*/", overview.JS),
+        "planner",
+        request,
+    )

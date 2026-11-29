@@ -81,13 +81,19 @@ async def _status(engine: Any, **fields: Any) -> None:
         log.info("airstage: could not record the Home Assistant status", exc_info=True)
 
 
-async def publish(engine: Any, units: list[dict[str, str]], states: dict[str, dict[str, Any]]) -> dict[str, Any]:
+async def publish(
+    engine: Any, units: list[dict[str, str]], states: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
     """Publish each unit's discovery and state, and keep what happened so the page can say why Home Assistant has (or has
     not got) the units. Returns the status."""
     try:
         conf, _ = await load(engine)
         if not conf.active:
-            st = {"ok": False, "error": "no MQTT broker is set up (Settings → MQTT), so nothing is sent to Home Assistant", "units": len(units)}
+            st = {
+                "ok": False,
+                "error": "no MQTT broker is set up (Settings → MQTT), so nothing is sent to Home Assistant",
+                "units": len(units),
+            }
             await _status(engine, **st)
             return st
         msgs = []
@@ -98,10 +104,19 @@ async def publish(engine: Any, units: list[dict[str, str]], states: dict[str, di
             if s:
                 msgs.append((_t(u["id"], "state"), json.dumps(payload(s)), True))
         await mqtt_publish(msgs, conf)
-        st = {"ok": True, "units": len(units), "broker": conf.host, "entities": [f"climate.wa_aircon_{u['id']}" for u in units]}
+        st = {
+            "ok": True,
+            "units": len(units),
+            "broker": conf.host,
+            "entities": [f"climate.wa_aircon_{u['id']}" for u in units],
+        }
     except Exception as exc:  # noqa: BLE001 - the poll goes on; the failure is kept and shown
         log.warning("airstage: could not publish to Home Assistant: %s", exc)
-        st = {"ok": False, "error": f"could not reach the MQTT broker: {type(exc).__name__}: {exc}"[:200], "units": len(units)}
+        st = {
+            "ok": False,
+            "error": f"could not reach the MQTT broker: {type(exc).__name__}: {exc}"[:200],
+            "units": len(units),
+        }
     await _status(engine, **st)
     return st
 
@@ -127,7 +142,9 @@ class Listener:
         self.me = uuid.uuid4().hex[:8]
 
     async def start(self, app: Any) -> None:
-        self.task = asyncio.create_task(self._run(app.state.engine, app.state.redis), name="airstage-ha")
+        self.task = asyncio.create_task(
+            self._run(app.state.engine, app.state.redis), name="airstage-ha"
+        )
 
     async def stop(self) -> None:
         if self.task:
@@ -138,7 +155,9 @@ class Listener:
 
         while True:
             try:
-                ok = await redis.get(LEASE) == self.me or await redis.set(LEASE, self.me, ex=90, nx=True)
+                ok = await redis.get(LEASE) == self.me or await redis.set(
+                    LEASE, self.me, ex=90, nx=True
+                )
                 conf, _ = await load(engine)
                 if not ok or not conf.active:
                     await asyncio.sleep(45)
@@ -150,11 +169,21 @@ class Listener:
                         async for msg in c.messages:
                             parts = str(msg.topic).split("/")
                             uid, what = parts[-3], parts[-1]
-                            body = msg.payload.decode(errors="replace") if isinstance(msg.payload, (bytes, bytearray)) else str(msg.payload)
+                            body = (
+                                msg.payload.decode(errors="replace")
+                                if isinstance(msg.payload, (bytes, bytearray))
+                                else str(msg.payload)
+                            )
                             try:
                                 await change(engine, uid, command(what, body), "Home Assistant")
                             except Exception as exc:  # noqa: BLE001 - a refused change is logged, the listener goes on
-                                log.warning("airstage: Home Assistant's %s %s for %s not done: %s", what, body, uid, exc)
+                                log.warning(
+                                    "airstage: Home Assistant's %s %s for %s not done: %s",
+                                    what,
+                                    body,
+                                    uid,
+                                    exc,
+                                )
                     finally:
                         renew.cancel()
             except asyncio.CancelledError:

@@ -61,7 +61,9 @@ DASH_ICONS = {"fuel": "mdi:gas-station", "roads": "mdi:road-variant",
               "home-charging": "mdi:home-battery"}  # fmt: skip
 
 
-def lovelace_yaml(dashboards: list[dict[str, Any]], folder: str = "world_assistant/dashboards") -> str:
+def lovelace_yaml(
+    dashboards: list[dict[str, Any]], folder: str = "world_assistant/dashboards"
+) -> str:
     lines = ["lovelace:", "  dashboards:"]
     for f in dashboards:
         stem = f["name"].rsplit(".", 1)[0]
@@ -89,7 +91,9 @@ def render(body: str, names: dict[str, str] | str) -> str:
 
 async def _setting(engine: Any, key: str) -> Any:
     async with engine.connect() as conn:
-        return (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})).scalar()
+        return (
+            await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})
+        ).scalar()
 
 
 async def saved_names(engine: Any) -> dict[str, str]:
@@ -180,7 +184,11 @@ async def setup(request: Request) -> dict[str, Any]:
         last = json.loads(raw) if raw else None
     except Exception:  # noqa: BLE001 - the page must still show the files
         last = None
-    conf, _ = await load(request.app.state.engine) if hasattr(request.app.state, "engine") else (from_env(s), "env")
+    conf, _ = (
+        await load(request.app.state.engine)
+        if hasattr(request.app.state, "engine")
+        else (from_env(s), "env")
+    )
     mqtt = home_assistant(s, last, conf)
     mqtt.update({"bundled": conf.bundled, "user": conf.user, "publish_port": s.mqtt_publish_port})
     listed = files()
@@ -223,7 +231,9 @@ async def put_names(body: NamesIn, request: Request) -> dict[str, Any]:
 @router.get("/files/{kind}/{name}", response_class=PlainTextResponse)
 async def file(kind: str, name: str, request: Request) -> PlainTextResponse:
     rel = f"{kind}/{name}"
-    if rel not in manifest() or not (HA_DIR / rel).is_file():  # only the files we ship: no path tricks
+    if (
+        rel not in manifest() or not (HA_DIR / rel).is_file()
+    ):  # only the files we ship: no path tricks
         raise HTTPException(404, "no such file")
     body = render((HA_DIR / rel).read_text(), await request_names(request))
     return PlainTextResponse(body, media_type="text/yaml; charset=utf-8",
@@ -296,6 +306,10 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
   already have), instead of pasting them into the raw editor:</p>
   <pre class="yaml" id="lovelace"></pre><button id="copylove" type="button">Copy</button>
 </details>
+<div class="card"><h2>Air conditioning in Home Assistant</h2>
+  <p class="dim">Each air conditioner is sent to Home Assistant over MQTT as a climate entity you can control there. This says whether that is working.</p>
+  <div id="acstate" class="small">Loading...</div>
+  <div class="row" style="margin-top:8px"><button id="acsend" type="button">Send to Home Assistant now</button></div></div>
 <ol class="steps">
 <li class="card"><h2>Connect the broker</h2><p id="mq" class="dim">Loading...</p></li>
 <li class="card"><h2>Add the packages</h2>
@@ -410,7 +424,20 @@ function broker(m) {
   else s += ' Waiting for the first publish (every few minutes).';
   return s + ' Sensors appear by themselves; there is nothing else to install.';
 }
+async function acState() {
+  const b = $('acstate'), mk = t => { const d = document.createElement('div'); d.textContent = t; return d; };
+  try {
+    const r = await fetch('/v1/airstage/ha', { headers: hdr() });
+    if (!r.ok) { b.textContent = r.status === 404 ? 'The Air conditioning module is not turned on.' : 'Request failed: ' + r.status; return; }
+    const j = await r.json(); b.replaceChildren();
+    b.append(mk(j.mqtt_active ? 'MQTT broker: set up.' : 'MQTT broker: not set up (Settings, MQTT). Nothing can be sent.'));
+    b.append(mk(j.last ? (j.last.ok ? 'Last sent ' : 'Last attempt failed ') + new Date(j.last.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (j.last.ok ? ': ' + j.last.units + ' units.' : ': ' + j.last.error) : 'Nothing sent yet.'));
+    b.append(mk('Look for: ' + j.units.map(u => u.entity).join(', ')));
+  } catch (e) { b.textContent = e.message; }
+}
+$('acsend').onclick = async () => { try { await fetch('/v1/airstage/ha/publish', { method: 'POST', headers: hdr() }); } catch (e) {} acState(); };
 async function load() {
+  acState();
   $('msg').textContent = '';
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   const r = await fetch('/v1/ha/setup', { headers: hdr() });
