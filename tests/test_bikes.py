@@ -214,6 +214,9 @@ def test_calendar_only_reminders_wait_until_the_bike_has_been_ridden_since() -> 
     check = {"id": 4, "kind": "tyre_check", "details": {"every_days": 7}}  # done on day 3: no ride since
     wear = W.quiet_if_unused(W.state(check, W.Use(), T0 + timedelta(days=3), now), check, rides, placer, T0 + timedelta(days=3))
     assert wear["state"] == "ok" and wear["idle"] is True
+    fluid = {"id": 5, "kind": "brake_fluid"}  # bike 2 was never ridden, but the fluid still ages
+    old = W.quiet_if_unused(W.state(fluid, W.Use(), T0, T0 + timedelta(days=400)), fluid, rides, placer, T0)
+    assert old["state"] == "due" and "idle" not in old
     chain = {"id": 4, "kind": "chain", "life": {"km": 3500}}  # wear by distance is never muted
     worn = W.quiet_if_unused(W.state(chain, W.Use(wear_km=3300), T0, now), chain, [], placer, T0)
     assert worn["state"] == "due" and "idle" not in worn

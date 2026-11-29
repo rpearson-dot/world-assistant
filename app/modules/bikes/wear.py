@@ -176,6 +176,9 @@ def state(part: dict[str, Any], use: Use, since: datetime | None, now: datetime,
             "since": since.isoformat() if since else None}  # fmt: skip
 
 
+AGES_UNUSED = {"brake_fluid"}  # takes in water with the years whether or not the bike is ridden: always reminded
+
+
 def ridden_since(part: dict[str, Any], rides: list[dict[str, Any]], placer: Placer,
                  since: datetime | None) -> bool:
     """Whether the bike this part is on (for a wheel's parts: while that wheel was on it) has been ridden since `since`,
@@ -195,7 +198,7 @@ def quiet_if_unused(wear: dict[str, Any], part: dict[str, Any], rides: list[dict
     nothing to check. The share stays, and shows `idle`, so the page can say why; the due list and the notifications
     leave it out. Reminders that wear by use are unaffected."""
     if wear["state"] in ("due", "coming") and set(wear["measures"]) == {"days"} \
-            and not ridden_since(part, rides, placer, since):  # fmt: skip
+            and part["kind"] not in AGES_UNUSED and not ridden_since(part, rides, placer, since):  # fmt: skip
         return {**wear, "state": "ok", "idle": True}
     return wear
 
