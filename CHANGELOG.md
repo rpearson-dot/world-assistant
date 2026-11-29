@@ -19,6 +19,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
   once the two agree. The Solar accuracy table fills any day Home Assistant has no figure for from the inverter's
   "made today" counter.
 
+- **Whole-house temperature: pick the Home Assistant sensors from a list, with their rooms and floors.** The Heat pump
+  page now lists every Home Assistant temperature sensor under its floor and room (as Home Assistant has them). Tick the
+  ones that count, and give each a weight and a correction (this one reads warm). Each floor has its own correction too
+  (upstairs runs warmer). Sensors in one room count as one room, so a room with three sensors does not outvote another,
+  and each air conditioner can be told which room it is in so it is not counted twice. The page shows each floor's
+  temperature as well as the house's.
+
 ### Changed
 
 - **The inverter's serial number is now a key.** It is `sunsynk_serial` on the Keys page, next to the Sunsynk email and
@@ -27,6 +34,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Fixed
 
+- Vehicles → the Leaf's Climate on (and the other car buttons) could fail with a bare "500" and leave no trace. A failed
+  command now says why on the page and is recorded in the car's messages, and stray control characters in the car's reply
+  can no longer stop the note being saved.
 - Solar → "How far off it has been": when Home Assistant has readings for only a few of the forecast days (a new or renamed
   statistic), the page now says so, with how many days it has and from when, instead of a table of dashes.
 

@@ -3,6 +3,7 @@ settings. Reading only: commands (lock, climate) wait for the MQTT broker to hav
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Any
 
@@ -14,6 +15,7 @@ from app.auth import require_token
 from app.jobs import tracked
 from app.modules.ovms import listener, parse, store
 
+log = logging.getLogger("wa.ovms")
 router = APIRouter(prefix="/v1/ovms", tags=["ovms"], dependencies=[Depends(require_token)])
 
 
@@ -36,21 +38,34 @@ async def all_metrics(request: Request, vehicle: str) -> dict[str, Any]:
     """Every metric the car has sent, as it stands, with when."""
     async with request.app.state.engine.connect() as conn:
         m = await store.metrics(conn, vehicle)
-    return {"vehicle": vehicle, "metrics": {k: {"value": v, "at": at} for k, (v, at) in sorted(m.items())}}
+    return {
+        "vehicle": vehicle,
+        "metrics": {k: {"value": v, "at": at} for k, (v, at) in sorted(m.items())},
+    }
 
 
 @router.get("/{vehicle}/history")
-async def metric_history(request: Request, vehicle: str, metric: str = Query(..., max_length=80),
-                         days: int = Query(7, ge=1, le=730)) -> dict[str, Any]:
+async def metric_history(
+    request: Request,
+    vehicle: str,
+    metric: str = Query(..., max_length=80),
+    days: int = Query(7, ge=1, le=730),
+) -> dict[str, Any]:
     async with request.app.state.engine.connect() as conn:
         rows = (await conn.execute(text(
             "SELECT at, value FROM ovms_metric_log WHERE vehicle = :v AND metric = :m AND at > now() - make_interval(days => :d) "
             "ORDER BY at"), {"v": vehicle, "m": metric, "d": days})).all()  # fmt: skip
-    return {"vehicle": vehicle, "metric": metric, "points": [{"at": r[0], "value": r[1]} for r in rows]}
+    return {
+        "vehicle": vehicle,
+        "metric": metric,
+        "points": [{"at": r[0], "value": r[1]} for r in rows],
+    }
 
 
 @router.get("/{vehicle}/notices")
-async def notices(request: Request, vehicle: str, days: int = Query(30, ge=1, le=730)) -> dict[str, Any]:
+async def notices(
+    request: Request, vehicle: str, days: int = Query(30, ge=1, le=730)
+) -> dict[str, Any]:
     async with request.app.state.engine.connect() as conn:
         return {"vehicle": vehicle, "notices": await store.notices(conn, vehicle, days, 1000)}
 
@@ -72,14 +87,29 @@ class LockIn(BaseModel):
     pin: str = Field(min_length=1, max_length=20)
 
 
+def _clean(words: str) -> str:
+    """Text for the car's messages: the database refuses a NUL character, and a car's reply can carry stray control bytes."""
+    return "".join(c for c in words if c == "\n" or c >= " ")[:500]
+
+
 async def _send(request: Request, vehicle: str, command: str, note: str) -> dict[str, Any]:
-    """Send one OVMS command, record it in the car's messages, and return the module's reply."""
+    """Send one OVMS command, record it in the car's messages, and return the module's reply. Whatever goes wrong comes
+    back as {ok: false, error} for the page to show, never as a bare 500."""
     from app.modules.ovms import commands
 
-    r = await commands.run(request.app.state.engine, vehicle, command)
-    async with request.app.state.engine.begin() as conn:
-        await store.notice(conn, vehicle, "command", command.split()[0],
-                           f"{note}: {r.get('response') or r.get('error') or 'sent'}"[:500])  # fmt: skip
+    try:
+        r = await commands.run(request.app.state.engine, vehicle, command)
+    except Exception as exc:
+        log.warning("ovms command %r to %s failed", command, vehicle, exc_info=True)
+        r = {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:200]}
+    if isinstance(r.get("response"), str):
+        r["response"] = _clean(r["response"])
+    try:
+        async with request.app.state.engine.begin() as conn:
+            await store.notice(conn, vehicle, "command", command.split()[0],
+                               _clean(f"{note}: {r.get('response') or r.get('error') or 'sent'}"))  # fmt: skip
+    except Exception:
+        log.warning("ovms: could not record the command note", exc_info=True)
     return {"command": command, **r}
 
 
@@ -95,7 +125,9 @@ async def set_charge(request: Request, vehicle: str, body: ChargeIn) -> dict[str
     """Start or stop charging the car."""
     from app.modules.ovms import commands
 
-    return await _send(request, vehicle, commands.charge_cmd(body.on), "charge " + ("start" if body.on else "stop"))
+    return await _send(
+        request, vehicle, commands.charge_cmd(body.on), "charge " + ("start" if body.on else "stop")
+    )
 
 
 @router.post("/{vehicle}/climate")
@@ -103,7 +135,9 @@ async def set_climate(request: Request, vehicle: str, body: ClimateIn) -> dict[s
     """Turn the car's remote climate (pre-heat/cool) on or off."""
     from app.modules.ovms import commands
 
-    return await _send(request, vehicle, commands.climate_cmd(body.on), "climate " + ("on" if body.on else "off"))
+    return await _send(
+        request, vehicle, commands.climate_cmd(body.on), "climate " + ("on" if body.on else "off")
+    )
 
 
 @router.post("/{vehicle}/lock")
@@ -111,7 +145,9 @@ async def set_lock(request: Request, vehicle: str, body: LockIn) -> dict[str, An
     """Lock or unlock the car (needs the OVMS module PIN). The PIN is not stored or logged."""
     from app.modules.ovms import commands
 
-    r = await commands.run(request.app.state.engine, vehicle, commands.lock_cmd(body.lock, body.pin))
+    r = await commands.run(
+        request.app.state.engine, vehicle, commands.lock_cmd(body.lock, body.pin)
+    )
     async with request.app.state.engine.begin() as conn:  # never record the PIN
         await store.notice(conn, vehicle, "command", "lock" if body.lock else "unlock",
                            f"{'lock' if body.lock else 'unlock'}: {r.get('response') or r.get('error') or 'sent'}"[:500])  # fmt: skip
@@ -129,9 +165,18 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     """Whether to listen, the topic prefix the car publishes under (OVMS: Config → Server V3 → topic prefix; "+" for
     any part), and which Vehicles-page vehicle each OVMS vehicle id is."""
     p = body.prefix.strip()
-    if not p or "#" in p or any(c.isspace() for c in p) or any(part not in ("+",) and "+" in part for part in p.split("/")):
+    if (
+        not p
+        or "#" in p
+        or any(c.isspace() for c in p)
+        or any(part not in ("+",) and "+" in part for part in p.split("/"))
+    ):
         raise HTTPException(422, "a topic prefix such as ovms/+/+/ or ovms/rob/HV66BZD/")
-    st = {"enabled": body.enabled, "prefix": p if p.endswith("/") else p + "/", "vehicles": dict(list(body.vehicles.items())[:20])}
+    st = {
+        "enabled": body.enabled,
+        "prefix": p if p.endswith("/") else p + "/",
+        "vehicles": dict(list(body.vehicles.items())[:20]),
+    }
     async with request.app.state.engine.begin() as conn:
         await store.save_settings(conn, st)
     if listener.LISTENER.task is not None:  # listen again with the new prefix
@@ -156,8 +201,10 @@ async def ovms_watch(ctx: dict[str, Any]) -> Any:
         async with engine.connect() as conn:
             cars = await store.vehicles(conn)
         if not cars:
-            return {"not_set_up": "Nothing heard from a car yet: the OVMS module publishes to the broker in Settings → "
-                                  "Home Assistant (Server V3), and World Assistant's broker user must be able to read ovms/#"}
+            return {
+                "not_set_up": "Nothing heard from a car yet: the OVMS module publishes to the broker in Settings → "
+                "Home Assistant (Server V3), and World Assistant's broker user must be able to read ovms/#"
+            }
         for v in cars:
             await listener.check(engine, v)
         return {"cars": len(cars)}
