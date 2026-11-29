@@ -8,7 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Fixed
 - Trains: adding a TfL board no longer needs a TfL line id. With none given, the station's live predictions are used. The field is now optional.
-- Trains: Find with Source set to National Rail returns three-letter station codes (e.g. SNL) by name, not TfL ids. Choosing a rail-only TfL result for a TfL board now tells you to switch Source.
+- Trains: Find searches National Rail and TfL together and each result carries its own source, so there is no Source dropdown to set. National Rail results come back as three-letter codes (e.g. SNL), by name.
+
+- Trains: asking for "Waterloo" no longer silently reads the Tube stop and reports no trains. National Rail's "London Waterloo" and the Tube's "Waterloo" count as the same name, so it asks which you mean (as it already did for Victoria).
 
 ### Added
 - Trains: a board shows the station notices National Rail sends (engineering work, lift outages, disruption) with their "More details" link, and says why there are no departures when it has a notice. Lift outages also appear in the "Lifts and step-free access" card for National Rail stations.

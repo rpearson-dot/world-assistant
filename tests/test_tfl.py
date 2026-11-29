@@ -460,6 +460,22 @@ async def test_resolve_board_ambiguous_returns_candidates(monkeypatch: pytest.Mo
     }
 
 
+async def test_resolve_board_waterloo_asks_rather_than_picking_the_tube(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """National Rail calls it "London Waterloo"; the Tube stop is "Waterloo". They are the same name to a person, so
+    it asks instead of silently reading the Tube stop (which has no timetable) and finding nothing."""
+    _stored_rail(monkeypatch, [{"crs": "WAT", "name": "London Waterloo", "km": 1.0}])
+    monkeypatch.setattr(
+        tfl, "_client", lambda _r: _Tfl([{"id": "940GZZLUWLO", "name": "Waterloo", "modes": ["tube"]}])
+    )
+    out = await tfl.resolve_board(_req_without_saved_board(), "Waterloo")
+    assert {(c["id"], c["type"]) for c in out["candidates"]} == {
+        ("WAT", "National Rail"),
+        ("940GZZLUWLO", "Tube"),
+    }
+
+
 async def test_resolve_board_underground_hint_skips_national_rail(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

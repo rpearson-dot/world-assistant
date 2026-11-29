@@ -347,17 +347,19 @@ async def resolve_board(
                 404, f"{', '.join(named)}: a National Rail station. {NR_NEEDS_CODE}"
             )
         raise HTTPException(404, f"no saved board or station matches {token!r}")
-    if winner and not any(
-        h["source"] == "tfl" and h["name"].lower() == query.lower() for h in candidates
-    ):
+    if winner and not any(h["source"] == "tfl" and _same_name(h["name"], query) for h in candidates):
         return _adhoc_nr_board(
             winner["crs"], winner["name"]
         )  # the clearly nearest station of that name, and not also a Tube one
-    exact = [h for h in candidates if h["name"].lower() == query.lower()]
+    exact = [h for h in candidates if _same_name(h["name"], query)]  # "London Waterloo" is "Waterloo"
     if len(candidates) == 1 or len(exact) == 1:
         return _board_from_hit(candidates[0] if len(candidates) == 1 else exact[0])
     return {"candidates": [{"id": h["station"], "name": h["name"], "type": h["type"], "source": h["source"],
                            "km": h.get("km"), "where": h.get("where")} for h in candidates[:6]]}  # fmt: skip
+
+
+def _same_name(a: str, b: str) -> bool:
+    return a.lower().removeprefix("london ") == b.lower().removeprefix("london ")
 
 
 def _board_from_hit(hit: dict[str, Any]) -> dict[str, Any]:
