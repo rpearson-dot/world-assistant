@@ -163,17 +163,13 @@ SECTIONS = {"shopping": (("shopping", "/shopping", "List"), ("wishlist", "/wishl
             "environment": (("environment", "/environment", "Air"), ("pollen", "/pollen", "Pollen"),
                             ("floods", "/environment/floods", "Floods and rivers"), ("env-tides", "/environment/tides", "Tides"),
                             ("env-overflows", "/environment/overflows", "Overflows")),
-            # Areas of "In the home", each its own page with the related modules as tabs (seeded here in the order
-            # they should read; a tab whose module is off is dropped by _subnav. Their top-bar entry stays "In the home"
-            # through PARENT below).
-            "climate": (("climate", "/climate", "Overview"), ("nest", "/nest", "Heating"),
-                        ("ecodan", "/ecodan", "Heat pump"), ("aircon", "/aircon", "Air conditioning")),
-            "networking": (("networking", "/networking", "Overview"), ("network", "/network", "Devices"),
-                           ("pihole", "/pihole", "Pi-hole"), ("unifi", "/unifi", "Ubiquiti"),
-                           ("discovery", "/discovery", "Discovery")),
-            "rooms": (("rooms", "/rooms", "Rooms"),)}  # fmt: skip
-# A section that is a sub-area of a menu page: its pages keep that page lit in the top bar.
-PARENT = {"climate": "home", "networking": "home", "rooms": "home"}
+            # "In the home": one row of tabs that stays put as you move between its pages, as Energy's does (the areas,
+            # then the networking pages the modules add; a tab whose module is off is dropped by _subnav).
+            "home": (("home", "/home", "Overview"), ("climate", "/climate", "Climate"), ("rooms", "/rooms", "Rooms"),
+                     ("networking", "/networking", "Networking"))}  # fmt: skip
+# Pages that are part of another tab of their section: they keep that tab lit (Heating, the heat pump and air
+# conditioning are sections of the Climate page, and open on their own from it).
+PART_OF = {"nest": "climate", "ecodan": "climate", "aircon": "climate"}
 # The tabs a module declares (Module.tabs) join their section; a section that had none starts with its menu page,
 # whose label becomes the first tab ("Tracker" for the buses).
 _FIRST = {"bus": "Tracker", "home": "Overview", "logs": "Overview"}
@@ -197,6 +193,7 @@ def _module_tabs() -> None:
 
 _module_tabs()
 SECTION_OF = {pid: sec for sec, parts in SECTIONS.items() for pid, _, _ in parts}
+SECTION_OF.update({pid: SECTION_OF[tab] for pid, tab in PART_OF.items() if tab in SECTION_OF})
 
 
 def _switched_on(pid: str) -> bool:
@@ -212,9 +209,6 @@ def _switched_on(pid: str) -> bool:
         return True
 
 
-# Sections whose pages are folded into one page (Climate): they keep the top bar lit but show no tabs of their own.
-NO_TABS = {"climate"}
-
 # What a page shows when another page embeds it (?embed=1): no menu and no title, and it tells the page around it how tall
 # it is, so the Climate page can show several pages as sections.
 EMBED = (
@@ -229,17 +223,16 @@ EMBED = (
 
 def _subnav(here: str) -> str:
     sec = SECTION_OF.get(here)
-    if sec in NO_TABS:
-        return ""
+    cur = PART_OF.get(here, here)
     parts = [
-        p for p in SECTIONS.get(sec or "", ()) if p[0] == sec or p[0] == here or _switched_on(p[0])
+        p for p in SECTIONS.get(sec or "", ()) if p[0] == sec or p[0] == cur or _switched_on(p[0])
     ]
     if len(parts) < 2:
         return ""  # nothing else in the section is on: no tabs
     return (
         f'<nav class="subtabs" aria-label="{sec.capitalize() if sec else ""}">'
         + "".join(
-            f'<a href="{path}"{' class="here" aria-current="page"' if pid == here else ""}>{label}</a>'
+            f'<a href="{path}"{' class="here" aria-current="page"' if pid == cur else ""}>{label}</a>'
             for pid, path, label in parts
         )
         + "</nav>"
@@ -296,7 +289,7 @@ HEAD = (
 def themed(page: str, here: str, request: HTTPConnection | None = None) -> str:
     """Fill the style, head and nav placeholders of a page. From the local network, the token box goes away."""
     sec = SECTION_OF.get(here, here)
-    top = PARENT.get(sec, sec)
+    top = sec
     nav = NAV.replace(
         f'data-p="{top}"', f'class="here" aria-current="page" data-p="{top}"'
     ) + _subnav(here)

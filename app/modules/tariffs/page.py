@@ -166,7 +166,7 @@ async function load() {
     if (d.result) show(d.result); else $('say').textContent = 'Not worked out yet: press "Work it out again" (about half a minute).';
   } catch (e) { msg.textContent = e.message; }
 }
-$('again').onclick = async () => { $('say').textContent = 'Working it out (every Octopus tariff for your region)…';
+$('again').onclick = async () => { $('say').textContent = 'Working it out (every tariff offered through a provider API, for your region)…';
   try { show(await api('/v1/tariffs/compare', { method: 'POST' })); } catch (e) { msg.textContent = e.message; } };
 $('save').onclick = async () => { try { await save(); $('saved').textContent = 'Saved. Work it out again to see the change.'; } catch (e) { $('saved').textContent = e.message; } };
 $('m_tou').onchange = () => {

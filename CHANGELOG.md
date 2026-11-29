@@ -11,6 +11,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 - **Car commands (Climate on, Start charge, Lock) failed with "JSONDecodeError: Expecting value".** The car's stored
   topic prefix is a plain text value, and the lookup tried to read it as JSON text. It now reads either, so the
   commands reach the car.
+- **One row of tabs for "In the home", that stays put like Energy's.** Overview, Climate, Rooms, Networking and the
+  networking pages (Devices, Pi-hole, Ubiquiti, Discovery) are one row on every page of the area, with the current
+  tab lit; Heating, Heat pump and Air conditioning light Climate. Before, each area swapped in a different row.
+- **The tariff comparison is described as using every provider with an API,** not just Octopus (Octopus Energy is the
+  only one today; another with a public API would be added the same way).
 - **The "grid" legend on the Energy flow charts no longer wraps** (its label dropped under its swatch). A page-wide
   layout class called `grid` was being applied to it.
 - **"Find my setup" no longer says the Nest thermostat is missing when it is there.** Home Assistant lowercases entity
