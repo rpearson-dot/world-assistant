@@ -193,9 +193,10 @@ async def test_boards_and_departures_api(schema: None, monkeypatch: pytest.Monke
             c.put("/v1/tfl/boards/bad", json={**board, "station": "x;y"}, headers=h).status_code
             == 422
         )
-        assert (
-            c.put("/v1/tfl/boards/bad", json={**board, "lines": []}, headers=h).status_code == 422
+        assert (  # line ids are optional: the station's own predictions are used when none are given
+            c.put("/v1/tfl/boards/no-lines", json={**board, "lines": []}, headers=h).status_code == 200
         )
+        c.delete("/v1/tfl/boards/no-lines", headers=h)
         assert len(c.get("/v1/tfl/boards", headers=h).json()) == 2
 
         d = c.get("/v1/tfl/boards/to-waterloo/departures", headers=h).json()
@@ -259,21 +260,42 @@ async def test_national_rail_board(schema: None, monkeypatch: pytest.MonkeyPatch
             ).status_code
             == 422
         )
-        assert (
-            c.put("/v1/tfl/boards/bad", json={**board, "source": "tfl"}, headers=h).status_code
-            == 422
-        )  # no lines
+        assert (  # a TfL board needs no line ids any more
+            c.put("/v1/tfl/boards/ok", json={**board, "source": "tfl", "station": "910GSTLEIGH"}, headers=h).status_code
+            == 200
+        )
         d = c.get("/v1/tfl/boards/snl/departures", headers=h).json()
         assert d["source"] == "nationalrail" and [x["destination"] for x in d["departures"]] == [
             "London Waterloo"
         ]
         assert d["departures"][0]["platform"] == "2"
+        monkeypatch.setattr(tfl, "rail_stations_named", _fake_named)
         found = c.get("/v1/tfl/stations?q=stoneleigh&source=nationalrail", headers=h).json()
         assert found[0]["id"] == "SNL"
         listed = c.get("/v1/tfl/boards", headers=h).json()
         assert listed[0]["source"] == "nationalrail"
     finally:
         await engine.dispose()
+
+
+async def _fake_named(_request: Any, query: str, _ref: Any = None) -> list[dict[str, Any]]:
+    return [{"crs": "SNL", "name": "Stoneleigh", "km": 1.0}] if "stone" in query.lower() else []
+
+
+async def test_national_rail_find_returns_codes_not_tfl_ids(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi import HTTPException
+
+    monkeypatch.setattr(tfl, "rail_stations_named", _fake_named)
+
+    async def no_ref(_request: Any) -> None:
+        return None
+
+    monkeypatch.setattr(tfl, "default_ref", no_ref)
+    hits = await tfl.find_stations(None, q="Stoneleigh", modes="x", source="nationalrail")  # type: ignore[arg-type]
+    assert hits == [{"id": "SNL", "name": "Stoneleigh (SNL)", "modes": ["national-rail"]}]
+    assert (await tfl.find_stations(None, q="snl", modes="x", source="nationalrail"))[0]["id"] == "SNL"  # type: ignore[arg-type]
+    with pytest.raises(HTTPException):
+        await tfl.find_stations(None, q="nowhere", modes="x", source="nationalrail")  # type: ignore[arg-type]
 
 
 async def test_cache_serves_stale_on_error_and_coalesces(monkeypatch: pytest.MonkeyPatch) -> None:
