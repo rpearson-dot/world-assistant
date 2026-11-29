@@ -739,20 +739,40 @@ BUILTIN: tuple[Module, ...] = (
             "house.temps": "app.modules.airstage.loads:house_temps",
             "ha.entities": "app.modules.airstage.ha:entities",
             "ha.resend": "app.modules.airstage.ha:resend",
+            "ha.devices": "app.modules.airstage.ha:devices",
         },
+    ),
+    Module(
+        "rooms",
+        "Rooms",
+        "Home Assistant's floors and rooms, copied in, with quiet hours and a target temperature per room, "
+        "and the radiator valves in them (battery alerts, and control when you switch it on)",
+        category="home",
+        sdk=3,
+        note="Home Assistant stays the source of truth for the rooms; needs its address and token on the Home Assistant page",
+        routers=("app.modules.rooms.api:router", "app.modules.rooms.page:page_router"),
+        prefixes=("/v1/rooms", "/rooms"),
+        jobs=("rooms_step",),
+        worker=(
+            Job(
+                "app.modules.rooms.api:rooms_step",
+                {"minute": _every(10), "timeout": 120, "max_tries": 1},
+            ),
+        ),
     ),
     Module(
         "nest",
         "Nest thermostat",
         "Your Nest's room temperature, humidity, target and whether it is calling for "
-        "heat, read through Google's Smart Device Management API and kept — read-only, for the heating picture",
+        "heat, read through Google's Smart Device Management API and kept; and its mode, heat target and Eco, which you can "
+        "change here and from Home Assistant",
         category="home",
         keys=("nest_project_id", "nest_client_id", "nest_client_secret", "nest_refresh_token"),
         jobs=("nest_sync",),
         sdk=3,
         tabs=(("climate", "nest", "/nest", "Heating"),),
         link="https://developers.google.com/nest/device-access",
-        note="A one-time Google Device Access setup ($5) mints the four keys for the Keys page. Tracking only, no control",
+        note="A one-time Google Device Access setup ($5) mints the four keys for the Keys page. Changes go straight to the thermostat",
         routers=("app.modules.nest.api:router", "app.modules.nest.page:page_router"),
         prefixes=("/v1/nest", "/nest"),
         worker=(
@@ -762,7 +782,15 @@ BUILTIN: tuple[Module, ...] = (
             ),
         ),
         tools=("nest_status",),
-        provides={"assistant.tools": "app.modules.nest.tools:TOOLS"},
+        provides={
+            "assistant.tools": "app.modules.nest.tools:TOOLS",
+            "startup": "app.modules.nest.ha:startup",
+            "shutdown": "app.modules.nest.ha:shutdown",
+            "ha.entities": "app.modules.nest.ha:entities",
+            "ha.resend": "app.modules.nest.ha:resend",
+            "ha.devices": "app.modules.nest.ha:devices",
+            "heating.controller": "app.modules.nest.api:controller",
+        },
     ),
     Module(
         "ecodan",

@@ -1,5 +1,6 @@
 """The Nest page (/nest, In the home → Heating): each thermostat's room temperature, target, humidity, mode and whether
-it is calling for heat, with a history chart. Read-only; holds no data, calls /v1/nest."""
+it is calling for heat, with controls (mode, heat target, Eco), how long it takes to warm, and a history chart. Holds no
+data, calls /v1/nest."""
 
 from __future__ import annotations
 
@@ -52,6 +53,23 @@ PAGE = """<!doctype html>
 
 <section id="view" hidden>
 <div id="cards"></div>
+<div class="card" id="ctl"><h2>Control</h2>
+  <div class="row seg"><label>Thermostat <select id="cdev"></select></label>
+    <label>Mode <select id="cmode"></select></label>
+    <label>Heat target &deg;C <input id="ctarget" type="number" step="0.5" min="9" max="32" style="width:90px"></label></div>
+  <p><button id="cset" class="primary" type="button">Set mode and target</button>
+    <button id="ceco" type="button">Eco on</button></p>
+  <p><label><input id="cmain" type="checkbox"> This thermostat controls the whole house</label></p>
+  <p id="cmsg2" class="dim small"></p>
+  <p class="dim small">Changes go straight to the thermostat. The target can only be set when the thermostat is on, and
+  Eco keeps its own temperatures (set in the Nest app), so turning Eco off or setting a target takes it out of Eco first.</p>
+  <h3>Time to temperature</h3>
+  <div class="row"><label>Aim for &deg;C <input id="wt" type="number" step="0.5" min="9" max="32" style="width:90px"></label>
+    <label>Be there by <input id="wby" type="time"></label>
+    <button id="wgo" type="button">Work it out</button></div>
+  <p id="wout" class="say"></p><p class="dim small" id="wnote"></p></div>
+<details class="card"><summary>What this thermostat can do</summary><div id="capsbox" class="dim small"></div>
+  <h3>Recent changes</h3><div id="cmds" class="dim small"></div></details>
 <div class="card"><h2>History</h2>
   <div class="row seg"><label>Thermostat <select id="dev"></select></label>
     <label>Over <select id="days"><option value="1">a day</option><option value="7" selected>a week</option>
@@ -82,6 +100,7 @@ function cards() {
     const c = el('div', null, 'card');
     const head = el('div', null, 't');
     head.append(el('b', t.name));
+    if (data.main === t.device) head.append(el('span', 'controls the whole house', 'dim small'));
     if (t.ambient_c != null) head.append(el('span', t.ambient_c.toFixed(1) + '°C', 'big'));
     if (t.hvac === 'HEATING') head.append(el('span', 'heating now', 'heat'));
     if (t.setpoint_c != null) head.append(el('span', 'target ' + t.setpoint_c.toFixed(1) + '°C', 'set'));
@@ -140,10 +159,76 @@ async function load() {
     const keep = $('dev').value;
     $('dev').replaceChildren(...data.thermostats.map(t => new Option(t.name, t.device)));
     if (keep && data.thermostats.some(t => t.device === keep)) $('dev').value = keep;
-    cards(); await drawChart();
+    cards(); control(); await drawChart();
   } catch (e) { msg.textContent = e.message; }
 }
 $('dev').onchange = $('days').onchange = () => drawChart();
+const tcur = () => data && data.thermostats.find(t => t.device === $('cdev').value);
+const MODE_NAMES = { HEAT: 'Heat', COOL: 'Cool', HEATCOOL: 'Heat/Cool', OFF: 'Off' };
+function control() {
+  const keep = $('cdev').value;
+  $('cdev').replaceChildren(...data.thermostats.map(t => new Option(t.name, t.device)));
+  if (keep && data.thermostats.some(t => t.device === keep)) $('cdev').value = keep;
+  const t = tcur(); if (!t) return;
+  const caps = (data.caps || {})[t.device] || {};
+  const modes = (caps.modes && caps.modes.length ? caps.modes : ['HEAT', 'OFF']);
+  $('cmode').replaceChildren(...modes.map(m => new Option(MODE_NAMES[m] || m, m)));
+  if (t.mode && !$('cmode').dataset.dirty) $('cmode').value = t.mode;
+  if (t.setpoint_c != null && !$('ctarget').dataset.dirty) $('ctarget').value = t.setpoint_c;
+  const eco = t.eco && t.eco !== 'OFF';
+  $('ceco').textContent = eco ? 'Eco off' : 'Eco on'; $('ceco').dataset.on = eco ? '1' : '';
+  $('ceco').hidden = caps.eco === false;
+  if (!$('wt').value) $('wt').value = t.setpoint_c != null ? t.setpoint_c : 20;
+  $('cmain').checked = data.main === t.device;
+  const bits = [];
+  bits.push('Modes: ' + modes.map(m => MODE_NAMES[m] || m).join(', ') + '.');
+  bits.push(caps.eco === false ? 'No Eco.' : 'Eco available' + (caps.eco_heat_c != null ? ' (holds the house at ' + caps.eco_heat_c + ' °C or above)' : '') + '.');
+  bits.push(caps.fan ? 'Has a fan.' : 'No fan control.');
+  bits.push('Temperatures in ' + (caps.scale === 'FAHRENHEIT' ? 'Fahrenheit on the unit (WA uses Celsius)' : 'Celsius') + '.');
+  bits.push('Heat target from ' + (caps.heat_min_c || 9) + ' to ' + (caps.heat_max_c || 32) + ' °C.');
+  bits.push('Not available from Google: the Nest schedule, and Home/Away (Eco is the nearest thing).');
+  $('capsbox').replaceChildren(...bits.map(b => el('div', b)));
+  const cm = $('cmds'); cm.replaceChildren();
+  if (!(data.commands || []).length) cm.append(el('div', 'None yet.'));
+  for (const c of data.commands || []) cm.append(el('div', ago(c.at) + ': ' + c.action + ' ' + c.value + ' - ' + (c.ok ? 'done' : 'refused') + ' (' + (c.detail || '') + ')'));
+}
+async function send(action, value) {
+  const t = tcur(); if (!t) return;
+  $('cmsg2').className = 'dim small'; $('cmsg2').textContent = 'Sending...';
+  try { await post('/v1/nest/command', { device: t.device, action, value }); $('cmsg2').textContent = 'Done.'; delete $('cmode').dataset.dirty; delete $('ctarget').dataset.dirty; await load(); }
+  catch (e) { $('cmsg2').className = 'err small'; $('cmsg2').textContent = e.message; }
+}
+$('cdev').onchange = control;
+$('cmain').onchange = async () => {
+  const t = tcur(); if (!t) return;
+  if (!$('cmain').checked) { $('cmain').checked = true; $('cmsg2').textContent = 'Tick another thermostat to move it. One thermostat is always the main one.'; return; }
+  try { await fetch('/v1/nest/main', { method: 'PUT', headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' }, body: JSON.stringify({ device: t.device }) }); await load(); }
+  catch (e) { $('cmsg2').textContent = e.message; }
+};
+$('cmode').onchange = () => { $('cmode').dataset.dirty = '1'; };
+$('ctarget').oninput = () => { $('ctarget').dataset.dirty = '1'; };
+$('cset').onclick = async () => {
+  const t = tcur(); if (!t) return;
+  const m = $('cmode').value, tg = $('ctarget').value;
+  if (m !== t.mode) await send('mode', m);
+  if (m === 'HEAT' && tg !== '' && Number(tg) !== t.setpoint_c) await send('heat', Number(tg));
+};
+$('ceco').onclick = () => send('eco', !$('ceco').dataset.on);
+$('wgo').onclick = async () => {
+  const t = tcur(); if (!t) return;
+  $('wout').textContent = ''; $('wnote').textContent = '';
+  try {
+    const q = '/v1/nest/warmup?device=' + encodeURIComponent(t.device) + '&target=' + encodeURIComponent($('wt').value) + ($('wby').value ? '&by=' + $('wby').value : '');
+    const r = await api(q);
+    if (r.minutes == null) { $('wout').textContent = 'Not enough history yet.'; }
+    else {
+      let txt = r.minutes === 0 ? 'Already at ' + r.target_c + ' °C.' : 'About ' + r.minutes + ' minutes to reach ' + r.target_c + ' °C.';
+      if (r.start_at && r.minutes > 0) txt += ' To be there by ' + new Date(r.by).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ', start at ' + new Date(r.start_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '.';
+      $('wout').textContent = txt;
+    }
+    $('wnote').textContent = r.note || (r.rate_c_per_h != null ? 'Usual rise while heating: ' + r.rate_c_per_h + ' °C an hour, from ' + r.runs + ' heating runs.' : '');
+  } catch (e) { $('wout').textContent = e.message; }
+};
 async function post(path, body) {
   const r = await fetch(path, { method: 'POST', headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   let d = {}; try { d = await r.json(); } catch (e) {}

@@ -1,0 +1,211 @@
+"""Rooms (/v1/rooms): Home Assistant's floors and areas as World Assistant keeps them, with each room's quiet hours and the
+devices in it. Home Assistant is the source of truth for the rooms; here they are only refreshed (never written back)."""
+
+from __future__ import annotations
+
+import json
+import logging
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import text
+
+from app import radiators as R
+from app import rooms
+from app.auth import require_token
+from app.jobs import tracked
+
+log = logging.getLogger("wa.rooms")
+CONTROL_KEY = "rooms.control"
+
+router = APIRouter(prefix="/v1/rooms", tags=["rooms"], dependencies=[Depends(require_token)])
+
+
+async def _names(engine: Any) -> dict[str, str]:
+    from app.modules import registry
+
+    out: dict[str, str] = {}
+    for _mid, fn in registry.provided("ha.devices"):
+        try:
+            for d in await fn(engine):
+                out[d["identifier"]] = d["name"]
+        except Exception:
+            log.info("module %s: ha.devices failed", _mid, exc_info=True)  # it just shows fewer device names
+    return out
+
+
+@router.get("")
+async def list_rooms(request: Request) -> dict[str, Any]:
+    """Every room, floor by floor, with its quiet hours and which air conditioners and thermostats are in it."""
+    engine = request.app.state.engine
+    names = await _names(engine)
+    rs = await rooms.listing(engine)
+    for r in rs:
+        r["devices"] = [names.get(i, i.removeprefix(rooms.WA_PREFIX)) for i in r["devices"]]
+    return {"rooms": rs}
+
+
+@router.post("/sync")
+async def sync(request: Request) -> dict[str, Any]:
+    """Refresh the rooms from Home Assistant (needs its address and token on the Home Assistant page)."""
+    try:
+        return await rooms.sync(request.app.state.engine)
+    except Exception as exc:
+        raise HTTPException(409, f"Could not read Home Assistant: {exc}"[:200]) from exc
+
+
+class RoomIn(BaseModel):
+    quiet_from: str | None = Field(None, max_length=5)
+    quiet_to: str | None = Field(None, max_length=5)
+    target_c: float | None = Field(
+        None, ge=10, le=26, description="the temperature to hold the room at; empty for none"
+    )
+
+
+@router.put("/control")
+async def set_control(body: ControlIn, request: Request) -> dict[str, Any]:
+    """Switch radiator valve control on or off. Off by default; on, World Assistant sets each valve in a room that has a
+    target (slowly, in half-degree steps)."""
+    cur = await control_settings(request.app.state.engine)
+    cur["on"] = body.on
+    async with request.app.state.engine.begin() as conn:
+        await conn.execute(text(
+            "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
+            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"),
+            {"k": CONTROL_KEY, "v": json.dumps(cur)})  # fmt: skip
+    return cur
+
+
+@router.put("/{area_id}")
+async def set_room(area_id: str, body: RoomIn, request: Request) -> dict[str, Any]:
+    """A room's settings: quiet hours (the plan never starts or changes its air conditioners in them; a unit's own quiet
+    hours win) and its target temperature (for the radiator valves). Both are replaced by what is sent."""
+    try:
+        q = rooms.parse_quiet(body.quiet_from, body.quiet_to)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    async with request.app.state.engine.begin() as conn:
+        n = (await conn.execute(text("UPDATE room SET quiet = CAST(:q AS jsonb), target_c = :t, updated_at = now() WHERE area_id = :a"),
+                                {"q": json.dumps(q), "t": body.target_c, "a": area_id})).rowcount  # fmt: skip
+    if not n:
+        raise HTTPException(404, "No such room")
+    return {"area_id": area_id, "quiet": q, "target_c": body.target_c}
+
+
+class ControlIn(BaseModel):
+    on: bool
+
+
+async def control_settings(engine: Any) -> dict[str, Any]:
+    async with engine.connect() as conn:
+        v = (
+            await conn.execute(
+                text("SELECT value FROM app_setting WHERE key = :k"), {"k": CONTROL_KEY}
+            )
+        ).scalar()
+    return {**R.DEFAULTS, **((json.loads(v) if isinstance(v, str) else v) or {})}
+
+
+async def preview(engine: Any, cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    """Each room that has radiator valves: its temperature and target, and what each valve would be set to and why."""
+    from app import ha_stats
+
+    data = await ha_stats.radiators(engine)
+    rs = {r["area_id"]: r for r in await rooms.listing(engine) if r["present"]}
+    async with engine.connect() as conn:
+        last = dict(
+            (
+                await conn.execute(
+                    text("SELECT entity, max(at) FROM valve_change WHERE ok GROUP BY entity")
+                )
+            ).all()
+        )
+    now = datetime.now(UTC)
+    out = []
+    for area_id, vs in _by_area(data["valves"]).items():
+        room = rs.get(area_id)
+        if room is None:
+            continue
+        room_c = R.room_temp(
+            [s for s in data["sensors"] if s["area"] == room["name"]], float(cfg["stale_min"])
+        )
+        valves = []
+        for v in vs:
+            at = last.get(v["entity"])
+            since = (now - at).total_seconds() / 60 if at else None
+            want, why = R.desired(room_c, room["target_c"], v, since, cfg)
+            valves.append({**v, "want_c": want, "why": why})
+        out.append({"area_id": area_id, "name": room["name"], "floor": room["floor"], "room_c": room_c,
+                    "target_c": room["target_c"], "valves": valves})  # fmt: skip
+    return out
+
+
+def _by_area(valves: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    out: dict[str, list[dict[str, Any]]] = {}
+    for v in valves:
+        if v["area_id"]:
+            out.setdefault(v["area_id"], []).append(v)
+    return out
+
+
+@router.get("/valves")
+async def valves(request: Request) -> dict[str, Any]:
+    """The radiator valves by room, with what each would be set to. Read-only; control is switched on separately."""
+    cfg = await control_settings(request.app.state.engine)
+    try:
+        return {"control": cfg, "rooms": await preview(request.app.state.engine, cfg)}
+    except Exception as exc:
+        raise HTTPException(409, f"Could not read Home Assistant: {exc}"[:200]) from exc
+
+
+async def step(engine: Any) -> dict[str, Any]:
+    """Every ten minutes: warn about valve batteries (weekly), and, when control is on, set each valve that should move."""
+    from app import ha_stats, notify
+
+    cfg = await control_settings(engine)
+    rs = await preview(engine, cfg)
+    year, week, _ = datetime.now(UTC).isocalendar()
+    changed = 0
+    async with (
+        engine.begin() as conn
+    ):  # each room's temperature, its target and what its valves were doing, kept to learn from
+        for room in rs:
+            vs = room["valves"]
+            sets = [v["target_c"] for v in vs if v["target_c"] is not None]
+            await conn.execute(text(
+                "INSERT INTO room_reading (area_id, at, room_c, target_c, valve_c, heating) "
+                "VALUES (:a, now(), :r, :t, :v, :h) ON CONFLICT DO NOTHING"),
+                {"a": room["area_id"], "r": room["room_c"], "t": room["target_c"],
+                 "v": round(sum(sets) / len(sets), 1) if sets else None,
+                 "h": any(v["action"] == "heating" for v in vs)})  # fmt: skip
+        await conn.execute(text("DELETE FROM room_reading WHERE at < now() - interval '400 days'"))
+    for room in rs:
+        for v in room["valves"]:
+            if v["battery_low"]:
+                pct = f" ({v['battery_pct']:.0f}%)" if v["battery_pct"] is not None else ""
+                await notify.send(engine, "home", f"valve-battery:{v['entity']}:{year}-{week}",
+                                  f"Radiator valve battery low: {v['name']}",
+                                  f"The valve in {room['name']} needs new batteries{pct}.", tags=["battery"])  # fmt: skip
+            if not cfg["on"] or v["want_c"] is None:
+                continue
+            ok, detail = True, ""
+            try:
+                await ha_stats.set_target(engine, v["entity"], v["want_c"])
+                changed += 1
+            except Exception as exc:  # noqa: BLE001 - logged below; the next run tries again
+                ok, detail = False, str(exc)[:200]
+            async with engine.begin() as conn:
+                await conn.execute(text(
+                    "INSERT INTO valve_change (entity, from_c, to_c, why, ok, detail) VALUES (:e, :f, :t, :w, :ok, :d)"),
+                    {"e": v["entity"], "f": v["target_c"], "t": v["want_c"], "w": v["why"], "ok": ok, "d": detail})  # fmt: skip
+        async with engine.begin() as conn:
+            await conn.execute(
+                text("DELETE FROM valve_change WHERE at < now() - interval '90 days'")
+            )
+    return {"rooms": len(rs), "changed": changed, "control": cfg["on"]}
+
+
+async def rooms_step(ctx: dict[str, Any]) -> Any:
+    return await tracked(ctx["engine"], "rooms_step", lambda: step(ctx["engine"]))

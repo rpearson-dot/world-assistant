@@ -83,11 +83,20 @@ async def provider(engine: Any, ctx: dict[str, Any]) -> list[L.Load]:
 
     async with engine.connect() as conn:
         us, last, conf = await api.units(conn), await api.latest(conn), await settings(conn)
+    from app import rooms
+
+    try:
+        room_quiet = await rooms.quiet_by_device(engine)
+    except Exception:  # noqa: BLE001 - no rooms table yet or none synced: units just use their own quiet hours
+        room_quiet = {}
     weight = float((ctx.get("settings") or {}).get("weight_aircon", 20))
     solar = bool(ctx.get("solar_spare"))
     out = []
     for u in us:
-        ld = unit_load(u["id"], u["name"], (last.get(u["id"]) or {}).get("state"), effective(conf, u["id"]), weight, ctx["now"],
+        eff = effective(conf, u["id"])
+        if not eff.get("quiet"):  # a unit's own quiet hours win; otherwise its room's
+            eff = {**eff, "quiet": room_quiet.get(f"world_assistant_aircon_{u['id']}", [])}
+        ld = unit_load(u["id"], u["name"], (last.get(u["id"]) or {}).get("state"), eff, weight, ctx["now"],
                        bool(ctx.get("cheap")), bool(ctx.get("free")), solar)  # fmt: skip
         if ld:
             out.append(ld)

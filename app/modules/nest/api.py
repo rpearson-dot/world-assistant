@@ -1,6 +1,6 @@
 """The Nest thermostat (/v1/nest, the In the home → Heating tab): room temperature, humidity, the target, the mode and
-whether it is calling for heat, read from Google's Smart Device Management API every few minutes and kept. Tracking only
-— no control. The one-time Google Device Access setup (the $5 registration and OAuth client) mints the four keys this
+whether it is calling for heat, read from Google's Smart Device Management API every few minutes and kept. Controls: the
+mode, the heat target and Eco, sent straight to the thermostat (logged), and shown to Home Assistant as a climate. The one-time Google Device Access setup (the $5 registration and OAuth client) mints the four keys this
 reads from the Keys page: nest_project_id, nest_client_id, nest_client_secret, nest_refresh_token.
 """
 
@@ -24,6 +24,8 @@ from app.secretstore import clear_cache
 
 log = logging.getLogger("wa.nest")
 router = APIRouter(prefix="/v1/nest", tags=["nest"], dependencies=[Depends(require_token)])
+CAPS_KEY = "nest.caps"
+MAIN_KEY = "nest.main"  # which thermostat controls the whole house: {"device": id}
 KEYS = ("nest_project_id", "nest_client_id", "nest_client_secret", "nest_refresh_token")
 
 
@@ -44,12 +46,192 @@ async def state(request: Request) -> dict[str, Any]:
     configured = all(_creds().values())
     async with request.app.state.engine.connect() as conn:
         cur = await latest(conn)
-    out: dict[str, Any] = {"thermostats": cur, "configured": configured}
+    out: dict[str, Any] = {"thermostats": cur, "configured": configured, "caps": await caps(request.app.state.engine), "main": await main_device(request.app.state.engine),
+                           "commands": await commands(request.app.state.engine)}  # fmt: skip
     if not configured:
         out["not_set_up"] = (
             "Add the Google SDM keys on the Keys page: nest_project_id, nest_client_id, "
             "nest_client_secret, nest_refresh_token"
         )
+    return out
+
+
+async def caps(engine: Any) -> dict[str, Any]:
+    """What each thermostat can do, as last read, by device id."""
+    async with engine.connect() as conn:
+        v = (
+            await conn.execute(
+                text("SELECT value FROM app_setting WHERE key = :k"), {"k": CAPS_KEY}
+            )
+        ).scalar()
+    return (json.loads(v) if isinstance(v, str) else v) or {}
+
+
+async def commands(engine: Any, limit: int = 10) -> list[dict[str, Any]]:
+    async with engine.connect() as conn:
+        rows = (await conn.execute(text(
+            "SELECT at, device, action, value, ok, detail FROM nest_command ORDER BY at DESC LIMIT :n"),
+            {"n": limit})).mappings().all()  # fmt: skip
+    return [dict(r) for r in rows]
+
+
+async def main_device(engine: Any) -> str | None:
+    """The thermostat flagged as controlling the whole house; the only one when there is just one and none is flagged."""
+    async with engine.connect() as conn:
+        v = (
+            await conn.execute(
+                text("SELECT value FROM app_setting WHERE key = :k"), {"k": MAIN_KEY}
+            )
+        ).scalar()
+        cur = await latest(conn)
+    v = (json.loads(v) if isinstance(v, str) else v) or {}
+    dev = v.get("device")
+    if dev and any(r["device"] == dev for r in cur):
+        return str(dev)
+    return str(cur[0]["device"]) if len(cur) == 1 else None
+
+
+async def controller(engine: Any) -> dict[str, Any] | None:
+    """The controlling thermostat as it stands (`heating.controller`), for the planner and the heat pump."""
+    dev = await main_device(engine)
+    if not dev:
+        return None
+    async with engine.connect() as conn:
+        cur = await latest(conn)
+    r = next((x for x in cur if x["device"] == dev), None)
+    return (
+        None
+        if r is None
+        else {
+            k: r.get(k)
+            for k in ("device", "name", "ambient_c", "setpoint_c", "mode", "eco", "hvac", "online")
+        }
+    )
+
+
+class MainIn(BaseModel):
+    device: str = Field(min_length=1, max_length=200)
+
+
+@router.put("/main")
+async def set_main(request: Request, body: MainIn) -> dict[str, Any]:
+    """Flag this thermostat as the one that controls the whole house."""
+    engine = request.app.state.engine
+    async with engine.connect() as conn:
+        known = {r["device"] for r in await latest(conn)}
+    if body.device not in known:
+        raise HTTPException(404, "That thermostat hasn't reported yet.")
+    async with engine.begin() as conn:
+        await conn.execute(text(
+            "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
+            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"),
+            {"k": MAIN_KEY, "v": json.dumps({"device": body.device})})  # fmt: skip
+    return {"main": body.device}
+
+
+class CommandIn(BaseModel):
+    device: str = Field(min_length=1, max_length=200)
+    action: str = Field(
+        pattern="^(mode|heat|eco)$",
+        description="mode: HEAT/COOL/HEATCOOL/OFF; heat: °C; eco: true/false",
+    )
+    value: str | float | bool
+
+
+async def apply(
+    engine: Any, device: str, action: str, value: Any, source: str = "page"
+) -> dict[str, Any]:
+    """Send a change to the thermostat now and log it. Eco is turned off first when the change needs it (Google rejects
+    a target or mode while Eco is on). Raises NestError with the reason when it can't be done."""
+    creds = _creds()
+    if not all(creds.values()):
+        raise sdm.NestError("The Nest isn't connected yet.")
+    async with engine.connect() as conn:
+        cur = {r["device"]: r for r in await latest(conn)}
+    if device not in cur:
+        raise sdm.NestError("That thermostat hasn't reported yet.")
+    cap = (await caps(engine)).get(device) or {}
+    shown = str(value)
+    try:
+        steps = sdm.plan(action, value, cur[device], cap)
+        sent: list[str] = []
+        if steps:
+            async with httpx.AsyncClient(headers={"User-Agent": "WorldAssistant"}) as client:
+                token = await sdm.access_token(client, creds["nest_client_id"], creds["nest_client_secret"],
+                                               creds["nest_refresh_token"])  # fmt: skip
+                for command, params in steps:
+                    await sdm.execute(
+                        client, token, creds["nest_project_id"], device, command, params
+                    )
+                    sent.append(command.rsplit(".", 2)[-2] + "." + command.rsplit(".", 1)[-1])
+        ok, detail = True, (f"{source}: " + ", ".join(sent)) if sent else f"{source}: already so"
+    except sdm.NestError as e:
+        ok, detail = False, f"{source}: {e}"
+    except httpx.HTTPError:
+        ok, detail = False, f"{source}: could not reach Google"
+    async with engine.begin() as conn:
+        await conn.execute(text(
+            "INSERT INTO nest_command (device, action, value, ok, detail) VALUES (:d, :a, :v, :ok, :t)"),
+            {"d": device, "a": action, "v": shown, "ok": ok, "t": detail})  # fmt: skip
+        await conn.execute(text("DELETE FROM nest_command WHERE at < now() - interval '400 days'"))
+    if not ok:
+        raise sdm.NestError(detail.split(": ", 1)[-1])
+    try:
+        await sync(engine)
+    except Exception:
+        log.info("nest: could not re-read after a change", exc_info=True)
+    return {"done": True, "detail": detail}
+
+
+@router.post("/command")
+async def command(request: Request, body: CommandIn) -> dict[str, Any]:
+    """Change the thermostat: its mode, the heat target (°C) or Eco. Sent now; the reason is returned if Google refuses."""
+    v: Any = body.value
+    if body.action == "eco":
+        v = v if isinstance(v, bool) else str(v).lower() in ("true", "on", "1", "eco")
+    try:
+        return await apply(request.app.state.engine, body.device, body.action, v)
+    except sdm.NestError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@router.get("/warmup")
+async def warmup_estimate(
+    request: Request, device: str, target: float, by: str | None = None
+) -> dict[str, Any]:
+    """How long the room takes to reach `target` (°C), from this thermostat's own heating history, and when to start
+    to be there by `by` (HH:MM today, or tomorrow if that has passed)."""
+    from app.modules.nest import warmup
+
+    since = datetime.now(UTC) - timedelta(days=45)
+    async with request.app.state.engine.connect() as conn:
+        pts = [dict(r) for r in (await conn.execute(text(
+            "SELECT at, ambient_c, hvac FROM nest_reading WHERE device = :d AND at >= :s ORDER BY at"),
+            {"d": device, "s": since})).mappings().all()]  # fmt: skip
+        cur = (await latest(conn)) or []
+    me = next((r for r in cur if r["device"] == device), None)
+    rate = warmup.usual_rate(pts)
+    amb = me["ambient_c"] if me else None
+    mins = warmup.minutes_to(amb, target, rate["rate_c_per_h"])
+    out: dict[str, Any] = {**rate, "ambient_c": amb, "target_c": target, "minutes": mins}
+    if rate["rate_c_per_h"] is None:
+        out["note"] = (
+            f"Not enough heating history yet ({rate['runs']} of {warmup.MIN_RUNS} runs); it learns as the heating runs."
+        )
+    if by and mins is not None:
+        try:
+            hh, mm = (int(x) for x in by.split(":"))
+        except ValueError:
+            raise HTTPException(400, "Time must be HH:MM") from None
+        from zoneinfo import ZoneInfo
+
+        tz = ZoneInfo(get_settings().local_tz)
+        now = datetime.now(tz)
+        at = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        if at <= now:
+            at += timedelta(days=1)
+        out["start_at"] = warmup.start_by(at, amb, target, rate["rate_c_per_h"]).isoformat()  # type: ignore[union-attr]
+        out["by"] = at.isoformat()
     return out
 
 
@@ -123,7 +305,7 @@ async def sync(engine: Any, client: httpx.AsyncClient | None = None) -> dict[str
     own = client is None
     client = client or httpx.AsyncClient(headers={"User-Agent": "WorldAssistant"})
     try:
-        readings = await sdm.read(
+        readings, capmap = await sdm.read_all(
             client,
             creds["nest_project_id"],
             creds["nest_client_id"],
@@ -136,6 +318,10 @@ async def sync(engine: Any, client: httpx.AsyncClient | None = None) -> dict[str
     now = datetime.now(UTC)
     if readings:
         async with engine.begin() as conn:
+            await conn.execute(text(
+                "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
+                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"),
+                {"k": CAPS_KEY, "v": json.dumps(capmap)})  # fmt: skip
             await conn.execute(text(
                 "INSERT INTO nest_reading (device, at, name, ambient_c, humidity, setpoint_c, mode, hvac, eco, online) "
                 "VALUES (:device, :at, :name, :ambient_c, :humidity, :setpoint_c, :mode, :hvac, :eco, :online) "
@@ -187,6 +373,11 @@ async def ha_publish(engine: Any, readings: list[dict[str, Any]]) -> None:
             (f"{s.mqtt_discovery_prefix}/binary_sensor/{uid}/config", json.dumps(cfg), True)
         )
         msgs.append((topic, json.dumps(r, default=str), True))
+    from app.modules.nest import ha
+
+    caps_by = await caps(engine)
+    for r in readings:
+        msgs.extend(ha.climate_messages(r, caps_by.get(r["device"]) or {}))
     await publish(msgs, conf)
 
 
