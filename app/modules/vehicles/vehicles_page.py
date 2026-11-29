@@ -186,11 +186,12 @@ function draw() {
       }
       const cid = car.id;
       const ctl = el('div', null, 'acts');
-      ctl.append(button(car.charging ? 'Stop charge' : 'Start charge', () => cmd('/v1/ovms/' + encodeURIComponent(cid) + '/charge', { on: !car.charging })));
-      ctl.append(button('Climate on', () => cmd('/v1/ovms/' + encodeURIComponent(cid) + '/climate', { on: true })));
-      ctl.append(button('Climate off', () => cmd('/v1/ovms/' + encodeURIComponent(cid) + '/climate', { on: false })));
-      ctl.append(button(car.locked === false ? 'Lock' : 'Unlock', () => { const pin = prompt((car.locked === false ? 'Lock' : 'Unlock') + ' the car — enter its PIN'); if (pin) cmd('/v1/ovms/' + encodeURIComponent(cid) + '/lock', { lock: car.locked === false, pin }); }));
-      body.append(el('div', 'Controls (OVMS, over MQTT)', 'dim'), ctl);
+      ctl.append(button(car.charging ? 'Stop charge' : 'Start charge', () => cmd('/v1/ovms/' + encodeURIComponent(cid) + '/charge', { on: !car.charging }, cm)));
+      ctl.append(button('Climate on', () => cmd('/v1/ovms/' + encodeURIComponent(cid) + '/climate', { on: true }, cm)));
+      ctl.append(button('Climate off', () => cmd('/v1/ovms/' + encodeURIComponent(cid) + '/climate', { on: false }, cm)));
+      ctl.append(button(car.locked === false ? 'Lock' : 'Unlock', () => { const pin = prompt((car.locked === false ? 'Lock' : 'Unlock') + ' the car — enter its PIN'); if (pin) cmd('/v1/ovms/' + encodeURIComponent(cid) + '/lock', { lock: car.locked === false, pin }, cm); }));
+      const cm = el('p', '', 'err'); cm.className = 'err';  // the answer shows here, beside this car's buttons
+      body.append(el('div', 'Controls (OVMS, over MQTT)', 'dim'), ctl, cm);
       const md = el('details'); md.append(el('summary', 'All metrics from the car'));
       const mbox = el('div', null, 'metrics'); md.append(mbox);
       md.ontoggle = async () => { if (!md.open || mbox.dataset.done) return;
@@ -241,11 +242,14 @@ function reset() {
   $('vmsg').textContent = ''; showType(false);
 }
 function closeForm() { reset(); parkForm(); $('addbtn').hidden = false; }
-const cmd = (path, body) => run(async () => {  // a car command: show what the car said, or why it did not
-  const r = await api('POST', path, body);
-  $('cmsg').className = r.ok ? 'dim' : 'err';
-  $('cmsg').textContent = r.ok ? 'Sent' + (r.response ? ': ' + r.response : '.') : 'The car did not do that: ' + r.error;
-}, $('cmsg'));
+const cmd = async (path, body, out) => {  // a car command: show what the car said, or why it did not, beside that car (no reload, which would wipe it)
+  msg.textContent = ''; out.textContent = 'Sending...'; out.className = 'dim';
+  try {
+    const r = await api('POST', path, body);
+    out.className = r.ok ? 'dim' : 'err';
+    out.textContent = r.ok ? 'Sent' + (r.response ? ': ' + r.response : '.') : r.error;
+  } catch (e) { out.className = 'err'; out.textContent = e.message; }
+};
 async function run(fn, out = msg) {
   msg.textContent = ''; vmsg.textContent = ''; $('cmsg').textContent = ''; $('cmsg').className = 'err';
   try { await fn(); await load(); } catch (e) { out.textContent = e.message; }

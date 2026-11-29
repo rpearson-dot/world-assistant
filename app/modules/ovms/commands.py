@@ -34,11 +34,11 @@ async def run(engine: Any, vehicle: str, command: str, *, timeout: float = 20.0)
     if not base:
         return {
             "ok": False,
-            "error": "no topic prefix known for this car yet — wait until it has reported once",
+            "error": "Connection to the car is not available: it has not reported yet, so its address is not known.",
         }
     conf, _ = await load(engine)
     if not conf.active:
-        return {"ok": False, "error": "no MQTT broker is set (Settings → Home Assistant)"}
+        return {"ok": False, "error": "Connection to the car is not available: no MQTT broker is set (Settings, Home Assistant)."}
     req = uuid.uuid4().hex[:10]
     ctopic = f"{base}client/{APP_ID}/command/{req}"
     rtopic = f"{base}client/{APP_ID}/response/{req}"
@@ -70,10 +70,10 @@ async def run(engine: Any, vehicle: str, command: str, *, timeout: float = 20.0)
     except TimeoutError:
         return {
             "ok": False,
-            "error": "the car did not answer — it may be asleep (turning on the A/C wakes the CAN bus)",
+            "error": "The car did not answer. It may be asleep (turning on the A/C wakes the CAN bus).",
         }
     except (aiomqtt.MqttError, OSError) as exc:
-        return {"ok": False, "error": explain(exc, conf)}
+        return {"ok": False, "error": f"Connection to the car is not available: {explain(exc, conf)}"}
     except Exception as exc:  # noqa: BLE001 - surfaced to the page
         return {"ok": False, "error": str(exc)[:200]}
 

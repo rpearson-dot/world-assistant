@@ -4,6 +4,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.81.1] - 2026-11-29
+
+### Fixed
+
+- **Car commands (Climate on, Start charge, Lock) failed with "JSONDecodeError: Expecting value".** The car's stored
+  topic prefix is a plain text value, and the lookup tried to read it as JSON text. It now reads either, so the
+  commands reach the car.
+- **A car command's answer now shows beside that car's buttons,** not at the bottom of the page under every vehicle.
+  When World Assistant can't reach the car it says "Connection to the car is not available" with the reason (no broker
+  set, the car has not reported yet, or the broker refused), instead of "The car did not do that".
+
 ## [0.81.0] - 2026-11-29
 
 ### Added

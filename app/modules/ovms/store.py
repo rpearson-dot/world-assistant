@@ -18,7 +18,12 @@ async def _get(conn: Any, key: str) -> Any:
     v = (
         await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})
     ).scalar()
-    return json.loads(v) if isinstance(v, str) else v
+    if isinstance(v, str):  # the driver may hand back JSON text, or a text value already decoded (a car's topic prefix)
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v
+    return v
 
 
 async def _put(conn: Any, key: str, value: Any) -> None:
