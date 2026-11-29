@@ -11,7 +11,12 @@ each counts:
   move the house.
 - Fewer than `min_sensors` (default 2) usable readings gives no whole-house temperature: one room is not the house.
 
-The answer is the weighted mean, with the readings used and left out and why, so the page can say how it got there.
+- A sensor can say where it is (`floor`, `area`), and carry an `offset_c` (this sensor reads 1 °C warm: -1). Sensors in the
+  same room count as one room, at the weight of the heaviest of them, so a room with three sensors does not outvote one
+  with a single sensor. A sensor with no room counts as a room of its own.
+
+The answer is the weighted mean of the rooms (each room is the weighted mean of its sensors), with the readings used and
+left out and why, so the page can say how it got there. It also reports each room and each floor.
 """
 
 from __future__ import annotations
@@ -32,6 +37,9 @@ class Sample:
     running: bool = False
     weight: float = 1.0
     source: str = ""
+    area: str = ""  # the room, as Home Assistant has it
+    floor: str = ""
+    offset_c: float = 0.0  # added to the reading
 
 
 def combine(samples: list[Sample], opts: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -51,7 +59,7 @@ def combine(samples: list[Sample], opts: dict[str, Any] | None = None) -> dict[s
         else:
             ok.append(s)
     mid = median([s.c for s in ok]) if ok else None  # type: ignore[type-var]
-    total = weight_sum = 0.0
+    rooms: dict[str, dict[str, Any]] = {}
     for s in ok:
         w, notes = s.weight, []
         if s.running:
@@ -60,11 +68,28 @@ def combine(samples: list[Sample], opts: dict[str, Any] | None = None) -> dict[s
         if len(ok) >= 3 and abs(s.c - mid) > float(o["outlier_c"]):  # type: ignore[operator]
             w *= 0.25
             notes.append(f"{abs(s.c - mid):.1f}°C from the others")  # type: ignore[operator]
-        total += s.c * w  # type: ignore[operator]
-        weight_sum += w
-        used.append({"name": s.name, "c": round(s.c, 1), "weight": round(w, 2), "note": "; ".join(notes)})  # type: ignore[arg-type]
-    if len(ok) < int(o["min_sensors"]) or weight_sum <= 0:
-        return {"c": None, "used": used, "left_out": left,
+        if s.offset_c:
+            notes.append(f"{s.offset_c:+.1f}°C correction")
+        key = f"{s.floor}/{s.area}" if s.area else f"sensor/{s.id}"
+        r = rooms.setdefault(key, {"area": s.area or s.name, "floor": s.floor, "wc": 0.0, "w": 0.0, "n": 0, "top": 0.0})
+        r["wc"] += (s.c + s.offset_c) * w  # type: ignore[operator]
+        r["w"] += w
+        r["n"] += 1
+        r["top"] = max(r["top"], w)
+        used.append({"name": s.name, "c": round(s.c + s.offset_c, 1), "weight": round(w, 2), "note": "; ".join(notes),  # type: ignore[operator]
+                     "area": s.area, "floor": s.floor})  # fmt: skip
+    room_rows = [{"area": r["area"], "floor": r["floor"], "c": round(r["wc"] / r["w"], 1), "weight": round(r["top"], 2),
+                  "sensors": r["n"]} for r in rooms.values() if r["w"] > 0]  # fmt: skip
+    floors: dict[str, list[dict[str, Any]]] = {}
+    for r in room_rows:
+        if r["floor"]:
+            floors.setdefault(r["floor"], []).append(r)
+    floor_rows = [{"floor": f, "c": round(sum(x["c"] * x["weight"] for x in rs) / sum(x["weight"] for x in rs), 1),
+                   "rooms": len(rs)} for f, rs in floors.items()]  # fmt: skip
+    extra = {"rooms": room_rows, "floors": floor_rows}
+    wsum = sum(r["weight"] for r in room_rows)
+    if len(ok) < int(o["min_sensors"]) or wsum <= 0:
+        return {"c": None, "used": used, "left_out": left, **extra,
                 "why": f"{len(ok)} usable sensor{'s' if len(ok) != 1 else ''}; at least {int(o['min_sensors'])} are needed"}
-    return {"c": round(total / weight_sum, 1), "used": used, "left_out": left,
-            "why": f"{len(ok)} sensors, weighted by whether each room's unit is running and how far each is from the rest"}
+    return {"c": round(sum(r["c"] * r["weight"] for r in room_rows) / wsum, 1), "used": used, "left_out": left, **extra,
+            "why": f"{len(room_rows)} rooms from {len(ok)} sensors, weighted by whether each room's unit is running and how far each is from the rest"}

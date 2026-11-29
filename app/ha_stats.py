@@ -81,3 +81,58 @@ async def hourly_kwh(engine: Any, statistic_id: str, start: datetime, end: datet
         if r.get("change") is not None and r["change"] >= 0:
             out.append((when, float(r["change"])))
     return out
+
+
+def temperature_sensors_from(states: list[dict[str, Any]], entities: list[dict[str, Any]], devices: list[dict[str, Any]],
+                             areas: list[dict[str, Any]], floors: list[dict[str, Any]], now: datetime | None = None) -> list[dict[str, Any]]:
+    """Every Home Assistant temperature sensor with where it is: its room (area) and floor. A sensor's room is its own, else
+    its device's. Pure. Sensors World Assistant publishes itself (unique id starting wa_) are left out, and so are disabled
+    ones. Fahrenheit readings are converted."""
+    from datetime import UTC
+
+    now = now or datetime.now(UTC)
+    ent = {e["entity_id"]: e for e in entities}
+    dev = {d["id"]: d for d in devices}
+    area = {a["area_id"]: a for a in areas}
+    floor = {f["floor_id"]: f for f in floors}
+    out = []
+    for st in states:
+        eid = st.get("entity_id", "")
+        a = st.get("attributes") or {}
+        if not eid.startswith("sensor.") or a.get("device_class") != "temperature":
+            continue
+        unit = a.get("unit_of_measurement")
+        if unit not in ("°C", "°F"):
+            continue
+        reg = ent.get(eid) or {}
+        if reg.get("disabled_by") or str(reg.get("unique_id") or "").startswith("wa_"):
+            continue
+        area_id = reg.get("area_id") or (dev.get(reg.get("device_id")) or {}).get("area_id")
+        ar = area.get(area_id) or {}
+        fl = floor.get(ar.get("floor_id")) or {}
+        try:
+            c = float(st.get("state"))
+            c = round((c - 32) * 5 / 9, 1) if unit == "°F" else c
+        except (TypeError, ValueError):
+            c = None
+        age = None
+        if st.get("last_updated"):
+            age = round((now - datetime.fromisoformat(str(st["last_updated"]))).total_seconds() / 60, 1)
+        out.append({"entity": eid, "name": a.get("friendly_name") or eid, "c": c, "age_min": age,
+                    "area": ar.get("name") or "", "floor": fl.get("name") or "", "level": fl.get("level")})  # fmt: skip
+    return sorted(out, key=lambda x: (x["level"] is None, x["level"] or 0, x["floor"], x["area"], x["name"]))
+
+
+async def temperature_sensors(engine: Any) -> list[dict[str, Any]]:
+    """Home Assistant's temperature sensors with their room and floor (the picker for the whole-house temperature)."""
+    url, token = await access(engine)
+    got = await live_states(url, token)
+    if "error" in got:
+        raise HassError(got["error"])
+    ents, devs, areas = await _ask(url, token, [{"type": "config/entity_registry/list"}, {"type": "config/device_registry/list"},
+                                                {"type": "config/area_registry/list"}])  # fmt: skip
+    try:  # floors came with Home Assistant 2024.4; older ones simply have none
+        (floors,) = await _ask(url, token, [{"type": "config/floor_registry/list"}])
+    except HassError:
+        floors = []
+    return temperature_sensors_from(got["states"], ents or [], devs or [], areas or [], floors or [])

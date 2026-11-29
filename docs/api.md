@@ -219,6 +219,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/ecodan/history` | A heat pump's readings over a day/week/month, for charting (tank, flow/return, outdoor, hot-water boost). |
 | GET | `/v1/ecodan/house` | The whole-house temperature: the air conditioners' room sensors (counted less while a unit runs) and the Home Assistant sensors you tag, with each reading's weight and anything left out. |
 | POST | `/v1/ecodan/refresh` | Read the heat pump now (uses one of MELCloud's sparse allowed calls). |
+| GET | `/v1/ecodan/sensors` | The picker for the whole-house temperature: every Home Assistant temperature sensor with its room and floor, which are ticked (with their weight and correction), and the air conditioners' own sensors, so each can be given a room. |
 | GET | `/v1/ecodan/settings` | Get Settings  |
 | PUT | `/v1/ecodan/settings` | How many heating zones to show: Auto reads it from the unit; 1 or 2 overrides it. Optional zone names. |
 

@@ -27,7 +27,9 @@ DEFAULTS: dict[str, Any] = {
     "min_on_min": 20, "min_off_min": 20,  # anti-cycle: never switch the boost faster than this
     "quiet": [],  # quiet hours: no start or stop of the boost (an audible compressor); [{days, start, end}]
     "house_target_c": 20.0, "preheat_tolerance_c": 1.0,  # pre-heat: how warm, and how far above it the house may be taken (halves)
-    "house_sensors": [],  # extra Home Assistant temperature sensors for the whole-house temperature: [{entity, name, weight}]
+    "house_sensors": [],  # Home Assistant temperature sensors for the whole-house temperature: [{entity, name, weight, offset_c, area, floor}]
+    "floor_offsets": {},  # a correction per floor, °C added to every sensor on it (upstairs reads warm: -1.0)
+    "unit_rooms": {},  # where an air conditioner's sensor is, by sample id: {id: {area, floor}}, so it counts with that room's sensors
     "running_weight": 0.4, "stale_min": 45, "outlier_c": 4.0, "min_sensors": 2,  # how the sensors are combined (app/housetemp.py)
 }  # fmt: skip
 
@@ -86,6 +88,9 @@ async def house_temp(engine: Any, st: dict[str, Any]) -> dict[str, Any]:
             samples += list(await got if inspect.isawaitable(got) else got or [])
         except Exception:
             log.warning("module %s: house.temps failed", mid, exc_info=True)
+    for s in samples:  # an air conditioner's room, when the user has said which it is
+        where = (st.get("unit_rooms") or {}).get(s.id) or {}
+        s.area, s.floor = str(where.get("area") or s.area), str(where.get("floor") or s.floor)
     tagged = [x for x in st.get("house_sensors") or [] if x.get("entity")]
     if tagged:
         from app.ha_stats import HassError, states
@@ -104,7 +109,10 @@ async def house_temp(engine: Any, st: dict[str, Any]) -> dict[str, Any]:
             age = 9999.0
             if e.get("last_updated"):
                 age = (datetime.now(UTC) - datetime.fromisoformat(str(e["last_updated"]))).total_seconds() / 60
-            samples.append(H.Sample(x["entity"], x.get("name") or x["entity"], c, age, False, float(x.get("weight") or 1.0), "Home Assistant"))
+            samples.append(H.Sample(x["entity"], x.get("name") or x["entity"], c, age, False, float(x.get("weight") or 1.0),
+                                    "Home Assistant", str(x.get("area") or ""), str(x.get("floor") or ""), float(x.get("offset_c") or 0.0)))  # fmt: skip
+    for s in samples:  # then each floor's own correction
+        s.offset_c += float((st.get("floor_offsets") or {}).get(s.floor) or 0.0) if s.floor else 0.0
     return H.combine(samples, {k: st[k] for k in ("running_weight", "stale_min", "outlier_c", "min_sensors") if k in st})
 
 

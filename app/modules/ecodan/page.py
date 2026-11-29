@@ -67,14 +67,16 @@ PAGE = """<!doctype html>
     <label><input type="checkbox" id="cb_cheap"> Boost in cheap windows</label>
     <label><input type="checkbox" id="cb_pre"> Pre-heat the house in cheap windows (recorded only)</label></div>
   <h3>Whole-house temperature</h3>
-  <p class="dim small">The air conditioners' room sensors, counted less while a unit is running (it senses its own air),
-  plus any Home Assistant temperature sensors you add below, one per line as <code>sensor.name | Label | weight</code>
-  (weight 0.5 to 2, default 1). Pre-heat needs this.</p>
+  <p class="dim small">The air conditioners' room sensors (counted less while a unit is running: it senses its own air) and the
+  Home Assistant temperature sensors you tick below. Each sensor keeps the room and floor Home Assistant gives it. Sensors in
+  one room count as one room, so a room with three sensors does not outvote another. Use the correction to fix a sensor
+  that reads warm or cold, or a whole floor that runs warm (upstairs). Pre-heat needs this.</p>
   <div id="housebox" class="small"></div>
   <div class="row seg"><label>House target °C <input id="h_t" type="number" step="0.5" min="10" max="26" style="width:5em"></label>
     <label>Pre-heat up to target + <input id="h_tol" type="number" step="0.5" min="0" max="4" style="width:5em"> °C</label>
     <label>Running unit counts <input id="h_rw" type="number" step="0.1" min="0.1" max="1" style="width:5em"></label></div>
-  <textarea id="h_sens" rows="3" style="width:100%" placeholder="sensor.hall_temperature | Hall | 1"></textarea>
+  <div id="picker" class="small"></div>
+  <p><button id="pk_reload" type="button">Reload sensors from Home Assistant</button> <span id="pk_msg" class="dim small"></span></p>
   <div class="row seg"><label>Solar target °C <input id="c_pv" type="number" step="1" min="30" max="60" style="width:5em"></label>
     <label>Cheap target °C <input id="c_ch" type="number" step="1" min="30" max="60" style="width:5em"></label>
     <label>Comfort floor °C <input id="c_mn" type="number" step="1" min="30" max="60" style="width:5em"></label>
@@ -196,19 +198,58 @@ $('zsave').onclick = async () => {
 $('cap').onclick = async () => {
   const o = $('capout'); try { const r = await api('/v1/ecodan/capabilities'); o.textContent = JSON.stringify(r.units, null, 2); o.hidden = false; } catch (e) { o.textContent = e.message; o.hidden = false; }
 };
+let PK = null, CUR = null;
+const inp = (cls, val, w, type) => { const i = el('input'); i.className = cls; i.value = val == null ? '' : val; i.style.width = w; if (type) { i.type = type; i.step = '0.1'; } return i; };
+async function picker() {
+  const box = $('picker'); box.replaceChildren(el('div', 'Reading Home Assistant...', 'dim'));
+  try { PK = await api('/v1/ecodan/sensors'); } catch (e) { box.textContent = e.message; return; }
+  box.replaceChildren();
+  if (PK.error) box.append(el('div', PK.error, 'err'));
+  const floors = [...new Set([...PK.sensors, ...PK.units].map(s => s.floor || ''))];
+  for (const f of floors) {
+    const head = el('div', null, 'row seg'); head.append(el('b', f || 'No floor set'));
+    if (f) { const o = inp('fo', (PK.floor_offsets || {})[f] || 0, '4.5em', 'number'); o.dataset.floor = f; head.append(el('label', 'correction °C '), o); }
+    box.append(head);
+    for (const s of PK.sensors.filter(x => (x.floor || '') === f)) {
+      const r = el('div', null, 'row seg'), t = el('input'); t.type = 'checkbox'; t.className = 'pk'; t.checked = s.ticked; t.dataset.entity = s.entity; t.dataset.name = s.name;
+      const rm = inp('pk_area', s.area, '9em'), fl = inp('pk_floor', s.floor, '7em');
+      r.append(t, el('span', s.name + (s.c != null ? '  ' + s.c + '°C' : '  (no reading)')), el('label', ' room '), rm, el('label', ' floor '), fl,
+        el('label', ' weight '), inp('pk_w', s.weight, '3.5em', 'number'), el('label', ' correction '), inp('pk_o', s.offset_c, '3.5em', 'number'));
+      r.dataset.entity = s.entity; box.append(r);
+    }
+    for (const u of PK.units.filter(x => (x.floor || '') === f)) unitRow(box, u);
+  }
+  if (!PK.sensors.length && !PK.error) box.append(el('div', 'No temperature sensors found in Home Assistant.', 'dim'));
+}
+function unitRow(box, u) {
+  const r = el('div', null, 'row seg');
+  r.append(el('span', u.name + ' (air conditioner' + (u.c != null ? ', ' + u.c + '°C' : '') + ')'), el('label', ' room '), inp('un_area', u.area, '9em'), el('label', ' floor '), inp('un_floor', u.floor, '7em'));
+  r.dataset.unit = u.id; box.append(r);
+}
+function picked() {
+  if (!PK) return { house_sensors: CUR ? CUR.house_sensors : [], floor_offsets: CUR ? CUR.floor_offsets : {}, unit_rooms: CUR ? CUR.unit_rooms : {} };
+  const rows = [...$('picker').querySelectorAll('div.row[data-entity]')];
+  const house_sensors = rows.filter(r => r.querySelector('.pk').checked).map(r => ({ entity: r.dataset.entity, name: r.querySelector('.pk').dataset.name,
+    weight: +r.querySelector('.pk_w').value || 1, offset_c: +r.querySelector('.pk_o').value || 0, area: r.querySelector('.pk_area').value.trim(), floor: r.querySelector('.pk_floor').value.trim() }));
+  const floor_offsets = {}; $('picker').querySelectorAll('input.fo').forEach(i => { if (+i.value) floor_offsets[i.dataset.floor] = +i.value; });
+  const unit_rooms = {}; $('picker').querySelectorAll('div.row[data-unit]').forEach(r => { const a = r.querySelector('.un_area').value.trim(); if (a) unit_rooms[r.dataset.unit] = { area: a, floor: r.querySelector('.un_floor').value.trim() }; });
+  return { house_sensors, floor_offsets, unit_rooms };
+}
+$('pk_reload').onclick = () => { PK = null; picker(); };
 async function control() {
   try {
     const c = await api('/v1/ecodan/control'); $('cm').value = c.mode;
     $('cb_solar').checked = !!c.behaviours.solar_boost; $('cb_cheap').checked = !!c.behaviours.cheap_boost;
     $('cb_pre').checked = !!c.behaviours.preheat; $('h_t').value = c.house_target_c; $('h_tol').value = c.preheat_tolerance_c; $('h_rw').value = c.running_weight;
-    $('h_sens').value = (c.house_sensors || []).map(x => [x.entity, x.name || '', x.weight || 1].join(' | ')).join('\\n');
+    CUR = c; if (!PK) await picker();
     $('c_pv').value = c.pv_tank_c; $('c_ch').value = c.cheap_tank_c; $('c_mn').value = c.min_tank_c; $('c_kw').value = c.draw_kw;
     $('c_on').value = c.min_on_min; $('c_off').value = c.min_off_min;
     $('c_q').value = (c.quiet && c.quiet[0]) ? c.quiet[0].start + '-' + c.quiet[0].end : '';
     try {
       const h = await api('/v1/ecodan/house'), hb = $('housebox'); hb.replaceChildren();
       hb.append(el('div', h.c == null ? 'House temperature: not known (' + h.why + ')' : 'House temperature: ' + h.c.toFixed(1) + '°C (' + h.why + ')'));
-      for (const u of h.used) hb.append(el('div', '  ' + u.name + ' ' + u.c + '°C, counts ' + u.weight + (u.note ? ' (' + u.note + ')' : '')));
+      for (const f of h.floors || []) hb.append(el('div', '  ' + f.floor + ': ' + f.c.toFixed(1) + '°C (' + f.rooms + ' room' + (f.rooms === 1 ? '' : 's') + ')'));
+      for (const u of h.used) hb.append(el('div', '  ' + (u.area ? u.area + ' · ' : '') + u.name + ' ' + u.c + '°C, counts ' + u.weight + (u.note ? ' (' + u.note + ')' : '')));
       for (const u of h.left_out) hb.append(el('div', '  left out: ' + u.name + ' (' + u.why + ')'));
     } catch (e) { $('housebox').textContent = e.message; }
     const d = (await api('/v1/ecodan/decisions?limit=12')).decisions, box = $('decisions'); box.replaceChildren();
@@ -224,10 +265,11 @@ $('csave').onclick = async () => {
     const r = await fetch('/v1/ecodan/control', { method: 'PUT', headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode: $('cm').value, behaviours: { solar_boost: $('cb_solar').checked, cheap_boost: $('cb_cheap').checked, preheat: $('cb_pre').checked },
         house_target_c: +$('h_t').value, preheat_tolerance_c: +$('h_tol').value, running_weight: +$('h_rw').value,
-        house_sensors: $('h_sens').value.split('\\n').map(l => l.split('|').map(x => x.trim())).filter(p => p[0]).map(p => ({ entity: p[0], name: p[1] || '', weight: +p[2] || 1 })),
+        ...picked(),
         pv_tank_c: +$('c_pv').value, cheap_tank_c: +$('c_ch').value, min_tank_c: +$('c_mn').value, draw_kw: +$('c_kw').value,
         min_on_min: +$('c_on').value, min_off_min: +$('c_off').value, quiet: q ? [{ days: [], start: q[1], end: q[2] }] : [] }) });
     $('cmsg').textContent = r.ok ? 'Saved.' : 'Could not save: ' + ((await r.json()).detail || r.status);
+    if (r.ok) { PK = null; await picker(); }
   } catch (e) { $('cmsg').textContent = e.message; }
 };
 async function load() {
