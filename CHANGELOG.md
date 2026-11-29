@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 - Solar → "How far off it has been": when Home Assistant has readings for only a few of the forecast days (a new or renamed
   statistic), the page now says so, with how many days it has and from when, instead of a table of dashes.
+### Changed
+
+- **The inverter's serial number is now a key.** It is `sunsynk_serial` on the Keys page, next to the Sunsynk email and
+  password, instead of a box on the Inverter page. Several serials can be separated by commas. The page keeps only the
+  cloud, the mode and the power limit.
+
 ### Added
 
 - **Connect Nest from its page.** Enter the Device Access project ID and the OAuth client ID and secret, open the Google

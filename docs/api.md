@@ -643,7 +643,7 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/sunsynk/config/refresh` | Refresh Config |
 | GET | `/v1/sunsynk/history` | History |
 | POST | `/v1/sunsynk/refresh` | Refresh |
-| PUT | `/v1/sunsynk/settings` | Which cloud (Sunsynk, or Inteless for a Deye) and the inverter serial number(s), from the Sunsynk app (the inverter's details) or its label. |
+| PUT | `/v1/sunsynk/settings` | Which cloud (Sunsynk, or Inteless for a Deye), the mode and the power limit. The login and the inverter's serial number (the key sunsynk_serial) are on the Keys page. |
 | PUT | `/v1/sunsynk/slots` | Check a change to the charge/discharge slots. In shadow mode (the default) it is checked and recorded as what would be sent, and never sent. In act mode with `send` true it is sent: a fresh read, the change, the whole timer group written back, then a read to confirm it applied. Every attempt is kept (`sunsynk_write`). Never more than one write every ten minutes. |
 | GET | `/v1/sunsynk/writes` | Every change attempted: what, by whom, and the outcome. |
 

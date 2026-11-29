@@ -10,7 +10,7 @@ Through the cloud, read about every five minutes; the inverter must be connected
 | Reads | the Sunsynk / Deye inverter (through the Sunsynk or Inteless cloud) |
 | Gives | Home Assistant: solar, grid, battery and house power, battery charge and today's energy |
 | **Controls** | the inverter's charge and discharge windows (shadow by default: recorded, not sent, until the mode is set to Act; every change is kept) |
-| Keys | `sunsynk_email`, `sunsynk_password` |
+| Keys | `sunsynk_email`, `sunsynk_password`, `sunsynk_serial` |
 | Endpoints | `/v1/sunsynk`, `/sunsynk` |
 | Scheduled jobs | `sunsynk_sync` |
 | Assistant tools | `solar_battery` |
