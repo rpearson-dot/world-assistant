@@ -30,7 +30,7 @@ ACTING = "wa:planner:acting"  # set while World Assistant acts; the charger's Ho
 DEFAULTS: dict[str, Any] = {
     "demand_statistic": "", "demand_days": 90, "evening_from": 16, "evening_to": 19,
     "battery_entity": "sensor.office_inverter_battery_soc", "grid_entity": "", "export_is_negative": True,
-    "solar_start_w": 3500, "solar_stop_w": 2500, "act": False, "use_inverter": False,
+    "solar_start_w": 3500, "solar_stop_w": 2500, "act": False, "use_inverter": False, "min_saving_p": 30,
     # sharing power between flexible loads (claude/flexible-loads-design.md); shadow only until a load is enabled
     "inverter_kw": 5.0, "mains_fuse_a": 100, "mains_margin_pct": 80, "phases": 1, "car_kw": 4.6,
     "weight_car": 50, "weight_battery": 30, "weight_water": 20, "weight_aircon": 20,
@@ -382,6 +382,7 @@ class SettingsIn(BaseModel):
     solar_start_w: int = Field(3500, ge=500, le=20000)
     solar_stop_w: int = Field(2500, ge=0, le=20000)
     act: bool = False
+    min_saving_p: int = Field(30, ge=0, le=5000)  # a day's shift must save at least this many pence to be proposed
     use_inverter: bool = False  # take the battery level and grid flow from the inverter module instead of Home Assistant
     inverter_kw: float = Field(5.0, gt=0, le=50)
     mains_fuse_a: int = Field(100, ge=16, le=200)

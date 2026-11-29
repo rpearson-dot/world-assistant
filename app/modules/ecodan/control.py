@@ -28,6 +28,7 @@ DEFAULTS: dict[str, Any] = {
     "quiet": [],  # quiet hours: no start or stop of the boost (an audible compressor); [{days, start, end}]
     "house_target_c": 20.0, "preheat_tolerance_c": 1.0,  # pre-heat: how warm, and how far above it the house may be taken (halves)
     "house_sensors": [],  # Home Assistant temperature sensors for the whole-house temperature: [{entity, name, weight, offset_c, area, floor}]
+    "tank_litres": 200, "hot_water_cop": 3.0,  # to turn degrees of tank into kWh of electricity for the planner's outlook
     "floor_offsets": {},  # a correction per floor, °C added to every sensor on it (upstairs reads warm: -1.0)
     "unit_rooms": {},  # where an air conditioner's sensor is, by sample id: {id: {area, floor}}, so it counts with that room's sensors
     "running_weight": 0.4, "stale_min": 45, "outlier_c": 4.0, "min_sensors": 2,  # how the sensors are combined (app/housetemp.py)
@@ -123,6 +124,11 @@ async def settings(conn: Any) -> dict[str, Any]:
     return {**DEFAULTS, **v, "behaviours": {**DEFAULTS["behaviours"], **(v.get("behaviours") or {})}}
 
 
+def hot_water_kwh(tank_c: float, target_c: float, st: dict[str, Any]) -> float:
+    """Electricity to heat the tank from tank_c to target_c: 1.163 Wh per litre per degree, divided by the heat pump's COP."""
+    return max(0.0, (target_c - tank_c) * float(st["tank_litres"]) * 1.163 / 1000 / float(st["hot_water_cop"]))
+
+
 async def provider(engine: Any, ctx: dict[str, Any]) -> list[L.Load]:
     """Hot water as a flexible load for the planner (shadow)."""
     from app.modules.ecodan.api import latest
@@ -139,7 +145,9 @@ async def provider(engine: Any, ctx: dict[str, Any]) -> list[L.Load]:
     return [L.Load("water", "Hot water (heat pump)", wants_kw=float(st["draw_kw"]) if need else 0.0, floor_kw=floor, weight=weight,
                    min_kw=float(st["draw_kw"]), running_kw=float(st["draw_kw"]) if u.get("forced_hot_water") else 0.0,
                    quiet=L.quiet_now(st.get("quiet"), ctx["now"]) if ctx.get("now") else False,
-                   why=f"tank {tank:.0f}°C of {target:.0f}°C", shape=L.BLOCK, extra={"device": u["device"]})]
+                   why=f"tank {tank:.0f}°C of {target:.0f}°C", shape=L.BLOCK,
+                   extra={"device": u["device"], "quiet_spec": st.get("quiet"), "need_kwh": hot_water_kwh(tank, target, st) if need else 0.0,
+                          "idle_why": f"is already at temperature ({tank:.0f}°C of {target:.0f}°C)" if not need and not u.get("offline") else "is not reporting"})]
 
 
 async def _planner_share(conn: Any) -> tuple[dict[str, Any] | None, str]:

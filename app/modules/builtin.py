@@ -402,12 +402,13 @@ BUILTIN: tuple[Module, ...] = (
            tools=("what_is_on_the_network",), provides={"assistant.tools": "app.modules.discovery.tools:TOOLS"}),
     Module("planner", "Home energy planner", "When to charge the car (cheap rate, free hours, solar to spare), decided "
            "every five minutes beside Home Assistant's plan, and how predictable evening demand is from the weather",
-           category="energy", jobs=("planner_tick", "planner_demand"), sdk=2,
+           category="energy", jobs=("planner_tick", "planner_outlook", "planner_demand"), sdk=2,
            note="In shadow until you turn on \"act\": it decides and keeps each decision, and only starts or stops the "
                 "charger when told to (Auto, with the charger on World Assistant's OCPP). Reads Home Assistant",
            tabs=(("energy", "planner", "/planner", "Planner"),),
-           routers=("app.modules.planner.api:router", "app.modules.planner.page:page_router"), prefixes=("/v1/planner", "/planner"),
+           routers=("app.modules.planner.api:router", "app.modules.planner.outlook_api:router", "app.modules.planner.page:page_router"), prefixes=("/v1/planner", "/planner"),
            worker=(Job("app.modules.planner.api:planner_tick", {"minute": _every(5), "timeout": 120, "max_tries": 1}),
+                   Job("app.modules.planner.outlook_api:outlook_job", {"minute": {7, 37}, "timeout": 120, "max_tries": 1}),
                    Job("app.modules.planner.api:demand_job", {"hour": {6}, "minute": {43}, "timeout": 300, "max_tries": 1}),
                    Job("app.modules.planner.review:planner_review", {"day": {1}, "hour": {8}, "minute": {17}, "timeout": 300, "max_tries": 1})),
            tools=("charging_plan", "evening_demand"),

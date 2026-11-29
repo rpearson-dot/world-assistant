@@ -6,6 +6,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Added
 
+- **Planner outlook for today and tomorrow (`/v1/planner/outlook`).** Where things stand now (battery, car, rate, the
+  solar forecast, the evening's expected use), then for each of today and tomorrow either what is worth moving (what, when,
+  how much power, and the saving) or one plain reason nothing is, such as "No demand today: the car is already charged,
+  hot water is already at temperature" or "moving 4 kWh would save about 12 p, under your 30 p minimum". The car and hot
+  water are planned into their cheapest allowed hours (quiet hours respected, free sessions count as 0 p) and the saving is
+  measured against charging at once. The smallest saving worth moving a day's load for is a setting (30 p to start,
+  about £10 a month). The page redesign that shows it comes next.
+- **Anticipated saving, kept per day, added up by day, week, month and year (`/v1/planner/savings`).** Every 30 minutes
+  the outlook is worked out and the day's expected saving kept, per load. It is what the planner expects from the prices,
+  never what the bill shows.
+
+### Added
+
 - **A read-only "World Assistant home" device in Home Assistant.** For dashboards: the whole-house temperature and each
   floor's, the car charging decision with its reason, the total planned flexible load and each load's share of the
   power. Nothing in it changes a setting.

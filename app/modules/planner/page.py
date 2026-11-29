@@ -68,6 +68,7 @@ p.hint { margin: 7px 0 0; }
     <div class="grid">
       <label>House battery level (entity) <input id="battery_entity" placeholder="sensor.office_inverter_battery_soc"></label>
       <label>Grid / export power (entity, W) <input id="grid_entity" placeholder="sensor.inverter_grid_power"></label>
+      <label>Smallest saving worth moving a day's load for (pence) <input id="min_saving_p" type="number" min="0" max="5000"></label>
       <label>Start the car charging at export of (W) <input id="solar_start_w" type="number" min="500" max="20000"></label>
       <label>Keep the car charging while spare is at least (W) <input id="solar_stop_w" type="number" min="0" max="20000"></label>
     </div>
@@ -109,7 +110,7 @@ async function api(path, opts) {
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const when = s => new Date(s).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const NS = 'http://www.w3.org/2000/svg', svg = (tag, at) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); return e; };
-const FIELDS = ['demand_statistic', 'demand_days', 'evening_from', 'evening_to', 'battery_entity', 'grid_entity', 'export_is_negative', 'solar_start_w', 'solar_stop_w', 'use_inverter', 'act', 'inverter_kw', 'mains_fuse_a', 'mains_margin_pct', 'phases', 'car_kw', 'weight_car', 'weight_battery', 'weight_water', 'weight_aircon', 'cold_below_c', 'taper_from_soc', 'warm_factor_pct'];
+const FIELDS = ['demand_statistic', 'demand_days', 'evening_from', 'evening_to', 'battery_entity', 'grid_entity', 'export_is_negative', 'solar_start_w', 'solar_stop_w', 'use_inverter', 'min_saving_p', 'act', 'inverter_kw', 'mains_fuse_a', 'mains_margin_pct', 'phases', 'car_kw', 'weight_car', 'weight_battery', 'weight_water', 'weight_aircon', 'cold_below_c', 'taper_from_soc', 'warm_factor_pct'];
 function scatter(days, fit) {
   const s = $('sc'); s.replaceChildren(); if (!days.length) return;
   const xs = days.map(d => d.evening_degree_hours), ys = days.map(d => d.evening_kwh);
