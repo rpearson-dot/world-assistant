@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.80.1] - 2026-11-29
+
 ### Added
 
 - **Sensor batteries and offline sensors.** The Home Assistant temperature sensors that make up the whole-house temperature are
