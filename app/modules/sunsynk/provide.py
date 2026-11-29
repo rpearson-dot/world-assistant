@@ -66,11 +66,11 @@ async def energy_hours(engine: Any, start: datetime, end: datetime) -> dict[str,
     five-minute sync. A part with no readings is left out."""
     from app.counters import MAX_GAP, hourly
 
-    cols = ", ".join(ENERGY_COUNTERS.values())
     async with engine.connect() as conn:
         rows = (await conn.execute(text(
-            f"SELECT inverter, at, {cols} FROM sunsynk_reading WHERE at >= :s AND at < :e ORDER BY at"),
-            {"s": start - MAX_GAP, "e": end})).mappings().all()  # fmt: skip
+            "SELECT inverter, at, pv_today_kwh, load_today_kwh, grid_import_today_kwh, grid_export_today_kwh, "
+            "battery_charge_today_kwh, battery_discharge_today_kwh FROM sunsynk_reading "
+            "WHERE at >= :s AND at < :e ORDER BY at"), {"s": start - MAX_GAP, "e": end})).mappings().all()  # fmt: skip
     out: dict[str, list[tuple[datetime, float]]] = {}
     for part, col in ENERGY_COUNTERS.items():
         series = [(h, v) for h, v in hourly([{"device": r["inverter"], "at": r["at"], "kwh": r[col]} for r in rows])
