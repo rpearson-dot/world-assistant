@@ -12,6 +12,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 - Trains: asking for "Waterloo" no longer silently reads the Tube stop and reports no trains. National Rail's "London Waterloo" and the Tube's "Waterloo" count as the same name, so it asks which you mean (as it already did for Victoria).
 
+- Bikes: a reminder that only the calendar asks for (the weekly tyre pressure check, sealant, a yearly service) now waits until the bike has been ridden since the last one. A bike that has not been ridden, or a wheel that is not fitted to a bike, is no longer reminded about. Reminders that wear by distance or hours are unchanged.
+
 ### Added
 - Trains: a board shows the station notices National Rail sends (engineering work, lift outages, disruption) with their "More details" link, and says why there are no departures when it has a notice. Lift outages also appear in the "Lifts and step-free access" card for National Rail stations.
 

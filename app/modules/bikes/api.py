@@ -1836,7 +1836,7 @@ def build(rows: dict[str, Any], rider: dict[str, Any], now: datetime) -> dict[st
                     },
                 }
         use = W.use_of(p, rides, pl, since, **use_kw)
-        out["wear"] = W.state(p, use, since, now)
+        out["wear"] = W.quiet_if_unused(W.state(p, use, since, now), p, rides, pl, since)
         if stretch and stretch["worn"]:
             out["wear"]["state"] = "due"
         if p["kind"] == "sensor":
