@@ -19,7 +19,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 DEFAULTS: dict[str, float] = {
-    "sensor_battery_low_pct": 20.0,  # warn at or below this
+    "sensor_battery_low_pct": 10.0,  # warn at or below this
     "sensor_offline_alert_h": 6.0,  # warn when silent for this long
     "estimate_max_h": 48.0,  # stand in with the usual reading for up to this long
     "estimate_weight": 0.5,  # an estimated reading counts this much of a real one
@@ -73,7 +73,7 @@ def assess(
     battery: Battery | None,
     opts: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """One sensor's health: status is "ok", "battery_low", "battery_critical" or "offline"; `say` is a sentence for
+    """One sensor's health: status is "ok", "battery_low" or "offline"; `say` is a sentence for
     the page and the notification. Offline wins over a low battery (a flat battery is why it is offline)."""
     o = {**DEFAULTS, **(opts or {})}
     silent = age_min is None or age_min > float(o["sensor_offline_alert_h"]) * 60
@@ -94,8 +94,6 @@ def assess(
             "say": f"{when}" + (f", {batt}" if batt else ""),
             "battery": lvl,
         }
-    if lvl is not None and lvl <= low_pct / 2:
-        return {"status": "battery_critical", "say": f"{batt}: about to stop", "battery": lvl}
     if (lvl is not None and lvl <= low_pct) or (battery is not None and battery.low):
         return {"status": "battery_low", "say": f"{batt}: replace it soon", "battery": lvl}
     return {"status": "ok", "say": batt or "reporting", "battery": lvl}

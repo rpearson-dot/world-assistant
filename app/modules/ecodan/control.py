@@ -32,7 +32,7 @@ DEFAULTS: dict[str, Any] = {
     "floor_offsets": {},  # a correction per floor, °C added to every sensor on it (upstairs reads warm: -1.0)
     "unit_rooms": {},  # where an air conditioner's sensor is, by sample id: {id: {area, floor}}, so it counts with that room's sensors
     "running_weight": 0.4, "stale_min": 45, "outlier_c": 4.0, "min_sensors": 2,  # how the sensors are combined (app/housetemp.py)
-    "sensor_battery_low_pct": 20.0, "sensor_offline_alert_h": 6.0, "estimate_max_h": 48.0, "estimate_weight": 0.5,  # sensor health (app/sensorhealth.py)
+    "sensor_battery_low_pct": 10.0, "sensor_offline_alert_h": 6.0, "estimate_max_h": 48.0, "estimate_weight": 0.5,  # sensor health (app/sensorhealth.py)
 }  # fmt: skip
 
 

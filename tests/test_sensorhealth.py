@@ -41,8 +41,8 @@ def test_the_battery_is_found_on_the_same_device() -> None:
 def test_assess() -> None:
     ok = SH.assess("19.5", 5, SH.Battery("b", 80))
     assert ok["status"] == "ok"
-    assert SH.assess("19.5", 5, SH.Battery("b", 18))["status"] == "battery_low"
-    assert SH.assess("19.5", 5, SH.Battery("b", 9))["status"] == "battery_critical"
+    assert SH.assess("19.5", 5, SH.Battery("b", 14))["status"] == "ok"  # warns at 10%
+    assert SH.assess("19.5", 5, SH.Battery("b", 9))["status"] == "battery_low"
     assert SH.assess("19.5", 5, SH.Battery("b", None, True))["status"] == "battery_low"
     assert SH.assess("unavailable", 5, None)["status"] == "offline"
     assert (
@@ -97,4 +97,19 @@ def test_say_it_once_a_day() -> None:
         SH.due(state, "x", t)
         and not SH.due(state, "x", t + timedelta(hours=3))
         and SH.due(state, "x", t + timedelta(hours=25))
+    )
+
+
+def test_a_low_battery_is_said_once_a_week_and_an_offline_sensor_once_a_day() -> None:
+    from datetime import timedelta as td
+
+    state: dict[str, str] = {}
+    t = datetime(2026, 11, 29, 9, 0, tzinfo=UTC)
+    assert (
+        SH.due(state, "b", t, td(days=7))
+        and not SH.due(state, "b", t + td(days=6), td(days=7))
+        and SH.due(state, "b", t + td(days=7, minutes=1), td(days=7))
+    )
+    assert SH.due(state, "o", t, td(hours=24)) and SH.due(
+        state, "o", t + td(hours=25), td(hours=24)
     )

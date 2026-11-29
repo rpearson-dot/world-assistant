@@ -77,7 +77,7 @@ PAGE = """<!doctype html>
     <label>Running unit counts <input id="h_rw" type="number" step="0.1" min="0.1" max="1" style="width:5em"></label></div>
   <details class="box"><summary>Sensor batteries and offline sensors</summary>
     <p class="dim small">A battery sensor on the same device as a temperature sensor is found automatically. You are told on your phone
-    (ntfy) when a battery is low or a sensor goes quiet, once a day for each. While a sensor is offline the whole-house temperature
+    (ntfy) when a battery is low (once a week) or a sensor goes quiet (once a day). While a sensor is offline the whole-house temperature
     uses what it usually reads at that hour, marked estimated and counted at a reduced weight, until it has been gone too long.
     It needs a few days of readings first.</p>
     <div class="row seg"><label>Battery low at (%) <input id="sh_b" type="number" min="5" max="50" style="width:5em"></label>

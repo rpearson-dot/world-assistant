@@ -37,6 +37,7 @@ def _filled(page: str, mod: object | None = None) -> str:
         ("energyflow", _filled(FLOW, flow_overview)),
         ("aircon", AIRCON),
         ("ha", HA),
+        ("ecodan", ECODAN),
     ],
 )
 def test_the_page_script_parses(name: str, page: str, tmp_path: Path) -> None:

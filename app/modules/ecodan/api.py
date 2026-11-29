@@ -107,7 +107,7 @@ class ControlIn(BaseModel):
     stale_min: int = 45
     outlier_c: float = 4.0
     min_sensors: int = 2
-    sensor_battery_low_pct: float = 20.0
+    sensor_battery_low_pct: float = 10.0
     sensor_offline_alert_h: float = 6.0
     estimate_max_h: float = 48.0
     estimate_weight: float = 0.5

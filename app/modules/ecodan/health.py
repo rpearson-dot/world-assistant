@@ -1,7 +1,7 @@
 """The health of the Home Assistant sensors the whole-house temperature is built from: every 15 minutes read each ticked
 sensor, keep its reading (so an offline sensor can be stood in for by what it usually reads), judge its battery and whether
 it is still reporting, and send a phone notification (ntfy) when a battery is low or a sensor has been silent too long,
-once a day for each. The result is kept for the page."""
+a low battery once a week and an offline sensor once a day. The result is kept for the page."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from app.jobs import tracked
 log = logging.getLogger("wa.ecodan.health")
 STATE_KEY = "ecodan.sensor_health"
 OPT_KEYS = tuple(SH.DEFAULTS)
+DAILY, WEEKLY = timedelta(hours=24), timedelta(days=7)
 
 
 def opts(st: dict[str, Any]) -> dict[str, Any]:
@@ -94,15 +95,12 @@ async def step(engine: Any, now: datetime | None = None) -> dict[str, Any]:
             except (TypeError, ValueError):
                 pass
         s = out[ent]["status"]
-        if s != "ok" and SH.due(said, f"{ent}:{s}", now):
-            title = {
-                "offline": f"{name} is offline",
-                "battery_low": f"{name}: battery low",
-                "battery_critical": f"{name}: battery nearly flat",
-            }[s]
-            r = await notify.send(engine, "home", f"sensor:{ent}:{s}:{now.date()}", title,
+        if s != "ok" and SH.due(said, f"{ent}:{s}", now, WEEKLY if s == "battery_low" else DAILY):
+            title = {"offline": f"{name} is offline", "battery_low": f"{name}: battery low"}[s]
+            when = now.isocalendar()[:2] if s == "battery_low" else now.date()
+            r = await notify.send(engine, "home", f"sensor:{ent}:{s}:{when}", title,
                                   f"{out[ent]['say']}. The whole-house temperature " + ("is using its usual reading meanwhile." if s == "offline" else "depends on it."),
-                                  priority=4 if s != "battery_low" else 3, tags=["battery" if s != "offline" else "warning"])  # fmt: skip
+                                  priority=3, tags=["battery" if s == "battery_low" else "warning"])  # fmt: skip
             sent += 1 if r.get("sent") else 0
     if rows:
         async with engine.begin() as conn:
@@ -122,7 +120,7 @@ async def step(engine: Any, now: datetime | None = None) -> dict[str, Any]:
             "at": now.isoformat(),
             "sensors": out,
             "said": {
-                k: v for k, v in said.items() if now - datetime.fromisoformat(v) < timedelta(days=3)
+                k: v for k, v in said.items() if now - datetime.fromisoformat(v) < timedelta(days=8)
             },
         },
     )
