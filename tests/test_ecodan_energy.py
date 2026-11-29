@@ -30,3 +30,17 @@ def test_a_restarted_counter_counts_what_it_holds_and_a_long_gap_counts_nothing(
 def test_two_heat_pumps_add_and_blank_readings_are_skipped():
     got = hourly([r(0, 1.0, "a"), r(10, 1.4, "a"), r(0, 0.0, "b"), r(10, 0.1, "b"), {"device": "a", "at": T, "kwh": None}])
     assert got == [(T, 0.5)]
+
+
+def test_the_cars_charge_is_shared_across_its_sessions_hours():
+    from app.modules.ocpp.energy import spread
+
+    now = T + timedelta(hours=5)
+    got = dict(spread([
+        {"started_at": T + timedelta(minutes=30), "stopped_at": T + timedelta(minutes=150),
+         "meter_start_wh": 1000.0, "meter_end_wh": 9000.0},  # 8 kWh over two hours: 4 per hour, half-hours at each end
+        {"started_at": T + timedelta(hours=4), "stopped_at": None, "meter_start_wh": 9000.0, "meter_end_wh": 10000.0},  # open: to now
+        {"started_at": T, "stopped_at": T + timedelta(hours=1), "meter_start_wh": None, "meter_end_wh": 5.0},  # no reading
+    ], now))
+    assert round(got[T], 3) == 2.0 and round(got[T + timedelta(hours=1)], 3) == 4.0 and round(got[T + timedelta(hours=2)], 3) == 2.0
+    assert round(got[T + timedelta(hours=4)], 3) == 1.0 and len(got) == 4

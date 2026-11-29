@@ -1,6 +1,6 @@
 """Energy flow (/v1/energyflow, the Energy → Energy flow tab): where the house's energy came from and went, from Home
 Assistant's long-term statistics kept by the hour: solar, the grid in and out, the battery in and out, the house, the car
-and the heat pump. Each part is a Home Assistant energy statistic you pick; any left blank is worked out or left out.
+and the heat pump. Each part is a data source you pick: a Home Assistant energy statistic or, for the car and the heat pump, World Assistant's own record of the charger or the Ecodan. Any left blank is worked out or left out.
 The hourly figures are kept so the tariff comparison can use them. Reading only."""
 
 from __future__ import annotations
@@ -25,7 +25,9 @@ router = APIRouter(
 KEY = "energyflow.settings"
 DEFAULTS: dict[str, Any] = {"statistics": {k: "" for k in flow.KEYS}}
 FIRST_DAYS, REFRESH_DAYS = 60, 3
-MELCLOUD = "melcloud"  # in place of a Home Assistant statistic: the Ecodan's own counters (only for the heat pump)
+# in place of a Home Assistant statistic: the device's own record in World Assistant (the part it is for, and where it is read)
+OWN = {"melcloud": ("heat_pump", "ecodan.energy_hours", "the Heat pump (Ecodan) module"),
+       "ocpp": ("car", "ocpp.energy_hours", "the Charger (OCPP) module")}
 
 
 def _json(v: Any) -> Any:
@@ -56,13 +58,15 @@ async def get_settings_(request: Request) -> dict[str, Any]:
 
 @router.put("/settings")
 async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
-    """Which Home Assistant energy statistic is each part of the flow (blank to leave one out)."""
+    """Which data source is each part of the flow: a Home Assistant energy statistic, "ocpp" for the car or "melcloud"
+    for the heat pump (blank to leave one out)."""
     bad = [k for k in body.statistics if k not in flow.KEYS]
     if bad:
         raise HTTPException(422, f"not a part of the flow: {', '.join(bad)}")
     st = {"statistics": {k: (body.statistics.get(k) or "").strip() for k in flow.KEYS}}
-    if any(v == MELCLOUD and k != "heat_pump" for k, v in st["statistics"].items()):
-        raise HTTPException(422, "the Ecodan's own counters can only be the heat pump")
+    for k, v in st["statistics"].items():
+        if v in OWN and OWN[v][0] != k:
+            raise HTTPException(422, f"{v} can only be used for the {OWN[v][0].replace('_', ' ')}")
     async with request.app.state.engine.begin() as conn:
         await conn.execute(text(
             "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
@@ -109,7 +113,7 @@ async def energy_flow(request: Request, days: int = Query(7, ge=1, le=90)) -> di
     }
     if not chosen:
         s["not_set_up"] = (
-            "Choose the Home Assistant energy statistics for solar, grid, battery and the house on this page"
+            "Choose the data sources for solar, grid, battery and the house on this page"
         )
     return s
 
@@ -164,19 +168,19 @@ async def sync(engine: Any, days: int | None = None) -> dict[str, Any]:
         have = (await conn.execute(text("SELECT count(*) FROM energy_hour"))).scalar() or 0
     chosen = {k: v for k, v in st["statistics"].items() if v}
     if not chosen:
-        return {"not_set_up": "No Home Assistant statistics chosen yet (Energy → Energy flow)"}
+        return {"not_set_up": "No data sources chosen yet (Energy → Energy flow)"}
     end = datetime.now(UTC)
     start = end - timedelta(days=days or (REFRESH_DAYS if have else FIRST_DAYS))
     rows: list[dict[str, Any]] = []
     failed: dict[str, str] = {}
     for key, stat in chosen.items():
         try:
-            if stat == MELCLOUD:  # the heat pump's own counters, not a Home Assistant statistic
+            if stat in OWN:  # World Assistant's own record of that device, not a Home Assistant statistic
                 from app.modules import registry
 
-                pull = registry.provider("ecodan.energy_hours")
+                pull = registry.provider(OWN[stat][1])
                 if pull is None:
-                    failed[key] = "the Heat pump (Ecodan) module is off"
+                    failed[key] = f"{OWN[stat][2]} is off"
                     continue
                 series = await pull(engine, start, end)
             else:
@@ -203,7 +207,7 @@ async def sync(engine: Any, days: int | None = None) -> dict[str, Any]:
 
 
 async def energyflow_sync(ctx: dict[str, Any]) -> Any:
-    """Each hour: the last few days of the chosen statistics (the first time, sixty days)."""
+    """Each hour: the last few days of the chosen sources (the first time, sixty days)."""
     return await tracked(ctx["engine"], "energyflow_sync", lambda: sync(ctx["engine"]))
 
 

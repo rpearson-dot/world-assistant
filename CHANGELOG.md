@@ -7,7 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 ## [0.81.3] - 2026-11-29
 
 ### Added
-- Energy flow: the Heat pump can take its electricity from the Ecodan's own consumption counters (MELCloud) instead of a Home Assistant statistic. Choose "The heat pump itself (Ecodan, via MELCloud)" under Which Home Assistant statistics. The counters run up through the day, so WA turns them into hourly kWh. The flow and the planner's tariff comparison both use those hours. Only for the heat pump.
+- Energy flow: the car and the heat pump can take their electricity from World Assistant's own records instead of a Home Assistant statistic. For the car, "The charger itself (OCPP sessions)" spreads each charging session's kWh across the hours it ran. For the heat pump, "The heat pump itself (Ecodan, via MELCloud)" turns the Ecodan's daily counters into hourly kWh. The flow and the planner's tariff comparison both use those hours.
+
+### Changed
+- Energy flow: "Which Home Assistant statistics" is now "Which data sources".
 
 ## [0.81.2] - 2026-11-29
 

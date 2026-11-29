@@ -1,5 +1,5 @@
 """The Energy flow page (/energyflow, Energy → Energy flow): sources flowing into where the energy went, as a Sankey
-drawing over the last day, week or month, with the choice of Home Assistant statistics. Holds no data, calls
+drawing over the last day, week or month, with the choice of data sources. Holds no data, calls
 /v1/energyflow."""
 
 from __future__ import annotations
@@ -38,9 +38,10 @@ PAGE = """<!doctype html>
   <svg class="sankey" id="sk" viewBox="0 0 640 320" role="img" aria-label="Energy sources flowing into where it was used"></svg>
   <p class="dim small" id="note"></p></div>
 
-<details class="card"><summary>Which Home Assistant statistics</summary>
-  <p class="dim small">Pick the energy statistic (a running kWh total) for each part. Leave any blank: the house use is
-  worked out from the others if you do not pick one, and the car and heat pump are simply left out.</p>
+<details class="card"><summary>Which data sources</summary>
+  <p class="dim small">Pick where each part's energy comes from: a Home Assistant energy statistic (a running kWh total),
+  or, for the car and the heat pump, World Assistant's own record of the charger or the Ecodan. Leave any blank: the house
+  use is worked out from the others if you do not pick one, and the car and heat pump are simply left out.</p>
   <div class="pick" id="pick"></div>
   <div class="bar"><button id="save" class="primary" type="button">Save</button> <span id="smsg" class="dim small"></span></div></details>
 
@@ -92,8 +93,9 @@ async function pick(r) {
     sel.append(new Option('(not used)', ''));
     const cur = (r.statistics || {})[key] || '';
     if (key === 'heat_pump') sel.append(new Option('The heat pump itself (Ecodan, via MELCloud)', 'melcloud'));
+    if (key === 'car') sel.append(new Option('The charger itself (OCPP sessions)', 'ocpp'));
     list.forEach(x => sel.append(new Option(x.name + ' — ' + x.id, x.id)));
-    if (cur && cur !== 'melcloud' && !list.some(x => x.id === cur)) sel.append(new Option(cur, cur));
+    if (cur && cur !== 'melcloud' && cur !== 'ocpp' && !list.some(x => x.id === cur)) sel.append(new Option(cur, cur));
     sel.value = cur; lab.append(sel); box.append(lab);
   });
 }
