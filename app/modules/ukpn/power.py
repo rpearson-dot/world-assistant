@@ -34,10 +34,16 @@ def works_row(r: Any) -> dict[str, Any]:
 async def _place(request: Request, place: str | None) -> Any:
     pid = await place_or_default(request, place)
     async with request.app.state.engine.connect() as conn:
-        return (await conn.execute(text("SELECT id, name, postcode, lat, lon FROM place WHERE id = :p"), {"p": pid})).first()
+        return (
+            await conn.execute(
+                text("SELECT id, name, postcode, lat, lon FROM place WHERE id = :p"), {"p": pid}
+            )
+        ).first()
 
 
-async def cuts_near(conn: Any, p: Any, km: float, point: tuple[float, float, str | None] | None = None) -> list[dict[str, Any]]:
+async def cuts_near(
+    conn: Any, p: Any, km: float, point: tuple[float, float, str | None] | None = None
+) -> list[dict[str, Any]]:
     """Power cuts within km of a place (or a point: lat, lon and its postcode if known), or naming its postcode (a cut
     with no position is matched by postcode)."""
     from app.modules.ukpn.sources.ukpn.sync import AT
@@ -60,8 +66,11 @@ async def cuts(request: Request, place: str | None = None, km: float = Query(5.0
                lon: float | None = Query(None, ge=-8.7, le=2.0),
                postcode: str | None = Query(None, max_length=10, description="the point's postcode, to match cuts by it")) -> dict[str, Any]:  # fmt: skip
     """Power cuts now near a saved place (home by default) or a point, the ones at the place first."""
-    point = ((float(lat), float(lon), postcode if isinstance(postcode, str) else None)
-             if isinstance(lat, (int, float)) and isinstance(lon, (int, float)) else None)
+    point = (
+        (float(lat), float(lon), postcode if isinstance(postcode, str) else None)
+        if isinstance(lat, (int, float)) and isinstance(lon, (int, float))
+        else None
+    )
     p = None if point else await _place(request, place)
     async with request.app.state.engine.connect() as conn:
         items = await cuts_near(conn, p, km, point)
@@ -131,7 +140,9 @@ async def history(request: Request, place: str | None = None, days: int = Query(
         rows = (await conn.execute(text(
             "SELECT * FROM ukpn_fault_history WHERE :p = ANY(places) AND first_seen >= now() - make_interval(days => :d) "
             "ORDER BY first_seen DESC LIMIT :limit"), {"p": pid, "d": days, "limit": limit})).all()  # fmt: skip
-        recorded = (await conn.execute(text("SELECT min(first_seen), count(*) FROM ukpn_fault_history"))).first()
+        recorded = (
+            await conn.execute(text("SELECT min(first_seen), count(*) FROM ukpn_fault_history"))
+        ).first()
     items = [history_row(r) for r in rows]
     unplanned = [i for i in items if i["planned"] is not True]
     hours = [i["hours"] for i in unplanned if i["hours"] is not None and not i["ongoing"]]

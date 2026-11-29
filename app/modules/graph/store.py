@@ -35,9 +35,7 @@ def node_statement(label: str) -> str:
     if label not in LABELS:
         raise ValueError(f"unknown label {label!r}")
     return (
-        "UNWIND $rows AS row "
-        f"MERGE (n:{label} {{id: row.id}}) "
-        "SET n += row.props, n.built = $built"
+        f"UNWIND $rows AS row MERGE (n:{label} {{id: row.id}}) SET n += row.props, n.built = $built"
     )
 
 

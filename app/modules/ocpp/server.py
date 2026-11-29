@@ -88,8 +88,15 @@ class Hub:
 
     # --- keeping ---------------------------------------------------------------------------------------------------
 
-    async def keep(self, cid: str, *, frame: protocol.Frame | None = None, out: tuple[int, str | None, str | None, Any, str] | None = None,
-                   events: list[tuple[str, str, dict[str, Any]]] = (), **cols: Any) -> None:  # type: ignore[assignment]
+    async def keep(
+        self,
+        cid: str,
+        *,
+        frame: protocol.Frame | None = None,
+        out: tuple[int, str | None, str | None, Any, str] | None = None,
+        events: list[tuple[str, str, dict[str, Any]]] = (),
+        **cols: Any,
+    ) -> None:  # type: ignore[assignment]
         """Write a frame, events and changes in one go. Never raises: the charger's link must not drop over a
         database hiccup (the failure is logged)."""
         try:
@@ -114,12 +121,26 @@ class Hub:
             st = await store.settings(conn)
         allowed = [c for c in st.get("chargers") or [] if c]
         ok_peer = private_peer(ws) and not proxied(ws)
-        if not ok_peer or (allowed and cid not in allowed) or not cid.replace("-", "").replace("_", "").isalnum() or len(cid) > 48:
+        if (
+            not ok_peer
+            or (allowed and cid not in allowed)
+            or not cid.replace("-", "").replace("_", "").isalnum()
+            or len(cid) > 48
+        ):
             await ws.close(code=1008)
-            why = "not from the home network" if not ok_peer else "not a listed charger" if allowed and cid not in allowed else "a bad id"
+            why = (
+                "not from the home network"
+                if not ok_peer
+                else "not a listed charger"
+                if allowed and cid not in allowed
+                else "a bad id"
+            )
             log.warning("ocpp: refused a charger connection (%s)", why)
             if ok_peer and len(cid) <= 48:
-                await self.keep(cid[:48], events=[("refused", f"Refused a connection as {cid[:48]!r}: {why}", {})])
+                await self.keep(
+                    cid[:48],
+                    events=[("refused", f"Refused a connection as {cid[:48]!r}: {why}", {})],
+                )
             return
         proto = "ocpp1.6" if "ocpp1.6" in (ws.headers.get("sec-websocket-protocol") or "") else None
         await ws.accept(subprotocol=proto)
@@ -131,7 +152,11 @@ class Hub:
                 await old.ws.close(code=1000)
         async with self.engine.connect() as conn:
             link.transaction = await store.open_transaction(conn, cid)
-            row = (await conn.execute(text("SELECT status FROM ocpp_charger WHERE id = :c"), {"c": cid})).scalar()
+            row = (
+                await conn.execute(
+                    text("SELECT status FROM ocpp_charger WHERE id = :c"), {"c": cid}
+                )
+            ).scalar()
         link.status = row
         peer = ws.headers.get("x-wa-peer") or (ws.client.host if ws.client else "?")
         await self.keep(cid, events=[("connected", f"Connected from {peer}" + ("" if proto else " (no OCPP 1.6 subprotocol asked)"),
@@ -170,16 +195,31 @@ class Hub:
                                 connected=False)  # fmt: skip
                 ha.changed(self, cid)
             else:
-                await self.keep(cid, events=[("replaced", "An older connection closed after the charger connected again", {})])
+                await self.keep(
+                    cid,
+                    events=[
+                        (
+                            "replaced",
+                            "An older connection closed after the charger connected again",
+                            {},
+                        )
+                    ],
+                )
 
     async def _incoming(self, link: Link, raw: str) -> None:
         cid = link.cid
         try:
             f = protocol.parse(raw)
         except protocol.FrameError as exc:
-            await self.keep(cid, events=[("bad", f"Could not read a message: {exc}", {"raw": raw[:500]})])
+            await self.keep(
+                cid, events=[("bad", f"Could not read a message: {exc}", {"raw": raw[:500]})]
+            )
             if exc.unique_id:
-                await self._send(link, protocol.error(exc.unique_id, exc.code, str(exc)), (protocol.ERROR, exc.unique_id, None, {"code": exc.code}))
+                await self._send(
+                    link,
+                    protocol.error(exc.unique_id, exc.code, str(exc)),
+                    (protocol.ERROR, exc.unique_id, None, {"code": exc.code}),
+                )
             return
         if f.kind in (protocol.RESULT, protocol.ERROR):
             await self.keep(cid, frame=f, last_seen=_now())
@@ -196,16 +236,24 @@ class Hub:
         if f.action == "BootNotification":
             link.booted = True
         if eff.error:
-            reply, out = protocol.error(f.unique_id, *eff.error), (protocol.ERROR, f.unique_id, f.action, {"code": eff.error[0]})
+            reply, out = (
+                protocol.error(f.unique_id, *eff.error),
+                (protocol.ERROR, f.unique_id, f.action, {"code": eff.error[0]}),
+            )
         else:
-            reply, out = protocol.result(f.unique_id, eff.answer or {}), (protocol.RESULT, f.unique_id, f.action, eff.answer or {})
+            reply, out = (
+                protocol.result(f.unique_id, eff.answer or {}),
+                (protocol.RESULT, f.unique_id, f.action, eff.answer or {}),
+            )
         await self._send(link, reply, None)  # the answer first: a charger waits on it
         cols = dict(eff.charger)
         if "status" in cols:
             link.status = cols["status"]
         try:
             async with self.engine.begin() as conn:
-                await store.message(conn, cid, "in", f.kind, f.unique_id, f.action, f.payload, f.raw)
+                await store.message(
+                    conn, cid, "in", f.kind, f.unique_id, f.action, f.payload, f.raw
+                )
                 await store.message(conn, cid, "out", out[0], out[1], out[2], out[3], reply)
                 for kind, words, detail in eff.events:
                     await store.event(conn, cid, kind, words, detail)
@@ -218,28 +266,54 @@ class Hub:
                     link.transaction = None  # a stop ends the charger's one session, whatever id it reported (0 included)
                 if eff.session_meter:
                     await store.session_meter(conn, cid, eff.session_meter)
-                    if link.transaction is None and eff.session_meter.get("transaction_id") is not None:
+                    if (
+                        link.transaction is None
+                        and eff.session_meter.get("transaction_id") is not None
+                    ):
                         link.transaction = int(eff.session_meter["transaction_id"])
         except Exception:
             log.exception("ocpp: could not record %s from %s", f.action, cid)
         if cols or eff.session_start or eff.session_stop:
             ha.changed(self, cid)
-        if f.action == "StatusNotification" and cols.get("status") == "Preparing" and link.transaction is None:
+        if (
+            f.action == "StatusNotification"
+            and cols.get("status") == "Preparing"
+            and link.transaction is None
+        ):
             mode = await self.mode()
             # plugged in while set to On; or, in Auto, back from a fault (or a restart) while the plan wants it charging
             resume = mode == "auto" and await self.wanted(cid)
             if mode == "on" or resume:
                 if resume:
-                    await self.keep(cid, events=[("command", "Charging again after the charger stopped: the plan still wants it", {})])
-                asyncio.create_task(self._quiet(cid, "RemoteStartTransaction", protocol.command_payload("RemoteStartTransaction", {}, transaction_id=None)))
+                    await self.keep(
+                        cid,
+                        events=[
+                            (
+                                "command",
+                                "Charging again after the charger stopped: the plan still wants it",
+                                {},
+                            )
+                        ],
+                    )
+                asyncio.create_task(
+                    self._quiet(
+                        cid,
+                        "RemoteStartTransaction",
+                        protocol.command_payload("RemoteStartTransaction", {}, transaction_id=None),
+                    )
+                )
 
-    async def _send(self, link: Link, raw: str, record: tuple[int, str | None, str | None, Any] | None) -> None:
+    async def _send(
+        self, link: Link, raw: str, record: tuple[int, str | None, str | None, Any] | None
+    ) -> None:
         async with link.send_lock:
             await link.ws.send_text(raw)
         if record is not None:
             await self.keep(link.cid, out=(*record, raw))
 
-    async def command(self, cid: str, action: str, payload: dict[str, Any], timeout: float = REPLY_S) -> dict[str, Any]:
+    async def command(
+        self, cid: str, action: str, payload: dict[str, Any], timeout: float = REPLY_S
+    ) -> dict[str, Any]:
         """Send a command on a link this process holds and wait for the charger's answer."""
         link = self.links.get(cid)
         if link is None:
@@ -252,17 +326,52 @@ class Hub:
             f = await asyncio.wait_for(fut, timeout)
         except TimeoutError:
             link.waiting.pop(uid, None)
-            await self.keep(cid, events=[("command", f"{action}: no answer within {int(timeout)} s", {"payload": payload})])
+            await self.keep(
+                cid,
+                events=[
+                    (
+                        "command",
+                        f"{action}: no answer within {int(timeout)} s",
+                        {"payload": payload},
+                    )
+                ],
+            )
             return {"ok": False, "answer": None, "error": f"no answer within {int(timeout)} s"}
         if f.kind == protocol.ERROR:
-            await self.keep(cid, events=[("command", f"{action}: refused ({f.error_code}: {f.error_text})", {"payload": payload})])
+            await self.keep(
+                cid,
+                events=[
+                    (
+                        "command",
+                        f"{action}: refused ({f.error_code}: {f.error_text})",
+                        {"payload": payload},
+                    )
+                ],
+            )
             return {"ok": False, "answer": None, "error": f"{f.error_code}: {f.error_text}"}
         status = (f.payload or {}).get("status") if isinstance(f.payload, dict) else None
-        await self.keep(cid, events=[("command", f"{action}: {status or 'answered'}", {"payload": payload, "answer": f.payload})])
+        await self.keep(
+            cid,
+            events=[
+                (
+                    "command",
+                    f"{action}: {status or 'answered'}",
+                    {"payload": payload, "answer": f.payload},
+                )
+            ],
+        )
         if action == "GetConfiguration" and isinstance(f.payload, dict):
-            conf = {k.get("key"): k.get("value") for k in f.payload.get("configurationKey") or [] if isinstance(k, dict)}
+            conf = {
+                k.get("key"): k.get("value")
+                for k in f.payload.get("configurationKey") or []
+                if isinstance(k, dict)
+            }
             await self.keep(cid, config=conf)
-        return {"ok": status in (None, "Accepted", "Unlocked", "Scheduled"), "answer": f.payload, "error": None}
+        return {
+            "ok": status in (None, "Accepted", "Unlocked", "Scheduled"),
+            "answer": f.payload,
+            "error": None,
+        }
 
     async def wanted(self, cid: str) -> bool:
         """Whether Home Assistant's plan last asked for charging (its switch on), within the last day."""
@@ -292,12 +401,19 @@ class Hub:
         """While it charges, ask for meter readings (some chargers, the Sync EV among them, never send them)."""
         await asyncio.sleep(5)
         with contextlib.suppress(Exception):
-            await self.command(link.cid, "TriggerMessage", {"requestedMessage": "StatusNotification"}, 20)
+            await self.command(
+                link.cid, "TriggerMessage", {"requestedMessage": "StatusNotification"}, 20
+            )
         while True:
             await asyncio.sleep(max(15, every))
             if link.status == "Charging":
                 with contextlib.suppress(Exception):
-                    await self.command(link.cid, "TriggerMessage", {"requestedMessage": "MeterValues", "connectorId": 1}, 20)
+                    await self.command(
+                        link.cid,
+                        "TriggerMessage",
+                        {"requestedMessage": "MeterValues", "connectorId": 1},
+                        20,
+                    )
 
     async def _keepalive(self) -> None:
         while True:
@@ -330,7 +446,13 @@ class Hub:
     async def _answer(self, req: dict[str, Any]) -> None:
         try:
             if req["action"] == "WA.Mode":
-                out = {"ok": True, "answer": await apply_mode(self, req["charger"], req["payload"]["mode"], "set here"), "error": None}
+                out = {
+                    "ok": True,
+                    "answer": await apply_mode(
+                        self, req["charger"], req["payload"]["mode"], "set here"
+                    ),
+                    "error": None,
+                }
             else:
                 out = await self.command(req["charger"], req["action"], req.get("payload") or {})
         except Exception as exc:  # noqa: BLE001 - goes back to whoever asked
@@ -358,16 +480,24 @@ async def _receive(ws: WebSocket) -> str:
 HUB = Hub()
 
 
-async def ask(redis: Any, cid: str, action: str, payload: dict[str, Any], wait_s: float = REPLY_S + 5) -> dict[str, Any]:
+async def ask(
+    redis: Any, cid: str, action: str, payload: dict[str, Any], wait_s: float = REPLY_S + 5
+) -> dict[str, Any]:
     """Send a command to a charger through whichever api process holds it, and wait for its answer."""
     if HUB.links.get(cid) is not None:
         if action == "WA.Mode":
-            return {"ok": True, "answer": await apply_mode(HUB, cid, payload["mode"], "set here"), "error": None}
+            return {
+                "ok": True,
+                "answer": await apply_mode(HUB, cid, payload["mode"], "set here"),
+                "error": None,
+            }
         return await HUB.command(cid, action, payload)
     if not await redis.get(holder_key(cid)):
         raise LookupError("the charger is not connected to World Assistant")
     req = uuid.uuid4().hex
-    await redis.publish(CHANNEL, json.dumps({"id": req, "charger": cid, "action": action, "payload": payload}))
+    await redis.publish(
+        CHANNEL, json.dumps({"id": req, "charger": cid, "action": action, "payload": payload})
+    )
     end = time.monotonic() + wait_s
     while time.monotonic() < end:
         v = await redis.get(reply_key(req))
@@ -387,19 +517,44 @@ async def apply_mode(hub: Hub, cid: str, mode: str, reason: str = "") -> dict[st
     done: dict[str, Any] = {}
     if mode == "off":
         if link.transaction is not None:
-            done["stop"] = await hub.command(cid, "RemoteStopTransaction", {"transactionId": link.transaction})
-        done["availability"] = await hub.command(cid, "ChangeAvailability", {"connectorId": 0, "type": "Inoperative"})
+            done["stop"] = await hub.command(
+                cid, "RemoteStopTransaction", {"transactionId": link.transaction}
+            )
+        done["availability"] = await hub.command(
+            cid, "ChangeAvailability", {"connectorId": 0, "type": "Inoperative"}
+        )
     else:
-        done["availability"] = await hub.command(cid, "ChangeAvailability", {"connectorId": 0, "type": "Operative"})
-        if mode == "on" and link.transaction is None and link.status in ("Preparing", "SuspendedEV", "SuspendedEVSE", "Finishing"):
-            done["start"] = await hub.command(cid, "RemoteStartTransaction", protocol.command_payload("RemoteStartTransaction", {}, transaction_id=None))
-    await hub.keep(cid, events=[("mode", f"Set to {mode.capitalize()}" + (f" ({reason})" if reason else ""), {"done": done})])
+        done["availability"] = await hub.command(
+            cid, "ChangeAvailability", {"connectorId": 0, "type": "Operative"}
+        )
+        if (
+            mode == "on"
+            and link.transaction is None
+            and link.status in ("Preparing", "SuspendedEV", "SuspendedEVSE", "Finishing")
+        ):
+            done["start"] = await hub.command(
+                cid,
+                "RemoteStartTransaction",
+                protocol.command_payload("RemoteStartTransaction", {}, transaction_id=None),
+            )
+    await hub.keep(
+        cid,
+        events=[
+            (
+                "mode",
+                f"Set to {mode.capitalize()}" + (f" ({reason})" if reason else ""),
+                {"done": done},
+            )
+        ],
+    )
     ha.changed(hub, cid)
     return done
 
 
 @ws_router.websocket("/ocpp/{cid}")
-@ws_router.websocket("/ocpp//{cid}")  # a charger that adds "/<id>" to an address already ending in "/"
+@ws_router.websocket(
+    "/ocpp//{cid}"
+)  # a charger that adds "/<id>" to an address already ending in "/"
 async def charger_socket(ws: WebSocket, cid: str) -> None:
     from app.modules.gate import is_enabled
 

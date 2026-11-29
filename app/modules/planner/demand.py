@@ -18,7 +18,11 @@ def fit(points: list[tuple[float, float]]) -> dict[str, Any]:
     """Least squares y = base + per_dh · x over (degree-hours, kWh) points."""
     n = len(points)
     if n < 10:
-        return {"days": n, "enough": False, "why": f"{n} days with both weather and demand: at least 10 are needed"}
+        return {
+            "days": n,
+            "enough": False,
+            "why": f"{n} days with both weather and demand: at least 10 are needed",
+        }
     xs, ys = [p[0] for p in points], [p[1] for p in points]
     mx, my = sum(xs) / n, sum(ys) / n
     sxx = sum((x - mx) ** 2 for x in xs)
@@ -30,7 +34,9 @@ def fit(points: list[tuple[float, float]]) -> dict[str, Any]:
     sse = sum(r * r for r in resid)
     r2 = 1 - sse / syy if syy else 0.0
     sd = sqrt(sse / (n - 2)) if n > 2 else 0.0
-    verdict = "predictable" if r2 >= 0.6 else "partly predictable" if r2 >= 0.3 else "not predictable"
+    verdict = (
+        "predictable" if r2 >= 0.6 else "partly predictable" if r2 >= 0.3 else "not predictable"
+    )
     return {"days": n, "enough": True, "base_kwh": round(base, 2), "kwh_per_degree_hour": round(slope, 3),
             "r2": round(r2, 2), "spread_kwh": round(sd, 2), "verdict": verdict,
             "mean_kwh": round(my, 2), "mean_degree_hours": round(mx, 1)}  # fmt: skip
@@ -45,7 +51,9 @@ def predict(f: dict[str, Any], degree_hours: float) -> dict[str, Any] | None:
             "at_least_kwh": round(max(0.0, likely - Z90 * f["spread_kwh"]), 2)}  # fmt: skip
 
 
-def evenings(hourly: list[tuple[Any, float]], tz: Any, start_h: int = 16, end_h: int = 19) -> dict[str, float]:
+def evenings(
+    hourly: list[tuple[Any, float]], tz: Any, start_h: int = 16, end_h: int = 19
+) -> dict[str, float]:
     """kWh in the evening window of each local day, from hourly kWh. Only whole windows count."""
     sums: dict[str, list[float]] = {}
     for at, kwh in hourly:

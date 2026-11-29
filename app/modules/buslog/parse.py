@@ -70,7 +70,9 @@ def key_of(row: dict[str, Any]) -> str:
     return f"{row['vehicle']}|{row['stop']}"
 
 
-def changes(previous: dict[str, dict[str, Any]], rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+def changes(
+    previous: dict[str, dict[str, Any]], rows: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
     """What has changed since the last answer, and the state to keep for the next one.
 
     previous: {vehicle|stop: {"expected": iso, ...}} from the last answer. Each row is "new" (first predicted), "moved"
@@ -93,7 +95,14 @@ def changes(previous: dict[str, dict[str, Any]], rows: list[dict[str, Any]]) -> 
             continue
         was = when(before.get("expected"))
         if exp is not None and was is not None and abs((exp - was).total_seconds()) >= MOVE_S:
-            out.append({**r, "change": "moved", "previous_at": was, "moved_s": round((exp - was).total_seconds())})
+            out.append(
+                {
+                    **r,
+                    "change": "moved",
+                    "previous_at": was,
+                    "moved_s": round((exp - was).total_seconds()),
+                }
+            )
     for k, before in previous.items():
         if k not in seen:
             vehicle, stop = k.split("|", 1)
@@ -147,7 +156,11 @@ def positions(body: bytes, line: str) -> list[dict[str, Any]]:
         if _local(act.tag) != "VehicleActivity":
             continue
         f = _flatten(act)
-        j = {k[len("MonitoredVehicleJourney."):]: v for k, v in f.items() if k.startswith("MonitoredVehicleJourney.")}
+        j = {
+            k[len("MonitoredVehicleJourney.") :]: v
+            for k, v in f.items()
+            if k.startswith("MonitoredVehicleJourney.")
+        }
         name = (j.get("PublishedLineName") or j.get("LineRef") or "").strip()
         vehicle = j.get("VehicleRef")
         if name.upper() != line.upper() or not vehicle:
@@ -210,7 +223,11 @@ def route(body: dict[str, Any], stops_at: dict[str, tuple[float, float, str]]) -
         lines += [p for p in pts if isinstance(p, list) and len(p) >= 2]
     wkt = None
     if lines:
-        wkt = "MULTILINESTRING(" + ",".join("(" + ",".join(f"{x} {y}" for x, y, *_ in ln) + ")" for ln in lines) + ")"
+        wkt = (
+            "MULTILINESTRING("
+            + ",".join("(" + ",".join(f"{x} {y}" for x, y, *_ in ln) + ")" for ln in lines)
+            + ")"
+        )
     return {"stops": stops, "shape_wkt": wkt}
 
 
@@ -220,7 +237,13 @@ DAY_WORDS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
 def _covers(name: str, weekday: int) -> int:
     """How well a schedule's name ("Monday to Friday", "Saturday", "Mon-Thu School Days") covers a weekday: 2 named,
     1 inside a named range, 0 not at all."""
-    n = name.lower().replace("-", " to ").replace("mon ", "monday ").replace("fri", "friday").replace("thu", "thursday")
+    n = (
+        name.lower()
+        .replace("-", " to ")
+        .replace("mon ", "monday ")
+        .replace("fri", "friday")
+        .replace("thu", "thursday")
+    )
     days = [i for i, d in enumerate(DAY_WORDS) if d in n or d[:3] + " " in n + " "]
     if weekday in days:
         return 2
@@ -237,7 +260,9 @@ def timetable(body: dict[str, Any], day: date) -> tuple[str | None, list[dict[st
     rows: list[dict[str, Any]] = []
     chosen = None
     for r in tt.get("routes") or []:
-        intervals = {str(iv.get("id")): iv.get("intervals") or [] for iv in r.get("stationIntervals") or []}
+        intervals = {
+            str(iv.get("id")): iv.get("intervals") or [] for iv in r.get("stationIntervals") or []
+        }
         scheds = r.get("schedules") or []
         best = max(scheds, key=lambda s: _covers(s.get("name") or "", day.weekday()), default=None)
         if not best or _covers(best.get("name") or "", day.weekday()) == 0:

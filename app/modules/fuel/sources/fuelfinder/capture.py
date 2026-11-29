@@ -132,9 +132,15 @@ async def _cli(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Capture raw Fuel Finder responses.")
-    parser.add_argument("--probe", metavar="PATH", help="print one raw response, e.g. /pfs, to diagnose")
-    parser.add_argument("--no-fetch", action="store_true", help="skip fetching; summarise/export a stored run")
-    parser.add_argument("--run", help="run id to summarise/export with --no-fetch (default: latest)")
+    parser.add_argument(
+        "--probe", metavar="PATH", help="print one raw response, e.g. /pfs, to diagnose"
+    )
+    parser.add_argument(
+        "--no-fetch", action="store_true", help="skip fetching; summarise/export a stored run"
+    )
+    parser.add_argument(
+        "--run", help="run id to summarise/export with --no-fetch (default: latest)"
+    )
     parser.add_argument("--export", metavar="DIR", help="write the run's pages to files in DIR")
     return asyncio.run(_cli(parser.parse_args(argv)))
 

@@ -27,7 +27,10 @@ NAMES = {"gooutdoors": "GO Outdoors", "decathlon": "Decathlon", "bikesy": "Bikes
 HEADERS = {"User-Agent": f"WorldAssistant/{VERSION} (personal price watch, once a day)",
            "Accept-Language": "en-GB,en;q=0.9"}  # fmt: skip
 URL = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
-LDJSON = re.compile(r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', re.IGNORECASE | re.DOTALL)
+LDJSON = re.compile(
+    r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
+    re.IGNORECASE | re.DOTALL,
+)
 
 
 def _on(host: str, site: str) -> bool:
@@ -68,9 +71,13 @@ async def _get(client: httpx.AsyncClient, retailer: str, url: str, params: dict[
     except httpx.HTTPError as exc:
         raise ShopError(f"{NAMES[retailer]} could not be reached ({type(exc).__name__})") from exc
     if r.status_code in (401, 403, 429):
-        raise ShopError(f"{NAMES[retailer]} refused the request (HTTP {r.status_code}): it may be blocking automated requests")
+        raise ShopError(
+            f"{NAMES[retailer]} refused the request (HTTP {r.status_code}): it may be blocking automated requests"
+        )
     if r.status_code == 404:
-        raise ShopError(f"{NAMES[retailer]} has no such page any more (HTTP 404): the link may be out of date")
+        raise ShopError(
+            f"{NAMES[retailer]} has no such page any more (HTTP 404): the link may be out of date"
+        )
     if r.status_code >= 400:
         raise ShopError(f"{NAMES[retailer]} answered HTTP {r.status_code}")
     if not json_:
@@ -78,13 +85,20 @@ async def _get(client: httpx.AsyncClient, retailer: str, url: str, params: dict[
     try:
         return r.json()
     except ValueError as exc:
-        raise ShopError(f"{NAMES[retailer]} did not send JSON (it may have changed its site)") from exc
+        raise ShopError(
+            f"{NAMES[retailer]} did not send JSON (it may have changed its site)"
+        ) from exc
 
 
 def _go_product(p: dict[str, Any], pence: bool) -> dict[str, Any]:
     handle = p.get("handle") or str(p.get("url") or "").split("/products/")[-1].split("?")[0]
-    price = _pounds(p.get("price_min") if p.get("price_min") not in (None, "") else p.get("price"), pence)
-    was = _pounds(p.get("compare_at_price_max") or p.get("compare_at_price") or p.get("compare_at_price_min"), pence)
+    price = _pounds(
+        p.get("price_min") if p.get("price_min") not in (None, "") else p.get("price"), pence
+    )
+    was = _pounds(
+        p.get("compare_at_price_max") or p.get("compare_at_price") or p.get("compare_at_price_min"),
+        pence,
+    )
     return {"retailer": "gooutdoors", "id": str(handle), "name": str(p.get("title") or handle).strip(),
             "brand": p.get("vendor") or None, "price": price, "was": was if was and price and was > price else None,
             "available": bool(p.get("available", True)), "url": f"{GO}/products/{handle}"}  # fmt: skip
@@ -135,7 +149,9 @@ async def decathlon_product(client: httpx.AsyncClient, url: str, raw: bool = Fal
     if raw:
         return found or html[:2000]
     if not found:
-        raise ShopError("Decathlon's page had no product data (it may have changed its site, or blocked the request)")
+        raise ShopError(
+            "Decathlon's page had no product data (it may have changed its site, or blocked the request)"
+        )
     p = found[0]
     offers = p.get("offers") or {}
     offers = offers[0] if isinstance(offers, list) and offers else offers
@@ -153,10 +169,18 @@ def _tag(query: str) -> str:
 
 
 def _text(html: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " | ", html)).replace("&amp;", "&").replace("&pound;", "£").strip()
+    return (
+        re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " | ", html))
+        .replace("&amp;", "&")
+        .replace("&pound;", "£")
+        .strip()
+    )
 
 
-BADGE = re.compile(r"^(\d+% off|save|view deal|more info|sale|new|rrp|was|from|ex[- ]?demo|£|[\d.,]+$)", re.IGNORECASE)
+BADGE = re.compile(
+    r"^(\d+% off|save|view deal|more info|sale|new|rrp|was|from|ex[- ]?demo|£|[\d.,]+$)",
+    re.IGNORECASE,
+)
 
 
 def bikesy_deals(html: str) -> list[dict[str, Any]]:
@@ -178,14 +202,18 @@ def bikesy_deals(html: str) -> list[dict[str, Any]]:
         start = last[order[i - 1]] + 1 if i else max(0, first[pid] - 3000)
         end = first[order[i + 1]] if i + 1 < len(order) else last[pid] + 3000
         chunk = html[start:end]
-        alt = re.search(r'\balt="([^"]{6,200})"', chunk) or re.search(r'\btitle="([^"]{6,200})"', chunk)
+        alt = re.search(r'\balt="([^"]{6,200})"', chunk) or re.search(
+            r'\btitle="([^"]{6,200})"', chunk
+        )
         text = _text(chunk)
         name = alt.group(1).strip() if alt else ""
         if not name:
             bits = [b.strip() for b in text.split("|") if b.strip() and not BADGE.match(b.strip())]
             name = max(bits, key=len) if bits else ""
         money = re.sub(r"save\s*(?:\|\s*)?£\s*[\d,.]+", " ", text, flags=re.IGNORECASE)
-        prices = [float(x.replace(",", "")) for x in re.findall(r"£\s*([\d,]+(?:\.\d{1,2})?)", money)]
+        prices = [
+            float(x.replace(",", "")) for x in re.findall(r"£\s*([\d,]+(?:\.\d{1,2})?)", money)
+        ]
         if not name or not prices:
             continue
         price, top = min(prices), max(prices)
@@ -224,7 +252,9 @@ def _first_num(*vals: Any) -> float | None:
 def tradeinn_products(data: Any, shop: str) -> list[dict[str, Any]]:
     """Products from Tradeinn's search answer (id_modelos), with the price, the full price ("rec") and stock."""
     if not isinstance(data, dict):
-        raise ShopError("Tradeinn sent something other than its search answer (it may have changed its site)")
+        raise ShopError(
+            "Tradeinn sent something other than its search answer (it may have changed its site)"
+        )
     found = data.get("id_modelos")
     if found is None and isinstance(data.get("hits"), dict):  # an Elasticsearch-shaped answer
         found = [h.get("_source") for h in data["hits"].get("hits") or [] if isinstance(h, dict)]
@@ -243,23 +273,44 @@ def tradeinn_products(data: Any, shop: str) -> list[dict[str, Any]]:
             or next((s for x in live for s in x.get("sellers") or [] if isinstance(s, dict)), {})  # fmt: skip
         price = _first_num(m.get("precio_win"), seller.get("precio_producte"))
         full = _first_num(*(x.get("rec") for x in live))
-        stock = any((x.get("exist") or 0) > (x.get("stock_reservat") or 0) for x in live) if any("exist" in x for x in live) else True
+        stock = (
+            any((x.get("exist") or 0) > (x.get("stock_reservat") or 0) for x in live)
+            if any("exist" in x for x in live)
+            else True
+        )
         slug = re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-")
         brand = str(m.get("marca") or "").strip()
-        full_name = f"{brand} {name}".strip() if brand and brand.lower() not in str(name).lower() else str(name).strip()
+        full_name = (
+            f"{brand} {name}".strip()
+            if brand and brand.lower() not in str(name).lower()
+            else str(name).strip()
+        )
         out.append({"retailer": "tradeinn", "id": f"{shop}:{pid}", "name": full_name,
                     "brand": m.get("marca") or None, "price": price, "was": full if full and price and full > price else None,
                     "available": bool(stock), "url": f"{TRADEINN}/{shop}/en/{slug}/{pid}/p", "currency": currency})  # fmt: skip
     return out
 
 
-async def tradeinn_search(client: httpx.AsyncClient, query: str, shop: str = "trekkinn", raw: bool = False) -> Any:
+async def tradeinn_search(
+    client: httpx.AsyncClient, query: str, shop: str = "trekkinn", raw: bool = False
+) -> Any:
     """Tradeinn's products in one of its shops for some words, priced for delivery to the UK."""
     sid = TRADEINN_SHOPS.get(shop)
     if sid is None:
-        raise ShopError(f"Tradeinn has no shop called {shop!r} here (choose from {', '.join(TRADEINN_SHOPS)})")
-    parts = [f"id_tienda={sid}@fecha_descatalogado=[now/d-*]", "precio_win_54;asc", "48", "productos", "search", "0"]
-    body = "&".join(["vars%5B%5D=" + p for p in parts] + ["texto_search=" + quote(query)])  # as its own page sends it
+        raise ShopError(
+            f"Tradeinn has no shop called {shop!r} here (choose from {', '.join(TRADEINN_SHOPS)})"
+        )
+    parts = [
+        f"id_tienda={sid}@fecha_descatalogado=[now/d-*]",
+        "precio_win_54;asc",
+        "48",
+        "productos",
+        "search",
+        "0",
+    ]
+    body = "&".join(
+        ["vars%5B%5D=" + p for p in parts] + ["texto_search=" + quote(query)]
+    )  # as its own page sends it
     try:
         r = await client.post(f"{TRADEINN}/index.php", params={"action": "get_info_elastic_listado", "id_tienda": sid, "idioma": "eng"},
                               content=body, headers={**HEADERS, "Accept": "application/json, text/javascript, */*; q=0.01",
@@ -268,7 +319,9 @@ async def tradeinn_search(client: httpx.AsyncClient, query: str, shop: str = "tr
     except httpx.HTTPError as exc:
         raise ShopError(f"Tradeinn could not be reached ({type(exc).__name__})") from exc
     if r.status_code in (401, 403, 429, 503):
-        raise ShopError(f"Tradeinn refused the request (HTTP {r.status_code}): it may be blocking automated requests")
+        raise ShopError(
+            f"Tradeinn refused the request (HTTP {r.status_code}): it may be blocking automated requests"
+        )
     if r.status_code >= 400:
         raise ShopError(f"Tradeinn answered HTTP {r.status_code}")
     try:
@@ -307,7 +360,9 @@ def shop_in(chunk: str) -> str | None:
 SIGMA = "https://www.sigmasports.com"
 NAMES["sigma"] = "Sigma Sports"
 SIGMA_SEARCHES = (SIGMA + "/search?q={q}", SIGMA + "/search?query={q}", SIGMA + "/search/{q}")
-SIGMA_ITEM = re.compile(r'href="((?:https://www\.sigmasports\.com)?/item/([^/"?#]+)/([^/"?#]+)/([A-Za-z0-9]+))[?#"]')
+SIGMA_ITEM = re.compile(
+    r'href="((?:https://www\.sigmasports\.com)?/item/([^/"?#]+)/([^/"?#]+)/([A-Za-z0-9]+))[?#"]'
+)
 _robots: dict[str, Any] = {}
 _sigma_search: dict[str, str] = {}
 
@@ -331,7 +386,11 @@ async def allowed(client: httpx.AsyncClient, url: str) -> bool:
 
 def _heading(html: str) -> str:
     m = re.search(r"<h1[^>]*>(.*?)</h1>", html, re.IGNORECASE | re.DOTALL)
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", m.group(1))).replace("&amp;", "&").strip() if m else ""
+    return (
+        re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", m.group(1))).replace("&amp;", "&").strip()
+        if m
+        else ""
+    )
 
 
 def sigma_page(html: str, url: str) -> dict[str, Any] | None:
@@ -352,9 +411,11 @@ def sigma_page(html: str, url: str) -> dict[str, Any] | None:
     h1 = re.search(r"</h1>", html, re.IGNORECASE)
     if not name or not h1:
         return None
-    after = _text(html[h1.end():h1.end() + 6000].replace("&pound;", "£"))
+    after = _text(html[h1.end() : h1.end() + 6000].replace("&pound;", "£"))
     after = re.sub(r"save\s*(?:\|\s*)?£\s*[\d,.]+", " ", after, flags=re.IGNORECASE)
-    prices = [float(x.replace(",", "")) for x in re.findall(r"£\s*([\d,]+(?:\.\d{1,2})?)", after)[:2]]
+    prices = [
+        float(x.replace(",", "")) for x in re.findall(r"£\s*([\d,]+(?:\.\d{1,2})?)", after)[:2]
+    ]
     if not prices:
         return None
     price = prices[0]
@@ -372,7 +433,9 @@ async def sigma_product(client: httpx.AsyncClient, url: str, raw: bool = False) 
         return {"ld_json": _ld_products(html), "heading": _heading(html), "start": html[:1500]}
     p = sigma_page(html, url)
     if not p:
-        raise ShopError("Sigma Sports' page had no product name and price (it may have changed its site, or blocked the request)")
+        raise ShopError(
+            "Sigma Sports' page had no product name and price (it may have changed its site, or blocked the request)"
+        )
     return p
 
 
@@ -398,7 +461,9 @@ def sigma_listing(html: str) -> list[dict[str, Any]]:
         brand, slug = m.group(2).replace("-", " "), m.group(3).replace("-", " ")
         name = alt.group(1).strip() if alt else f"{brand} {slug}"
         money = re.sub(r"save\s*(?:\|\s*)?£\s*[\d,.]+", " ", _text(chunk), flags=re.IGNORECASE)
-        prices = [float(x.replace(",", "")) for x in re.findall(r"£\s*([\d,]+(?:\.\d{1,2})?)", money)]
+        prices = [
+            float(x.replace(",", "")) for x in re.findall(r"£\s*([\d,]+(?:\.\d{1,2})?)", money)
+        ]
         if not prices:
             continue
         price, top = min(prices), max(prices)
@@ -414,12 +479,18 @@ def _shares_a_word(products: list[dict[str, Any]], query: str) -> bool:
     return any(words & set(re.findall(r"[a-z0-9]+", p["name"].lower())) for p in products)
 
 
-async def sigma_search(client: httpx.AsyncClient, query: str, raw: bool = False, template: str = "") -> Any:
+async def sigma_search(
+    client: httpx.AsyncClient, query: str, raw: bool = False, template: str = ""
+) -> Any:
     """Sigma Sports' products for some words, from its search page (see above for how the address is found)."""
     from urllib.parse import quote_plus
 
     q = quote_plus(query)
-    tries = [template] if template else ([_sigma_search["at"]] if "at" in _sigma_search else list(SIGMA_SEARCHES))
+    tries = (
+        [template]
+        if template
+        else ([_sigma_search["at"]] if "at" in _sigma_search else list(SIGMA_SEARCHES))
+    )
     closed = answered = 0
     for t in tries:
         url = t.replace("{q}", q)
@@ -440,7 +511,9 @@ async def sigma_search(client: httpx.AsyncClient, query: str, raw: bool = False,
             _sigma_search.setdefault("at", t)
             return got
     if closed == len(tries):
-        raise ShopError("Sigma Sports' robots.txt closes its search to automated readers: paste product links instead")
+        raise ShopError(
+            "Sigma Sports' robots.txt closes its search to automated readers: paste product links instead"
+        )
     if not answered:
         raise ShopError("Sigma Sports has none of the likely search addresses (set WA_OUTDOORS_SIGMA_SEARCH, or paste "
                         "product links)")  # fmt: skip

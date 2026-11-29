@@ -63,15 +63,23 @@ def _price(ranges: Any) -> str | None:
 
 
 _STATUS = {
-    "onsale": "On sale", "offsale": "Off sale", "canceled": "Cancelled", "cancelled": "Cancelled",
-    "postponed": "Postponed", "rescheduled": "Rescheduled",
+    "onsale": "On sale",
+    "offsale": "Off sale",
+    "canceled": "Cancelled",
+    "cancelled": "Cancelled",
+    "postponed": "Postponed",
+    "rescheduled": "Rescheduled",
 }
 
 
 def _availability(status: str | None, sales: Any, now: datetime) -> str | None:
     """What Discovery can honestly say: the sale status and window, never how many seats are left."""
     label = _STATUS.get((status or "").lower(), None)
-    pub = sales.get("public") if isinstance(sales, dict) and isinstance(sales.get("public"), dict) else {}
+    pub = (
+        sales.get("public")
+        if isinstance(sales, dict) and isinstance(sales.get("public"), dict)
+        else {}
+    )
     try:
         opens = datetime.fromisoformat(str(pub.get("startDateTime")))
         if opens.tzinfo is None:
@@ -99,11 +107,19 @@ def parse_event(raw: dict[str, Any], origin: tuple[float, float] | None = None) 
     cls = raw.get("classifications")
     seg = ""
     if isinstance(cls, list) and cls and isinstance(cls[0], dict):
-        seg = ((cls[0].get("segment") or {}).get("name") or "") if isinstance(cls[0].get("segment"), dict) else ""
+        seg = (
+            ((cls[0].get("segment") or {}).get("name") or "")
+            if isinstance(cls[0].get("segment"), dict)
+            else ""
+        )
     link = _text(raw.get("url"), 500)
     city = venue.get("city") if isinstance(venue.get("city"), dict) else {}
     pc = venue.get("postalCode")
-    status = ((raw.get("dates") or {}).get("status") or {}).get("code") if isinstance(raw.get("dates"), dict) else None
+    status = (
+        ((raw.get("dates") or {}).get("status") or {}).get("code")
+        if isinstance(raw.get("dates"), dict)
+        else None
+    )
     return {
         "id": _text(raw.get("id"), 40),
         "name": _text(raw.get("name"), 200),
@@ -116,7 +132,9 @@ def parse_event(raw: dict[str, Any], origin: tuple[float, float] | None = None) 
         "postcode": _text(pc, 20),
         "lat": lat,
         "lon": lon,
-        "distance_km": round(haversine_km(origin, (lat, lon)), 2) if origin and lat is not None and lon is not None else None,
+        "distance_km": round(haversine_km(origin, (lat, lon)), 2)
+        if origin and lat is not None and lon is not None
+        else None,
         "price": _price(raw.get("priceRanges")),
         "min_age": None,
         "going": None,
@@ -176,7 +194,9 @@ class TicketmasterClient:
                     try:
                         return r.json()
                     except ValueError as exc:
-                        raise TicketmasterError("Ticketmaster returned a non-JSON response") from exc
+                        raise TicketmasterError(
+                            "Ticketmaster returned a non-JSON response"
+                        ) from exc
                 if r.status_code in (401, 403):
                     raise TicketmasterError(
                         f"Ticketmaster rejected the request (HTTP {r.status_code}); check the key"

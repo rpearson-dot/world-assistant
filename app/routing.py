@@ -168,17 +168,21 @@ def corridor_for(trip_id: str, name: str, route: Route, buffer_m: float = 500.0)
 async def build_trip(engine: AsyncEngine, client: ValhallaClient, trip_id: str) -> dict[str, Any]:
     async with engine.connect() as conn:
         row = (
-            await conn.execute(
-                text(
-                    """
+            (
+                await conn.execute(
+                    text(
+                        """
                     SELECT t.id, t.name, f.lat AS flat, f.lon AS flon, d.lat AS tlat, d.lon AS tlon
                     FROM trip t JOIN place f ON f.id = t.from_place JOIN place d ON d.id = t.to_place
                     WHERE t.id = :id
                     """
-                ),
-                {"id": trip_id},
+                    ),
+                    {"id": trip_id},
+                )
             )
-        ).mappings().first()
+            .mappings()
+            .first()
+        )
     if row is None:
         raise RoutingError(f"no trip {trip_id!r}")
     route = await client.route((row["flat"], row["flon"]), (row["tlat"], row["tlon"]))
@@ -202,10 +206,15 @@ async def build_trip(engine: AsyncEngine, client: ValhallaClient, trip_id: str) 
             "points": len(corridor.centreline)}  # fmt: skip
 
 
-async def build_trips(engine: AsyncEngine, client: ValhallaClient, ids: list[str]) -> list[dict[str, Any]]:
+async def build_trips(
+    engine: AsyncEngine, client: ValhallaClient, ids: list[str]
+) -> list[dict[str, Any]]:
     if not ids:
         async with engine.connect() as conn:
-            ids = [r[0] for r in await conn.execute(text("SELECT id FROM trip WHERE enabled ORDER BY id"))]
+            ids = [
+                r[0]
+                for r in await conn.execute(text("SELECT id FROM trip WHERE enabled ORDER BY id"))
+            ]
     out = [await build_trip(engine, client, i) for i in ids]
     rematch = registry.provider("corridors.rematch")
     if rematch:

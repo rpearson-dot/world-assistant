@@ -56,7 +56,10 @@ def free_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         key = (r["start_at"], r["end_at"])
         if key in merged:
-            merged[key] = {**merged[key], "joined": bool(merged[key].get("joined") or r.get("joined"))}
+            merged[key] = {
+                **merged[key],
+                "joined": bool(merged[key].get("joined") or r.get("joined")),
+            }
         else:
             merged[key] = {**r, "kind": "free"}
     return list(merged.values())

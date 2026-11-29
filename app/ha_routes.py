@@ -19,7 +19,9 @@ from sqlalchemy import text
 from app.auth import require_token
 from app.config import get_settings
 
-router = APIRouter(prefix="/v1/ha/routes", tags=["home-assistant"], dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/v1/ha/routes", tags=["home-assistant"], dependencies=[Depends(require_token)]
+)
 ORIGIN = "home-assistant"
 
 
@@ -63,7 +65,13 @@ def trip_id(a: str, b: str) -> str:
 
 async def _count(request: Request) -> int:
     async with request.app.state.engine.connect() as conn:
-        return int((await conn.execute(text("SELECT count(*) FROM trip WHERE origin = :o"), {"o": ORIGIN})).scalar_one())
+        return int(
+            (
+                await conn.execute(
+                    text("SELECT count(*) FROM trip WHERE origin = :o"), {"o": ORIGIN}
+                )
+            ).scalar_one()
+        )
 
 
 @router.get("")
@@ -85,7 +93,10 @@ async def add_route(body: RouteIn, request: Request) -> dict[str, Any]:
     pairs = [(a, b)] + ([(b, a)] if body.both_ways else [])
     ids = [trip_id(x, y) for x, y in pairs]
     async with request.app.state.engine.connect() as conn:
-        have = {r[0] for r in await conn.execute(text("SELECT id FROM trip WHERE id = ANY(:i)"), {"i": ids})}
+        have = {
+            r[0]
+            for r in await conn.execute(text("SELECT id FROM trip WHERE id = ANY(:i)"), {"i": ids})
+        }
     maximum = get_settings().ha_routes_max
     if await _count(request) + len([i for i in ids if i not in have]) > maximum:
         return {"ok": False, "message": f"That would go over the limit of {maximum} routes (each direction counts "
@@ -136,9 +147,14 @@ async def delete_route(body: EndsIn, request: Request) -> dict[str, Any]:
         corridors = [r[0] for r in await conn.execute(text(
             "SELECT corridor_id FROM trip WHERE origin = :o AND id = ANY(:i) AND corridor_id IS NOT NULL"),
             {"o": ORIGIN, "i": ids})]  # fmt: skip
-        res = await conn.execute(text("DELETE FROM trip WHERE origin = :o AND id = ANY(:i)"), {"o": ORIGIN, "i": ids})
+        res = await conn.execute(
+            text("DELETE FROM trip WHERE origin = :o AND id = ANY(:i)"), {"o": ORIGIN, "i": ids}
+        )
         if corridors:  # the roads sensor for the route goes with it
-            await conn.execute(text("DELETE FROM nh_corridor WHERE id = ANY(:c) AND source = 'route'"), {"c": corridors})
+            await conn.execute(
+                text("DELETE FROM nh_corridor WHERE id = ANY(:c) AND source = 'route'"),
+                {"c": corridors},
+            )
         await conn.execute(text(  # drop places that nothing uses any more
             """DELETE FROM place WHERE origin = :o AND id NOT IN (SELECT from_place FROM trip UNION SELECT to_place FROM trip)"""),
             {"o": ORIGIN})  # fmt: skip

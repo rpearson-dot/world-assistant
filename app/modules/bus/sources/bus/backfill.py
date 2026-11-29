@@ -25,7 +25,9 @@ from app.modules.bus.sources.bus.config import TrackerConfig
 from app.modules.bus.sources.bus.poller import compute_hits
 
 
-async def backfill(engine: AsyncEngine, tid: str, day: date | None = None, now: float | None = None) -> dict[str, Any]:
+async def backfill(
+    engine: AsyncEngine, tid: str, day: date | None = None, now: float | None = None
+) -> dict[str, Any]:
     tz = ZoneInfo(get_settings().local_tz)
     the_day = day or datetime.now(tz).date()
     async with engine.connect() as conn:
@@ -38,7 +40,12 @@ async def backfill(engine: AsyncEngine, tid: str, day: date | None = None, now: 
     if not cfg.target:
         return {"ok": False, "message": "this tracker has no target"}
     slots = list(found[0]) if found else []
-    state = {**(row["state"] or {}), "reported": [], "claimed": [], "terminal": {}}  # a copy: the stored state is not saved back
+    state = {
+        **(row["state"] or {}),
+        "reported": [],
+        "claimed": [],
+        "terminal": {},
+    }  # a copy: the stored state is not saved back
     hits = compute_hits(cfg, state, now or time.time(), the_day, tz, slots)
     async with engine.begin() as conn:
         await store.ensure_day(conn, tid, the_day, slots)
@@ -54,7 +61,9 @@ async def _cli(argv: list[str]) -> int:
         return 2
     engine = create_async_engine(get_settings().database_url, pool_pre_ping=True)
     try:
-        out = await backfill(engine, argv[0], date.fromisoformat(argv[1]) if len(argv) > 1 else None)
+        out = await backfill(
+            engine, argv[0], date.fromisoformat(argv[1]) if len(argv) > 1 else None
+        )
         print(out)
         return 0 if out["ok"] else 1
     finally:

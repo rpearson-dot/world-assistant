@@ -23,7 +23,9 @@ from sqlalchemy import text
 from app.auth import require_token
 from app.version import COMMIT, VERSION
 
-router = APIRouter(prefix="/v1/auto-deploy", tags=["auto-deploy"], dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/v1/auto-deploy", tags=["auto-deploy"], dependencies=[Depends(require_token)]
+)
 
 SWITCH = "auto_deploy"
 LAST = "auto_deploy_last"
@@ -55,7 +57,9 @@ async def hold(request: Request, wait: bool) -> dict[str, Any]:
     if not api:
         return {"held": False, "why": None}
     try:
-        async with httpx.AsyncClient(base_url=api[0].rstrip("/"), timeout=5, headers={"Authorization": f"Bearer {api[1]}"}) as c:
+        async with httpx.AsyncClient(
+            base_url=api[0].rstrip("/"), timeout=5, headers={"Authorization": f"Bearer {api[1]}"}
+        ) as c:
             r = await c.get(f"/api/states/{CHARGER}")
         status = r.json().get("state") if r.status_code == 200 else None
     except (httpx.HTTPError, ValueError):
@@ -77,7 +81,11 @@ class ReportIn(BaseModel):
 
 async def _get(request: Request, key: str) -> dict[str, Any] | None:
     async with request.app.state.engine.connect() as conn:
-        row = (await conn.execute(text("SELECT value, updated_at FROM app_setting WHERE key = :k"), {"k": key})).first()
+        row = (
+            await conn.execute(
+                text("SELECT value, updated_at FROM app_setting WHERE key = :k"), {"k": key}
+            )
+        ).first()
     if row is None:
         return None
     value = row[0] if isinstance(row[0], dict) else json.loads(row[0])
@@ -121,7 +129,9 @@ async def state(request: Request) -> dict[str, Any]:
         "running": {"version": VERSION, "commit": COMMIT},
         "last_run": last,
         "request": ask,
-        "pending": bool(ask and not ask["claimed"]),  # for the server's job: an update is asked for and not yet taken
+        "pending": bool(
+            ask and not ask["claimed"]
+        ),  # for the server's job: an update is asked for and not yet taken
     }
 
 
@@ -132,7 +142,15 @@ async def get_state(request: Request) -> dict[str, Any]:
 
 @router.put("")
 async def set_switch(body: SwitchIn, request: Request) -> dict[str, Any]:
-    await _put(request, SWITCH, {"enabled": body.enabled, "nightly_at": body.at or None, "wait_while_charging": body.wait_while_charging})
+    await _put(
+        request,
+        SWITCH,
+        {
+            "enabled": body.enabled,
+            "nightly_at": body.at or None,
+            "wait_while_charging": body.wait_while_charging,
+        },
+    )
     return await state(request)
 
 

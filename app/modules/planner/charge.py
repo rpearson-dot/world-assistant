@@ -43,7 +43,10 @@ class Now:
 def solar_spare(n: Now) -> bool:
     if n.battery_soc is None or n.export_w is None or n.battery_soc < 98:
         return False
-    start, stop = float(n.settings.get("solar_start_w", 3500)), float(n.settings.get("solar_stop_w", 2500))
+    start, stop = (
+        float(n.settings.get("solar_start_w", 3500)),
+        float(n.settings.get("solar_stop_w", 2500)),
+    )
     if n.car_w > 500:  # already charging: what would be exported without the car
         return n.export_w + n.car_w >= stop
     return n.export_w >= start
@@ -53,7 +56,10 @@ def decide(n: Now) -> tuple[str, str]:
     if n.mode == "off":
         return "off", "the charger is switched Off"
     if n.status in UNPLUGGED or n.status is None:
-        return "unplugged", "the car is not plugged in" if n.status else "the charger's state is not known"
+        return (
+            "unplugged",
+            "the car is not plugged in" if n.status else "the charger's state is not known",
+        )
     if n.mode == "on":
         return "charge", "the charger is set to On"
     if n.soc is not None and n.soc >= n.target:
@@ -63,10 +69,15 @@ def decide(n: Now) -> tuple[str, str]:
     if n.low_on and n.soc is not None and n.soc < n.low:
         return "charge", f"the car is below {n.low:.0f}%"
     if n.cheap:
-        return "charge", "the rate is cheap now" + (f" ({n.cheap_pence:g} p/kWh)" if n.cheap_pence is not None else "")
+        return "charge", "the rate is cheap now" + (
+            f" ({n.cheap_pence:g} p/kWh)" if n.cheap_pence is not None else ""
+        )
     spare = solar_spare(n)
     if spare and (n.solar_before or n.car_w > 500):
-        return "charge", f"solar to spare: the house battery is full and {n.export_w:.0f} W is going to the grid"
+        return (
+            "charge",
+            f"solar to spare: the house battery is full and {n.export_w:.0f} W is going to the grid",
+        )
     if spare:
         return "wait", "solar to spare: charging if it lasts another 5 minutes"
     return "wait", "waiting for the cheap rate, a free hour or solar to spare"

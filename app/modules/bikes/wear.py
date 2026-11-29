@@ -17,13 +17,19 @@ from typing import Any
 from app.modules.bikes.defaults import KINDS, life_of
 
 DUE_SHARE = 0.9  # due at 90% of a life...
-DUE_LEFT = {"km": 300.0, "hours": 10.0, "days": 14.0}  # ...or within this of its end, whichever comes first
+DUE_LEFT = {
+    "km": 300.0,
+    "hours": 10.0,
+    "days": 14.0,
+}  # ...or within this of its end, whichever comes first
 COMING_SHARE = 0.75
 WET_FACTOR = 1.5
 # a gravel or mountain-bike ride wears the drivetrain, pads and tyres faster than a road ride (grit and mud), counted
 # like a wet one: its km times this (and times the wet factor too, when it was also wet)
 SURFACE_FACTORS = {"gravel": 1.3, "mtb": 1.6}
-ROUGH = {"tyre"}  # wears faster off-road though not in the wet; plus every kind that wears faster in the wet
+ROUGH = {
+    "tyre"
+}  # wears faster off-road though not in the wet; plus every kind that wears faster in the wet
 GRAVEL = {"gravel_cycling", "cyclocross"}
 MTB = {"mountain_biking", "enduro_mtb", "downhill_biking", "e_bike_mountain"}
 
@@ -83,7 +89,9 @@ def surface_of(ride: dict[str, Any], bike_type: str | None = None) -> str:
 @dataclass
 class Use:
     km: float = 0.0  # ridden
-    wear_km: float = 0.0  # with wet and rough rides counted extra (for the kinds that wear faster for them)
+    wear_km: float = (
+        0.0  # with wet and rough rides counted extra (for the kinds that wear faster for them)
+    )
     hours: float = 0.0
     rides: int = 0
     wet_rides: int = 0
@@ -114,12 +122,21 @@ def use_of(part: dict[str, Any], rides: list[dict[str, Any]], placer: Placer, si
             continue
         if r["indoor"] and not counts_indoors:
             continue
-        if r.get("bike_id") is None or placer.bike_of_part(part["id"], r["started"]) != r["bike_id"]:
+        if (
+            r.get("bike_id") is None
+            or placer.bike_of_part(part["id"], r["started"]) != r["bike_id"]
+        ):
             continue
         wet = is_wet(r) and not r["indoor"]
-        rough = 1.0 if r["indoor"] else float(factors.get(surface_of(r, (bike_types or {}).get(r["bike_id"])), 1.0))
+        rough = (
+            1.0
+            if r["indoor"]
+            else float(factors.get(surface_of(r, (bike_types or {}).get(r["bike_id"])), 1.0))
+        )
         u.km += r["km"]
-        u.wear_km += r["km"] * (wet_factor if wet and kind.wet else 1.0) * (rough if rough_kind else 1.0)
+        u.wear_km += (
+            r["km"] * (wet_factor if wet and kind.wet else 1.0) * (rough if rough_kind else 1.0)
+        )
         u.rough_rides += rough > 1.0
         u.hours += r["hours"] or 0.0
         u.rides += 1
@@ -130,7 +147,11 @@ def use_of(part: dict[str, Any], rides: list[dict[str, Any]], placer: Placer, si
 def state(part: dict[str, Any], use: Use, since: datetime | None, now: datetime,
           due_share: float = DUE_SHARE, coming_share: float = COMING_SHARE) -> dict[str, Any]:  # fmt: skip
     """How much of its life a part has used, by each measure it has, and whether that is due or coming up."""
-    life = {k: float(v) for k, v in (part.get("life") or life_of(part["kind"], part.get("details"))).items() if v}
+    life = {
+        k: float(v)
+        for k, v in (part.get("life") or life_of(part["kind"], part.get("details"))).items()
+        if v
+    }
     done = {"km": (part.get("start_km") or 0.0) + use.wear_km, "hours": (part.get("start_hours") or 0.0) + use.hours,
             "days": ((now - since).total_seconds() / 86400) if since else 0.0}  # fmt: skip
     measures = {}
@@ -173,7 +194,13 @@ def battery_health(part: dict[str, Any], services: list[dict[str, Any]], rides: 
                     and r.get("bike_id") is not None and placer.bike_of_part(part["id"], r["started"]) == r["bike_id"])  # fmt: skip
         if hours > 0:
             cycles.append({"at": cur["at"].isoformat(), "hours_per_charge": round(hours / used, 1)})
-    out: dict[str, Any] = {"charges": len(charges), "cycles": cycles, "early": None, "recent": None, "wearing": False}
+    out: dict[str, Any] = {
+        "charges": len(charges),
+        "cycles": cycles,
+        "early": None,
+        "recent": None,
+        "wearing": False,
+    }
     if len(cycles) >= 6:
         early = sum(c["hours_per_charge"] for c in cycles[:3]) / 3
         recent = sum(c["hours_per_charge"] for c in cycles[-3:]) / 3
@@ -207,8 +234,12 @@ def chain_wear(part: dict[str, Any], services: list[dict[str, Any]], rides: list
     limit = stretch_limit(part)
     readings = []
     for s in got:
-        km = (part.get("start_km") or 0.0) + use_of(part, rides, placer, since, until=s["at"], **use).wear_km
-        readings.append({"at": s["at"].isoformat(), "reading": float(s["reading"]), "km": round(km, 1)})
+        km = (part.get("start_km") or 0.0) + use_of(
+            part, rides, placer, since, until=s["at"], **use
+        ).wear_km
+        readings.append(
+            {"at": s["at"].isoformat(), "reading": float(s["reading"]), "km": round(km, 1)}
+        )
     pts = [(r["km"], r["reading"]) for r in readings if r["km"] >= 200]
     out: dict[str, Any] = {"limit": limit, "readings": readings, "latest": readings[-1]["reading"],
                            "worn": readings[-1]["reading"] >= limit, "rate_per_1000km": None, "life_km": None}  # fmt: skip

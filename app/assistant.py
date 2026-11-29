@@ -76,12 +76,16 @@ async def run_tool(request: Request, name: str, args: dict[str, Any]) -> dict[st
         raise ToolError(f"Unknown tool {name!r}.")
     if name not in await _available(request):
         raise ToolError(f"The module behind {name!r} is switched off. Turn it on at /modules.")
-    access = getattr(getattr(request, "state", None), "client_access", "full")  # set by require_token
+    access = getattr(
+        getattr(request, "state", None), "client_access", "full"
+    )  # set by require_token
     if access == "read" and tool.kind != "query":
         raise ToolError(f"This client may only read; {name!r} changes something.")
     try:
         return await tool.run(request, args)
-    except ValueError as exc:  # a value that would not convert ("km": "far"). A TypeError is a bug, not bad input
+    except (
+        ValueError
+    ) as exc:  # a value that would not convert ("km": "far"). A TypeError is a bug, not bad input
         raise ToolError(f"Bad arguments: {exc}") from exc
 
 

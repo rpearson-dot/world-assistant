@@ -23,7 +23,10 @@ def lists(cfg: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     disc, rim = bool(brakes & DISC), bool(brakes & {"rim", "v_brake"})
     tubeless = "tubeless" in (c.get("front_tyre"), c.get("rear_tyre"))
     tandem = c.get("type") == "tandem"
-    susp = c.get("front_suspension") in ("fork", "stem") or c.get("rear_suspension") in ("shock", "post")
+    susp = c.get("front_suspension") in ("fork", "stem") or c.get("rear_suspension") in (
+        "shock",
+        "post",
+    )
     pre = [_item("tyres", "Tyres: pressures, and no cuts or bulges", "tyre_check"),
            _item("brakes", "Brakes: both levers firm, and they stop the bike"),
            _item("wheels", "Wheels: thru-axles or quick releases tight; no wobble"),
@@ -52,8 +55,16 @@ def lists(cfg: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
         service += [_item("pads", "Disc pads: at least 0.5 mm of pad left"),
                     _item("rotors", "Rotors: true and above their minimum thickness")]  # fmt: skip
     if rim:
-        service += [_item("rimpads", "Rim pads: above the wear line, toed in"), _item("rims", "Rims: wear indicators")]
-    if c.get("shifting", "mechanical") == "mechanical" or brakes & {"rim", "v_brake", "cable_disc", "cable_hydraulic"}:
+        service += [
+            _item("rimpads", "Rim pads: above the wear line, toed in"),
+            _item("rims", "Rims: wear indicators"),
+        ]
+    if c.get("shifting", "mechanical") == "mechanical" or brakes & {
+        "rim",
+        "v_brake",
+        "cable_disc",
+        "cable_hydraulic",
+    }:
         service.append(_item("cables", "Cables and housing: no fraying or kinks"))
     if c.get("drive", "derailleur") == "derailleur":
         service.append(_item("hanger", "Derailleur hanger straight", "hanger"))
@@ -63,7 +74,9 @@ def lists(cfg: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     if tubeless:
         service.append(_item("sealant", "Tubeless sealant: still sloshing (top up if not)"))
     if susp:
-        service.append(_item("stanchions", "Suspension: clean the stanchions, check for oil and play"))
+        service.append(
+            _item("stanchions", "Suspension: clean the stanchions, check for oil and play")
+        )
     if tandem:
         service += [_item("timingwear", "Timing chain: stretch, and the eccentric's bolts tight", "eccentric_bb"),
                     _item("stokerbits", "Stoker's cranks, bars and seatpost: no play")]  # fmt: skip

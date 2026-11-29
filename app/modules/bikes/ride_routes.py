@@ -53,17 +53,22 @@ def _apart(a: list[list[float]], b: list[list[float]]) -> float:
 
 def same(a: list[list[float]], b: list[list[float]]) -> bool:
     ends = (_m(a[0], b[0]) <= NEAR_ENDS_M and _m(a[-1], b[-1]) <= NEAR_ENDS_M) or (
-        _m(a[0], b[-1]) <= NEAR_ENDS_M and _m(a[-1], b[0]) <= NEAR_ENDS_M)
+        _m(a[0], b[-1]) <= NEAR_ENDS_M and _m(a[-1], b[0]) <= NEAR_ENDS_M
+    )
     return ends and _apart(a, b) <= NEAR_LINE_M
 
 
-def common(rides: list[dict[str, Any]], now: datetime, years: float = 5, more_than: int = 5) -> list[dict[str, Any]]:
+def common(
+    rides: list[dict[str, Any]], now: datetime, years: float = 5, more_than: int = 5
+) -> list[dict[str, Any]]:
     """Routes ridden more than `more_than` times in the last `years`, most ridden first.
 
     rides: {id, started, km, route: [[lat, lon], ...], indoor, title}."""
     since = now - timedelta(days=round(365.25 * years))
     groups: list[dict[str, Any]] = []
-    for r in sorted(rides, key=lambda x: x["started"], reverse=True):  # the newest ride of each stands for it
+    for r in sorted(
+        rides, key=lambda x: x["started"], reverse=True
+    ):  # the newest ride of each stands for it
         if r.get("indoor") or r["started"] < since or len(r.get("route") or []) < 2:
             continue
         pts = resample(r["route"])
@@ -80,10 +85,11 @@ def common(rides: list[dict[str, Any]], now: datetime, years: float = 5, more_th
         rs = g["rides"]
         titles = [t for t in (x.get("title") for x in rs) if t]
         name = max(set(titles), key=titles.count) if titles else f"{round(g['km'])} km route"
-        rid = hashlib.sha1(str(rs[0]["id"]).encode(), usedforsecurity=False).hexdigest()[:10]  # the newest ride's: steady until the next
+        rid = hashlib.sha1(str(rs[0]["id"]).encode(), usedforsecurity=False).hexdigest()[
+            :10
+        ]  # the newest ride's: steady until the next
         out.append({"id": rid, "name": name, "times": len(rs), "km": round(sum(x["km"] for x in rs) / len(rs), 1),
                     "first": min(x["started"] for x in rs), "last": max(x["started"] for x in rs),
                     "start": g["route"][0], "finish": g["route"][-1], "route": g["route"],
                     "loop": _m(g["route"][0], g["route"][-1]) <= NEAR_ENDS_M})  # fmt: skip
     return sorted(out, key=lambda x: -x["times"])
-

@@ -49,7 +49,9 @@ def _num(v: Any) -> float | None:
 
 
 def _type(raw: dict[str, Any]) -> str | None:
-    words = " ".join([str(raw.get("category") or "")] + [str(t) for t in raw.get("tags") or []]).lower()
+    words = " ".join(
+        [str(raw.get("category") or "")] + [str(t) for t in raw.get("tags") or []]
+    ).lower()
     return next((code for word, code in TYPES if word in words), None)
 
 
@@ -66,11 +68,19 @@ def _price(tickets: list[dict[str, Any]]) -> str | None:
     return f"£{lo:.2f}" if lo == hi else f"£{lo:.2f} to £{hi:.2f}"
 
 
-def events_of(raw: dict[str, Any], first: date, last: date, origin: tuple[float, float] | None = None) -> list[dict[str, Any]]:
+def events_of(
+    raw: dict[str, Any], first: date, last: date, origin: tuple[float, float] | None = None
+) -> list[dict[str, Any]]:
     """One row per day an event is on within [first, last], in the shape the other sources use."""
     out: list[dict[str, Any]] = []
-    desc = raw.get("description") or next((d.get("description") for d in raw.get("descriptions") or [] if d.get("description")), None)
-    image = raw.get("image") if isinstance(raw.get("image"), dict) else next(iter(raw.get("images") or []), None)
+    desc = raw.get("description") or next(
+        (d.get("description") for d in raw.get("descriptions") or [] if d.get("description")), None
+    )
+    image = (
+        raw.get("image")
+        if isinstance(raw.get("image"), dict)
+        else next(iter(raw.get("images") or []), None)
+    )
     for sch in raw.get("schedules") or []:
         place = sch.get("place") if isinstance(sch.get("place"), dict) else {}
         loc = place.get("loc") if isinstance(place.get("loc"), dict) else {}
@@ -78,7 +88,11 @@ def events_of(raw: dict[str, Any], first: date, last: date, origin: tuple[float,
         lat = _num(place.get("lat")) if place.get("lat") is not None else _num(loc.get("latitude"))
         lon = next((_num(place[k]) for k in ("lon", "lng") if place.get(k) is not None), None)
         lon = lon if lon is not None else _num(loc.get("longitude"))
-        dist = round(haversine_km(origin, (lat, lon)), 2) if origin and lat is not None and lon is not None else None
+        dist = (
+            round(haversine_km(origin, (lat, lon)), 2)
+            if origin and lat is not None and lon is not None
+            else None
+        )
         seen: set[str] = set()
         for perf in sch.get("performances") or []:
             ts = str(perf.get("ts") or "")
@@ -90,11 +104,30 @@ def events_of(raw: dict[str, Any], first: date, last: date, origin: tuple[float,
             if not first <= d <= last or day in seen:
                 continue
             seen.add(day)
-            raw_props = perf.get("properties") or {}  # a dict in the feed format, a list (of names) in the live API
-            props = raw_props if isinstance(raw_props, dict) else {str(p): True for p in raw_props if isinstance(p, str)}
-            booking = next((x.get("url") for x in perf.get("links") or [] if x.get("type") == "booking" and x.get("url")), None)
+            raw_props = (
+                perf.get("properties") or {}
+            )  # a dict in the feed format, a list (of names) in the live API
+            props = (
+                raw_props
+                if isinstance(raw_props, dict)
+                else {str(p): True for p in raw_props if isinstance(p, str)}
+            )
+            booking = next(
+                (
+                    x.get("url")
+                    for x in perf.get("links") or []
+                    if x.get("type") == "booking" and x.get("url")
+                ),
+                None,
+            )
             url = booking or raw.get("website")
-            gone = "Cancelled" if props.get("performance.cancelled") else "Sold out" if props.get("performance.sold-out") else None
+            gone = (
+                "Cancelled"
+                if props.get("performance.cancelled")
+                else "Sold out"
+                if props.get("performance.sold-out")
+                else None
+            )
             out.append({
                 "id": f"dt:{raw.get('event_id')}:{sch.get('place_id')}:{day}", "name": str(raw.get("name") or "")[:200],
                 "date": day, "end_date": None,
@@ -110,7 +143,9 @@ def events_of(raw: dict[str, Any], first: date, last: date, origin: tuple[float,
 
 
 class DataThistleClient:
-    def __init__(self, token: str, base_url: str = BASE, transport: httpx.AsyncBaseTransport | None = None) -> None:
+    def __init__(
+        self, token: str, base_url: str = BASE, transport: httpx.AsyncBaseTransport | None = None
+    ) -> None:
         self._token = token
         self.requests = 0  # made by this client, for the monthly allowance
         self._http = httpx.AsyncClient(base_url=base_url, timeout=20, transport=transport,
@@ -129,9 +164,13 @@ class DataThistleClient:
         try:
             r = await self._http.get(url, params=params)
         except httpx.HTTPError as exc:
-            raise DataThistleError(f"Data Thistle could not be reached ({type(exc).__name__})") from exc
+            raise DataThistleError(
+                f"Data Thistle could not be reached ({type(exc).__name__})"
+            ) from exc
         if r.status_code in (401, 403):
-            raise DataThistleError("Data Thistle refused the token: request a new one at api.datathistle.com")
+            raise DataThistleError(
+                "Data Thistle refused the token: request a new one at api.datathistle.com"
+            )
         if r.status_code == 429:
             raise DataThistleError("Data Thistle's usage limit is reached for now")
         if r.status_code >= 400:
@@ -139,7 +178,9 @@ class DataThistleClient:
         return r
 
     async def raw(self, lat: float, lon: float, distance: float) -> Any:
-        return (await self._get("/v1/events", {"lat": lat, "lon": lon, "distance": distance})).json()
+        return (
+            await self._get("/v1/events", {"lat": lat, "lon": lon, "distance": distance})
+        ).json()
 
     async def search(self, lat: float, lon: float, *, radius_km: float, first: date, last: date, keyword: str | None = None,
                      event_type: str | None = None, limit: int = 20) -> dict[str, Any]:  # fmt: skip
@@ -151,7 +192,13 @@ class DataThistleClient:
                 data = r.json()
             except ValueError as exc:
                 raise DataThistleError("Data Thistle did not send JSON") from exc
-            items = data if isinstance(data, list) else (data.get("events") or data.get("data") or []) if isinstance(data, dict) else []
+            items = (
+                data
+                if isinstance(data, list)
+                else (data.get("events") or data.get("data") or [])
+                if isinstance(data, dict)
+                else []
+            )
             for raw in items:
                 if isinstance(raw, dict):
                     events += events_of(raw, first, last, (lat, lon))
@@ -161,10 +208,16 @@ class DataThistleClient:
             r = await self._get(nxt)
         if keyword:
             k = keyword.lower()
-            events = [e for e in events if k in (e["name"] or "").lower() or k in (e["description"] or "").lower()]
+            events = [
+                e
+                for e in events
+                if k in (e["name"] or "").lower() or k in (e["description"] or "").lower()
+            ]
         if event_type:
             events = [e for e in events if e["type"] == event_type]
-        events = [e for e in events if e["distance_km"] is None or e["distance_km"] <= radius_km * 1.6]  # its distance unit is unchecked
+        events = [
+            e for e in events if e["distance_km"] is None or e["distance_km"] <= radius_km * 1.6
+        ]  # its distance unit is unchecked
         return {"total": len(events), "events": events[:limit]}
 
 
@@ -212,7 +265,9 @@ def _save_key(name: str, value: str) -> None:
 
     d = secretstore.keys_dir()
     if not d.is_dir() or not os.access(d, os.W_OK):
-        raise DataThistleError("the new tokens cannot be saved: the keys folder is missing or not writable")
+        raise DataThistleError(
+            "the new tokens cannot be saved: the keys folder is missing or not writable"
+        )
     fd, tmp = tempfile.mkstemp(dir=d, prefix=f".{name}.")
     with os.fdopen(fd, "w") as f:
         f.write(value)
@@ -225,7 +280,11 @@ async def _state(engine: Any) -> dict[str, Any]:
     from sqlalchemy import text
 
     async with engine.connect() as conn:
-        v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": AUTH_KEY})).scalar()
+        v = (
+            await conn.execute(
+                text("SELECT value FROM app_setting WHERE key = :k"), {"k": AUTH_KEY}
+            )
+        ).scalar()
     return (json.loads(v) if isinstance(v, str) else v) or {}
 
 
@@ -248,12 +307,19 @@ async def renew(engine: Any, transport: httpx.AsyncBaseTransport | None = None) 
     refresh = get_settings().datathistle_refresh_token
     try:
         if not refresh:
-            raise DataThistleError("no refresh token saved (datathistle_refresh_token): renew it by hand on your Data Thistle account page")
+            raise DataThistleError(
+                "no refresh token saved (datathistle_refresh_token): renew it by hand on your Data Thistle account page"
+            )
         try:
             async with httpx.AsyncClient(timeout=20, transport=transport) as c:
-                r = await c.get(AUTH, headers={"Authorization": f"Bearer {refresh}", "Accept": "application/json"})
+                r = await c.get(
+                    AUTH,
+                    headers={"Authorization": f"Bearer {refresh}", "Accept": "application/json"},
+                )
         except httpx.HTTPError as exc:
-            raise DataThistleError(f"Data Thistle's renewal could not be reached ({type(exc).__name__})") from exc
+            raise DataThistleError(
+                f"Data Thistle's renewal could not be reached ({type(exc).__name__})"
+            ) from exc
         if r.status_code in (401, 403):
             raise DataThistleError("Data Thistle refused the refresh token (it lasts a month after the access token "
                                    "expires): make a new pair on your account page")  # fmt: skip
@@ -264,20 +330,30 @@ async def renew(engine: Any, transport: httpx.AsyncBaseTransport | None = None) 
         except ValueError as exc:
             raise DataThistleError("Data Thistle's renewal did not send JSON") from exc
         access, new_refresh = body.get("accessToken"), body.get("refreshToken")
-        if not (isinstance(access, str) and access and isinstance(new_refresh, str) and new_refresh):
-            raise DataThistleError(f"Data Thistle's renewal did not include both tokens (it sent {sorted(body)})")
-        _save_key("datathistle_refresh_token", new_refresh)  # the refresh first: losing it loses the chain
+        if not (
+            isinstance(access, str) and access and isinstance(new_refresh, str) and new_refresh
+        ):
+            raise DataThistleError(
+                f"Data Thistle's renewal did not include both tokens (it sent {sorted(body)})"
+            )
+        _save_key(
+            "datathistle_refresh_token", new_refresh
+        )  # the refresh first: losing it loses the chain
         _save_key("datathistle_token", access)
     except DataThistleError as exc:
         st["error"] = str(exc)
         await _put_state(engine, st)
         raise
-    st.update(renewed_at=now.isoformat(), error=None, first_seen=st.get("first_seen") or now.isoformat())
+    st.update(
+        renewed_at=now.isoformat(), error=None, first_seen=st.get("first_seen") or now.isoformat()
+    )
     await _put_state(engine, st)
     return {"renewed": True, "at": st["renewed_at"]}
 
 
-async def keep_alive(engine: Any, refused: bool = False, transport: httpx.AsyncBaseTransport | None = None) -> dict[str, Any]:
+async def keep_alive(
+    engine: Any, refused: bool = False, transport: httpx.AsyncBaseTransport | None = None
+) -> dict[str, Any]:
     """Renew when the token is 25 days old (from when it was first seen or last renewed), or now if it was refused
     (not more than hourly). Notes when a token is first seen. Never raises: the outcome is returned and recorded."""
     from app.config import get_settings
@@ -295,7 +371,10 @@ async def keep_alive(engine: Any, refused: bool = False, transport: httpx.AsyncB
     if refused and tried and (now - datetime.fromisoformat(tried)).total_seconds() < RETRY_S:
         return {"renewed": False, "why": "tried within the hour", "error": st.get("error")}
     if not (due or refused):
-        return {"renewed": False, "why": f"renews on {(since + timedelta(days=RENEW_AFTER_DAYS)).date().isoformat()}"}
+        return {
+            "renewed": False,
+            "why": f"renews on {(since + timedelta(days=RENEW_AFTER_DAYS)).date().isoformat()}",
+        }
     try:
         return await renew(engine, transport)
     except DataThistleError as exc:

@@ -7,6 +7,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
+from app.modules.energyflow import overview
 from app.pagestyle import themed
 
 page_router = APIRouter()
@@ -22,12 +23,14 @@ PAGE = """<!doctype html>
 .sankey .solar { fill: var(--series-1); } .sankey .battery { fill: var(--series-2); } .sankey .grid { fill: var(--series-3); }
 .sankey .t { fill: var(--dim); } .pick { display: grid; gap: 6px 14px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .pick label { display: block; font-size: 13px; } .pick select { width: 100%; }
+/*OVERVIEW_CSS*/
 </style></head><body><main>
 <!--NAV-->
 <h1>Energy flow</h1>
 <div class="bar"><input id="t" type="password" placeholder="API token" autocomplete="current-password">
 <button id="go" class="primary" type="button">Load</button></div>
 <p id="msg" class="err"></p>
+<!--OVERVIEW-->
 
 <div class="card"><div class="row seg"><label>Over <select id="days"><option value="1">a day</option>
   <option value="7" selected>a week</option><option value="30">a month</option><option value="90">3 months</option></select></label></div>
@@ -35,11 +38,11 @@ PAGE = """<!doctype html>
   <svg class="sankey" id="sk" viewBox="0 0 640 320" role="img" aria-label="Energy sources flowing into where it was used"></svg>
   <p class="dim small" id="note"></p></div>
 
-<div class="card"><h2>Which Home Assistant statistics</h2>
+<details class="card"><summary>Which Home Assistant statistics</summary>
   <p class="dim small">Pick the energy statistic (a running kWh total) for each part. Leave any blank: the house use is
   worked out from the others if you do not pick one, and the car and heat pump are simply left out.</p>
   <div class="pick" id="pick"></div>
-  <div class="bar"><button id="save" class="primary" type="button">Save</button> <span id="smsg" class="dim small"></span></div></div>
+  <div class="bar"><button id="save" class="primary" type="button">Save</button> <span id="smsg" class="dim small"></span></div></details>
 
 <script>
 const $ = id => document.getElementById(id), tok = $('t'), msg = $('msg');
@@ -93,7 +96,9 @@ async function pick(r) {
     sel.value = cur; lab.append(sel); box.append(lab);
   });
 }
+/*OVERVIEW_JS*/
 async function load() {
+  pictures();
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   msg.textContent = '';
   try {
@@ -116,4 +121,10 @@ load();
 
 @page_router.get("/energyflow", response_class=HTMLResponse, include_in_schema=False)
 async def energyflow_page(request: Request) -> str:
-    return themed(PAGE, "energyflow", request)
+    return themed(
+        PAGE.replace("/*OVERVIEW_CSS*/", overview.CSS)
+        .replace("<!--OVERVIEW-->", overview.HTML)
+        .replace("/*OVERVIEW_JS*/", overview.JS),
+        "energyflow",
+        request,
+    )

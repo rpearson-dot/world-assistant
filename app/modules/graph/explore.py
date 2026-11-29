@@ -41,7 +41,9 @@ def check(cypher: str) -> str:
         raise QueryRefused("one statement at a time")
     bare = STRINGS.sub("''", COMMENTS.sub(" ", text))
     if m := FORBIDDEN.search(bare):
-        raise QueryRefused(f"{m.group(1).upper()} is not allowed here: queries on this page only read")
+        raise QueryRefused(
+            f"{m.group(1).upper()} is not allowed here: queries on this page only read"
+        )
     if not re.search(r"\bRETURN\b", bare, re.IGNORECASE):
         raise QueryRefused("a query must RETURN something")
     return text
@@ -143,7 +145,13 @@ class View:
         a, b = self.node(r.start_node), self.node(r.end_node)
         if a in self.nodes and b in self.nodes:
             props = {k: _plain(v) for k, v in dict(r).items() if k != "built"}
-            self.edges[r.element_id] = {"key": r.element_id, "type": r.type, "from": a, "to": b, "props": props}
+            self.edges[r.element_id] = {
+                "key": r.element_id,
+                "type": r.type,
+                "from": a,
+                "to": b,
+                "props": props,
+            }
 
     def value(self, v: Any) -> Any:
         """Take in a value; return what the table shows for it."""
@@ -178,7 +186,9 @@ async def read(cypher: str, **params: Any) -> dict[str, Any]:
     driver = await store.get_driver()
     view, rows, columns = View(), [], []
 
-    @unit_of_work(timeout=TIMEOUT_S)  # a transaction function takes its time limit this way, not as a Query
+    @unit_of_work(
+        timeout=TIMEOUT_S
+    )  # a transaction function takes its time limit this way, not as a Query
     async def work(tx: Any) -> None:
         nonlocal columns
         result = await tx.run(cypher, **params)

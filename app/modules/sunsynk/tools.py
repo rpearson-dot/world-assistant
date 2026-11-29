@@ -15,13 +15,23 @@ async def solar_battery(request: Request, args: dict[str, Any]) -> dict[str, Any
     async with request.app.state.engine.connect() as conn:
         cur = await latest(conn)
     if not cur:
-        return {"text": "There's no inverter reading yet: the Sunsynk login and serial number may still need setting up (Keys page, then Energy → Inverter).", "data": {"units": []}}
+        return {
+            "text": "There's no inverter reading yet: the Sunsynk login and serial number may still need setting up (Keys page, then Energy → Inverter).",
+            "data": {"units": []},
+        }
     return {"text": "; ".join(say(r) for r in cur) + ".", "data": {"units": cur}}
 
 
 TOOLS: list[Tool] = [
-    Tool("solar_battery", "How much solar the house is making now, how much it is using, whether it is importing or exporting, and the "
-         "house battery's charge and whether it is charging or discharging.", {"type": "object", "properties": _props()}, solar_battery,
-         title="Solar and battery", summary="Solar, house use, grid and battery now.",
-         phrases=("how much solar are we making", "is the battery charging"), kind="query"),
+    Tool(
+        "solar_battery",
+        "How much solar the house is making now, how much it is using, whether it is importing or exporting, and the "
+        "house battery's charge and whether it is charging or discharging.",
+        {"type": "object", "properties": _props()},
+        solar_battery,
+        title="Solar and battery",
+        summary="Solar, house use, grid and battery now.",
+        phrases=("how much solar are we making", "is the battery charging"),
+        kind="query",
+    ),
 ]

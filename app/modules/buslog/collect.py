@@ -49,7 +49,14 @@ class Answer:
     """One request: what was asked (without the key), how it went and the body exactly as sent."""
 
     def __init__(self, url: str) -> None:
-        self.url, self.status, self.error, self.body, self.content_type, self.ms = url, None, None, None, None, 0
+        self.url, self.status, self.error, self.body, self.content_type, self.ms = (
+            url,
+            None,
+            None,
+            None,
+            None,
+            0,
+        )
         self.at = datetime.now(UTC)
 
     @property
@@ -57,7 +64,9 @@ class Answer:
         return self.error is None and self.status == 200
 
 
-async def ask(client: httpx.AsyncClient, url: str, params: dict[str, str], secret: dict[str, str]) -> Answer:
+async def ask(
+    client: httpx.AsyncClient, url: str, params: dict[str, str], secret: dict[str, str]
+) -> Answer:
     """GET, recording the failure rather than raising. `secret` params are sent but never stored."""
     a = Answer(url + ("?" + "&".join(f"{k}={v}" for k, v in params.items()) if params else ""))
     t0 = time.monotonic()
@@ -73,7 +82,9 @@ async def ask(client: httpx.AsyncClient, url: str, params: dict[str, str], secre
 
 
 class Recorder:
-    def __init__(self, engine: Any, redis: Any, client: httpx.AsyncClient, line: str, day: date) -> None:
+    def __init__(
+        self, engine: Any, redis: Any, client: httpx.AsyncClient, line: str, day: date
+    ) -> None:
         s = get_settings()
         self.engine, self.redis, self.client, self.line, self.day = engine, redis, client, line, day
         self.tfl_key, self.bods_key = s.tfl_app_key, s.bods_api_key
@@ -84,8 +95,14 @@ class Recorder:
         c = self.counts.setdefault(source, [0, 0, 0])
         c[0 if ok and items else 2 if ok else 1] += 1
 
-    async def _store(self, source: str, a: Answer, items: int | None, error: str | None,
-                     then: Callable[[Any, int], Awaitable[None]] | None = None) -> int:
+    async def _store(
+        self,
+        source: str,
+        a: Answer,
+        items: int | None,
+        error: str | None,
+        then: Callable[[Any, int], Awaitable[None]] | None = None,
+    ) -> int:
         ok = a.ok and error is None
         async with self.engine.begin() as conn:
             pid = await store.poll(conn, at=a.at, day=self.day, line=self.line, source=source, url=a.url, status=a.status,
@@ -103,7 +120,9 @@ class Recorder:
             a = Answer(TFL + path)
             a.error = f"not asked: {exc}"
             return a
-        return await ask(self.client, TFL + path, params or {}, {"app_key": self.tfl_key} if self.tfl_key else {})
+        return await ask(
+            self.client, TFL + path, params or {}, {"app_key": self.tfl_key} if self.tfl_key else {}
+        )
 
     # --- every few seconds ---------------------------------------------------------------------------------------
 
@@ -118,7 +137,9 @@ class Recorder:
         key = f"wa:buslog:pred:{self.line}:{self.day}"
         async with _locks.setdefault(key, asyncio.Lock()):
             # a failed request changes nothing: no prediction is called "gone" because an answer did not come
-            previous = json.loads(_decode(await self.redis.get(key)) or "{}") if rows is not None else {}
+            previous = (
+                json.loads(_decode(await self.redis.get(key)) or "{}") if rows is not None else {}
+            )
             diff, state = parse.changes(previous, rows) if rows is not None else ([], {})
 
             async def then(conn: Any, pid: int) -> None:
@@ -136,9 +157,15 @@ class Recorder:
             return
         async with self.engine.connect() as conn:
             box = await store.route_box(conn, self.line)
-        w, s, e, n = (box[0] - 0.02, box[1] - 0.015, box[2] + 0.02, box[3] + 0.015) if box else DEFAULT_BOX
-        a = await ask(self.client, BODS, {"lineRef": self.line, "boundingBox": f"{w:.4f},{s:.4f},{e:.4f},{n:.4f}"},
-                      {"api_key": self.bods_key})
+        w, s, e, n = (
+            (box[0] - 0.02, box[1] - 0.015, box[2] + 0.02, box[3] + 0.015) if box else DEFAULT_BOX
+        )
+        a = await ask(
+            self.client,
+            BODS,
+            {"lineRef": self.line, "boundingBox": f"{w:.4f},{s:.4f},{e:.4f},{n:.4f}"},
+            {"api_key": self.bods_key},
+        )
         rows, err = None, None
         if a.ok:
             try:
@@ -161,7 +188,14 @@ class Recorder:
                 err = str(exc)
 
         async def then(conn: Any, pid: int) -> None:
-            await store.status(conn, pid, a.at, self.day, self.line, st or {"severity": None, "reason": None, "disruptions": []})
+            await store.status(
+                conn,
+                pid,
+                a.at,
+                self.day,
+                self.line,
+                st or {"severity": None, "reason": None, "disruptions": []},
+            )
 
         await self._store("tfl-status", a, len(st["disruptions"]) if st else None, err, then)
 
@@ -176,14 +210,20 @@ class Recorder:
             if a.ok:
                 try:
                     body = json.loads(a.body or b"null")
-                    ids = [i for x in body.get("orderedLineRoutes") or [] for i in x.get("naptanIds") or []]
+                    ids = [
+                        i
+                        for x in body.get("orderedLineRoutes") or []
+                        for i in x.get("naptanIds") or []
+                    ]
                     async with self.engine.connect() as conn:
                         pts = await store.naptan_points(conn, ids)
                     r = parse.route(body, pts)
                 except (ValueError, AttributeError, TypeError) as exc:
                     err = f"route: {exc}"
 
-            async def keep_route(conn: Any, pid: int, r: Any = r, d: str = direction, at: datetime = a.at) -> None:
+            async def keep_route(
+                conn: Any, pid: int, r: Any = r, d: str = direction, at: datetime = a.at
+            ) -> None:
                 await store.route(conn, pid, at, self.day, self.line, d, r)
 
             await self._store("tfl-route", a, len(r["stops"]) if r else None, err, keep_route)
@@ -201,10 +241,14 @@ class Recorder:
                 if rows == [] and err is None:
                     err = "no schedule in TfL's timetable covers this day"
 
-            async def keep_tt(conn: Any, pid: int, rows: Any = rows, d: str = direction, at: datetime = t.at) -> None:
+            async def keep_tt(
+                conn: Any, pid: int, rows: Any = rows, d: str = direction, at: datetime = t.at
+            ) -> None:
                 await store.timetable(conn, pid, at, self.day, self.line, d, rows or [])
 
-            await self._store("tfl-timetable", t, len(rows) if rows is not None else None, err, keep_tt)
+            await self._store(
+                "tfl-timetable", t, len(rows) if rows is not None else None, err, keep_tt
+            )
             out[direction + "_schedule"] = chosen
         return out
 
@@ -234,7 +278,9 @@ class Recorder:
         errors = [f"{type(r).__name__}: {r}" for r in results if isinstance(r, BaseException)]
         for e in errors:
             log.warning("bus log: %s", e)
-        done["requests"] = {k: {"ok": v[0], "failed": v[1], "empty": v[2]} for k, v in self.counts.items()}
+        done["requests"] = {
+            k: {"ok": v[0], "failed": v[1], "empty": v[2]} for k, v in self.counts.items()
+        }
         if errors:
             done["errors"] = errors[:5]
         return done
@@ -249,13 +295,17 @@ async def buslog_minute(ctx: dict[str, Any]) -> Any:
         st, cal, until = await store.load(conn)
     await bankholidays.ensure(engine)
     on, why = recording(now, st, cal, bankholidays.is_bank_holiday(now.date()), until)
-    await redis.set("wa:buslog:state", json.dumps({"at": now.isoformat(), "recording": on, "why": why}), ex=600)
+    await redis.set(
+        "wa:buslog:state", json.dumps({"at": now.isoformat(), "recording": on, "why": why}), ex=600
+    )
     if not on:
         return None  # not a job run: most minutes of the day are this
     day, line = now.date(), st["line"]
     flag = f"wa:buslog:prepared:{line}:{day}"
     prepared = bool(await redis.get(flag))
-    async with httpx.AsyncClient(follow_redirects=True, headers={"User-Agent": "WorldAssistant bus log"}) as client:
+    async with httpx.AsyncClient(
+        follow_redirects=True, headers={"User-Agent": "WorldAssistant bus log"}
+    ) as client:
         rec = Recorder(engine, redis, client, line, day)
 
         async def work() -> dict[str, Any]:
@@ -265,7 +315,9 @@ async def buslog_minute(ctx: dict[str, Any]) -> Any:
 
         result = await tracked(engine, "buslog", work)
     # taken once a day; a route that could not be read is tried again next minute
-    if not prepared and any(isinstance(v, int) and v for v in (result.get("prepared") or {}).values()):
+    if not prepared and any(
+        isinstance(v, int) and v for v in (result.get("prepared") or {}).values()
+    ):
         await redis.set(flag, "1", ex=36 * 3600)
     return result
 

@@ -41,7 +41,9 @@ class FitError(ValueError):
 class Message:
     num: int
     fields: dict[int, Any]
-    dev: dict[tuple[int, int], Any] = field(default_factory=dict)  # (developer index, field number): raw bytes
+    dev: dict[tuple[int, int], Any] = field(
+        default_factory=dict
+    )  # (developer index, field number): raw bytes
 
     @property
     def name(self) -> str:
@@ -74,7 +76,9 @@ def messages(data: bytes) -> Iterator[Message]:
             return
         size = struct.unpack("<I", data[pos + 4 : pos + 8])[0]
         p, end = pos + hsize, min(pos + hsize + size, len(data))
-        defs: dict[int, tuple[int, bool, list[tuple[int, int, int]], list[tuple[int, int, int]]]] = {}
+        defs: dict[
+            int, tuple[int, bool, list[tuple[int, int, int]], list[tuple[int, int, int]]]
+        ] = {}
         while p < end:
             h = data[p]
             p += 1
@@ -87,13 +91,18 @@ def messages(data: bytes) -> Iterator[Message]:
                 num = struct.unpack("<H" if little else ">H", data[p + 2 : p + 4])[0]
                 n = data[p + 4]
                 p += 5
-                fields = [(data[p + 3 * i], data[p + 3 * i + 1], data[p + 3 * i + 2]) for i in range(n)]
+                fields = [
+                    (data[p + 3 * i], data[p + 3 * i + 1], data[p + 3 * i + 2]) for i in range(n)
+                ]
                 p += 3 * n
                 devs: list[tuple[int, int, int]] = []
                 if has_dev:
                     nd = data[p]
                     p += 1
-                    devs = [(data[p + 3 * i], data[p + 3 * i + 1], data[p + 3 * i + 2]) for i in range(nd)]
+                    devs = [
+                        (data[p + 3 * i], data[p + 3 * i + 1], data[p + 3 * i + 2])
+                        for i in range(nd)
+                    ]
                     p += 3 * nd
                 defs[local] = (num, little, fields, devs)
                 continue
@@ -169,7 +178,15 @@ def summarise(data: bytes) -> Summary:
 
 
 # FIT's manufacturer numbers and ANT+ device types worth naming (the FIT profile's lists)
-MAKERS = {1: "Garmin", 41: "Shimano", 268: "SRAM", 32: "Wahoo", 69: "Stages", 263: "Favero", 289: "Hammerhead"}
+MAKERS = {
+    1: "Garmin",
+    41: "Shimano",
+    268: "SRAM",
+    32: "Wahoo",
+    69: "Stages",
+    263: "Favero",
+    289: "Hammerhead",
+}
 DEVICE_TYPES = {34: "shifting", 11: "power", 120: "heart rate", 121: "speed and cadence", 123: "speed", 122: "cadence",
                 35: "light", 40: "radar", 16: "trainer", 17: "fitness equipment"}  # fmt: skip
 # FIT's battery_status, and a rough charge for each (it says no more than this)
@@ -177,7 +194,9 @@ STATUS = {1: "new", 2: "good", 3: "ok", 4: "low", 5: "critical", 6: "charging", 
 LEVEL = {"new": 100, "good": 80, "ok": 50, "low": 20, "critical": 5}
 
 
-def route(track: list[tuple[datetime | None, float, float]], every_km: float = 1.0, most: int = 200) -> list[list[float]]:
+def route(
+    track: list[tuple[datetime | None, float, float]], every_km: float = 1.0, most: int = 200
+) -> list[list[float]]:
     """A ride's route as points about `every_km` apart (the first and last always), at most `most` of them: enough
     to look up the weather along it, small enough to keep."""
     import math
@@ -207,7 +226,9 @@ def sensors(devices: list[dict[str, Any]]) -> list[dict[str, Any]]:
     device's first can be from before it woke), with its maker, kind and status."""
     last: dict[Any, dict[str, Any]] = {}
     for d in devices:
-        if d.get("index") in (0, None) or not (d.get("battery_status") or d.get("battery_v") or d.get("battery_level")):
+        if d.get("index") in (0, None) or not (
+            d.get("battery_status") or d.get("battery_v") or d.get("battery_level")
+        ):
             continue
         last[d["index"]] = d
     out = []

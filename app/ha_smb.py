@@ -31,10 +31,14 @@ from app.version import VERSION
 
 KEY, LAST, SECRET = "ha_smb", "ha_smb_last", "ha_smb_password"
 PACKAGES_DIR, DASHBOARDS_DIR = "packages", "world_assistant/dashboards"
-SHARE_RE = re.compile(r"^(?:smb:)?[\\/]{2}([A-Za-z0-9.\-\[\]:]+)[\\/]+([^\\/]+)((?:[\\/][^\\/]+)*)[\\/]*$")
+SHARE_RE = re.compile(
+    r"^(?:smb:)?[\\/]{2}([A-Za-z0-9.\-\[\]:]+)[\\/]+([^\\/]+)((?:[\\/][^\\/]+)*)[\\/]*$"
+)
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
-router = APIRouter(prefix="/v1/ha/smb", tags=["home assistant"], dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/v1/ha/smb", tags=["home assistant"], dependencies=[Depends(require_token)]
+)
 
 
 class SmbError(RuntimeError):
@@ -58,7 +62,9 @@ def parse_share(address: str) -> Share:
     """\\\\host\\share, //host/share or smb://host/share, optionally with a folder after the share."""
     m = SHARE_RE.match(address.strip())
     if not m:
-        raise ValueError(r"write the share like \\homeassistant.local\config or //192.168.1.20/config")
+        raise ValueError(
+            r"write the share like \\homeassistant.local\config or //192.168.1.20/config"
+        )
     folder = m.group(3).replace("\\", "/").strip("/")
     if ".." in folder.split("/"):
         raise ValueError("the folder may not contain ..")
@@ -74,7 +80,9 @@ def parse_share(address: str) -> Share:
 # --- what goes where -----------------------------------------------------------------------------------
 
 
-def secret_lines(names: set[str], base_url: str, token: str, paths: dict[str, str]) -> dict[str, str]:
+def secret_lines(
+    names: set[str], base_url: str, token: str, paths: dict[str, str]
+) -> dict[str, str]:
     """secrets.yaml lines (name -> line) for the secrets the chosen packages use."""
     out = {}
     for n in sorted(names):
@@ -90,7 +98,10 @@ EXISTING = re.compile(r"^([A-Za-z0-9_]+)\s*:", re.MULTILINE)
 
 def differing(current: str, wanted: dict[str, str]) -> list[str]:
     """Names already in secrets.yaml with a different value: left alone, but worth a look."""
-    lines = {m.group(1): m.group(0).strip() for m in re.finditer(r"^([A-Za-z0-9_]+)\s*:.*$", current, re.MULTILINE)}
+    lines = {
+        m.group(1): m.group(0).strip()
+        for m in re.finditer(r"^([A-Za-z0-9_]+)\s*:.*$", current, re.MULTILINE)
+    }
     return [n for n, line in wanted.items() if n in lines and lines[n].replace("'", '"') != line]
 
 
@@ -100,7 +111,13 @@ def merge_secrets(current: str, wanted: dict[str, str]) -> tuple[str, list[str]]
     add = [name for name in wanted if name not in have]
     if not add:
         return current, []
-    block = "\n# Added by World Assistant " + datetime.now(UTC).strftime("%Y-%m-%d") + "\n" + "\n".join(wanted[n] for n in add) + "\n"
+    block = (
+        "\n# Added by World Assistant "
+        + datetime.now(UTC).strftime("%Y-%m-%d")
+        + "\n"
+        + "\n".join(wanted[n] for n in add)
+        + "\n"
+    )
     return (current if current.endswith("\n") or not current else current + "\n") + block, add
 
 
@@ -119,7 +136,12 @@ def _session(share: Share, user: str, password: str, cache: dict[str, Any]) -> N
 
 def _words(exc: BaseException, share: Share) -> str:
     low = f"{type(exc).__name__}: {exc}".lower()
-    if "logon_failure" in low or "logon failure" in low or "access_denied" in low or "status_access_denied" in low:
+    if (
+        "logon_failure" in low
+        or "logon failure" in low
+        or "access_denied" in low
+        or "status_access_denied" in low
+    ):
         return "the share refused the user name or password (in the Samba share add-on, they are its own username and password)"
     if "bad_network_name" in low or "0xc0000225" in low or "0xc00000cc" in low:
         return f"there is no share called {share.share} on {share.server} (the Samba add-on's is called config)"
@@ -146,9 +168,13 @@ def _read(path: str, cache: dict[str, Any], port: int = 445) -> str | None:
     import smbclient
 
     try:
-        with smbclient.open_file(path, mode="r", encoding="utf-8", newline="", connection_cache=cache, port=port) as f:
+        with smbclient.open_file(
+            path, mode="r", encoding="utf-8", newline="", connection_cache=cache, port=port
+        ) as f:
             return f.read()
-    except OSError as exc:  # smbclient's "not found" is an OSError with errno ENOENT, not FileNotFoundError
+    except (
+        OSError
+    ) as exc:  # smbclient's "not found" is an OSError with errno ENOENT, not FileNotFoundError
         if exc.errno == errno.ENOENT or "0xc0000034" in str(exc) or "0xc000003a" in str(exc):
             return None
         raise
@@ -157,7 +183,9 @@ def _read(path: str, cache: dict[str, Any], port: int = 445) -> str | None:
 def _write(path: str, body: str, cache: dict[str, Any], port: int = 445) -> None:
     import smbclient
 
-    with smbclient.open_file(path, mode="w", encoding="utf-8", newline="", connection_cache=cache, port=port) as f:
+    with smbclient.open_file(
+        path, mode="w", encoding="utf-8", newline="", connection_cache=cache, port=port
+    ) as f:
         f.write(body)
 
 
@@ -191,7 +219,9 @@ def merge_lovelace(current: str, block: str, keys: list[str]) -> tuple[str | Non
         start = current.index(LOVELACE_MARK)
         lines = current[start:].split("\n")
         end = 1  # the mark, then our lovelace: and its indented lines
-        while end < len(lines) and (lines[end].startswith((" ", "\t", "lovelace:")) or not lines[end].strip()):
+        while end < len(lines) and (
+            lines[end].startswith((" ", "\t", "lovelace:")) or not lines[end].strip()
+        ):
             end += 1
         rest = "\n".join(lines[end:])
         new = current[:start] + mark + "\n" + block + ("\n" + rest if rest.strip() else "")
@@ -215,7 +245,9 @@ def copy_files(share: Share, user: str, password: str, files: dict[str, str], se
     try:
         _session(share, user, password, cache)
         for folder in sorted({p.rsplit("/", 1)[0] for p in files if "/" in p}):
-            smbclient.makedirs(share.unc(folder), exist_ok=True, connection_cache=cache, port=share.port)
+            smbclient.makedirs(
+                share.unc(folder), exist_ok=True, connection_cache=cache, port=share.port
+            )
         for rel, body in sorted(files.items()):
             target = share.unc(rel)
             if _read(target, cache, share.port) == body:
@@ -232,9 +264,16 @@ def copy_files(share: Share, user: str, password: str, files: dict[str, str], se
             differ = differing(current, secrets)
             if added:
                 if current:
-                    _write(share.unc("secrets.yaml.world-assistant.bak"), current, cache, share.port)
+                    _write(
+                        share.unc("secrets.yaml.world-assistant.bak"), current, cache, share.port
+                    )
                 _write(path, new, cache, share.port)
-            done.append({"path": "secrets.yaml", "result": f"added {', '.join(added)}" if added else "unchanged"})
+            done.append(
+                {
+                    "path": "secrets.yaml",
+                    "result": f"added {', '.join(added)}" if added else "unchanged",
+                }
+            )
         dash = ""
         if lovelace:
             path = share.unc("configuration.yaml")
@@ -244,12 +283,24 @@ def copy_files(share: Share, user: str, password: str, files: dict[str, str], se
             else:
                 new, dash = merge_lovelace(current, *lovelace)
                 if new is not None:
-                    _write(share.unc("configuration.yaml.world-assistant.bak"), current, cache, share.port)
+                    _write(
+                        share.unc("configuration.yaml.world-assistant.bak"),
+                        current,
+                        cache,
+                        share.port,
+                    )
                     _write(path, new, cache, share.port)
             done.append({"path": "configuration.yaml", "result": {"added": "dashboards added (backed up first)",
                          "updated": "dashboards updated (backed up first)", "already set up": "unchanged",
                          "manual": "you have a lovelace: section: add the lines shown below to it"}.get(dash, dash)})  # fmt: skip
-        return {"ok": True, "error": "", "files": done, "secrets_added": added, "secrets_differ": differ, "lovelace": dash}
+        return {
+            "ok": True,
+            "error": "",
+            "files": done,
+            "secrets_added": added,
+            "secrets_differ": differ,
+            "lovelace": dash,
+        }
     except SmbError as exc:
         return {"ok": False, "error": str(exc), "files": done}
     except Exception as exc:  # noqa: BLE001 - a write refused half way: say what was done and what failed
@@ -263,7 +314,9 @@ def copy_files(share: Share, user: str, password: str, files: dict[str, str], se
 
 async def _get(engine: Any, key: str) -> dict[str, Any] | None:
     async with engine.connect() as conn:
-        row = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})).first()
+        row = (
+            await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})
+        ).first()
     return None if row is None else (row[0] if isinstance(row[0], dict) else json.loads(row[0]))
 
 
@@ -277,7 +330,10 @@ async def _put(engine: Any, key: str, value: dict[str, Any]) -> None:
 def _save_secret(name: str, value: str) -> None:
     d = secretstore.keys_dir()
     if not d.is_dir() or not os.access(d, os.W_OK):
-        raise HTTPException(409, "it cannot be saved: the keys folder is missing or not writable (run scripts/deploy.sh once)")
+        raise HTTPException(
+            409,
+            "it cannot be saved: the keys folder is missing or not writable (run scripts/deploy.sh once)",
+        )
     fd, tmp = tempfile.mkstemp(dir=d, prefix=f".{name}.")
     with os.fdopen(fd, "w") as f:
         f.write(value)
@@ -300,7 +356,9 @@ class CopyIn(BaseModel):
     packages: list[str] = Field(default_factory=list, max_length=20)
     dashboards: bool = True
     secrets: bool = False
-    lovelace: bool = False  # put the dashboards in configuration.yaml (YAML mode: they update on every copy)
+    lovelace: bool = (
+        False  # put the dashboards in configuration.yaml (YAML mode: they update on every copy)
+    )
     base_url: str = Field("", max_length=200)
 
 
@@ -311,7 +369,11 @@ async def read_config_file(engine: Any, *parts: str) -> str | None:
     saved = await _get(engine, KEY)
     if not saved:
         raise LookupError("set the Home Assistant share on the Home Assistant page first")
-    share, user, password = parse_share(saved["address"]), saved.get("user", ""), secretstore.read_secret(SECRET, SECRETS_DIR)
+    share, user, password = (
+        parse_share(saved["address"]),
+        saved.get("user", ""),
+        secretstore.read_secret(SECRET, SECRETS_DIR),
+    )
 
     def read() -> str | None:
         cache: dict[str, Any] = {}
@@ -328,7 +390,11 @@ async def _conf(request: Request) -> tuple[Share, str, str]:
     saved = await _get(request.app.state.engine, KEY)
     if not saved:
         raise HTTPException(409, "set the Home Assistant share first")
-    return parse_share(saved["address"]), saved.get("user", ""), secretstore.read_secret(SECRET, SECRETS_DIR)
+    return (
+        parse_share(saved["address"]),
+        saved.get("user", ""),
+        secretstore.read_secret(SECRET, SECRETS_DIR),
+    )
 
 
 @router.get("")
@@ -350,14 +416,18 @@ async def put_smb(body: SmbIn, request: Request) -> dict[str, Any]:
         if any(c in body.password for c in "\r\n\0"):
             raise HTTPException(422, "a password is one line of text")
         _save_password(body.password)
-    await _put(request.app.state.engine, KEY, {"address": body.address.strip(), "user": body.user.strip()})
+    await _put(
+        request.app.state.engine, KEY, {"address": body.address.strip(), "user": body.user.strip()}
+    )
     return await get_smb(request)
 
 
 @router.delete("")
 async def forget_smb(request: Request) -> dict[str, Any]:
     async with request.app.state.engine.begin() as conn:
-        await conn.execute(text("DELETE FROM app_setting WHERE key IN (:a, :b)"), {"a": KEY, "b": LAST})
+        await conn.execute(
+            text("DELETE FROM app_setting WHERE key IN (:a, :b)"), {"a": KEY, "b": LAST}
+        )
     path = secretstore.keys_dir() / f"{SECRET}.txt"
     if path.exists():
         path.unlink()
@@ -397,7 +467,10 @@ async def copy(body: CopyIn, request: Request) -> dict[str, Any]:
     if body.secrets:
         base = body.base_url.rstrip("/")
         if not re.match(r"^https?://[A-Za-z0-9.\-\[\]:]+(/[A-Za-z0-9._~/-]*)?$", base):
-            raise HTTPException(422, "the address Home Assistant uses for this server must look like http://192.168.1.10:8010")
+            raise HTTPException(
+                422,
+                "the address Home Assistant uses for this server must look like http://192.168.1.10:8010",
+            )
         names = {s for p in chosen for s in known[p]["secrets"]}
         secrets = secret_lines(names, base, get_settings().api_token, SECRET_PATHS)
     love = None

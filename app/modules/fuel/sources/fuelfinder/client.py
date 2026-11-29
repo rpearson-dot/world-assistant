@@ -132,7 +132,9 @@ class FuelFinderClient:
             except (ValueError, KeyError, TypeError) as exc:
                 raise AuthError("token response had no data.access_token") from exc
             lifetime = data.get("expires_in") if isinstance(data, dict) else None
-            seconds = float(lifetime) if isinstance(lifetime, int | float) else DEFAULT_TOKEN_SECONDS
+            seconds = (
+                float(lifetime) if isinstance(lifetime, int | float) else DEFAULT_TOKEN_SECONDS
+            )
             self._token = str(token)
             self._token_expires = time.monotonic() + max(seconds - TOKEN_MARGIN_SECONDS, 60.0)
             return self._token
@@ -146,10 +148,14 @@ class FuelFinderClient:
             token = await self._token_value()
             try:
                 resp = await self._http.get(
-                    path, params={"batch-number": index}, headers={"Authorization": f"Bearer {token}"}
+                    path,
+                    params={"batch-number": index},
+                    headers={"Authorization": f"Bearer {token}"},
                 )
             except httpx.TransportError as exc:
-                log.warning("%s batch %d: %s (attempt %d)", path, index, type(exc).__name__, attempt)
+                log.warning(
+                    "%s batch %d: %s (attempt %d)", path, index, type(exc).__name__, attempt
+                )
                 await self._sleep(2**attempt)
                 continue
             status = resp.status_code
@@ -172,7 +178,13 @@ class FuelFinderClient:
             except ValueError:
                 body = None
             # Live responses are a bare JSON list; some notes show {"data": [...]}. Accept both.
-            records = body if isinstance(body, list) else body.get("data") if isinstance(body, dict) else None
+            records = (
+                body
+                if isinstance(body, list)
+                else body.get("data")
+                if isinstance(body, dict)
+                else None
+            )
             if records:
                 return Batch(index, list(records), body)
             log.warning(

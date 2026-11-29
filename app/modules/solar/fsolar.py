@@ -52,7 +52,14 @@ def periods(body: dict[str, Any], tz: Any) -> list[dict[str, Any]]:
     out, prev = [], None
     for t in times:
         if prev is not None:
-            out.append({"start": prev, "end": t, "watts": float(by.get(prev) or 0), "wh": float(by_wh.get(t) or 0)})
+            out.append(
+                {
+                    "start": prev,
+                    "end": t,
+                    "watts": float(by.get(prev) or 0),
+                    "wh": float(by_wh.get(t) or 0),
+                }
+            )
         prev = t
     return out
 
@@ -105,18 +112,24 @@ def remaining(rows: list[dict[str, Any]], at: datetime, tz: Any) -> float:
     return round(kwh, 2)
 
 
-async def estimate(client: httpx.AsyncClient, lat: float, lon: float, plane: dict[str, Any], tz: Any) -> list[dict[str, Any]]:
+async def estimate(
+    client: httpx.AsyncClient, lat: float, lon: float, plane: dict[str, Any], tz: Any
+) -> list[dict[str, Any]]:
     url = (f"{BASE}/estimate/{lat:.4f}/{lon:.4f}/{float(plane['declination']):g}/{azimuth(plane['azimuth']):g}/"
            f"{float(plane['kwp']):g}")  # fmt: skip
     r = await client.get(url, params={"time": "iso8601"}, timeout=30)
     if r.status_code == 429:
-        raise SolarError("forecast.solar's hourly limit is used up (12 an hour from one address): it tries again next hour")
+        raise SolarError(
+            "forecast.solar's hourly limit is used up (12 an hour from one address): it tries again next hour"
+        )
     if r.status_code >= 400:
         try:
             why = (r.json().get("message") or {}).get("text")
         except ValueError:
             why = None
-        raise SolarError(f"forecast.solar refused the request (HTTP {r.status_code}{': ' + why if why else ''})")
+        raise SolarError(
+            f"forecast.solar refused the request (HTTP {r.status_code}{': ' + why if why else ''})"
+        )
     return [{**p, "plane": plane["name"]} for p in periods(r.json(), tz)]
 
 
@@ -124,7 +137,7 @@ def from_ha(entries: dict[str, Any]) -> list[dict[str, Any]]:
     """The arrays set up in Home Assistant's Forecast.Solar integration, from its .storage/core.config_entries:
     tilt, direction (Home Assistant uses compass bearings, 180 south) and size (modules_power, in W)."""
     out = []
-    for e in ((entries.get("data") or {}).get("entries") or []):
+    for e in (entries.get("data") or {}).get("entries") or []:
         if e.get("domain") != "forecast_solar":
             continue
         o = {**(e.get("data") or {}), **(e.get("options") or {})}

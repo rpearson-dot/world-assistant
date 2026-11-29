@@ -52,7 +52,9 @@ class TrackerConfig(BaseModel):
         description="where the route and the countdown come from: TfL (London lines, with predictions) or "
         "BODS (any line in Britain, from GPS positions and the operator's timetable)",
     )
-    operator: str | None = Field(None, pattern=r"^[A-Za-z0-9]{2,10}$", description="BODS only: the operator's NOC code")
+    operator: str | None = Field(
+        None, pattern=r"^[A-Za-z0-9]{2,10}$", description="BODS only: the operator's NOC code"
+    )
     stops: list[StopOfInterest] = Field(min_length=1, max_length=30)
     target: Target | None = None
     segments: list[tuple[str, str]] | None = Field(
@@ -66,7 +68,8 @@ class TrackerConfig(BaseModel):
     earliest: str = Field("07:00", pattern=_HHMM)
     deadline: str = Field("08:10", pattern=_HHMM)
     show_until: str = Field(
-        "08:00", pattern=_HHMM,
+        "08:00",
+        pattern=_HHMM,
         description="after this time of day the chance of making the deadline is no longer shown",
     )
     min_travel_min: int = Field(12, ge=0, le=180)
@@ -80,7 +83,11 @@ class TrackerConfig(BaseModel):
         if len(set(keys)) != len(keys):
             raise ValueError("stop keys must be unique")
         known = set(keys)
-        refs = list(self.target.model_dump(exclude={"direction", "either_side"}).values()) if self.target else []
+        refs = (
+            list(self.target.model_dump(exclude={"direction", "either_side"}).values())
+            if self.target
+            else []
+        )
         refs += [k for pair in self.segments or [] for k in pair]
         missing = sorted({r for r in refs if r is not None and r not in known})
         if missing:

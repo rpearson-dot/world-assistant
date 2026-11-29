@@ -18,4 +18,6 @@ async def test_key(s: Settings) -> tuple[bool, str]:
         return False, "TfL refused the key"
     if r.status_code != 200:
         return False, f"TfL answered HTTP {r.status_code}"
-    return True, "TfL answered" + (" with your key." if s.tfl_app_key else " (no key set: low rate limit).")
+    return True, "TfL answered" + (
+        " with your key." if s.tfl_app_key else " (no key set: low rate limit)."
+    )

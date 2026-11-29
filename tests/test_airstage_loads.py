@@ -19,7 +19,10 @@ def st(indoor: float, power: bool = False, mode: str = "heat") -> dict:
 def test_unit_beats_group_beats_default() -> None:
     assert AL.effective(CONF, "a")["floor_c"] == 18.0
     assert AL.effective(CONF, "b")["floor_c"] == 16.0
-    assert AL.effective(CONF, "c")["floor_c"] == AL.DEFAULTS["floor_c"] and AL.effective(CONF, "c")["quiet"] == []
+    assert (
+        AL.effective(CONF, "c")["floor_c"] == AL.DEFAULTS["floor_c"]
+        and AL.effective(CONF, "c")["quiet"] == []
+    )
 
 
 def test_quiet_hours_hold_a_unit_that_would_otherwise_start() -> None:
@@ -29,8 +32,14 @@ def test_quiet_hours_hold_a_unit_that_would_otherwise_start() -> None:
 
 
 def test_floor_override_lets_the_only_heat_run_quietly() -> None:
-    conf = {"units": {"m": {"quiet": [{"days": [], "start": "22:00", "end": "07:00"}], "quiet_override": True}}}
-    ld = AL.unit_load("m", "Master", st(15.0), AL.effective(conf, "m"), 20, NIGHT, False, False, False)
+    conf = {
+        "units": {
+            "m": {"quiet": [{"days": [], "start": "22:00", "end": "07:00"}], "quiet_override": True}
+        }
+    }
+    ld = AL.unit_load(
+        "m", "Master", st(15.0), AL.effective(conf, "m"), 20, NIGHT, False, False, False
+    )
     assert ld and not ld.quiet and ld.floor_kw > 0
 
 
@@ -60,3 +69,30 @@ def test_publish_says_why_when_no_broker_is_set_up(monkeypatch) -> None:
     monkeypatch.setattr(ha, "_status", status)
     out = asyncio.run(ha.publish(None, [{"id": "a", "name": "A"}], {}))
     assert out["ok"] is False and "MQTT" in out["error"] and seen["ok"] is False
+
+
+def test_a_room_above_the_cool_point_is_always_cooled_and_below_the_warm_point_always_warmed() -> (
+    None
+):
+    eff = AL.effective({}, "x")
+    assert (eff["floor_c"], eff["ceiling_c"]) == (16.0, 27.0)
+    hot = AL.unit_load("x", "X", st(28.0, mode="cool"), eff, 20, DAY, False, False, False)
+    cold = AL.unit_load("x", "X", st(15.0), eff, 20, DAY, False, False, False)
+    fine = AL.unit_load("x", "X", st(21.0), eff, 20, DAY, False, False, False)
+    assert hot and hot.floor_kw > 0 and "cools" in hot.why
+    assert cold and cold.floor_kw > 0 and "warms" in cold.why
+    assert fine and fine.floor_kw == 0 and fine.wants_kw == 0
+
+
+def test_quiet_hours_still_hold_a_hot_room_unless_it_may_run_quietly() -> None:
+    q = [{"days": [], "start": "22:00", "end": "07:00"}]
+    held = AL.effective({"units": {"a": {"quiet": q}}}, "a")
+    ok = AL.effective({"units": {"a": {"quiet": q, "quiet_override": True}}}, "a")
+    assert (
+        AL.unit_load("a", "A", st(29.0, mode="cool"), held, 20, NIGHT, False, False, False).floor_kw
+        == 0
+    )
+    assert (
+        AL.unit_load("a", "A", st(29.0, mode="cool"), ok, 20, NIGHT, False, False, False).floor_kw
+        > 0
+    )

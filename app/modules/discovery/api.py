@@ -16,17 +16,24 @@ from app.auth import require_token
 from app.jobs import tracked
 from app.modules.discovery import identify as ID
 
-router = APIRouter(prefix="/v1/discovery", tags=["discovery"], dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/v1/discovery", tags=["discovery"], dependencies=[Depends(require_token)]
+)
 OUI_URL = "https://standards-oui.ieee.org/oui/oui.csv"
 
 
 async def _looked_after(conn: Any) -> dict[str, set[str]]:
     """The addresses (or MACs) each module already looks after."""
     out: dict[str, set[str]] = {}
-    v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = 'airstage.units'"))).scalar()
+    v = (
+        await conn.execute(text("SELECT value FROM app_setting WHERE key = 'airstage.units'"))
+    ).scalar()
     v = json.loads(v) if isinstance(v, str) else v
     out["airstage"] = {u.get("ip") for u in v or [] if u.get("ip")}
-    for mod, sql in (("ocpp", "SELECT count(*) FROM ocpp_charger"), ("ovms", "SELECT count(*) FROM ovms_metric")):
+    for mod, sql in (
+        ("ocpp", "SELECT count(*) FROM ocpp_charger"),
+        ("ovms", "SELECT count(*) FROM ovms_metric"),
+    ):
         try:
             async with conn.begin_nested():
                 n = (await conn.execute(text(sql))).scalar() or 0
@@ -45,7 +52,14 @@ async def discovery(request: Request) -> dict[str, Any]:
     mods = list(registry.modules())
     enabled = await gate.enabled(request.app.state.engine)
     names = {m.id: m.name for m in mods}
-    pages = {m.id: (m.link if m.link.startswith("/") else next((p for p in m.prefixes if not p.startswith("/v1")), None)) for m in mods}
+    pages = {
+        m.id: (
+            m.link
+            if m.link.startswith("/")
+            else next((p for p in m.prefixes if not p.startswith("/v1")), None)
+        )
+        for m in mods
+    }
     async with request.app.state.engine.connect() as conn:
         devs = [dict(r) for r in (await conn.execute(text(
             "SELECT mac, ip, name, alias, confirmed_kind, confirmed_at, first_seen, last_seen FROM net_device ORDER BY last_seen DESC"))).mappings().all()]  # fmt: skip
@@ -60,7 +74,15 @@ async def discovery(request: Request) -> dict[str, Any]:
             "SELECT DISTINCT mac, port FROM net_event WHERE kind = 'firewall' AND port IS NOT NULL AND at > now() - interval '7 days'"))).all():  # fmt: skip
             ports.setdefault(mac, []).append(int(port))
         prefixes = sorted({ID.re.sub(r"[^0-9a-f]", "", d["mac"])[:6].upper() for d in devs})
-        oui = {r[0]: r[1] for r in (await conn.execute(text("SELECT prefix, vendor FROM net_oui WHERE prefix = ANY(:p)"), {"p": prefixes})).all()}
+        oui = {
+            r[0]: r[1]
+            for r in (
+                await conn.execute(
+                    text("SELECT prefix, vendor FROM net_oui WHERE prefix = ANY(:p)"),
+                    {"p": prefixes},
+                )
+            ).all()
+        }
         cared = await _looked_after(conn)
     out = []
     for d in devs:
@@ -68,8 +90,16 @@ async def discovery(request: Request) -> dict[str, Any]:
         found = ID.identify(d, doms.get(d["mac"], []), ports.get(d["mac"], []), oui)
         cared_here = {k: (v if "*" not in v else {d.get("ip"), d["mac"]}) for k, v in cared.items()}
         sug = ID.suggestion(found, d, enabled, cared_here, names, pages) if found["kind"] else None
-        out.append({**d, "label": d.get("alias") or d.get("name") or d.get("ip") or d["mac"], **found,
-                    "suggestion": sug, "confirmed": confirmed, "confirmed_at": confirmed_at})
+        out.append(
+            {
+                **d,
+                "label": d.get("alias") or d.get("name") or d.get("ip") or d["mac"],
+                **found,
+                "suggestion": sug,
+                "confirmed": confirmed,
+                "confirmed_at": confirmed_at,
+            }
+        )
     known = sum(1 for x in out if x["kind"])
     return {"devices": out, "identified": known, "oui_loaded": bool(oui) or not devs,
             "suggestions": sum(1 for x in out if x["suggestion"] and x["suggestion"].get("state") in ("off", "set up"))}  # fmt: skip
@@ -80,7 +110,9 @@ async def discovery_oui(ctx: dict[str, Any]) -> Any:
     engine = ctx["engine"]
 
     async def work() -> dict[str, Any]:
-        async with httpx.AsyncClient(timeout=120, headers={"User-Agent": "WorldAssistant"}) as client:
+        async with httpx.AsyncClient(
+            timeout=120, headers={"User-Agent": "WorldAssistant"}
+        ) as client:
             r = await client.get(OUI_URL)
             r.raise_for_status()
         rows = ID.oui_rows(r.text)

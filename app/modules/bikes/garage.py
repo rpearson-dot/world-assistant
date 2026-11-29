@@ -37,28 +37,48 @@ def _speeds(part: dict[str, Any]) -> int | None:
     return compat._int((part.get("details") or {}).get("speeds"))
 
 
-def buy_options(part: dict[str, Any], cfg: dict[str, Any], on_bike: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def buy_options(
+    part: dict[str, Any], cfg: dict[str, Any], on_bike: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
     """What to buy to replace a part: the same again, the bike's groupset's, then others that fit (same speeds and,
     for a cassette, the freehub); for pads and rotors the calliper they go in. Each is a line for the shopping list."""
     kind = part["kind"]
     name = D.KINDS.get(kind, D.KINDS["other"]).name
     out: list[dict[str, Any]] = []
 
-    def add(brand: str | None, model: str | None, why: str, details: dict[str, Any] | None = None) -> None:
+    def add(
+        brand: str | None, model: str | None, why: str, details: dict[str, Any] | None = None
+    ) -> None:
         text = " ".join(x for x in (brand, model) if x) or name
-        if kind != "other" and not any(w in text.lower() for w in name.lower().replace("(", "").split() if len(w) > 3):
+        if kind != "other" and not any(
+            w in text.lower() for w in name.lower().replace("(", "").split() if len(w) > 3
+        ):
             text = f"{text} {name.lower()}"
         if text.lower() not in {o["text"].lower() for o in out}:
-            out.append({"text": text, "brand": brand, "model": model, "why": why, "details": details or {}})
+            out.append(
+                {"text": text, "brand": brand, "model": model, "why": why, "details": details or {}}
+            )
 
     if part.get("brand") or part.get("model"):
-        add(part.get("brand"), part.get("model"), "the same again", {k: v for k, v in (part.get("details") or {}).items() if k != "last"})
+        add(
+            part.get("brand"),
+            part.get("model"),
+            "the same again",
+            {k: v for k, v in (part.get("details") or {}).items() if k != "last"},
+        )
     own = GS.GROUPSETS.get(str(cfg.get("groupset") or ""))
     if own and GS.model_for(own, kind, _disc(cfg, part)):
-        add(own.brand, GS.model_for(own, kind, _disc(cfg, part)), f"{own.brand} {own.name}, the bike's groupset", GS.details_for(own, kind))
+        add(
+            own.brand,
+            GS.model_for(own, kind, _disc(cfg, part)),
+            f"{own.brand} {own.name}, the bike's groupset",
+            GS.details_for(own, kind),
+        )
     speeds = _speeds(part) or compat._int(cfg.get("speeds"))
     hub = next((p for p in on_bike if p["kind"] == "hub" and compat.end_of(p) == "rear"), None)
-    freehub = compat.freehub(((hub or {}).get("details") or {}).get("freehub")) or (own.freehub if own else None)
+    freehub = compat.freehub(((hub or {}).get("details") or {}).get("freehub")) or (
+        own.freehub if own else None
+    )
     if kind in GS.SPEED_KINDS:
         for g in GS.GROUPSETS.values():
             m = GS.model_for(g, kind, _disc(cfg, part))
@@ -67,11 +87,26 @@ def buy_options(part: dict[str, Any], cfg: dict[str, Any], on_bike: list[dict[st
                 continue
             if kind in ("levers", "shifters", "rear_derailleur") and own and g.brand != own.brand:
                 continue  # shifting does not mix makers
-            add(g.brand, m, f"fits: {g.speeds}-speed" + (f", {g.freehub} freehub" if kind == "cassette" else ""), GS.details_for(g, kind))
+            add(
+                g.brand,
+                m,
+                f"fits: {g.speeds}-speed"
+                + (f", {g.freehub} freehub" if kind == "cassette" else ""),
+                GS.details_for(g, kind),
+            )
             if len(out) >= 8:
                 break
     if kind in ("disc_pads", "rim_pads"):
-        cal = next((p for p in on_bike if p["kind"] == "calliper" and compat.end_of(p) == compat.end_of(part) and p.get("model")), None)
+        cal = next(
+            (
+                p
+                for p in on_bike
+                if p["kind"] == "calliper"
+                and compat.end_of(p) == compat.end_of(part)
+                and p.get("model")
+            ),
+            None,
+        )
         if cal:
             add(cal.get("brand"), f"pads for {cal['model']}", "for the calliper on the bike")
     if kind == "tyre":
@@ -99,7 +134,9 @@ def spare_options(part: dict[str, Any], shelf: list[dict[str, Any]], bike: dict[
         if s["kind"] != part["kind"]:
             continue
         cand = {**s, "position": part.get("position"), "id": s["id"]}
-        cant = placement.problems(cand, bike=None if wheel else bike, wheel=wheel, wheel_bike=bike if wheel else None)
+        cant = placement.problems(
+            cand, bike=None if wheel else bike, wheel=wheel, wheel_bike=bike if wheel else None
+        )
         warn = compat.between({**cand, "end": compat.end_of(part)}, others, cfg)
         out.append({"id": s["id"], "name": s.get("name") or s.get("label"), "describe": s.get("describe"), "quantity": s.get("quantity", 1),
                     "brand": s.get("brand"), "model": s.get("model"), "problems": cant, "warnings": warn})  # fmt: skip

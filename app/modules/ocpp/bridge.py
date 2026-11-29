@@ -51,10 +51,14 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def meter_due(status: str | None, connected: bool, last: float | None, now: float, every: int) -> bool:
+def meter_due(
+    status: str | None, connected: bool, last: float | None, now: float, every: int
+) -> bool:
     """Whether to ask the charger for a meter reading now: it is charging and has not been asked within `every` seconds
     (at least 15). The Sync EV never sends meter values unprompted, so without this the page shows 0 kW and no energy."""
-    return bool(connected and status == "Charging" and (last is None or now - last >= max(15, every)))
+    return bool(
+        connected and status == "Charging" and (last is None or now - last >= max(15, every))
+    )
 
 
 class Bridge:
@@ -65,11 +69,15 @@ class Bridge:
         self.redis: Any = None
         self.me = uuid.uuid4().hex[:8]
         self.task: asyncio.Task[Any] | None = None
-        self.status: dict[str, str] = {}   # station -> last status, to spot transitions and sessions
+        self.status: dict[str, str] = {}  # station -> last status, to spot transitions and sessions
         self.boot: dict[str, dict[str, Any]] = {}  # station -> accumulated vendor/model/firmware
         self.booted: set[str] = set()
-        self.asked: dict[str, float] = {}  # station -> when a meter reading was last asked for (monotonic seconds)
-        self.quiet_until: dict[str, float] = {}  # station -> until when an "Accepted" answer is not worth logging
+        self.asked: dict[
+            str, float
+        ] = {}  # station -> when a meter reading was last asked for (monotonic seconds)
+        self.quiet_until: dict[
+            str, float
+        ] = {}  # station -> until when an "Accepted" answer is not worth logging
 
     async def start(self, app: Any) -> None:
         self.engine, self.redis = app.state.engine, app.state.redis
@@ -132,11 +140,22 @@ class Bridge:
                 now = asyncio.get_running_loop().time()
                 for r in rows:
                     cid = r["id"]
-                    if meter_due(r["status"], bool(r["connected"]), self.asked.get(cid), now, int(st.get("meter_every_s") or 60)):
+                    if meter_due(
+                        r["status"],
+                        bool(r["connected"]),
+                        self.asked.get(cid),
+                        now,
+                        int(st.get("meter_every_s") or 60),
+                    ):
                         self.asked[cid] = now
                         self.quiet_until[cid] = now + 15
-                        await publish_command(self.engine, cid, "trigger_message",
-                                              {"requested_message": "MeterValues", "connector_id": 1}, quiet=True)
+                        await publish_command(
+                            self.engine,
+                            cid,
+                            "trigger_message",
+                            {"requested_message": "MeterValues", "connector_id": 1},
+                            quiet=True,
+                        )
 
     async def _listen(self, conf: Any, base: str) -> None:
         keep = asyncio.create_task(self._renew())
@@ -166,11 +185,21 @@ class Bridge:
         station = parts[len(prefix)]
         section = parts[len(prefix) + 1]
         name = "/".join(parts[len(prefix) + 2 :])
-        value = payload.decode(errors="replace") if isinstance(payload, (bytes, bytearray)) else str(payload)
+        value = (
+            payload.decode(errors="replace")
+            if isinstance(payload, (bytes, bytearray))
+            else str(payload)
+        )
         if section == "cmd_result":
-            if value.strip() == "Accepted" and asyncio.get_running_loop().time() < self.quiet_until.get(station, 0.0):
+            if (
+                value.strip() == "Accepted"
+                and asyncio.get_running_loop().time() < self.quiet_until.get(station, 0.0)
+            ):
                 return  # the answer to a routine meter request: not worth a line in the log
-            await self._record(station, events=[("command", f"ocpp2mqtt command result: {value[:200]}", {"raw": value})])
+            await self._record(
+                station,
+                events=[("command", f"ocpp2mqtt command result: {value[:200]}", {"raw": value})],
+            )
             return
         if section == "state":
             await self._state(station, name, value)
@@ -201,7 +230,9 @@ class Bridge:
             b = self.boot[cid]
             if cid not in self.booted and b.get("charge_point_vendor"):
                 self.booted.add(cid)
-                what = " ".join(x for x in (b.get("charge_point_vendor"), b.get("charge_point_model")) if x)
+                what = " ".join(
+                    x for x in (b.get("charge_point_vendor"), b.get("charge_point_model")) if x
+                )
                 fw = b.get("firmware_version")
                 await self._record(cid, boot=b, booted_at=_now(),
                                    events=[("boot", f"Charger: {what}" + (f", firmware {fw}" if fw else ""), b)])  # fmt: skip
@@ -226,13 +257,21 @@ class Bridge:
                 meter = await _last_energy(conn, cid)
                 await store.session_start(conn, cid, {"transaction_id": tid, "connector": 1, "id_tag": protocol.ID_TAG,
                                                       "started_at": _now().isoformat(), "meter_start_wh": meter})  # fmt: skip
-                await store.event(conn, cid, "session", f"Charging session {tid} started", {"via": "ocpp2mqtt"})
+                await store.event(
+                    conn, cid, "session", f"Charging session {tid} started", {"via": "ocpp2mqtt"}
+                )
         elif status not in _CHARGING and open_tx is not None:
             async with self.engine.begin() as conn:
                 meter = await _last_energy(conn, cid)
                 await store.session_stop(conn, cid, {"transaction_id": open_tx, "stopped_at": _now().isoformat(),
                                                     "meter_stop_wh": meter, "reason": "Local"})  # fmt: skip
-                await store.event(conn, cid, "session", f"Charging session {open_tx} stopped", {"via": "ocpp2mqtt"})
+                await store.event(
+                    conn,
+                    cid,
+                    "session",
+                    f"Charging session {open_tx} stopped",
+                    {"via": "ocpp2mqtt"},
+                )
         if events:
             ha.changed(self, cid)
 
@@ -243,8 +282,14 @@ class Bridge:
                 mode = str((await store.settings(conn)).get("mode") or "auto")
             await apply_mode(self.engine, cid, mode, reason="on connecting")
 
-    async def _record(self, cid: str, *, events: list[tuple[str, str, dict[str, Any]]] = (),  # type: ignore[assignment]
-                      meter: dict[str, Any] | None = None, **cols: Any) -> None:
+    async def _record(
+        self,
+        cid: str,
+        *,
+        events: list[tuple[str, str, dict[str, Any]]] = (),  # type: ignore[assignment]
+        meter: dict[str, Any] | None = None,
+        **cols: Any,
+    ) -> None:
         try:
             async with self.engine.begin() as conn:
                 if meter is not None:
@@ -259,16 +304,21 @@ class Bridge:
 
 
 async def _last_energy(conn: Any, cid: str) -> float | None:
-    row = (await conn.execute(
-        text("SELECT (meter->>'energy_wh')::float FROM ocpp_charger WHERE id = :c"), {"c": cid}
-    )).scalar()
+    row = (
+        await conn.execute(
+            text("SELECT (meter->>'energy_wh')::float FROM ocpp_charger WHERE id = :c"), {"c": cid}
+        )
+    ).scalar()
     return float(row) if row is not None else None
 
 
 # --- commands: publish to ocpp2mqtt -------------------------------------------------------------------------------
 
+
 # WA action -> ocpp2mqtt action name (snake_case) and how to shape its args.
-async def publish_command(engine: Any, cid: str, action: str, args: Any, quiet: bool = False) -> dict[str, Any]:
+async def publish_command(
+    engine: Any, cid: str, action: str, args: Any, quiet: bool = False
+) -> dict[str, Any]:
     """Publish one command to ocpp2mqtt's cmd topic. The charger's answer is asynchronous (logged from cmd_result),
     so this reports that the command was sent, not the charger's reply. `args` is a dict for OCPP commands, or a
     bare value for ocpp2mqtt's own locals such as charging_enabled."""
@@ -286,7 +336,9 @@ async def publish_command(engine: Any, cid: str, action: str, args: Any, quiet: 
     if not quiet:
         with contextlib.suppress(Exception):
             async with engine.begin() as conn:
-                await store.event(conn, cid, "command", f"Sent {action} via ocpp2mqtt", {"args": args})
+                await store.event(
+                    conn, cid, "command", f"Sent {action} via ocpp2mqtt", {"args": args}
+                )
     return {"ok": True, "answer": None, "sent": {"action": action, "args": args}, "error": None}
 
 
@@ -310,7 +362,9 @@ async def apply_mode(engine: Any, cid: str, mode: str, reason: str = "") -> dict
         async with engine.connect() as conn:
             tid = await store.open_transaction(conn, cid)
         if mode == "off" and tid is not None:
-            done["stop"] = await command(engine, cid, "RemoteStopTransaction", {"transactionId": int(tid)})
+            done["stop"] = await command(
+                engine, cid, "RemoteStopTransaction", {"transactionId": int(tid)}
+            )
         else:
             done["enabled"] = await set_enabled(engine, cid, False)
     with contextlib.suppress(Exception):

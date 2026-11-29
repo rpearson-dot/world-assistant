@@ -39,7 +39,9 @@ def in_journey_window(cfg: TrackerConfig, local_minutes: int) -> bool:
     return to_minutes(cfg.earliest) <= local_minutes <= to_minutes(cfg.deadline)
 
 
-def known_vehicles(state: dict[str, Any], preds: list[dict[str, Any]], stop_sids: set[str]) -> set[str]:
+def known_vehicles(
+    state: dict[str, Any], preds: list[dict[str, Any]], stop_sids: set[str]
+) -> set[str]:
     """Buses TfL shows heading for this tracker's stops, plus any already followed past one of them. The direction
     label is not used: it is not reliable (see test_the_direction_label_does_not_decide_whether_a_bus_counts)."""
     out = {p["vehicleId"] for p in preds if p.get("vehicleId") and p.get("naptanId") in stop_sids}
@@ -69,7 +71,9 @@ def note(v: dict[str, Any], towards: dict[str, str]) -> dict[str, Any]:
             "towards": towards.get(d) if d else None}  # fmt: skip
 
 
-def attach(anomalies: list[dict[str, Any]], by_vehicle: dict[str, dict[str, Any]], towards: dict[str, str]) -> int:
+def attach(
+    anomalies: list[dict[str, Any]], by_vehicle: dict[str, dict[str, Any]], towards: dict[str, str]
+) -> int:
     """Add what the GPS says to each event about a bus it can see. Returns how many were annotated."""
     done = 0
     for a in anomalies:
@@ -101,7 +105,9 @@ async def gather(conn: AsyncConnection, api_key: str, cfg: TrackerConfig, sids: 
         return []
     box = await route_box(conn, sids)
     if box is None:
-        log.info("live positions: the stop register has none of this route's stops, so no box to ask for")
+        log.info(
+            "live positions: the stop register has none of this route's stops, so no box to ask for"
+        )
         return []
     try:
         found = await fetch_vehicles(api_key, box)
@@ -109,4 +115,6 @@ async def gather(conn: AsyncConnection, api_key: str, cfg: TrackerConfig, sids: 
         log.warning("live positions skipped: %s", exc)
         return []
     line = cfg.line.upper()
-    return [v for v in found if v.get("vehicle") in vehicles and (v.get("line") or "").upper() == line]
+    return [
+        v for v in found if v.get("vehicle") in vehicles and (v.get("line") or "").upper() == line
+    ]

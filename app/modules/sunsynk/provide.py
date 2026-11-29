@@ -23,7 +23,10 @@ async def now(engine: Any) -> dict[str, Any] | None:
             "FROM sunsynk_reading ORDER BY at DESC LIMIT 1"))).mappings().first()  # fmt: skip
     if not r or r["age"] is None or float(r["age"]) > STALE_MIN:
         return None
-    out = {k: (None if r[k] is None else float(r[k])) for k in ("pv_w", "grid_w", "battery_w", "load_w", "soc")}
+    out = {
+        k: (None if r[k] is None else float(r[k]))
+        for k in ("pv_w", "grid_w", "battery_w", "load_w", "soc")
+    }
     return {**out, "inverter": r["inverter"], "at": r["at"], "age_min": round(float(r["age"]), 1)}
 
 

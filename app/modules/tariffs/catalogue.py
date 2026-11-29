@@ -18,16 +18,42 @@ from app.modules.octopus.octopus import BASE, TARIFF_RE, parse_rates
 
 # what each kind of tariff asks of you, and what the comparison cannot count (by a fragment of the product code)
 CONDITIONS: list[tuple[str, str, str | None]] = [
-    ("INTELLI-FLUX", "needs solar, a battery and an inverter Octopus can control; comes with its own export", "intelligent-flux"),
-    ("FLUX", "needs solar and a battery; comes with Flux export, not another export tariff", "flux"),
-    ("INTELLI", ("needs a car or charger Octopus can control; the extra cheap hours it gives when it charges the car are "
-                "not counted, so it may cost less than shown"), None),
+    (
+        "INTELLI-FLUX",
+        "needs solar, a battery and an inverter Octopus can control; comes with its own export",
+        "intelligent-flux",
+    ),
+    (
+        "FLUX",
+        "needs solar and a battery; comes with Flux export, not another export tariff",
+        "flux",
+    ),
+    (
+        "INTELLI",
+        (
+            "needs a car or charger Octopus can control; the extra cheap hours it gives when it charges the car are "
+            "not counted, so it may cost less than shown"
+        ),
+        None,
+    ),
     ("GO", "needs an electric car", None),
     ("COSY", "needs a heat pump", None),
-    ("AGILE-OUTGOING", "the rate changes every half-hour; priced at the last 30 days' average", None),
-    ("AGILE", "the rate changes every half-hour, with wholesale prices; priced at the last 30 days' average", None),
+    (
+        "AGILE-OUTGOING",
+        "the rate changes every half-hour; priced at the last 30 days' average",
+        None,
+    ),
+    (
+        "AGILE",
+        "the rate changes every half-hour, with wholesale prices; priced at the last 30 days' average",
+        None,
+    ),
     ("SILVER", "changes each day with wholesale prices; priced at the last 30 days' average", None),
-    ("TRACKER", "changes each day with wholesale prices; priced at the last 30 days' average", None),
+    (
+        "TRACKER",
+        "changes each day with wholesale prices; priced at the last 30 days' average",
+        None,
+    ),
     ("OUTGOING", "needs your solar's MCS certificate (or equivalent)", None),
 ]
 
@@ -53,7 +79,12 @@ def open_products(body: dict[str, Any]) -> list[dict[str, Any]]:
     """Products a household can move to now, from one page of the products list."""
     out = []
     for p in body.get("results") or []:
-        if p.get("is_business") or p.get("is_prepay") or p.get("is_restricted") or (p.get("brand") or "OCTOPUS_ENERGY") != "OCTOPUS_ENERGY":
+        if (
+            p.get("is_business")
+            or p.get("is_prepay")
+            or p.get("is_restricted")
+            or (p.get("brand") or "OCTOPUS_ENERGY") != "OCTOPUS_ENERGY"
+        ):
             continue
         out.append({"code": p["code"], "name": p.get("display_name") or p.get("full_name") or p["code"],
                     "direction": "export" if (p.get("direction") or "").upper() == "EXPORT" else "import",
@@ -63,7 +94,7 @@ def open_products(body: dict[str, Any]) -> list[dict[str, Any]]:
 
 def regional(detail: dict[str, Any], region: str) -> dict[str, Any] | None:
     """A product's single-rate electricity tariff for a region, paid monthly by direct debit."""
-    t = ((detail.get("single_register_electricity_tariffs") or {}).get(f"_{region}") or {})
+    t = (detail.get("single_register_electricity_tariffs") or {}).get(f"_{region}") or {}
     t = t.get("direct_debit_monthly") or next(iter(t.values()), None)
     if not t or not t.get("code"):
         return None
@@ -71,7 +102,9 @@ def regional(detail: dict[str, Any], region: str) -> dict[str, Any] | None:
             "exit_fee_p": t.get("exit_fees") if (t.get("exit_fees_type") or "NONE") != "NONE" else 0}  # fmt: skip
 
 
-async def _pages(client: httpx.AsyncClient, url: str, params: dict[str, Any] | None, limit: int = 10) -> list[dict[str, Any]]:
+async def _pages(
+    client: httpx.AsyncClient, url: str, params: dict[str, Any] | None, limit: int = 10
+) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for _ in range(limit):
         r = await client.get(url, params=params, timeout=30)
@@ -84,7 +117,9 @@ async def _pages(client: httpx.AsyncClient, url: str, params: dict[str, Any] | N
     return out
 
 
-async def rates(client: httpx.AsyncClient, product: str, tariff: str, now: datetime, days: int = 31) -> list[dict[str, Any]]:
+async def rates(
+    client: httpx.AsyncClient, product: str, tariff: str, now: datetime, days: int = 31
+) -> list[dict[str, Any]]:
     url = f"{BASE}/v1/products/{product}/electricity-tariffs/{tariff}/standard-unit-rates/"
     params = {"period_from": (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "period_to": (now + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"), "page_size": 1500}  # fmt: skip
@@ -94,11 +129,17 @@ async def rates(client: httpx.AsyncClient, product: str, tariff: str, now: datet
     return rows
 
 
-async def octopus(client: httpx.AsyncClient, region: str, now: datetime, also: str | None = None) -> list[dict[str, Any]]:
+async def octopus(
+    client: httpx.AsyncClient, region: str, now: datetime, also: str | None = None
+) -> list[dict[str, Any]]:
     """Every open Octopus tariff for the region with its standing charge and recent unit rates (and `also`, your own
     product, even when it is no longer open to new customers)."""
     products = []
-    for body in await _pages(client, f"{BASE}/v1/products/", {"brand": "OCTOPUS_ENERGY", "is_business": "false", "page_size": 100}):
+    for body in await _pages(
+        client,
+        f"{BASE}/v1/products/",
+        {"brand": "OCTOPUS_ENERGY", "is_business": "false", "page_size": 100},
+    ):
         products += open_products(body)
     if also and all(p["code"] != also for p in products):
         products.append({"code": also, "name": also, "direction": "import"})

@@ -33,6 +33,7 @@ def hours(body: dict[str, Any]) -> list[dict[str, Any]]:
         raise ValueError("Open-Meteo: no hourly data in the answer")  # noqa: TRY004 - callers catch ValueError for any bad answer
     out = []
     for i, t in enumerate(h["time"]):
+
         def v(name: str, i: int = i) -> Any:
             col = h.get(name) or []
             return col[i] if i < len(col) else None
@@ -56,7 +57,11 @@ def summary(rows: list[dict[str, Any]], day: date, tz: Any) -> dict[str, Any]:
     """A day (local) in brief: low, high, rain, sunshine, heating degree-hours all day and 16:00 to 19:00."""
     start = datetime(day.year, day.month, day.day, tzinfo=tz)
     day_rows = window(rows, start.astimezone(UTC), (start + timedelta(days=1)).astimezone(UTC))
-    eve = window(rows, (start + timedelta(hours=16)).astimezone(UTC), (start + timedelta(hours=19)).astimezone(UTC))
+    eve = window(
+        rows,
+        (start + timedelta(hours=16)).astimezone(UTC),
+        (start + timedelta(hours=19)).astimezone(UTC),
+    )
     temps = [r["temp_c"] for r in day_rows if r["temp_c"] is not None]
     codes = [r["code"] for r in day_rows if r["code"] is not None]
     return {
@@ -71,10 +76,15 @@ def summary(rows: list[dict[str, Any]], day: date, tz: Any) -> dict[str, Any]:
     }  # fmt: skip
 
 
-RETRY_AFTER_S = (5, 30)  # Open-Meteo refusing for a moment (502/503/504): asked again after these waits
+RETRY_AFTER_S = (
+    5,
+    30,
+)  # Open-Meteo refusing for a moment (502/503/504): asked again after these waits
 
 
-async def _get(client: httpx.AsyncClient, url: str, params: dict[str, Any], timeout: float) -> httpx.Response:
+async def _get(
+    client: httpx.AsyncClient, url: str, params: dict[str, Any], timeout: float
+) -> httpx.Response:
     """A request, asked again twice if Open-Meteo is busy or briefly down (a 5xx gateway answer or no answer)."""
     for wait in (*RETRY_AFTER_S, None):
         try:
@@ -88,7 +98,9 @@ async def _get(client: httpx.AsyncClient, url: str, params: dict[str, Any], time
     raise AssertionError("unreachable")
 
 
-async def forecast(client: httpx.AsyncClient, lat: float, lon: float, days: int = 7, past_days: int = 2) -> list[dict[str, Any]]:
+async def forecast(
+    client: httpx.AsyncClient, lat: float, lon: float, days: int = 7, past_days: int = 2
+) -> list[dict[str, Any]]:
     r = await _get(client, FORECAST, {"latitude": f"{lat:.4f}", "longitude": f"{lon:.4f}", "hourly": ",".join(HOURLY),
                                        "timezone": "GMT", "forecast_days": days, "past_days": past_days, "wind_speed_unit": "kmh"},
                    20)  # fmt: skip
@@ -96,7 +108,9 @@ async def forecast(client: httpx.AsyncClient, lat: float, lon: float, days: int 
     return hours(r.json())
 
 
-async def archive(client: httpx.AsyncClient, lat: float, lon: float, start: date, end: date) -> list[dict[str, Any]]:
+async def archive(
+    client: httpx.AsyncClient, lat: float, lon: float, start: date, end: date
+) -> list[dict[str, Any]]:
     r = await _get(client, ARCHIVE, {"latitude": f"{lat:.4f}", "longitude": f"{lon:.4f}", "hourly": ",".join(HOURLY),
                                           "timezone": "GMT", "start_date": start.isoformat(), "end_date": end.isoformat(),
                                           "wind_speed_unit": "kmh"}, 40)  # fmt: skip

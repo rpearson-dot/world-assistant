@@ -13,10 +13,27 @@ from __future__ import annotations
 
 from typing import Any
 
-KEYS = ("solar", "grid_import", "grid_export", "battery_charge", "battery_discharge", "load", "car", "heat_pump")
+KEYS = (
+    "solar",
+    "grid_import",
+    "grid_export",
+    "battery_charge",
+    "battery_discharge",
+    "load",
+    "car",
+    "heat_pump",
+)
 SOURCES = ("solar", "battery", "grid")
 TARGETS = ("house", "car", "heat_pump", "battery", "export")
-LABELS = {"solar": "Solar", "battery": "Battery", "grid": "Grid", "house": "House", "car": "Car", "heat_pump": "Heat pump", "export": "Export"}
+LABELS = {
+    "solar": "Solar",
+    "battery": "Battery",
+    "grid": "Grid",
+    "house": "House",
+    "car": "Car",
+    "heat_pump": "Heat pump",
+    "export": "Export",
+}
 
 
 def _take(avail: float, need: float) -> float:
@@ -26,7 +43,13 @@ def _take(avail: float, need: float) -> float:
 def hour_links(h: dict[str, float]) -> dict[tuple[str, str], float]:
     """One hour's links, source to target, in kWh. Missing keys count as zero."""
     g = lambda k: max(0.0, float(h.get(k) or 0.0))
-    solar, gin, gout, bchg, bdis = g("solar"), g("grid_import"), g("grid_export"), g("battery_charge"), g("battery_discharge")
+    solar, gin, gout, bchg, bdis = (
+        g("solar"),
+        g("grid_import"),
+        g("grid_export"),
+        g("battery_charge"),
+        g("battery_discharge"),
+    )
     if h.get("load") is not None:
         use = g("load")
     else:  # not measured: what the other flows leave over
@@ -88,6 +111,13 @@ def say(s: dict[str, Any], days: int) -> str:
     text = f"Over the last {days} day{'s' if days != 1 else ''}, energy came from {', '.join(parts)} and went to {', '.join(used)} (kWh)."
     sol = src.get("solar", 0.0)
     if sol >= 0.5:
-        exp = next((link["kwh"] for link in s["links"] if (link["source"], link["target"]) == ("solar", "export")), 0.0)
+        exp = next(
+            (
+                link["kwh"]
+                for link in s["links"]
+                if (link["source"], link["target"]) == ("solar", "export")
+            ),
+            0.0,
+        )
         text += f" Of the solar, {100 * (sol - exp) / sol:.0f}% was used at home or stored."
     return text

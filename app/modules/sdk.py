@@ -62,6 +62,8 @@ POINTS: dict[str, str] = {
     "setup.check": "async (settings) -> dict: a line on the Setup page's 'Your setup' list",
     "shutdown": "async () -> None: close the module's own connections when the api or worker stops",
     "startup": "async (app) -> None: start the module's long-lived work in the api (a charger's connection), once it is up",
+    "ha.entities": "async (engine) -> list of {entity_id, group, note}: entities the module publishes to Home Assistant itself, so Find my setup can check they arrived",
+    "ha.resend": "async (engine) -> None: send the module's entities to Home Assistant again now",
     "ha.energy_device": "the Home Assistant energy device (the energy module)",
     "ha.energy_retired": "sensor ids the energy device no longer publishes",
     "ha.pollen_map": "(points) -> svg: the pollen map image for Home Assistant",

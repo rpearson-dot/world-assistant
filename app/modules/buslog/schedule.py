@@ -29,7 +29,12 @@ DEFAULT_CALENDAR: dict[str, Any] = {
     ],
 }
 
-DEFAULT_SETTINGS: dict[str, Any] = {"line": "213", "start": "07:00", "end": "09:00", "every_day": False}
+DEFAULT_SETTINGS: dict[str, Any] = {
+    "line": "213",
+    "start": "07:00",
+    "end": "09:00",
+    "every_day": False,
+}
 
 
 def _d(v: str) -> date:
@@ -49,7 +54,10 @@ def school_day(day: date, cal: dict[str, Any], bank_holiday: bool = False) -> tu
             return False, b.get("name") or "school holiday"
     for t in cal.get("terms") or []:
         if _d(t["from"]) <= day <= _d(t["to"]):
-            note = next((n["note"] for n in cal.get("notes") or [] if n.get("date") == day.isoformat()), None)
+            note = next(
+                (n["note"] for n in cal.get("notes") or [] if n.get("date") == day.isoformat()),
+                None,
+            )
             return True, (t.get("name") or "term") + (f" ({note})" if note else "")
     return False, "outside term"
 
@@ -63,7 +71,13 @@ def in_window(now: datetime, st: dict[str, Any]) -> bool:
     return _hm(st["start"]) <= now.time().replace(second=0, microsecond=0) < _hm(st["end"])
 
 
-def recording(now: datetime, st: dict[str, Any], cal: dict[str, Any], bank_holiday: bool, until: float | None = None) -> tuple[bool, str]:
+def recording(
+    now: datetime,
+    st: dict[str, Any],
+    cal: dict[str, Any],
+    bank_holiday: bool,
+    until: float | None = None,
+) -> tuple[bool, str]:
     """Should the recorder be asking now (local time), and why."""
     if until and now.timestamp() < until:
         return True, "recording now, as asked"
@@ -77,15 +91,26 @@ def recording(now: datetime, st: dict[str, Any], cal: dict[str, Any], bank_holid
 
 def check_calendar(cal: dict[str, Any]) -> dict[str, Any]:
     """A calendar as saved: dates checked, ranges the right way round. Raises ValueError with the first problem."""
-    out: dict[str, Any] = {"school": str(cal.get("school") or "")[:80], "terms": [], "breaks": [], "inset": [], "notes": []}
+    out: dict[str, Any] = {
+        "school": str(cal.get("school") or "")[:80],
+        "terms": [],
+        "breaks": [],
+        "inset": [],
+        "notes": [],
+    }
     for kind in ("terms", "breaks"):
         for r in cal.get(kind) or []:
             a, b = _d(str(r["from"])), _d(str(r["to"]))
             if b < a:
                 raise ValueError(f"{r.get('name') or kind}: ends before it starts")
-            out[kind].append({"name": str(r.get("name") or "")[:60], "from": a.isoformat(), "to": b.isoformat()})
+            out[kind].append(
+                {"name": str(r.get("name") or "")[:60], "from": a.isoformat(), "to": b.isoformat()}
+            )
     out["inset"] = sorted({_d(str(x)).isoformat() for x in cal.get("inset") or []})
-    out["notes"] = [{"date": _d(str(n["date"])).isoformat(), "note": str(n.get("note") or "")[:120]} for n in cal.get("notes") or []]
+    out["notes"] = [
+        {"date": _d(str(n["date"])).isoformat(), "note": str(n.get("note") or "")[:120]}
+        for n in cal.get("notes") or []
+    ]
     return out
 
 

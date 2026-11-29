@@ -30,7 +30,9 @@ def _s(rec: dict[str, Any], *keys: str) -> str | None:
     return None
 
 
-def parse_departures(records: Sequence[dict[str, Any]], naive_tz: str = "Europe/London") -> list[Departure]:
+def parse_departures(
+    records: Sequence[dict[str, Any]], naive_tz: str = "Europe/London"
+) -> list[Departure]:
     out = []
     for r in records:
         out.append(
@@ -48,7 +50,9 @@ def parse_departures(records: Sequence[dict[str, Any]], naive_tz: str = "Europe/
     return out
 
 
-def parse_arrivals(records: Sequence[dict[str, Any]], naive_tz: str = "Europe/London") -> list[Departure]:
+def parse_arrivals(
+    records: Sequence[dict[str, Any]], naive_tz: str = "Europe/London"
+) -> list[Departure]:
     """Live arrival predictions (Tube/DLR/Overground/Elizabeth line) as departures. Each prediction carries an
     `expectedArrival`; there is no scheduled time or departure status, so those stay None."""
     out = []

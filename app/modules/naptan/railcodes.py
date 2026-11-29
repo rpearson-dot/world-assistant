@@ -13,7 +13,9 @@ from app.nearest import describe_where, norm, rank
 log = logging.getLogger("wa.railcodes")
 
 
-async def find(engine: AsyncEngine, query: str, ref: tuple[float, float] | None = None, limit: int = 8) -> list[dict[str, Any]]:
+async def find(
+    engine: AsyncEngine, query: str, ref: tuple[float, float] | None = None, limit: int = 8
+) -> list[dict[str, Any]]:
     """Candidate stations for a name, best first. Reads `rail_station`; empty if it has not been loaded yet."""
     q = norm(query)
     if len(q) < 2:
@@ -50,7 +52,9 @@ async def where(conn: Any, name: str, lat: float, lon: float) -> str:
         locality = row[0] if row else None
     except Exception:
         log.debug("no NaPTAN locality for %s", name, exc_info=True)
-        await conn.rollback()  # a failed statement poisons the transaction; the next lookup needs a clean one
+        await (
+            conn.rollback()
+        )  # a failed statement poisons the transaction; the next lookup needs a clean one
     try:
         for kind, area in (await conn.execute(AREAS_SQL, {"lat": lat, "lon": lon})).all():
             if kind == "district":

@@ -28,20 +28,30 @@ async def chatty_devices(request: Request, args: dict[str, Any]) -> dict[str, An
         d["conns"] += r["n"]
     ranked = sorted(({"device": k, **v} for k, v in by.items()), key=lambda x: -x["hosts"])[:10]
     if not ranked:
-        return {"text": "No outside connections in the UniFi firewall log over the last week (is the gateway's syslog pointed here?).",
-                "data": {"devices": []}}
+        return {
+            "text": "No outside connections in the UniFi firewall log over the last week (is the gateway's syslog pointed here?).",
+            "data": {"devices": []},
+        }
     lead = ranked[0]
     words = ", ".join(f"{d['device']} ({d['hosts']} hosts)" for d in ranked[:5])
-    return {"text": f"Chattiest devices over the last week, by outside hosts reached (UniFi firewall log): {words}. "
-                    f"{lead['device']} reaches the most ({lead['hosts']} hosts, {lead['conns']} connections) — a candidate "
-                    f"for a firewall rule if it only needs local control.",
-            "data": {"devices": ranked}}
+    return {
+        "text": f"Chattiest devices over the last week, by outside hosts reached (UniFi firewall log): {words}. "
+        f"{lead['device']} reaches the most ({lead['hosts']} hosts, {lead['conns']} connections) — a candidate "
+        f"for a firewall rule if it only needs local control.",
+        "data": {"devices": ranked},
+    }
 
 
 TOOLS: list[Tool] = [
-    Tool("chatty_devices", "Which devices on the home network talk to the most outside hosts, from the UniFi gateway's "
-                           "firewall log — to spot a chatty IoT device worth a firewall block.",
-         {"type": "object", "properties": _props()}, chatty_devices,
-         title="Chatty devices", summary="Which devices talk to the most outside hosts — to spot a chatty IoT device worth blocking.",
-         phrases=("which devices are chatty", "noisiest devices on my network"), kind="query"),
+    Tool(
+        "chatty_devices",
+        "Which devices on the home network talk to the most outside hosts, from the UniFi gateway's "
+        "firewall log — to spot a chatty IoT device worth a firewall block.",
+        {"type": "object", "properties": _props()},
+        chatty_devices,
+        title="Chatty devices",
+        summary="Which devices talk to the most outside hosts — to spot a chatty IoT device worth blocking.",
+        phrases=("which devices are chatty", "noisiest devices on my network"),
+        kind="query",
+    ),
 ]

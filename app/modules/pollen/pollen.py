@@ -57,7 +57,9 @@ async def grid(request: Request) -> dict[str, Any]:
 async def near(
     request: Request,
     place: str | None = Query(None, description="id of a saved place; default: home"),
-    lat: float | None = Query(None, ge=49.5, le=61.0, description="with lon: use this point, not a place"),
+    lat: float | None = Query(
+        None, ge=49.5, le=61.0, description="with lon: use this point, not a place"
+    ),
     lon: float | None = Query(None, ge=-8.7, le=2.0),
     hourly: bool = Query(False, description="include the hourly allergy risk for each day"),
 ) -> dict[str, Any]:
@@ -67,8 +69,13 @@ async def near(
         raise HTTPException(503, "pollen is not set up: add the pollen_api_key secret")
     need_both_or_neither(lat, lon)
     if lat is not None and lon is not None:
-        place, name = None, "your location"  # a point from the caller (Home Assistant): no place needed
-        with contextlib.suppress(Exception):  # the stored lattice is an optimisation; fall back to a live fetch
+        place, name = (
+            None,
+            "your location",
+        )  # a point from the caller (Home Assistant): no place needed
+        with contextlib.suppress(
+            Exception
+        ):  # the stored lattice is an optimisation; fall back to a live fetch
             hit = nearest(await load_grid(request.app.state.engine), lat, lon)
             if hit:
                 point, dist = hit
@@ -76,7 +83,9 @@ async def near(
                 out = {"source": ATTRIBUTION, **fc, "cached": True,
                        "grid": {"distance_km": round(dist), "fetched_at": point["fetched_at"],
                                 "changed_at": point["changed_at"]}}  # fmt: skip
-                allergens = sorted(fc.get("allergens") or [], key=lambda a: -((a.get("levels") or [0])[0] or 0))
+                allergens = sorted(
+                    fc.get("allergens") or [], key=lambda a: -((a.get("levels") or [0])[0] or 0)
+                )
                 return {"place": name, **out, "allergens": allergens}
     else:
         place = await place_or_default(request, place)

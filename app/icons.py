@@ -16,4 +16,8 @@ NAMES = {"world-assistant", "worker", "database", "cache", "routing", "vault", "
 async def icon(name: str) -> FileResponse:
     if name not in NAMES or not (_DIR / f"{name}.png").is_file():
         raise HTTPException(404, "no such icon")
-    return FileResponse(_DIR / f"{name}.png", media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+    return FileResponse(
+        _DIR / f"{name}.png",
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )

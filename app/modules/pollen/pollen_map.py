@@ -52,7 +52,9 @@ def _colour(level: float) -> str:
 
 def _blend(points: list[dict[str, Any]], lat: float, lon: float) -> float | None:
     """Inverse-distance blend of the four nearest points that have a level."""
-    near = sorted((km((lat, lon), (p["lat"], p["lon"])), lv) for p in points if (lv := _level(p)) is not None)[:4]
+    near = sorted(
+        (km((lat, lon), (p["lat"], p["lon"])), lv) for p in points if (lv := _level(p)) is not None
+    )[:4]
     if not near:
         return None
     if near[0][0] < 1.0:
@@ -78,26 +80,43 @@ def render_svg(points: list[dict[str, Any]]) -> str:
                 colour = None
                 if on_land(lat, lon):
                     level = _blend(points, lat, lon)
-                    colour = LAND_UNKNOWN if level is None else _colour(round(level * 4) / 4)  # 17 shades: small file
+                    colour = (
+                        LAND_UNKNOWN if level is None else _colour(round(level * 4) / 4)
+                    )  # 17 shades: small file
                 cells.append((lon, colour))
                 lon += CELL
-            for lon, colour in [*cells, (LON1 + CELL, None)]:  # merge neighbours of one colour into one rectangle
+            for lon, colour in [
+                *cells,
+                (LON1 + CELL, None),
+            ]:  # merge neighbours of one colour into one rectangle
                 if colour != run_colour or run_start is None:
                     if run_start is not None and run_colour:
                         x, y = _xy(lat + CELL / 2, run_start - CELL / 2)
                         width = (lon - CELL / 2 - (run_start - CELL / 2)) * PX_PER_DEG * COS
-                        out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{width + 0.6:.1f}" height="{ch + 0.6:.1f}" fill="{run_colour}"/>')
+                        out.append(
+                            f'<rect x="{x:.1f}" y="{y:.1f}" width="{width + 0.6:.1f}" height="{ch + 0.6:.1f}" fill="{run_colour}"/>'
+                        )
                     run_start, run_colour = lon, colour or ""
             lat -= CELL
         for p in points:
             x, y = _xy(p["lat"], p["lon"])
-            out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.2" fill="none" stroke="{IMAGE["ink"]}" stroke-width="1"/>')
+            out.append(
+                f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.2" fill="none" stroke="{IMAGE["ink"]}" stroke-width="1"/>'
+            )
     lx = w - 104
-    out.append(f'<rect x="{lx - 6}" y="6" width="100" height="{18 * len(LEGEND) + 8}" fill="{IMAGE["paper"]}" stroke="{IMAGE["frame"]}"/>')
+    out.append(
+        f'<rect x="{lx - 6}" y="6" width="100" height="{18 * len(LEGEND) + 8}" fill="{IMAGE["paper"]}" stroke="{IMAGE["frame"]}"/>'
+    )
     for i, (name, key) in enumerate(LEGEND):
         y = 14 + i * 18
-        out.append(f'<rect x="{lx}" y="{y}" width="14" height="12" fill="{COLOURS[key]}" stroke="{IMAGE["frame"]}"/>')
-        out.append(f'<text x="{lx + 20}" y="{y + 10}" font-family="sans-serif" font-size="11" fill="{IMAGE["ink"]}">{escape(name)}</text>')
-    out.append(f'<text x="6" y="{h + 15}" font-family="sans-serif" font-size="10" fill="{IMAGE["small"]}">{escape(CREDIT)}</text>')
+        out.append(
+            f'<rect x="{lx}" y="{y}" width="14" height="12" fill="{COLOURS[key]}" stroke="{IMAGE["frame"]}"/>'
+        )
+        out.append(
+            f'<text x="{lx + 20}" y="{y + 10}" font-family="sans-serif" font-size="11" fill="{IMAGE["ink"]}">{escape(name)}</text>'
+        )
+    out.append(
+        f'<text x="6" y="{h + 15}" font-family="sans-serif" font-size="10" fill="{IMAGE["small"]}">{escape(CREDIT)}</text>'
+    )
     out.append("</svg>")
     return "".join(out)

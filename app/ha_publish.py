@@ -33,13 +33,23 @@ log = logging.getLogger("wa.ha")
 FUELS = ("E10", "B7_STANDARD")
 FUEL_NAMES = {"E10": "Petrol (E10)", "B7_STANDARD": "Diesel"}
 FRESH_H = 48.0  # the national median uses only prices this recent; older ones are still listed, with their age
-STATION_KEYS = ("name", "brand", "postcode", "lat", "lon", "pence", "age_h")  # what a tile keeps of a station
+STATION_KEYS = (
+    "name",
+    "brand",
+    "postcode",
+    "lat",
+    "lon",
+    "pence",
+    "age_h",
+)  # what a tile keeps of a station
 
 
 TILE_DEG = 0.5  # fuel stations are grouped into tiles of this size so each sensor stays small
 
 
-MAX_ATTR_BYTES = 12000  # Home Assistant's recorder drops attributes over 16384 bytes; stay well under
+MAX_ATTR_BYTES = (
+    12000  # Home Assistant's recorder drops attributes over 16384 bytes; stay well under
+)
 
 
 def _chunks(rows: list[dict[str, Any]], limit: int = MAX_ATTR_BYTES) -> list[list[dict[str, Any]]]:
@@ -79,7 +89,9 @@ def fuel_device(results: dict[str, list[dict[str, Any]]]) -> Device:
         ))  # fmt: skip
         tiles: dict[tuple[int, int], list[dict[str, Any]]] = {}
         for st in stations:
-            tiles.setdefault(_tile(st["lat"], st["lon"]), []).append({k: st.get(k) for k in STATION_KEYS})
+            tiles.setdefault(_tile(st["lat"], st["lon"]), []).append(
+                {k: st.get(k) for k in STATION_KEYS}
+            )
         for (ti, tj), rows in sorted(tiles.items()):
             rows.sort(key=lambda r: r["pence"])
             for part, chunk in enumerate(_chunks(rows)):
@@ -112,7 +124,10 @@ def _pollen_point(p: dict[str, Any]) -> Sensor:
                              "allergy_risk": (labels[0] if labels else None), "dates": ", ".join(str(d) for d in dates),
                              "risk_by_day": ", ".join(str(r) for r in risk), "changed_at": p.get("changed_at")}  # fmt: skip
     for a in sorted(p.get("allergens") or [], key=lambda a: -(((a.get("levels") or [0])[0]) or 0)):
-        lv = a.get("labels") or [("none", "low", "moderate", "high", "very high")[min(4, int(x or 0))] for x in a.get("levels") or []]
+        lv = a.get("labels") or [
+            ("none", "low", "moderate", "high", "very high")[min(4, int(x or 0))]
+            for x in a.get("levels") or []
+        ]
         attrs[str(a.get("name"))] = ", ".join(lv)  # worst first; one entry per day, today first
     return Sensor(pollen_point_key(p["lat"], p["lon"]), f"Pollen {p['lat']}, {p['lon']}", (risk[0] if risk else None),
                   icon="mdi:flower-pollen", state_class="measurement", attributes=attrs)  # fmt: skip
@@ -128,13 +143,17 @@ def pollen_device(points: list[dict[str, Any]]) -> Device:
             "label": p.get("allergy_risk_label"), "changed_at": p.get("changed_at"),
             "allergens": [{"name": a.get("name"), "levels": a.get("levels")} for a in p.get("allergens") or []],
         }  # fmt: skip
-        tiles.setdefault((math.floor(p["lat"] / POLLEN_TILE_DEG), math.floor(p["lon"] / POLLEN_TILE_DEG)), []).append(row)
+        tiles.setdefault(
+            (math.floor(p["lat"] / POLLEN_TILE_DEG), math.floor(p["lon"] / POLLEN_TILE_DEG)), []
+        ).append(row)
     sensors = [
         Sensor(f"tile_{ti}_{tj}".replace("-", "m"), f"Pollen tile {ti}/{tj}", len(rows), icon="mdi:flower-pollen",
                state_class="measurement", attributes={"points": rows, "size_deg": POLLEN_TILE_DEG})
         for (ti, tj), rows in sorted(tiles.items())
     ]  # fmt: skip
-    sensors += [_pollen_point(p) for p in points]  # one per lattice point, so each can be opened on a map
+    sensors += [
+        _pollen_point(p) for p in points
+    ]  # one per lattice point, so each can be opened on a map
     images = []
     if points:
         render_svg = registry.provider("ha.pollen_map")
@@ -199,7 +218,11 @@ def _local_hhmm(stamp: Any) -> str | None:
     from zoneinfo import ZoneInfo
 
     try:
-        return datetime.fromisoformat(str(stamp)).astimezone(ZoneInfo(get_settings().local_tz)).strftime("%H:%M")
+        return (
+            datetime.fromisoformat(str(stamp))
+            .astimezone(ZoneInfo(get_settings().local_tz))
+            .strftime("%H:%M")
+        )
     except (TypeError, ValueError):
         return None
 
@@ -239,7 +262,9 @@ def bus_device(
         o = target.get("outlook") or {}
         pick = (o.get("slots") or [None])[0]
         board_rows = nxt.get(target.get("board")) or []
-        if o.get("relevant") and board_rows and board_rows[0].get("expected"):  # the bus that is actually next
+        if (
+            o.get("relevant") and board_rows and board_rows[0].get("expected")
+        ):  # the bus that is actually next
             m = _local_hhmm(board_rows[0]["expected"])
             slot = nearest_slot([x["slot"] for x in o["slots"]], m) if m else None
             pick = next((x for x in o["slots"] if x["slot"] == slot), pick)
@@ -253,8 +278,17 @@ def bus_device(
                         "later_buses": (o.get("slots") or [])[1:5]},
         ))  # fmt: skip
     if log is not None:
-        recent = [{"date": d["date"], "buses": [f"{b['slot']} {b['result']}" + (f" ({b['arrived']})" if b.get("arrived") else "")
-                                                for b in d["buses"]]} for d in (log.get("days") or [])[:7]]
+        recent = [
+            {
+                "date": d["date"],
+                "buses": [
+                    f"{b['slot']} {b['result']}"
+                    + (f" ({b['arrived']})" if b.get("arrived") else "")
+                    for b in d["buses"]
+                ],
+            }
+            for d in (log.get("days") or [])[:7]
+        ]
         sensors.append(Sensor(
             "record", "Target success rate", log.get("success_rate"), icon="mdi:chart-line", unit="%",
             state_class="measurement",
@@ -270,7 +304,11 @@ def bus_device(
 
         def line(b: dict[str, Any]) -> str:
             where = b.get("stop") or "an unknown stop"
-            back = f", next seen at {b['resumed_at_stop']} {b['resumed_at_time']}" if b.get("resumed_at_stop") else ""
+            back = (
+                f", next seen at {b['resumed_at_stop']} {b['resumed_at_time']}"
+                if b.get("resumed_at_stop")
+                else ""
+            )
             way = f" towards {b['towards']}" if b.get("towards") else ""
             return f"{b['time']} {b['kind']} at {where}{way} ({b.get('stops_before_end')} stops short){back}"
 
@@ -327,8 +365,12 @@ def roads_device(status: dict[str, Any], events: list[dict[str, Any]] | None = N
 POWER_RETIRED = ["carbon_intensity", "cleanest_start", "rota_block"]
 
 
-def power_device(supply: dict[str, Any], cuts: dict[str, Any], works: dict[str, Any],
-                 history: dict[str, Any] | None = None) -> Device:
+def power_device(
+    supply: dict[str, Any],
+    cuts: dict[str, Any],
+    works: dict[str, Any],
+    history: dict[str, Any] | None = None,
+) -> Device:
     """Power at home (UK Power Networks): a cut there now, cuts nearby, street works nearby, and past cuts."""
     here = supply.get("cuts") or []
     first = here[0] if here else {}
@@ -353,7 +395,9 @@ def power_device(supply: dict[str, Any], cuts: dict[str, Any], works: dict[str, 
     return Device("power", "Power", sensors)
 
 
-EV_TILE_DEG = 1.0  # charging sites are few: one sensor per degree square (about 110 by 70 km) holds a handful
+EV_TILE_DEG = (
+    1.0  # charging sites are few: one sensor per degree square (about 110 by 70 km) holds a handful
+)
 
 
 def ev_device(data: dict[str, Any]) -> Device:
@@ -369,8 +413,9 @@ def ev_device(data: dict[str, Any]) -> Device:
                                   "free": sum(s["free"] for s in sites)})]  # fmt: skip
     tiles: dict[tuple[int, int], list[dict[str, Any]]] = {}
     for s in sites:
-        tiles.setdefault((math.floor(s["lat"] / EV_TILE_DEG), math.floor(s["lon"] / EV_TILE_DEG)), []).append(
-            {k: v for k, v in s.items() if k != "id"})
+        tiles.setdefault(
+            (math.floor(s["lat"] / EV_TILE_DEG), math.floor(s["lon"] / EV_TILE_DEG)), []
+        ).append({k: v for k, v in s.items() if k != "id"})
     for (ti, tj), rows in sorted(tiles.items()):
         for part, chunk in enumerate(_chunks(rows)):
             sensors.append(Sensor(
@@ -452,6 +497,40 @@ def food_device(data: dict[str, Any]) -> Device:
     ])  # fmt: skip
 
 
+def home_device(
+    house: dict[str, Any] | None, charging: dict[str, Any] | None, loads: dict[str, Any] | None
+) -> Device:
+    """What World Assistant works out about the house, for dashboards. Read-only: nothing here changes a setting. The
+    whole-house temperature and each floor's, the car charging decision, and each flexible load's share of the power."""
+    sensors: list[Sensor] = []
+    if house:
+        sensors.append(Sensor("house_temperature", "House temperature", house.get("c"), icon="mdi:home-thermometer", unit="°C",
+                              device_class="temperature", state_class="measurement",
+                              attributes={"why": house.get("why"), "sensors_used": len(house.get("used") or []),
+                                          "left_out": house.get("left_out") or [], "rooms": house.get("rooms") or []}))  # fmt: skip
+        for f in house.get("floors") or []:
+            sensors.append(Sensor(f"floor_{slug(f['floor'])}", f"{f['floor']} temperature", f.get("c"), icon="mdi:thermometer",
+                                  unit="°C", device_class="temperature", state_class="measurement",
+                                  attributes={"rooms": f.get("rooms")}))  # fmt: skip
+    latest = (charging or {}).get("latest")
+    if latest:
+        sensors.append(Sensor("car_charging_plan", "Car charging decision", latest.get("plan"), icon="mdi:ev-station",
+                              attributes={"why": latest.get("why"), "home_assistant_plan": latest.get("ha_plan"),
+                                          "at": latest.get("at"), "acting": (charging or {}).get("act")}))  # fmt: skip
+    if loads:
+        sensors.append(Sensor("planned_load_kw", "Planned flexible load", loads.get("total_kw"), icon="mdi:flash", unit="kW",
+                              device_class="power", state_class="measurement",
+                              attributes={"window": loads.get("window"), "extra_kw": loads.get("extra_kw"), "cap_kw": loads.get("cap_kw")}))  # fmt: skip
+        for ld in loads.get("loads") or []:
+            sensors.append(Sensor(f"share_{slug(ld['id'])}", f"{ld['name']} share", ld.get("kw"), icon="mdi:flash", unit="kW",
+                                  device_class="power", state_class="measurement",
+                                  attributes={"wants_kw": ld.get("wants_kw"), "reason": ld.get("reason"), "why": ld.get("why"),
+                                              "quiet": ld.get("quiet"), "enabled": ld.get("enabled")}))  # fmt: skip
+    if not sensors:
+        raise ValueError("nothing to say about the house yet")
+    return Device("home", "World Assistant home", sensors)
+
+
 def vehicle_checks_device(data: dict[str, Any]) -> Device:
     """Each vehicle's MOT and tax due dates (as days left), with warnings."""
     vs = data.get("vehicles") or []
@@ -460,11 +539,31 @@ def vehicle_checks_device(data: dict[str, Any]) -> Device:
     sensors = []
     for v in vs:
         k = slug(v["id"])
-        attrs = {"registration": v.get("registration"), "warnings": v.get("warnings"), "checked_at": v.get("checked_at")}
-        sensors.append(Sensor(f"{k}_mot_days", f"{v['name']} MOT due in", v.get("mot_days"), unit="d", icon="mdi:car-wrench",
-                              attributes={**attrs, "due": v.get("mot_due"), "last_mot": v.get("last_mot")}))
-        sensors.append(Sensor(f"{k}_tax_days", f"{v['name']} tax due in", v.get("tax_days"), unit="d", icon="mdi:cash-clock",
-                              attributes={**attrs, "due": v.get("tax_due"), "status": v.get("tax_status")}))
+        attrs = {
+            "registration": v.get("registration"),
+            "warnings": v.get("warnings"),
+            "checked_at": v.get("checked_at"),
+        }
+        sensors.append(
+            Sensor(
+                f"{k}_mot_days",
+                f"{v['name']} MOT due in",
+                v.get("mot_days"),
+                unit="d",
+                icon="mdi:car-wrench",
+                attributes={**attrs, "due": v.get("mot_due"), "last_mot": v.get("last_mot")},
+            )
+        )
+        sensors.append(
+            Sensor(
+                f"{k}_tax_days",
+                f"{v['name']} tax due in",
+                v.get("tax_days"),
+                unit="d",
+                icon="mdi:cash-clock",
+                attributes={**attrs, "due": v.get("tax_due"), "status": v.get("tax_status")},
+            )
+        )
     return Device("vehicle_checks", "World Assistant tax and MOT", sensors)
 
 
@@ -543,7 +642,16 @@ async def collect(c: httpx.AsyncClient) -> list[Device]:
         return pollen_device((await _get(c, "/v1/pollen/grid"))["points"])
 
     async def fuel() -> Device:
-        return fuel_device({f: (await _get(c, "/v1/fuel/all", fuel=f, max_age_hours=get_settings().ha_fuel_max_age_h))["stations"] for f in FUELS})
+        return fuel_device(
+            {
+                f: (
+                    await _get(
+                        c, "/v1/fuel/all", fuel=f, max_age_hours=get_settings().ha_fuel_max_age_h
+                    )
+                )["stations"]
+                for f in FUELS
+            }
+        )
 
     async def trains() -> Device:
         pairs = []
@@ -574,7 +682,9 @@ async def collect(c: httpx.AsyncClient) -> list[Device]:
             tid = t["id"]
             try:
                 cfg = (await _get(c, f"/v1/bus/trackers/{tid}"))["config"]
-                target = await _get(c, f"/v1/bus/trackers/{tid}/target") if cfg.get("target") else None
+                target = (
+                    await _get(c, f"/v1/bus/trackers/{tid}/target") if cfg.get("target") else None
+                )
                 try:  # the arrivals feed is asked every time, so the next bus is there at any hour
                     live = await _get(c, f"/v1/bus/trackers/{tid}/live")
                 except httpx.HTTPError:
@@ -640,13 +750,47 @@ async def collect(c: httpx.AsyncClient) -> list[Device]:
     async def vehicle_checks() -> Device:
         return vehicle_checks_device(await _get(c, "/v1/vehicle-checks"))
 
-    for name, build in (("environment", environment), ("wishlist", wishlist), ("outdoors", outdoors), ("food", food), ("vehicle_checks", vehicle_checks), ("ev", ev), ("trips", trips), ("energy", energy), ("power", power), ("pollen", pollen), ("fuel", fuel), ("trains", trains), ("roads", roads), ("events", events), ("bus", bus)):
+    async def home() -> Device:
+        async def part(path: str, **params: Any) -> dict[str, Any] | None:
+            try:  # each part is optional: a module that is off just leaves its sensors out
+                return await _get(c, path, **params)
+            except (httpx.HTTPError, ValueError):
+                return None
+
+        return home_device(
+            await part("/v1/ecodan/house"),
+            await part("/v1/planner/charging", days=1),
+            await part("/v1/planner/loads"),
+        )
+
+    for name, build in (
+        ("home", home),
+        ("environment", environment),
+        ("wishlist", wishlist),
+        ("outdoors", outdoors),
+        ("food", food),
+        ("vehicle_checks", vehicle_checks),
+        ("ev", ev),
+        ("trips", trips),
+        ("energy", energy),
+        ("power", power),
+        ("pollen", pollen),
+        ("fuel", fuel),
+        ("trains", trains),
+        ("roads", roads),
+        ("events", events),
+        ("bus", bus),
+    ):
         await attempt(name, build)
     return devices
 
 
 def messages(
-    devices: list[Device], *, with_discovery: bool, expire_after: int, sent_images: dict[str, str] | None = None
+    devices: list[Device],
+    *,
+    with_discovery: bool,
+    expire_after: int,
+    sent_images: dict[str, str] | None = None,
 ) -> list[mqtt.Message]:
     """Everything to publish. A picture is only sent when it differs from the last one sent
     (sent_images maps topic to a hash, and is updated here), since it is large and retained."""
@@ -667,8 +811,15 @@ def messages(
 
 
 def _fingerprint(devices: list[Device]) -> str:
-    shape = [(d.id, d.name, [(x.key, x.name, x.unit, x.icon) for x in d.sensors],
-              [(i.key, i.name) for i in d.images]) for d in devices]
+    shape = [
+        (
+            d.id,
+            d.name,
+            [(x.key, x.name, x.unit, x.icon) for x in d.sensors],
+            [(i.key, i.name) for i in d.images],
+        )
+        for d in devices
+    ]
     return hashlib.sha256(repr(shape).encode()).hexdigest()
 
 
@@ -686,23 +837,39 @@ async def ha_sync(ctx: dict[str, Any]) -> int:
         return 0
     fp = _fingerprint(devices)
     first = ctx.get("ha_fingerprint") != fp
-    if first and "ha_keys" not in ctx:  # after a restart: what the last run published, to remove what has gone since
+    if (
+        first and "ha_keys" not in ctx
+    ):  # after a restart: what the last run published, to remove what has gone since
         ctx["ha_keys"] = {d: [k for k in ks if not k.startswith(IMAGE_MARK)]
                           for d, ks in (await published_keys(ctx.get("redis"), marked=True) or {}).items()}  # fmt: skip
     keys = {d.id: [x.key for x in d.sensors] for d in devices}
     gone: list[mqtt.Message] = []
-    if first:  # sensors that existed at the last discovery but not now (an expired place): remove them
+    if (
+        first
+    ):  # sensors that existed at the last discovery but not now (an expired place): remove them
         for dev, old in (ctx.get("ha_keys") or {}).items():
             if dev in keys:
-                gone += ha.clear(s.mqtt_topic_prefix, s.mqtt_discovery_prefix, dev, [k for k in old if k not in keys[dev]])
+                gone += ha.clear(
+                    s.mqtt_topic_prefix,
+                    s.mqtt_discovery_prefix,
+                    dev,
+                    [k for k in old if k not in keys[dev]],
+                )
     if first and "energy" in keys:
-        gone += ha.clear(s.mqtt_topic_prefix, s.mqtt_discovery_prefix, "energy", registry.provider("ha.energy_retired") or [])
+        gone += ha.clear(
+            s.mqtt_topic_prefix,
+            s.mqtt_discovery_prefix,
+            "energy",
+            registry.provider("ha.energy_retired") or [],
+        )
     if first and "power" in keys:
         gone += ha.clear(s.mqtt_topic_prefix, s.mqtt_discovery_prefix, "power", POWER_RETIRED)
     expire = max(1, s.ha_interval_min) * 60 * 3
     sent: dict[str, str] = ctx.setdefault("ha_images", {})
     before = dict(sent)
-    ok = await mqtt.publish(gone + messages(devices, with_discovery=first, expire_after=expire, sent_images=sent), conf)
+    ok = await mqtt.publish(
+        gone + messages(devices, with_discovery=first, expire_after=expire, sent_images=sent), conf
+    )
     if ok:
         ctx["ha_fingerprint"] = fp
         ctx["ha_keys"] = keys
@@ -716,7 +883,9 @@ async def ha_sync(ctx: dict[str, Any]) -> int:
 
 
 HA_LAST_KEY = "wa:ha:last"
-HA_KEYS_KEY = "wa:ha:published"  # {device: [sensor keys, and image keys marked IMAGE_MARK]}: kept, no expiry
+HA_KEYS_KEY = (
+    "wa:ha:published"  # {device: [sensor keys, and image keys marked IMAGE_MARK]}: kept, no expiry
+)
 IMAGE_MARK = "image:"
 
 
@@ -724,7 +893,9 @@ async def save_published(redis: Any, devices: list[Device]) -> None:
     """Record every sensor and image published, so a restart (or Find my setup) knows what is still provided."""
     if redis is None:
         return
-    keys = {d.id: [x.key for x in d.sensors] + [IMAGE_MARK + i.key for i in d.images] for d in devices}
+    keys = {
+        d.id: [x.key for x in d.sensors] + [IMAGE_MARK + i.key for i in d.images] for d in devices
+    }
     # a device missing from this run (its source failed for now) keeps what it had: never offer working sensors for removal
     for dev, ks in (await published_keys(redis, marked=True) or {}).items():
         keys.setdefault(dev, ks)
@@ -751,7 +922,10 @@ async def published_keys(redis: Any, marked: bool = False) -> dict[str, list[str
         return None
     if not isinstance(data, dict):
         return None
-    return {str(d): [str(k) if marked else str(k).removeprefix(IMAGE_MARK) for k in ks] for d, ks in data.items()}
+    return {
+        str(d): [str(k) if marked else str(k).removeprefix(IMAGE_MARK) for k in ks]
+        for d, ks in data.items()
+    }
 
 
 async def record(ctx: dict[str, Any], ok: bool, sensors: int) -> None:
@@ -759,7 +933,12 @@ async def record(ctx: dict[str, Any], ok: bool, sensors: int) -> None:
     redis = ctx.get("redis")
     if redis is None:
         return
-    entry = {"at": datetime.now(UTC).isoformat(), "ok": ok, "sensors": sensors, "error": "" if ok else mqtt.last_error}
+    entry = {
+        "at": datetime.now(UTC).isoformat(),
+        "ok": ok,
+        "sensors": sensors,
+        "error": "" if ok else mqtt.last_error,
+    }
     try:
         await redis.set(HA_LAST_KEY, json.dumps(entry), ex=86400)
     except Exception:  # never stop publishing over a status note

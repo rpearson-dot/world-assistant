@@ -29,10 +29,35 @@ import urllib.request
 from collections.abc import Callable
 from typing import Any
 
-PAGES = ("/settings", "/bus", "/trains", "/fuel", "/events", "/pollen", "/environment", "/places", "/energy", "/ha", "/graph", "/map", "/shopping",
-         "/here", "/vehicles", "/wishlist", "/outdoors", "/bikes", "/home", "/aircon")
+PAGES = (
+    "/settings",
+    "/bus",
+    "/trains",
+    "/fuel",
+    "/events",
+    "/pollen",
+    "/environment",
+    "/places",
+    "/energy",
+    "/ha",
+    "/graph",
+    "/map",
+    "/shopping",
+    "/here",
+    "/vehicles",
+    "/wishlist",
+    "/outdoors",
+    "/bikes",
+    "/home",
+    "/aircon",
+)
 SEED = "smoke-test-place"
-SKIP_SWEEP = {"/mcp", "/healthz", "/readyz", "/v1/backups/{name}"}  # checked on their own, or a download
+SKIP_SWEEP = {
+    "/mcp",
+    "/healthz",
+    "/readyz",
+    "/v1/backups/{name}",
+}  # checked on their own, or a download
 # Read live from someone else's service on every call (no stored data): a slow or down source there must not fail a
 # deploy here. `python -m app.modules.environment.environment` checks them.
 SKIP_PREFIXES = ("/v1/environment/",)
@@ -145,10 +170,15 @@ def run(base: str, token: str, *, seed: bool = False, out: Callable[[str], None]
     r.check(s == 401, "no token is refused from outside", f"HTTP {s}")
     s, _, _ = fetch(base, "/v1/status", "not-the-token", extra=OUTSIDE)
     r.check(s == 401, "wrong token is refused from outside", f"HTTP {s}")
-    s, _, _ = fetch(base, "/v1/places/x", None, "DELETE", extra={"Origin": "http://elsewhere.example"})
+    s, _, _ = fetch(
+        base, "/v1/places/x", None, "DELETE", extra={"Origin": "http://elsewhere.example"}
+    )
     r.check(s == 401, "another site's page cannot change anything", f"HTTP {s}")
     host = urllib.parse.urlsplit(base).hostname or ""
-    if host in ("127.0.0.1", "localhost", "::1") and os.environ.get("WA_LOCAL_NO_TOKEN", "true").lower() != "false":
+    if (
+        host in ("127.0.0.1", "localhost", "::1")
+        and os.environ.get("WA_LOCAL_NO_TOKEN", "true").lower() != "false"
+    ):
         s, _, _ = fetch(base, "/v1/status")
         r.check(s == 200, "the local network needs no token", f"HTTP {s}")
     s, _, b = fetch(base, "/v1/status", token)
@@ -162,7 +192,9 @@ def run(base: str, token: str, *, seed: bool = False, out: Callable[[str], None]
                     break
                 time.sleep(3)
                 hb = json.loads(fetch(base, "/v1/status", token)[2]).get("worker_heartbeat")
-            r.check(bool(hb) and not str(hb).startswith("error"), "worker heartbeat present", str(hb))
+            r.check(
+                bool(hb) and not str(hb).startswith("error"), "worker heartbeat present", str(hb)
+            )
         except ValueError:
             r.check(False, "/v1/status returns JSON")
 
@@ -198,7 +230,9 @@ def run(base: str, token: str, *, seed: bool = False, out: Callable[[str], None]
         why = "" if ok else (b[:100] if s else b)
         if ok and s == 200 and "json" in ct:
             try:
-                if "ndjson" in ct:  # a stream (Here's parts as they arrive): one JSON value to a line
+                if (
+                    "ndjson" in ct
+                ):  # a stream (Here's parts as they arrive): one JSON value to a line
                     for line in b.splitlines():
                         if line.strip():
                             json.loads(line)
@@ -207,13 +241,20 @@ def run(base: str, token: str, *, seed: bool = False, out: Callable[[str], None]
             except ValueError:
                 ok, why = False, "claims JSON but is not"
         r.check(ok, f"GET {url}", f"HTTP {s} {why}".strip() if not ok else f"HTTP {s}")
-    r.check(swept >= 10, f"swept {swept} GET routes", "the route list looks too short" if swept < 10 else "")
+    r.check(
+        swept >= 10,
+        f"swept {swept} GET routes",
+        "the route list looks too short" if swept < 10 else "",
+    )
 
     # with a place: the queries that depend on one must answer properly
     if place:
         s, _, b = fetch(base, "/v1/places", token)
         r.check(s == 200 and place in b, "the test place is listed")
-        for path in (f"/v1/fuel/near?place={place}", "/v1/fuel/near"):  # the second one uses the default
+        for path in (
+            f"/v1/fuel/near?place={place}",
+            "/v1/fuel/near",
+        ):  # the second one uses the default
             s, _, _ = fetch(base, path, token)
             r.check(s == 200, f"GET {path}", f"HTTP {s}")
         for path in (f"/v1/pollen/history?place={place}", "/v1/pollen/history"):
@@ -226,13 +267,20 @@ def run(base: str, token: str, *, seed: bool = False, out: Callable[[str], None]
                 continue
             r.check(s == 200 or _deliberate(s, b), f"GET {path}", f"HTTP {s}")
         s, _, b = fetch(base, "/v1/ask", token)
-        r.check(s == 200 and "pollen" in b and "fuel_cheapest" in b, "assistant lists its tools", f"HTTP {s}")
+        r.check(
+            s == 200 and "pollen" in b and "fuel_cheapest" in b,
+            "assistant lists its tools",
+            f"HTTP {s}",
+        )
         s, _, _ = fetch(base, f"/v1/places/{place}", token, "DELETE")
         r.check(s in (200, 204), "delete the test place", f"HTTP {s}")
 
-    r.out(f"\n{r.total - r.failed} of {r.total} checks passed" + ("" if not r.failed else f", {r.failed} FAILED")
-          + (f"; {r.off} page{'s' if r.off != 1 else ''} switched off, not checked" if r.off else "")
-          + (f"; {r.slow} too slow to answer, not counted" if r.slow else ""))
+    r.out(
+        f"\n{r.total - r.failed} of {r.total} checks passed"
+        + ("" if not r.failed else f", {r.failed} FAILED")
+        + (f"; {r.off} page{'s' if r.off != 1 else ''} switched off, not checked" if r.off else "")
+        + (f"; {r.slow} too slow to answer, not counted" if r.slow else "")
+    )
     return 1 if r.failed else 0
 
 

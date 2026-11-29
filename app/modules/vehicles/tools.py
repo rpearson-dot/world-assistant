@@ -32,7 +32,11 @@ async def trip_cost_tool(request: Request, args: dict[str, Any]) -> dict[str, An
         if not r["return_on_a_full_charge"] and r["one_way_on_a_full_charge"]:
             t += " The return needs a charge on the way."
         if "cost_gbp_at_home_rate" in r:
-            where = "the cheapest rate on your tariff" if r.get("home_rate_from", "yours") != "yours" else "your home rate"
+            where = (
+                "the cheapest rate on your tariff"
+                if r.get("home_rate_from", "yours") != "yours"
+                else "your home rate"
+            )
             t += f" About {r['cost_gbp_at_home_rate']:.2f} pounds at {where}."
     else:
         t = f"{r['trip']} is {miles:.0f} miles, about {r['litres']:.0f} litres in the {r['vehicle']}."
@@ -47,9 +51,18 @@ async def trip_cost_tool(request: Request, args: dict[str, Any]) -> dict[str, An
 
 
 TOOLS: list[Tool] = [
-    Tool("trip_cost", "Fuel or energy needed, and cost, for a saved routed trip in a saved vehicle.",
-         {"type": "object", "properties": _props(trip=("string", "trip id"), vehicle=("string", "vehicle id")),
-          "required": ["trip", "vehicle"]}, trip_cost_tool,
-         title="Trip cost", summary="Fuel or energy needed, and the cost, for a saved trip in a saved vehicle.",
-         phrases=("what will {trip} cost in {vehicle}", "cost of my trip"), kind="query"),
+    Tool(
+        "trip_cost",
+        "Fuel or energy needed, and cost, for a saved routed trip in a saved vehicle.",
+        {
+            "type": "object",
+            "properties": _props(trip=("string", "trip id"), vehicle=("string", "vehicle id")),
+            "required": ["trip", "vehicle"],
+        },
+        trip_cost_tool,
+        title="Trip cost",
+        summary="Fuel or energy needed, and the cost, for a saved trip in a saved vehicle.",
+        phrases=("what will {trip} cost in {vehicle}", "cost of my trip"),
+        kind="query",
+    ),
 ]

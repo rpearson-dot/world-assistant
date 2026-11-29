@@ -42,7 +42,9 @@ async def context_key(client: httpx.AsyncClient, email: str, password: str) -> s
         raise MelcloudError(f"MELCloud login failed (HTTP {r.status_code})")
     data = r.json()
     if data.get("ErrorId"):
-        raise MelcloudError("MELCloud rejected the login — check the email and password on the Keys page")
+        raise MelcloudError(
+            "MELCloud rejected the login — check the email and password on the Keys page"
+        )
     key = (data.get("LoginData") or {}).get("ContextKey")
     if not key:
         raise MelcloudError("MELCloud did not return a context key")
@@ -83,18 +85,52 @@ def _num(v: Any) -> float | None:
         return None
 
 
-ZONE_MODES = {0: "Room thermostat", 1: "Fixed flow temperature", 2: "Weather curve", 3: "Cooling, room thermostat",
-              4: "Cooling, flow temperature"}
-STATUS = {0: "Idle", 1: "Heating hot water", 2: "Heating the house", 3: "Cooling", 4: "Defrosting", 5: "Standby",
-          6: "Legionella cycle"}
+ZONE_MODES = {
+    0: "Room thermostat",
+    1: "Fixed flow temperature",
+    2: "Weather curve",
+    3: "Cooling, room thermostat",
+    4: "Cooling, flow temperature",
+}
+STATUS = {
+    0: "Idle",
+    1: "Heating hot water",
+    2: "Heating the house",
+    3: "Cooling",
+    4: "Defrosting",
+    5: "Standby",
+    6: "Legionella cycle",
+}
 # Other fields MELCloud may report on an ATW unit. Kept when present; a unit that lacks one simply omits it.
-EXTRA = ("HeatPumpFrequency", "DefrostMode", "EcoHotWater", "MaxTankTemperature", "HolidayMode", "ProhibitHotWater",
-         "FlowTemperatureBoiler", "ReturnTemperatureBoiler", "MixingTankWaterTemperature", "ErrorCode", "ErrorMessage",
-         "HasError", "LastCommunication", "NextCommunication")
+EXTRA = (
+    "HeatPumpFrequency",
+    "DefrostMode",
+    "EcoHotWater",
+    "MaxTankTemperature",
+    "HolidayMode",
+    "ProhibitHotWater",
+    "FlowTemperatureBoiler",
+    "ReturnTemperatureBoiler",
+    "MixingTankWaterTemperature",
+    "ErrorCode",
+    "ErrorMessage",
+    "HasError",
+    "LastCommunication",
+    "NextCommunication",
+)
 # Fields whose writes are known (the flags pymelcloud and Home Assistant use). Everything else stays read-only until a
 # real unit's payload confirms how to write it.
-WRITABLE = ("Power", "ForcedHotWaterMode", "SetTankWaterTemperature", "SetTemperatureZone1", "SetTemperatureZone2",
-            "SetHeatFlowTemperatureZone1", "SetHeatFlowTemperatureZone2", "OperationModeZone1", "OperationModeZone2")
+WRITABLE = (
+    "Power",
+    "ForcedHotWaterMode",
+    "SetTankWaterTemperature",
+    "SetTemperatureZone1",
+    "SetTemperatureZone2",
+    "SetHeatFlowTemperatureZone1",
+    "SetHeatFlowTemperatureZone2",
+    "OperationModeZone1",
+    "OperationModeZone2",
+)
 SECRET = ("serial", "mac", "ssid", "ip", "token", "password", "email", "key", "latitude", "longitude", "address",
           "postcode", "wifi")  # fmt: skip
 
@@ -107,7 +143,9 @@ def zone_numbers(dev: dict[str, Any], chosen: Any = "auto") -> list[int]:
     return [1, 2] if d.get("HasZone2") and d.get("HasThermostatZone2", True) else [1]
 
 
-def zones_of(dev: dict[str, Any], numbers: list[int], names: dict[str, str] | None = None) -> list[dict[str, Any]]:
+def zones_of(
+    dev: dict[str, Any], numbers: list[int], names: dict[str, str] | None = None
+) -> list[dict[str, Any]]:
     """Each zone's room temperature, set point, mode, flow set points and whether it is calling for heat. Pure."""
     d = dev.get("Device") or {}
     out = []
@@ -137,7 +175,9 @@ def redact(value: Any, key: str = "") -> Any:
     return value
 
 
-def heatpump(dev: dict[str, Any], chosen: Any = "auto", names: dict[str, str] | None = None) -> dict[str, Any]:
+def heatpump(
+    dev: dict[str, Any], chosen: Any = "auto", names: dict[str, str] | None = None
+) -> dict[str, Any]:
     """The tracked fields from one ATW device. Pure."""
     d = dev.get("Device") or {}
     code = d.get("OperationMode")
@@ -166,11 +206,20 @@ def heatpump(dev: dict[str, Any], chosen: Any = "auto", names: dict[str, str] | 
     }
 
 
-async def read(client: httpx.AsyncClient, email: str, password: str, chosen: Any = "auto",
-               names: dict[str, str] | None = None) -> list[dict[str, Any]]:
+async def read(
+    client: httpx.AsyncClient,
+    email: str,
+    password: str,
+    chosen: Any = "auto",
+    names: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
     """Every Ecodan (ATW) the account has, as tracked-field dicts; each also carries "raw", the unit's own record."""
     key = await context_key(client, email, password)
-    units = [dev for dev in await devices(client, key) if (dev.get("Device") or {}).get("DeviceType") == ATW]
+    units = [
+        dev
+        for dev in await devices(client, key)
+        if (dev.get("Device") or {}).get("DeviceType") == ATW
+    ]
     return [{**heatpump(dev, chosen, names), "raw": dev} for dev in units]
 
 
@@ -197,14 +246,25 @@ def write_body(state: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]
     return body
 
 
-async def write(client: httpx.AsyncClient, email: str, password: str, device_id: Any, building_id: Any,
-                changes: dict[str, Any]) -> dict[str, Any]:
+async def write(
+    client: httpx.AsyncClient,
+    email: str,
+    password: str,
+    device_id: Any,
+    building_id: Any,
+    changes: dict[str, Any],
+) -> dict[str, Any]:
     """Change fields on one Ecodan: read its state (Device/Get), apply the changes with their flags, post to SetAtw.
     Two MELCloud calls, so the caller sends at most one write per cycle. Written from the interface pymelcloud uses;
     not yet seen against a live unit, so the caller shadows first and re-reads after."""
     key = await context_key(client, email, password)
     h = {"X-MitsContextKey": key}
-    got = await client.get(f"{BASE}/Device/Get", params={"id": device_id, "buildingID": building_id}, headers=h, timeout=25)
+    got = await client.get(
+        f"{BASE}/Device/Get",
+        params={"id": device_id, "buildingID": building_id},
+        headers=h,
+        timeout=25,
+    )
     if got.status_code == 401:
         _key["value"] = ""
         raise MelcloudError("MELCloud session expired")
@@ -214,4 +274,7 @@ async def write(client: httpx.AsyncClient, email: str, password: str, device_id:
     r = await client.post(f"{BASE}/Device/SetAtw", json=body, headers=h, timeout=25)
     if r.status_code >= 400:
         raise MelcloudError(f"MELCloud write failed (HTTP {r.status_code})")
-    return {k: r.json().get(k) for k in ("ForcedHotWaterMode", "SetTankWaterTemperature", "HasPendingCommand", "Power")}
+    return {
+        k: r.json().get(k)
+        for k in ("ForcedHotWaterMode", "SetTankWaterTemperature", "HasPendingCommand", "Power")
+    }

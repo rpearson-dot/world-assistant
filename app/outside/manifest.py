@@ -25,9 +25,27 @@ LICENCES = frozenset({"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"
                       "GPL-3.0-only", "GPL-3.0-or-later", "LGPL-2.1-only", "LGPL-2.1-or-later", "LGPL-3.0-only",
                       "LGPL-3.0-or-later", "AGPL-3.0-only", "AGPL-3.0-or-later", "Unlicense", "0BSD", "EUPL-1.2"})  # fmt: skip
 # The most a module may ask for; World Assistant refuses a manifest over these
-CEILING = {"storage_mb": 2000, "memory_mb": 1024, "settings_fields": 20, "pages": 3, "requests_per_minute": 600}
-FLOOR = {"storage_mb": 0, "memory_mb": 64, "settings_fields": 0, "pages": 0, "requests_per_minute": 1}
-DEFAULT_LIMITS = {"storage_mb": 50, "memory_mb": 256, "settings_fields": 10, "pages": 1, "requests_per_minute": 60}
+CEILING = {
+    "storage_mb": 2000,
+    "memory_mb": 1024,
+    "settings_fields": 20,
+    "pages": 3,
+    "requests_per_minute": 600,
+}
+FLOOR = {
+    "storage_mb": 0,
+    "memory_mb": 64,
+    "settings_fields": 0,
+    "pages": 0,
+    "requests_per_minute": 1,
+}
+DEFAULT_LIMITS = {
+    "storage_mb": 50,
+    "memory_mb": 256,
+    "settings_fields": 10,
+    "pages": 1,
+    "requests_per_minute": 60,
+}
 FIELD_TYPES = ("text", "number", "boolean", "choice")
 # Personal data a module may ask for, each agreed (or not) on its own at install
 DATA = {
@@ -62,14 +80,20 @@ class Manifest:
     role: str
     image: str
     min_wa: str = "0.0.0"
-    category: str = "data"  # one of World Assistant's curated headings (app/modules/model.py CATEGORIES)
+    category: str = (
+        "data"  # one of World Assistant's curated headings (app/modules/model.py CATEGORIES)
+    )
     reads: tuple[str, ...] = ()
     gives: tuple[str, ...] = ()
     controls: tuple[str, ...] = ()
     keys: dict[str, dict[str, Any]] = field(default_factory=dict)  # name: {label, required}
     hosts: tuple[str, ...] = ()  # outside hosts it may reach
-    home_devices: tuple[str, ...] = ()  # devices on the home network it asks you for (by what they are)
-    data: dict[str, str] = field(default_factory=dict)  # home_location: precision; places/live_location/...: "yes"
+    home_devices: tuple[
+        str, ...
+    ] = ()  # devices on the home network it asks you for (by what they are)
+    data: dict[str, str] = field(
+        default_factory=dict
+    )  # home_location: precision; places/live_location/...: "yes"
     home_assistant_read: tuple[str, ...] = ()
     home_assistant_write: tuple[str, ...] = ()
     notifications: bool = False
@@ -81,7 +105,9 @@ class Manifest:
         return asdict(self)
 
 
-def _list(v: Any, name: str, pattern: re.Pattern[str] | None = None, most: int = 20) -> tuple[str, ...]:
+def _list(
+    v: Any, name: str, pattern: re.Pattern[str] | None = None, most: int = 20
+) -> tuple[str, ...]:
     if v is None:
         return ()
     if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
@@ -126,15 +152,21 @@ def parse(text: str, wa_version: str, sdk_version: int) -> Manifest:
     if not isinstance(sdk, int) or sdk < 3:
         raise ManifestError("sdk: 3 or later (outside modules came with SDK 3)")
     if sdk > sdk_version:
-        raise ManifestError(f"it needs module SDK {sdk}; this World Assistant offers {sdk_version}: update World Assistant")
+        raise ManifestError(
+            f"it needs module SDK {sdk}; this World Assistant offers {sdk_version}: update World Assistant"
+        )
     min_wa = str(get("min_wa") or "0.0.0")
     if not VERSION.fullmatch(min_wa):
         raise ManifestError("min_wa: like 0.55.0")
     if _ver(min_wa) > _ver(wa_version):
-        raise ManifestError(f"it needs World Assistant {min_wa} or later; this is {wa_version}: update World Assistant")
+        raise ManifestError(
+            f"it needs World Assistant {min_wa} or later; this is {wa_version}: update World Assistant"
+        )
     licence = str(get("licence") or "")
     if licence not in LICENCES:
-        raise ManifestError(f"licence: an open-source licence's SPDX id (such as MIT or Apache-2.0), not {licence!r}")
+        raise ManifestError(
+            f"licence: an open-source licence's SPDX id (such as MIT or Apache-2.0), not {licence!r}"
+        )
     repo = str(get("repository") or "")
     if not re.fullmatch(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise ManifestError("repository: https://github.com/owner/name")
@@ -142,14 +174,19 @@ def parse(text: str, wa_version: str, sdk_version: int) -> Manifest:
 
     category = str(get("category") or "")
     if category not in CATEGORIES:
-        raise ManifestError("category: where it is listed, one of " + ", ".join(f"{k} ({v})" for k, v in CATEGORIES.items()))
+        raise ManifestError(
+            "category: where it is listed, one of "
+            + ", ".join(f"{k} ({v})" for k, v in CATEGORIES.items())
+        )
     role = str(get("role") or "")
     if role not in ROLES:
         raise ManifestError("role: source, processor or output")
     img = get("image") or {}
     image = str(img.get("name") if isinstance(img, dict) else img or "")
     if not IMAGE.fullmatch(image):
-        raise ManifestError("image.name: the module's image on GitHub's registry, ghcr.io/owner/name (no tag: the release says which)")
+        raise ManifestError(
+            "image.name: the module's image on GitHub's registry, ghcr.io/owner/name (no tag: the release says which)"
+        )
     owner = repo.split("/")[3].lower()
     if image.split("/")[1] != owner:
         raise ManifestError("image.name must be under the repository's own owner on ghcr.io")
@@ -158,7 +195,10 @@ def parse(text: str, wa_version: str, sdk_version: int) -> Manifest:
         if not KEY.fullmatch(k):
             raise ManifestError(f"keys: {k!r} is lower-case letters, digits and _")
         v = v if isinstance(v, dict) else {}
-        keys[k] = {"label": str(v.get("label") or k)[:60], "required": bool(v.get("required", False))}
+        keys[k] = {
+            "label": str(v.get("label") or k)[:60],
+            "required": bool(v.get("required", False)),
+        }
     if len(keys) > 10:
         raise ManifestError("keys: at most 10")
     net = get("network") or {}
@@ -170,7 +210,9 @@ def parse(text: str, wa_version: str, sdk_version: int) -> Manifest:
         if k in ("home_assistant_read", "home_assistant_write", "notifications"):
             continue
         if k not in DATA:
-            raise ManifestError(f"data: {k!r} is not something World Assistant shares (it shares {', '.join(DATA)})")
+            raise ManifestError(
+                f"data: {k!r} is not something World Assistant shares (it shares {', '.join(DATA)})"
+            )
         if k == "home_location":
             if v not in PRECISION:
                 raise ManifestError("data.home_location: none, postcode district or exact")
@@ -184,7 +226,9 @@ def parse(text: str, wa_version: str, sdk_version: int) -> Manifest:
     ha_write = _list(data_raw.get("home_assistant_write"), "data.home_assistant_write", ENTITY)
     for e in ha_write:
         if not e.split(".", 1)[1].startswith(f"wa_x_{mid}_"):
-            raise ManifestError(f"data.home_assistant_write: {e} must be named wa_x_{mid}_… (a module writes only its own entities)")
+            raise ManifestError(
+                f"data.home_assistant_write: {e} must be named wa_x_{mid}_… (a module writes only its own entities)"
+            )
     limits = {**DEFAULT_LIMITS}
     for k, v in (get("limits") or {}).items():
         if k not in CEILING:
@@ -202,14 +246,20 @@ def parse(text: str, wa_version: str, sdk_version: int) -> Manifest:
         choices = _list(s.get("choices"), f"settings.{s['key']}.choices", most=20)
         if t == "choice" and not choices:
             raise ManifestError(f"settings.{s['key']}: a choice needs choices")
-        fields.append(Field(s["key"], str(s.get("label") or s["key"])[:60], t, choices, s.get("default")))
+        fields.append(
+            Field(s["key"], str(s.get("label") or s["key"])[:60], t, choices, s.get("default"))
+        )
     if len(fields) > limits["settings_fields"]:
-        raise ManifestError(f"settings: {len(fields)} fields, more than its limit of {limits['settings_fields']}")
+        raise ManifestError(
+            f"settings: {len(fields)} fields, more than its limit of {limits['settings_fields']}"
+        )
     purposes = {str(k): str(v)[:200] for k, v in (get("purposes") or {}).items()}
     if data and hosts:
         missing = [h for h in hosts if h not in purposes]
         if missing:
-            raise ManifestError(f"purposes: it asks for personal data and reaches {', '.join(missing)}: say why for each host")
+            raise ManifestError(
+                f"purposes: it asks for personal data and reaches {', '.join(missing)}: say why for each host"
+            )
     controls = _list(get("controls"), "controls")
     return Manifest(id=mid, name=name, version=version, sdk=sdk, licence=licence, repository=repo, role=role, image=image,
                     min_wa=min_wa, category=category, reads=_list(get("reads"), "reads"), gives=_list(get("gives"), "gives"), controls=controls,
@@ -256,7 +306,17 @@ def more_access(old: Manifest, new: Manifest) -> list[str]:
 def from_json(d: dict[str, Any]) -> Manifest:
     """A manifest kept in the database back into its type (already checked when it was parsed)."""
     d = dict(d)
-    d["settings"] = tuple(Field(**{**f, "choices": tuple(f.get("choices") or ())}) for f in d.get("settings") or ())
-    for k in ("reads", "gives", "controls", "hosts", "home_devices", "home_assistant_read", "home_assistant_write"):
+    d["settings"] = tuple(
+        Field(**{**f, "choices": tuple(f.get("choices") or ())}) for f in d.get("settings") or ()
+    )
+    for k in (
+        "reads",
+        "gives",
+        "controls",
+        "hosts",
+        "home_devices",
+        "home_assistant_read",
+        "home_assistant_write",
+    ):
         d[k] = tuple(d.get(k) or ())
     return Manifest(**d)

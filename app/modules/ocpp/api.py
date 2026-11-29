@@ -78,28 +78,44 @@ async def overview(request: Request) -> dict[str, Any]:
         if backend == "ocpp2mqtt":
             connected = bool(r["connected"])
         else:
-            connected = bool(r["connected"]) and bool(await request.app.state.redis.get(server.holder_key(r["id"])))
+            connected = bool(r["connected"]) and bool(
+                await request.app.state.redis.get(server.holder_key(r["id"]))
+            )
         sess = sessions.get(r["id"])
         live = sess is not None and sess.get("stopped_at") is None
-        done_wh = (sess.get("last_meter_wh") if sess else None)
+        done_wh = sess.get("last_meter_wh") if sess else None
         if done_wh is None and r["meter"]:
             done_wh = (r["meter"] or {}).get("energy_wh")
-        kwh = ((done_wh - sess["meter_start_wh"]) / 1000) if live and done_wh is not None and sess.get("meter_start_wh") is not None else None
-        state = car_state({**{k: r[k] for k in ("status", "error_code", "meter")}, "connected": connected},
-                          str(st.get("mode") or "auto"), kwh, car_says)
+        kwh = (
+            ((done_wh - sess["meter_start_wh"]) / 1000)
+            if live and done_wh is not None and sess.get("meter_start_wh") is not None
+            else None
+        )
+        state = car_state(
+            {**{k: r[k] for k in ("status", "error_code", "meter")}, "connected": connected},
+            str(st.get("mode") or "auto"),
+            kwh,
+            car_says,
+        )
         out.append({**{k: r[k] for k in ("id", "status", "error_code", "connected", "heartbeat_s")}, "state": state,
                     "connected": connected, "first_seen": r["first_seen"], "last_seen": r["last_seen"],
                     "connected_at": r["connected_at"], "booted_at": r["booted_at"], "boot": r["boot"], "meter": r["meter"],
                     "status_info": r["status_info"], "config": r["config"], "week": week.get(r["id"], {"boots": 0, "drops": 0, "faults": 0}),
                     "session": sessions.get(r["id"])})  # fmt: skip
-    return {"settings": st, "chargers": out, "address": address(request.headers.get("host"), st.get("server_address") or "")}
+    return {
+        "settings": st,
+        "chargers": out,
+        "address": address(request.headers.get("host"), st.get("server_address") or ""),
+    }
 
 
 class SettingsIn(BaseModel):
     chargers: list[str] = Field(default_factory=list, max_length=10)
     meter_every_s: int = Field(60, ge=15, le=900)
     publish_ha: bool = True
-    server_address: str = Field("", max_length=45, description="this server's address on the home network, e.g. 10.0.2.49")
+    server_address: str = Field(
+        "", max_length=45, description="this server's address on the home network, e.g. 10.0.2.49"
+    )
 
 
 @router.put("/settings")
@@ -111,11 +127,18 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
         raise HTTPException(422, "a charger id is letters, digits, - and _ (up to 48)")
     server = body.server_address.strip()
     if server and address(server, "") != f"ws://{server}:8010/ocpp/":
-        raise HTTPException(422, "the server's address is its IP address on your home network, such as 10.0.2.49")
+        raise HTTPException(
+            422, "the server's address is its IP address on your home network, such as 10.0.2.49"
+        )
     async with request.app.state.engine.connect() as conn:
         old = await store.settings(conn)
-    st = {**old, "chargers": ids, "meter_every_s": body.meter_every_s, "publish_ha": body.publish_ha,
-          "server_address": server}  # keeps mode and max_current_a, which have their own endpoints
+    st = {
+        **old,
+        "chargers": ids,
+        "meter_every_s": body.meter_every_s,
+        "publish_ha": body.publish_ha,
+        "server_address": server,
+    }  # keeps mode and max_current_a, which have their own endpoints
     async with request.app.state.engine.begin() as conn:
         await store.save_settings(conn, st)
     return st
@@ -123,7 +146,9 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
 
 class BackendIn(BaseModel):
     backend: str = Field(pattern="^(builtin|ocpp2mqtt)$")
-    mqtt_base: str | None = Field(None, max_length=120, description="the ocpp2mqtt MQTT base path, e.g. wa/ocpp")
+    mqtt_base: str | None = Field(
+        None, max_length=120, description="the ocpp2mqtt MQTT base path, e.g. wa/ocpp"
+    )
 
 
 @router.put("/backend")
@@ -160,7 +185,9 @@ async def put_mode(request: Request, body: ModeIn) -> dict[str, Any]:
             if backend == "ocpp2mqtt":
                 applied[cid] = await bridge.apply_mode(engine, cid, body.mode, "set here")
             else:
-                applied[cid] = await server.ask(request.app.state.redis, cid, "WA.Mode", {"mode": body.mode})
+                applied[cid] = await server.ask(
+                    request.app.state.redis, cid, "WA.Mode", {"mode": body.mode}
+                )
         except LookupError as exc:
             applied[cid] = {"ok": False, "error": str(exc)}
     return {"mode": body.mode, "backend": backend, "applied": applied}
@@ -181,8 +208,14 @@ async def _send(request: Request, cid: str, action: str, args: dict[str, Any]) -
     if backend == "ocpp2mqtt":
         # The charger's own reply comes back asynchronously (logged from cmd_result), so this reports the send.
         out = await bridge.command(engine, cid, action, payload)
-        return {"action": action, "sent": payload, "backend": backend,
-                "ok": out.get("ok"), "answer": out.get("answer"), "error": out.get("error")}
+        return {
+            "action": action,
+            "sent": payload,
+            "backend": backend,
+            "ok": out.get("ok"),
+            "answer": out.get("answer"),
+            "error": out.get("error"),
+        }
     try:
         out = await server.ask(request.app.state.redis, cid, action, payload)
     except LookupError as exc:
@@ -203,7 +236,9 @@ async def stop(request: Request, cid: str) -> dict[str, Any]:
 
 
 class CurrentIn(BaseModel):
-    amps: int | None = Field(None, ge=1, le=100, description="the maximum charging current in amps, or null to clear it")
+    amps: int | None = Field(
+        None, ge=1, le=100, description="the maximum charging current in amps, or null to clear it"
+    )
 
 
 @router.put("/{cid}/current")
@@ -214,7 +249,11 @@ async def put_current(request: Request, cid: str, body: CurrentIn) -> dict[str, 
     async with request.app.state.engine.begin() as conn:
         st = await store.settings(conn)
         await store.save_settings(conn, {**st, "max_current_a": body.amps})
-    action, args = ("ClearChargingProfile", {}) if body.amps is None else ("SetChargingProfile", {"amps": body.amps})
+    action, args = (
+        ("ClearChargingProfile", {})
+        if body.amps is None
+        else ("SetChargingProfile", {"amps": body.amps})
+    )
     try:
         out = await _send(request, cid, action, args)
     except HTTPException as exc:  # saved, but the charger is not connected to receive it now
@@ -237,7 +276,9 @@ async def command(request: Request, cid: str, body: CommandIn) -> dict[str, Any]
 
 
 @router.get("/{cid}/events")
-async def events(request: Request, cid: str, days: int = Query(7, ge=1, le=730), kind: str | None = None) -> dict[str, Any]:
+async def events(
+    request: Request, cid: str, days: int = Query(7, ge=1, le=730), kind: str | None = None
+) -> dict[str, Any]:
     q = "SELECT at, kind, text, detail FROM ocpp_event WHERE charger = :c AND at > now() - make_interval(days => :d)"
     args: dict[str, Any] = {"c": cid, "d": days}
     if kind:
@@ -245,11 +286,16 @@ async def events(request: Request, cid: str, days: int = Query(7, ge=1, le=730),
         args["k"] = kind
     async with request.app.state.engine.connect() as conn:
         rows = (await conn.execute(text(q + " ORDER BY at DESC LIMIT 1000"), args)).all()
-    return {"charger": cid, "events": [{"at": r[0], "kind": r[1], "text": r[2], "detail": r[3]} for r in rows]}
+    return {
+        "charger": cid,
+        "events": [{"at": r[0], "kind": r[1], "text": r[2], "detail": r[3]} for r in rows],
+    }
 
 
 @router.get("/{cid}/messages")
-async def messages(request: Request, cid: str, limit: int = Query(200, ge=1, le=2000), action: str | None = None) -> dict[str, Any]:
+async def messages(
+    request: Request, cid: str, limit: int = Query(200, ge=1, le=2000), action: str | None = None
+) -> dict[str, Any]:
     """The newest messages either way, exactly as they went."""
     q = "SELECT id, at, direction, kind, unique_id, action, raw FROM ocpp_message WHERE charger = :c"
     args: dict[str, Any] = {"c": cid, "n": limit}
@@ -263,7 +309,9 @@ async def messages(request: Request, cid: str, limit: int = Query(200, ge=1, le=
 
 
 @router.get("/{cid}/sessions")
-async def sessions(request: Request, cid: str, days: int = Query(60, ge=1, le=730)) -> dict[str, Any]:
+async def sessions(
+    request: Request, cid: str, days: int = Query(60, ge=1, le=730)
+) -> dict[str, Any]:
     async with request.app.state.engine.connect() as conn:
         rows = (await conn.execute(text(
             "SELECT transaction_id, connector, id_tag, started_at, stopped_at, meter_start_wh, coalesce(meter_stop_wh, last_meter_wh), "
@@ -289,9 +337,12 @@ async def ocpp_watch(ctx: dict[str, Any]) -> Any:
             "SELECT id, at, charger, kind, text FROM ocpp_event WHERE kind IN ('boot', 'fault') AND at > now() - interval '1 day' "
             "ORDER BY id"))).all()  # fmt: skip
     if not rows:
+
         async def nothing() -> dict[str, Any]:
-            return {"not_set_up": "No charger has connected yet: point its OCPP 1.6J central system at "
-                                  "ws://<this server>:8010/ocpp/<charge point ID> (see docs/ocpp.md)"}
+            return {
+                "not_set_up": "No charger has connected yet: point its OCPP 1.6J central system at "
+                "ws://<this server>:8010/ocpp/<charge point ID> (see docs/ocpp.md)"
+            }
 
         return await tracked(engine, "ocpp_watch", nothing)
 
@@ -323,6 +374,9 @@ async def ocpp_watch(ctx: dict[str, Any]) -> Any:
 async def ocpp_housekeep(ctx: dict[str, Any]) -> Any:
     async def work() -> dict[str, Any]:
         async with ctx["engine"].begin() as conn:
-            return {"messages_deleted": await store.housekeep(conn), "log_lines_deleted": await store.log_trim(conn)}
+            return {
+                "messages_deleted": await store.housekeep(conn),
+                "log_lines_deleted": await store.log_trim(conn),
+            }
 
     return await tracked(ctx["engine"], "ocpp_housekeep", work)

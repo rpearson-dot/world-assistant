@@ -47,7 +47,9 @@ def engine() -> Any:
 
         from app.config import get_settings
 
-        app.state.engine = create_async_engine(get_settings().database_url, pool_size=3, max_overflow=2)
+        app.state.engine = create_async_engine(
+            get_settings().database_url, pool_size=3, max_overflow=2
+        )
     return app.state.engine
 
 
@@ -134,9 +136,19 @@ async def api_home(m: Me) -> dict[str, Any]:
                 mid_pt = (await conn.execute(text("SELECT avg(lat), avg(lon) FROM postcode WHERE pc LIKE :d"),
                                              {"d": district + "%"})).first()  # fmt: skip
             if not district or not mid_pt or mid_pt[0] is None:
-                out = {"precision": "postcode district", "district": district, "lat": round(h[0], 2), "lon": round(h[1], 2)}
+                out = {
+                    "precision": "postcode district",
+                    "district": district,
+                    "lat": round(h[0], 2),
+                    "lon": round(h[1], 2),
+                }
             else:
-                out = {"precision": "postcode district", "district": district, "lat": round(mid_pt[0], 3), "lon": round(mid_pt[1], 3)}
+                out = {
+                    "precision": "postcode district",
+                    "district": district,
+                    "lat": round(mid_pt[0], 3),
+                    "lon": round(mid_pt[1], 3),
+                }
     await shared(m["id"], f"your home's location ({out['precision']})")
     return out
 
@@ -146,7 +158,11 @@ async def api_places(m: Me) -> dict[str, Any]:
     if not agreed(m, "places"):
         raise HTTPException(403, "you did not agree to share your places")
     async with engine().connect() as conn:
-        rows = (await conn.execute(text("SELECT id, name, kind, lat, lon FROM place ORDER BY name"))).mappings().all()
+        rows = (
+            (await conn.execute(text("SELECT id, name, kind, lat, lon FROM place ORDER BY name")))
+            .mappings()
+            .all()
+        )
     await shared(m["id"], f"your saved places ({len(rows)})")
     return {"places": [dict(r) for r in rows]}
 
@@ -156,7 +172,15 @@ async def api_vehicles(m: Me) -> dict[str, Any]:
     if not agreed(m, "vehicles"):
         raise HTTPException(403, "you did not agree to share your vehicles")
     async with engine().connect() as conn:
-        rows = (await conn.execute(text("SELECT id, name, kind, registration FROM vehicle ORDER BY name"))).mappings().all()
+        rows = (
+            (
+                await conn.execute(
+                    text("SELECT id, name, kind, registration FROM vehicle ORDER BY name")
+                )
+            )
+            .mappings()
+            .all()
+        )
     await shared(m["id"], f"your vehicles ({len(rows)})")
     return {"vehicles": [dict(r) for r in rows]}
 
@@ -197,7 +221,11 @@ async def api_ha_entity(body: EntityIn, m: Me) -> dict[str, Any]:
     from app.mqtt_config import load
 
     mid = m["id"]
-    uid = body.object_id if body.object_id.startswith(f"wa_x_{mid}_") else f"wa_x_{mid}_{body.object_id}"
+    uid = (
+        body.object_id
+        if body.object_id.startswith(f"wa_x_{mid}_")
+        else f"wa_x_{mid}_{body.object_id}"
+    )
     entity = f"{body.component}.{uid}"
     allowed = (m.get("consent") or {}).get("home_assistant_write") or []
     if not any(fnmatch.fnmatchcase(entity, p) for p in allowed):
@@ -206,7 +234,10 @@ async def api_ha_entity(body: EntityIn, m: Me) -> dict[str, Any]:
     conf, _ = await load(engine())
     if not conf.active:
         raise HTTPException(409, "no MQTT broker is set for Home Assistant")
-    state_t, attr_t = f"{s.mqtt_topic_prefix}/x/{mid}/{uid}/state", f"{s.mqtt_topic_prefix}/x/{mid}/{uid}/attributes"
+    state_t, attr_t = (
+        f"{s.mqtt_topic_prefix}/x/{mid}/{uid}/state",
+        f"{s.mqtt_topic_prefix}/x/{mid}/{uid}/attributes",
+    )
     cfg_t = f"{s.mqtt_discovery_prefix}/{body.component}/{uid}/config"
     cfg = {"name": body.name, "unique_id": uid, "default_entity_id": entity, "state_topic": state_t, "json_attributes_topic": attr_t,
            "device": {"identifiers": [f"wa_x_{mid}"], "name": f"{m['manifest'].get('name')} (outside module)", "manufacturer": "World Assistant outside module"},
@@ -215,7 +246,12 @@ async def api_ha_entity(body: EntityIn, m: Me) -> dict[str, Any]:
             (attr_t, json.dumps(body.attributes)[:8000], True)]  # fmt: skip
     async with engine().begin() as conn:
         for t, _, _ in msgs:
-            await conn.execute(text("INSERT INTO xmod_published (module, topic) VALUES (:m, :t) ON CONFLICT DO NOTHING"), {"m": mid, "t": t})
+            await conn.execute(
+                text(
+                    "INSERT INTO xmod_published (module, topic) VALUES (:m, :t) ON CONFLICT DO NOTHING"
+                ),
+                {"m": mid, "t": t},
+            )
     ok = await publish(msgs, conf)
     return {"entity": entity, "published": ok}
 
@@ -233,8 +269,19 @@ async def api_notify(body: NoteIn, m: Me) -> dict[str, Any]:
 
     if not (m.get("consent") or {}).get("notifications"):
         raise HTTPException(403, "it did not declare notifications")
-    key = body.key or hashlib.sha1(f"{body.title}|{body.body}".encode(), usedforsecurity=False).hexdigest()[:12]
-    res = await notify.send(engine(), "modules", f"x:{m['id']}:{key}", f"{m['manifest'].get('name')}: {body.title}", body.body)
+    key = (
+        body.key
+        or hashlib.sha1(f"{body.title}|{body.body}".encode(), usedforsecurity=False).hexdigest()[
+            :12
+        ]
+    )
+    res = await notify.send(
+        engine(),
+        "modules",
+        f"x:{m['id']}:{key}",
+        f"{m['manifest'].get('name')}: {body.title}",
+        body.body,
+    )
     return {"sent": res}
 
 
@@ -256,7 +303,11 @@ async def pages(mid: str, path: str, request: Request) -> Response:
     if not hmac.compare_digest(request.headers.get("x-wa-gate", ""), gate_key()):
         raise HTTPException(403, "only World Assistant fetches modules' pages")
     async with engine().connect() as conn:
-        ok = (await conn.execute(text("SELECT 1 FROM xmod WHERE id = :i AND state = 'running'"), {"i": mid})).first()
+        ok = (
+            await conn.execute(
+                text("SELECT 1 FROM xmod WHERE id = :i AND state = 'running'"), {"i": mid}
+            )
+        ).first()
     if not ok:
         raise HTTPException(404, "no such running module")
     host = "wa-x-" + mid.replace("_", "-")
@@ -316,7 +367,9 @@ async def _pipe(a: asyncio.StreamReader, b: asyncio.StreamWriter) -> None:
 
 async def _proxy(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
     async def refuse(code: int, why: str) -> None:
-        writer.write(f"HTTP/1.1 {code} Refused\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n{why}\n".encode())
+        writer.write(
+            f"HTTP/1.1 {code} Refused\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n{why}\n".encode()
+        )
         await writer.drain()
         writer.close()
 
@@ -327,9 +380,15 @@ async def _proxy(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> 
         return
     lines = head.decode("latin-1").split("\r\n")
     method, target, version = (lines[0].split(" ") + ["", "", ""])[:3]
-    headers = {k.strip().lower(): v.strip() for k, _, v in (h.partition(":") for h in lines[1:] if h)}
+    headers = {
+        k.strip().lower(): v.strip() for k, _, v in (h.partition(":") for h in lines[1:] if h)
+    }
     try:
-        user, _, token = base64.b64decode(headers.get("proxy-authorization", "").removeprefix("Basic ").strip()).decode().partition(":")
+        user, _, token = (
+            base64.b64decode(headers.get("proxy-authorization", "").removeprefix("Basic ").strip())
+            .decode()
+            .partition(":")
+        )
     except ValueError:
         user, token = "", ""
     m = await module_for(user, token) if user and token else None
@@ -344,7 +403,9 @@ async def _proxy(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> 
         u = httpx.URL(target)
         host, port = u.host, u.port or 80
         path = u.raw_path.decode() or "/"
-        fwd = [f"{method} {path} {version}"] + [h for h in lines[1:] if h and not h.lower().startswith(("proxy-", "connection:"))]
+        fwd = [f"{method} {path} {version}"] + [
+            h for h in lines[1:] if h and not h.lower().startswith(("proxy-", "connection:"))
+        ]
         rest = ("\r\n".join(fwd) + "\r\nConnection: close\r\n\r\n").encode()
     host = host.strip("[]")
     if not allowed_host(host, port, consent) or not await _resolve_ok(host, consent):

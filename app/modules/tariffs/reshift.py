@@ -47,8 +47,16 @@ def _place(kwh: float, price: list[float], per_hour: float) -> list[float]:
     return out
 
 
-def simulate(hours: list[dict[str, Any]], pat: list[float], tz: Any, opts: dict[str, Any] | None = None, *,
-             shift_car: bool = True, shift_water: bool = True, battery: bool = True) -> dict[str, float]:
+def simulate(
+    hours: list[dict[str, Any]],
+    pat: list[float],
+    tz: Any,
+    opts: dict[str, Any] | None = None,
+    *,
+    shift_car: bool = True,
+    shift_water: bool = True,
+    battery: bool = True,
+) -> dict[str, float]:
     """Pence for the hours, re-planned for this tariff's pattern. Switches turn each kind of shifting off, for the split."""
     o = {**DEFAULT, **(opts or {})}
     price = hourly(pat)
@@ -58,7 +66,11 @@ def simulate(hours: list[dict[str, Any]], pat: list[float], tz: Any, opts: dict[
         days[h["hour"].astimezone(tz).date()].append(h)
     pence = kwh = 0.0
     soc = 0.0
-    cap, rate, eff = float(o["capacity_kwh"]) if battery else 0.0, float(o["charge_kw"]), float(o["efficiency"])
+    cap, rate, eff = (
+        float(o["capacity_kwh"]) if battery else 0.0,
+        float(o["charge_kw"]),
+        float(o["efficiency"]),
+    )
     for _, day in sorted(days.items()):
         car = sum(h["car"] for h in day)
         water = sum(h["heat_pump"] for h in day) * float(o["water_share"])
@@ -67,9 +79,15 @@ def simulate(hours: list[dict[str, Any]], pat: list[float], tz: Any, opts: dict[
         for h in sorted(day, key=lambda x: x["hour"]):
             lh = h["hour"].astimezone(tz).hour
             car_now = h["car"] if placed_car is None else placed_car[lh]
-            water_now = h["heat_pump"] * float(o["water_share"]) if placed_water is None else placed_water[lh]
+            water_now = (
+                h["heat_pump"] * float(o["water_share"])
+                if placed_water is None
+                else placed_water[lh]
+            )
             fixed = h["house"] + h["heat_pump"] * (1 - float(o["water_share"]))
-            moved = car_now + water_now  # bought from the grid in this hour (the battery is left to the fixed use)
+            moved = (
+                car_now + water_now
+            )  # bought from the grid in this hour (the battery is left to the fixed use)
             need = fixed
             if cap > 0:
                 soc = min(cap, soc + h["solar_to_battery"] * eff)
@@ -89,15 +107,25 @@ def simulate(hours: list[dict[str, Any]], pat: list[float], tz: Any, opts: dict[
     return {"kwh": kwh, "pence": pence}
 
 
-def replay(hours: list[dict[str, Any]], pat: list[float], tz: Any, export_pat: list[float] | None = None) -> dict[str, float]:
+def replay(
+    hours: list[dict[str, Any]], pat: list[float], tz: Any, export_pat: list[float] | None = None
+) -> dict[str, float]:
     """What the house actually bought, priced at this tariff's rates, less any export earned."""
     price, earn = hourly(pat), hourly(export_pat) if export_pat else None
     pence = sum(h["grid_import"] * price[h["hour"].astimezone(tz).hour] for h in hours)
-    sold = sum(h["grid_export"] * earn[h["hour"].astimezone(tz).hour] for h in hours) if earn else 0.0
+    sold = (
+        sum(h["grid_export"] * earn[h["hour"].astimezone(tz).hour] for h in hours) if earn else 0.0
+    )
     return {"pence": pence, "export_pence": sold}
 
 
-def verdict(hours: list[dict[str, Any]], now: dict[str, Any], new: dict[str, Any], tz: Any, opts: dict[str, Any] | None = None) -> dict[str, Any]:
+def verdict(
+    hours: list[dict[str, Any]],
+    now: dict[str, Any],
+    new: dict[str, Any],
+    tz: Any,
+    opts: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """The current tariff against a candidate, each tariff {name, pattern, standing_p, export_pattern?, exit_fee_p?}, over
     these hours, as a year. Four views of each, so the answer can be seen to hold or not: what was bought, priced at the
     tariff; with the car and hot water moved; and with the battery too. Per year; pounds."""

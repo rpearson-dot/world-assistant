@@ -44,7 +44,13 @@ def _json(v: Any) -> Any:
 
 
 async def settings(conn: Any) -> dict[str, Any]:
-    v = _json((await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": SETTINGS_KEY})).scalar())
+    v = _json(
+        (
+            await conn.execute(
+                text("SELECT value FROM app_setting WHERE key = :k"), {"k": SETTINGS_KEY}
+            )
+        ).scalar()
+    )
     return {**DEFAULTS, **(v or {})}
 
 
@@ -71,7 +77,10 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     """How many heating zones to show: Auto reads it from the unit; 1 or 2 overrides it. Optional zone names."""
     if body.zones not in ("auto", "1", "2"):
         raise HTTPException(422, "zones is auto, 1 or 2")
-    st = {"zones": body.zones, "zone_names": {n: (body.zone_names.get(n) or "").strip()[:30] for n in ("1", "2")}}
+    st = {
+        "zones": body.zones,
+        "zone_names": {n: (body.zone_names.get(n) or "").strip()[:30] for n in ("1", "2")},
+    }
     async with request.app.state.engine.begin() as conn:
         await conn.execute(text(
             "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
@@ -134,7 +143,14 @@ async def sensors(request: Request) -> dict[str, Any]:
     kept = {x["entity"]: x for x in st["house_sensors"]}
     for f in found:
         k = kept.pop(f["entity"], None)
-        out["sensors"].append({**f, "ticked": k is not None, "weight": (k or {}).get("weight", 1.0), "offset_c": (k or {}).get("offset_c", 0.0)})
+        out["sensors"].append(
+            {
+                **f,
+                "ticked": k is not None,
+                "weight": (k or {}).get("weight", 1.0),
+                "offset_c": (k or {}).get("offset_c", 0.0),
+            }
+        )
     for k in kept.values():  # ticked before but not found now (offline, or Home Assistant not read): keep them, with what was saved
         out["sensors"].append({"entity": k["entity"], "name": k.get("name") or k["entity"], "c": None, "age_min": None, "area": k.get("area", ""),
                                "floor": k.get("floor", ""), "level": None, "ticked": True, "weight": k.get("weight", 1.0), "offset_c": k.get("offset_c", 0.0)})  # fmt: skip
@@ -143,7 +159,15 @@ async def sensors(request: Request) -> dict[str, Any]:
             got = fn(engine)
             for s in list(await got if inspect.isawaitable(got) else got or []):
                 where = st["unit_rooms"].get(s.id) or {}
-                out["units"].append({"id": s.id, "name": s.name, "c": s.c, "area": where.get("area", ""), "floor": where.get("floor", "")})
+                out["units"].append(
+                    {
+                        "id": s.id,
+                        "name": s.name,
+                        "c": s.c,
+                        "area": where.get("area", ""),
+                        "floor": where.get("floor", ""),
+                    }
+                )
         except Exception:
             log.warning("module %s: house.temps failed", mid, exc_info=True)
     return out
@@ -165,27 +189,50 @@ async def put_control(request: Request, body: ControlIn) -> dict[str, Any]:
     if body.mode not in ("shadow", "act"):
         raise HTTPException(422, "mode is shadow or act")
     if not 30 <= body.min_tank_c <= body.cheap_tank_c <= body.pv_tank_c <= 60:
-        raise HTTPException(422, "tank temperatures must satisfy 30 <= minimum <= cheap <= solar <= 60")
-    if not 0.5 <= body.draw_kw <= 8 or not 0 <= body.min_on_min <= 240 or not 0 <= body.min_off_min <= 240:
+        raise HTTPException(
+            422, "tank temperatures must satisfy 30 <= minimum <= cheap <= solar <= 60"
+        )
+    if (
+        not 0.5 <= body.draw_kw <= 8
+        or not 0 <= body.min_on_min <= 240
+        or not 0 <= body.min_off_min <= 240
+    ):
         raise HTTPException(422, "draw_kw 0.5-8 and the minimum on/off times 0-240 minutes")
-    if body.preheat_tolerance_c < 0 or round(body.preheat_tolerance_c * 2) != body.preheat_tolerance_c * 2 or body.preheat_tolerance_c > 4:
+    if (
+        body.preheat_tolerance_c < 0
+        or round(body.preheat_tolerance_c * 2) != body.preheat_tolerance_c * 2
+        or body.preheat_tolerance_c > 4
+    ):
         raise HTTPException(422, "the pre-heat tolerance is 0 to 4 °C in half-degree steps")
-    if not 10 <= body.house_target_c <= 26 or not 0.1 <= body.running_weight <= 1 or not 1 <= body.min_sensors <= 12:
+    if (
+        not 10 <= body.house_target_c <= 26
+        or not 0.1 <= body.running_weight <= 1
+        or not 1 <= body.min_sensors <= 12
+    ):
         raise HTTPException(422, "target 10-26 °C, running weight 0.1-1, minimum sensors 1-12")
     sensors = []
     for x in body.house_sensors[:60]:
         ent = str(x.get("entity") or "").strip()
         if ent and not ent.startswith("sensor."):
-            raise HTTPException(422, f"{ent}: a Home Assistant temperature sensor is sensor.something")
+            raise HTTPException(
+                422, f"{ent}: a Home Assistant temperature sensor is sensor.something"
+            )
         if ent:
             sensors.append({"entity": ent, "name": str(x.get("name") or "")[:60], "weight": max(0.5, min(2.0, float(x.get("weight") or 1.0))),
                             "offset_c": max(-5.0, min(5.0, float(x.get("offset_c") or 0.0))),
                             "area": str(x.get("area") or "").strip()[:60], "floor": str(x.get("floor") or "").strip()[:60]})  # fmt: skip
     body.house_sensors = sensors
-    body.floor_offsets = {str(k)[:60]: max(-5.0, min(5.0, float(v))) for k, v in list(body.floor_offsets.items())[:12] if float(v)}
+    body.floor_offsets = {
+        str(k)[:60]: max(-5.0, min(5.0, float(v)))
+        for k, v in list(body.floor_offsets.items())[:12]
+        if float(v)
+    }
     body.unit_rooms = {str(k)[:60]: {"area": str(v.get("area") or "").strip()[:60], "floor": str(v.get("floor") or "").strip()[:60]}
                        for k, v in list(body.unit_rooms.items())[:20] if v.get("area")}  # fmt: skip
-    st = {**body.model_dump(), "behaviours": {k: bool(body.behaviours.get(k)) for k in control.DEFAULTS["behaviours"]}}
+    st = {
+        **body.model_dump(),
+        "behaviours": {k: bool(body.behaviours.get(k)) for k in control.DEFAULTS["behaviours"]},
+    }
     async with request.app.state.engine.begin() as conn:
         await conn.execute(text(
             "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
@@ -209,7 +256,15 @@ async def capabilities(request: Request) -> dict[str, Any]:
     says it has, and which of them World Assistant knows how to write. Read from the last poll, so it costs no MELCloud
     call."""
     async with request.app.state.engine.connect() as conn:
-        rows = (await conn.execute(text("SELECT device, name, updated, payload FROM ecodan_device ORDER BY device"))).mappings().all()
+        rows = (
+            (
+                await conn.execute(
+                    text("SELECT device, name, updated, payload FROM ecodan_device ORDER BY device")
+                )
+            )
+            .mappings()
+            .all()
+        )
     units = []
     for r in rows:
         raw = _json(r["payload"]) or {}
@@ -256,7 +311,9 @@ async def state(request: Request) -> dict[str, Any]:
         cur = await latest(conn)
     out: dict[str, Any] = {"units": cur, "configured": configured}
     if not configured:
-        out["not_set_up"] = "Add the MELCloud login on the Keys page: melcloud_email and melcloud_password"
+        out["not_set_up"] = (
+            "Add the MELCloud login on the Keys page: melcloud_email and melcloud_password"
+        )
     return out
 
 
@@ -275,26 +332,44 @@ async def history(request: Request, device: str, days: int = 7) -> dict[str, Any
 @router.post("/refresh")
 async def refresh(request: Request) -> dict[str, Any]:
     """Read the heat pump now (uses one of MELCloud's sparse allowed calls)."""
-    return await tracked(request.app.state.engine, "ecodan_sync", lambda: sync(request.app.state.engine))
+    return await tracked(
+        request.app.state.engine, "ecodan_sync", lambda: sync(request.app.state.engine)
+    )
 
 
 async def sync(engine: Any, client: httpx.AsyncClient | None = None) -> dict[str, Any]:
     creds = _creds()
     if not all(creds.values()):
-        return {"not_set_up": "MELCloud login not set (Keys page: melcloud_email, melcloud_password)"}
+        return {
+            "not_set_up": "MELCloud login not set (Keys page: melcloud_email, melcloud_password)"
+        }
     own = client is None
     client = client or httpx.AsyncClient(headers={"User-Agent": "WorldAssistant"})
     try:
         async with engine.connect() as conn:
             st = await settings(conn)
-        units = await melcloud.read(client, creds["melcloud_email"], creds["melcloud_password"], st["zones"], st["zone_names"])
+        units = await melcloud.read(
+            client,
+            creds["melcloud_email"],
+            creds["melcloud_password"],
+            st["zones"],
+            st["zone_names"],
+        )
     finally:
         if own:
             await client.aclose()
     now = datetime.now(UTC)
     if units:
         placeholders = ", ".join(f":{c}" for c in COLS)
-        rows = [{"device": u["device"], "at": now, "detail": json.dumps(u["detail"], default=str), **{c: u[c] for c in COLS}} for u in units]
+        rows = [
+            {
+                "device": u["device"],
+                "at": now,
+                "detail": json.dumps(u["detail"], default=str),
+                **{c: u[c] for c in COLS},
+            }
+            for u in units
+        ]
         async with engine.begin() as conn:
             await conn.execute(text(
                 f"INSERT INTO ecodan_reading (device, at, {', '.join(COLS)}, detail) VALUES (:device, :at, {placeholders}, "
@@ -304,7 +379,9 @@ async def sync(engine: Any, client: httpx.AsyncClient | None = None) -> dict[str
                     "INSERT INTO ecodan_device (device, name, updated, payload) VALUES (:d, :n, :at, CAST(:p AS jsonb)) "
                     "ON CONFLICT (device) DO UPDATE SET name = EXCLUDED.name, updated = EXCLUDED.updated, payload = EXCLUDED.payload"),
                     {"d": u["device"], "n": u["name"], "at": now, "p": json.dumps(u["raw"], default=str)})  # fmt: skip
-            await conn.execute(text("DELETE FROM ecodan_reading WHERE at < now() - interval '400 days'"))
+            await conn.execute(
+                text("DELETE FROM ecodan_reading WHERE at < now() - interval '400 days'")
+            )
     out: dict[str, Any] = {"units": len(units)}
     try:
         await ha_publish(engine, units)
@@ -327,10 +404,18 @@ async def ha_publish(engine: Any, units: list[dict[str, Any]]) -> None:
     for u in units:
         dev_id = u["device"]
         topic = f"{s.mqtt_topic_prefix}/ecodan/{dev_id}/state"
-        dev = {"identifiers": [f"world_assistant_ecodan_{dev_id}"], "name": u["name"], "manufacturer": "Mitsubishi Ecodan (via World Assistant)"}
-        for key, name, field in [("tank", "Tank temperature", "tank_c"), ("tank_target", "Tank target", "tank_target_c"),
-                                 ("flow", "Flow temperature", "flow_c"), ("return", "Return temperature", "return_c"),
-                                 ("outdoor", "Outdoor temperature", "outdoor_c")]:
+        dev = {
+            "identifiers": [f"world_assistant_ecodan_{dev_id}"],
+            "name": u["name"],
+            "manufacturer": "Mitsubishi Ecodan (via World Assistant)",
+        }
+        for key, name, field in [
+            ("tank", "Tank temperature", "tank_c"),
+            ("tank_target", "Tank target", "tank_target_c"),
+            ("flow", "Flow temperature", "flow_c"),
+            ("return", "Return temperature", "return_c"),
+            ("outdoor", "Outdoor temperature", "outdoor_c"),
+        ]:
             uid = f"wa_ecodan_{dev_id}_{key}"
             cfg = {"name": name, "unique_id": uid, "default_entity_id": f"sensor.{uid}", "device": dev,
                    "state_topic": topic, "value_template": f"{{{{ value_json.{field} }}}}", "unit_of_measurement": "°C",
@@ -340,7 +425,9 @@ async def ha_publish(engine: Any, units: list[dict[str, Any]]) -> None:
         cfg = {"name": "Hot water boost", "unique_id": uid, "default_entity_id": f"binary_sensor.{uid}", "device": dev,
                "state_topic": topic, "value_template": "{{ 'ON' if value_json.forced_hot_water else 'OFF' }}",
                "device_class": "running", "payload_on": "ON", "payload_off": "OFF"}  # fmt: skip
-        msgs.append((f"{s.mqtt_discovery_prefix}/binary_sensor/{uid}/config", json.dumps(cfg), True))
+        msgs.append(
+            (f"{s.mqtt_discovery_prefix}/binary_sensor/{uid}/config", json.dumps(cfg), True)
+        )
         msgs.append((topic, json.dumps(u, default=str), True))
     await publish(msgs, conf)
 

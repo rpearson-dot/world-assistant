@@ -127,7 +127,11 @@ async def reverse_postcode(
 def _hit_label(name: str, address: dict[str, object]) -> str:
     """A short label: the place's own name, then the most telling locality, so two candidates read differently."""
     locality = next(
-        (str(address[k]) for k in ("suburb", "village", "town", "city", "county") if address.get(k)),
+        (
+            str(address[k])
+            for k in ("suburb", "village", "town", "city", "county")
+            if address.get(k)
+        ),
         None,
     )
     return f"{name}, {locality}" if locality and locality != name else name
@@ -146,7 +150,7 @@ def query_variants(query: str) -> list[str]:
     bare = q
     for art in _ARTICLES:
         if q.lower().startswith(art):
-            bare = q[len(art):]
+            bare = q[len(art) :]
             break
     # plain string searches (not a regex): q has single spaces only, so each linking word is " word "
     low = bare.lower()
@@ -154,7 +158,7 @@ def query_variants(query: str) -> list[str]:
     linked = bare
     if cuts:
         i, w = min(cuts)
-        linked = bare[:i] + ", " + bare[i + len(w):].lstrip()
+        linked = bare[:i] + ", " + bare[i + len(w) :].lstrip()
     out = [q, bare, linked]
     return [v for i, v in enumerate(out) if v and v not in out[:i]]
 
@@ -186,17 +190,23 @@ async def search_places(
         matching = [h for h in hits if _mentions(h.label, subject)]
         if matching or not subject:
             return matching or hits
-        fallback = fallback or hits  # something came back but none of it is what was named: try the next wording
+        fallback = (
+            fallback or hits
+        )  # something came back but none of it is what was named: try the next wording
     return fallback
 
 
-_SMALL_WORDS = frozenset({"the", "a", "an", "of", "and", "in", "near", "at", "by", "on", "to", "uk"})
+_SMALL_WORDS = frozenset(
+    {"the", "a", "an", "of", "and", "in", "near", "at", "by", "on", "to", "uk"}
+)
 
 
 def _subject_words(query: str) -> list[str]:
     """The distinctive words of the thing asked for: "the O2 in London" is about "o2" (London only says where)."""
     variants = query_variants(query)
-    head = variants[-1].split(",")[0]  # the linked form puts the thing first and its location after the comma
+    head = variants[-1].split(",")[
+        0
+    ]  # the linked form puts the thing first and its location after the comma
     words = ["".join(c for c in w if c.isalnum()) for w in head.lower().split()]
     return [w for w in words if w and w not in _SMALL_WORDS]
 
@@ -251,7 +261,10 @@ async def _search_once(
         if not _in_uk(lat, lon):
             continue
         address = row.get("address") or {}
-        name = str(row.get("name") or "").strip() or str(row.get("display_name") or "").split(",")[0].strip()
+        name = (
+            str(row.get("name") or "").strip()
+            or str(row.get("display_name") or "").split(",")[0].strip()
+        )
         if not name:
             continue
         hits.append(PlaceHit(
@@ -262,4 +275,3 @@ async def _search_once(
             kind=(str(row["type"]) if row.get("type") else None),
         ))  # fmt: skip
     return hits
-

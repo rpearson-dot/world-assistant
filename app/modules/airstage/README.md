@@ -15,7 +15,7 @@ How to use it: [docs/airstage.md](../../../docs/airstage.md).
 | Endpoints | `/v1/airstage`, `/aircon` |
 | Scheduled jobs | `airstage_poll`, `airstage_housekeep` |
 | Assistant tools | `aircon`, `aircon_set` |
-| Plugs into | `assistant.tools`, `startup`, `shutdown`, `planner.loads`, `house.temps` |
+| Plugs into | `assistant.tools`, `startup`, `shutdown`, `planner.loads`, `house.temps`, `ha.entities`, `ha.resend` |
 
 ## Files
 

@@ -57,7 +57,9 @@ async function chargers(sel) {
 }
 """
 
-OVERVIEW = _HEAD + """<h1>Logs</h1>
+OVERVIEW = (
+    _HEAD
+    + """<h1>Logs</h1>
 <p class="dim">The raw feeds for diagnosis, in one place. These stay readable even when the feature they belong to has
 been switched off — which is often when you need them.</p>
 <div class="card logcard">
@@ -68,9 +70,14 @@ been switched off — which is often when you need them.</p>
 <p class="dim small">The charger log needs the charger pointed at this machine's syslog server (UDP 5514, WA_SYSLOG_PORT).
 Lines are matched to a charger by the address it last connected from, and by the charge-point ID it names itself.</p>
 </main></body></html>"""
+)
 
-CHARGER = _HEAD + """<h1>Charger log</h1>
-""" + _TOKENBAR + """
+CHARGER = (
+    _HEAD
+    + """<h1>Charger log</h1>
+"""
+    + _TOKENBAR
+    + """
 <div class="controls">
   <label>Charger <select id="cid"></select></label>
   <label>Show <select id="sev"><option value="">everything</option><option value="5">notices and worse</option><option value="4">warnings and worse</option><option value="3">errors and worse</option></select></label>
@@ -78,7 +85,9 @@ CHARGER = _HEAD + """<h1>Charger log</h1>
 </div>
 <div class="card"><div class="feed" id="feed"></div><p id="empty" class="dim" hidden></p>
   <p><button id="more" type="button" hidden>Show more</button></p></div>
-<script>""" + _API + """
+<script>"""
+    + _API
+    + """
 let oldest = null;
 function row(l) {
   const r = el('div', null, 'line sev-' + (l.severity != null && l.severity <= 3 ? 'err' : 'ok'));
@@ -109,14 +118,21 @@ $('raw').onchange = () => load(false); $('more').onclick = () => load(true);
 start();
 setInterval(() => { if (!document.hidden && oldest != null) load(false); }, 15000);
 </script></main></body></html>"""
+)
 
-OCPP = _HEAD + """<h1>OCPP messages</h1>
-""" + _TOKENBAR + """
+OCPP = (
+    _HEAD
+    + """<h1>OCPP messages</h1>
+"""
+    + _TOKENBAR
+    + """
 <div class="controls"><label>Charger <select id="cid"></select></label>
   <label>Action <input id="action" placeholder="e.g. Heartbeat" style="padding:6px 8px"></label></div>
 <div class="card"><div class="feed" id="feed"></div><p id="empty" class="dim" hidden></p>
   <p><button id="more" type="button" hidden>Show more</button></p></div>
-<script>""" + _API + """
+<script>"""
+    + _API
+    + """
 let oldest = null;
 const KIND = { 2: 'call', 3: 'result', 4: 'error' };
 function row(m) {
@@ -147,9 +163,14 @@ $('action').onchange = () => load(false); $('more').onclick = () => load(true);
 start();
 setInterval(() => { if (!document.hidden && oldest != null) load(false); }, 20000);
 </script></main></body></html>"""
+)
 
-NETWORK = _HEAD + """<h1>Network log</h1>
-""" + _TOKENBAR + """
+NETWORK = (
+    _HEAD
+    + """<h1>Network log</h1>
+"""
+    + _TOKENBAR
+    + """
 <div class="controls">
   <label>Kind <select id="kind"><option value="">all</option><option>dns</option><option>firewall</option><option>client</option><option>dhcp</option><option>system</option></select></label>
   <label>Action <select id="action"><option value="">all</option><option>allow</option><option>block</option><option>join</option><option>leave</option><option>lease</option></select></label>
@@ -157,7 +178,9 @@ NETWORK = _HEAD + """<h1>Network log</h1>
 </div>
 <div class="card"><div class="feed" id="feed"></div><p id="empty" class="dim" hidden></p>
   <p><button id="more" type="button" hidden>Show more</button></p></div>
-<script>""" + _API + """
+<script>"""
+    + _API
+    + """
 let oldest = null;
 function row(e) {
   const r = el('div', null, 'line' + (e.action === 'block' ? ' block' : ''));
@@ -190,6 +213,7 @@ $('go').onclick = () => load(false); $('more').onclick = () => load(true);
 load(false);
 setInterval(() => { if (!document.hidden && oldest != null) load(false); }, 20000);
 </script></main></body></html>"""
+)
 
 
 @page_router.get("/logs", response_class=HTMLResponse, include_in_schema=False)

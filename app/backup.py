@@ -126,7 +126,9 @@ def _head(cur: psycopg.Cursor[Any], schema: str) -> str | None:
     )
     if not cur.fetchone():
         return None
-    cur.execute(sql.SQL("SELECT version_num FROM {}.alembic_version").format(sql.Identifier(schema)))
+    cur.execute(
+        sql.SQL("SELECT version_num FROM {}.alembic_version").format(sql.Identifier(schema))
+    )
     row = cur.fetchone()
     return row[0] if row else None
 
@@ -290,8 +292,9 @@ def _load(
                 seq = cur.fetchone()[0]  # type: ignore[index]
                 if seq:
                     cur.execute(
-                        sql.SQL("SELECT setval(%s, coalesce(max({c}), 1), max({c}) IS NOT NULL) FROM {t}")
-                        .format(c=sql.Identifier(col), t=ident(t)),
+                        sql.SQL(
+                            "SELECT setval(%s, coalesce(max({c}), 1), max({c}) IS NOT NULL) FROM {t}"
+                        ).format(c=sql.Identifier(col), t=ident(t)),
                         (seq,),
                     )
     return restored

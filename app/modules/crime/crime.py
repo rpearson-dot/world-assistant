@@ -53,7 +53,9 @@ def _fresh(key: tuple[Any, ...], ttl: float) -> Any:
     return got[1] if got and time.time() - got[0] < ttl else None
 
 
-GAP_S = 0.15  # at most about 7 requests a second from here: well inside the 15 a second the API allows
+GAP_S = (
+    0.15  # at most about 7 requests a second from here: well inside the 15 a second the API allows
+)
 _pace: dict[str, Any] = {"lock": None, "loop": None, "last": 0.0}
 
 
@@ -81,7 +83,11 @@ async def _get(client: httpx.AsyncClient, path: str, params: dict[str, Any] | No
     for attempt in range(3):
         await _turn()
         try:
-            r = await client.get(BASE + path, params=params, headers={"Accept": "application/json", "User-Agent": _ua()})
+            r = await client.get(
+                BASE + path,
+                params=params,
+                headers={"Accept": "application/json", "User-Agent": _ua()},
+            )
         except httpx.HTTPError as exc:
             raise CrimeError(f"data.police.uk could not be reached ({type(exc).__name__})") from exc
         if r.status_code != 429:
@@ -96,7 +102,9 @@ async def _get(client: httpx.AsyncClient, path: str, params: dict[str, Any] | No
     if r.status_code == 404:
         return None
     if r.status_code == 429:
-        why = (r.headers.get("retry-after") and f"; try again in {r.headers['retry-after']} s") or ""
+        why = (
+            r.headers.get("retry-after") and f"; try again in {r.headers['retry-after']} s"
+        ) or ""
         raise CrimeError(f"data.police.uk says too many requests{why or ': try again in a moment'} "
                          f"({r.text.strip()[:80] or 'no reason given'})")  # fmt: skip
     if r.status_code >= 400:
@@ -137,12 +145,18 @@ async def categories(client: httpx.AsyncClient) -> dict[str, str]:
     return names
 
 
-async def crimes(client: httpx.AsyncClient, lat: float, lon: float, month: str) -> list[dict[str, Any]]:
+async def crimes(
+    client: httpx.AsyncClient, lat: float, lon: float, month: str
+) -> list[dict[str, Any]]:
     key = ("crimes", round(lat, 4), round(lon, 4), month)
     got = _fresh(key, DAY)
     if got is not None:
         return got  # type: ignore[no-any-return]
-    d = await _get(client, "/crimes-street/all-crime", {"lat": f"{lat:.6f}", "lng": f"{lon:.6f}", "date": month})
+    d = await _get(
+        client,
+        "/crimes-street/all-crime",
+        {"lat": f"{lat:.6f}", "lng": f"{lon:.6f}", "date": month},
+    )
     rows = d if isinstance(d, list) else []
     _cache[key] = (time.time(), rows)
     return rows
@@ -159,8 +173,15 @@ def outcome_group(o: dict[str, Any] | None) -> str:
 
 
 def summarise(rows: list[dict[str, Any]], names: dict[str, str]) -> dict[str, Any]:
-    by_cat = Counter(names.get(r.get("category"), str(r.get("category") or "other").replace("-", " ").capitalize()) for r in rows)
-    streets = Counter(str(((r.get("location") or {}).get("street") or {}).get("name") or "") for r in rows)
+    by_cat = Counter(
+        names.get(
+            r.get("category"), str(r.get("category") or "other").replace("-", " ").capitalize()
+        )
+        for r in rows
+    )
+    streets = Counter(
+        str(((r.get("location") or {}).get("street") or {}).get("name") or "") for r in rows
+    )
     streets.pop("", None)
     outcomes = Counter(outcome_group(r.get("outcome_status")) for r in rows)
     return {"total": len(rows), "by_category": [{"name": k, "count": n} for k, n in by_cat.most_common()],
@@ -173,7 +194,9 @@ def _plain(s: Any) -> str:
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", str(s or "")))).strip()
 
 
-async def neighbourhood(client: httpx.AsyncClient, lat: float, lon: float, today: date | None = None) -> dict[str, Any] | None:
+async def neighbourhood(
+    client: httpx.AsyncClient, lat: float, lon: float, today: date | None = None
+) -> dict[str, Any] | None:
     key = ("nbhd", round(lat, 3), round(lon, 3))
     got = _fresh(key, WEEK)
     if got is not None:
@@ -187,7 +210,11 @@ async def neighbourhood(client: httpx.AsyncClient, lat: float, lon: float, today
         _get(client, f"/{force}/{nb}"), _get(client, f"/{force}/{nb}/priorities"), _get(client, f"/{force}/{nb}/events"),
         _get(client, f"/forces/{force}"))  # fmt: skip
     info = info or {}
-    contact = {k: v for k, v in (info.get("contact_details") or {}).items() if k in ("telephone", "email", "web", "twitter") and v}
+    contact = {
+        k: v
+        for k, v in (info.get("contact_details") or {}).items()
+        if k in ("telephone", "email", "web", "twitter") and v
+    }
     today = today or datetime.now(UTC).date()
     coming = []
     for e in events or []:
@@ -208,7 +235,9 @@ async def neighbourhood(client: httpx.AsyncClient, lat: float, lon: float, today
     return out
 
 
-async def look_up(lat: float, lon: float, months: int = 12, client: httpx.AsyncClient | None = None) -> dict[str, Any]:
+async def look_up(
+    lat: float, lon: float, months: int = 12, client: httpx.AsyncClient | None = None
+) -> dict[str, Any]:
     """The months up to the latest published, added up: what kinds of crime, where, and what happened to them."""
     own = client is None
     client = client or httpx.AsyncClient(timeout=20)
@@ -222,7 +251,9 @@ async def look_up(lat: float, lon: float, months: int = 12, client: httpx.AsyncC
             async with sem:
                 return await crimes(client, lat, lon, m)
 
-        got, team = await asyncio.gather(asyncio.gather(*(one(m) for m in want)), neighbourhood(client, lat, lon))
+        got, team = await asyncio.gather(
+            asyncio.gather(*(one(m) for m in want)), neighbourhood(client, lat, lon)
+        )
     finally:
         if own:
             await client.aclose()
@@ -232,7 +263,9 @@ async def look_up(lat: float, lon: float, months: int = 12, client: httpx.AsyncC
            "trend": [{"month": m, "total": len(r)} for m, r in zip(want, got, strict=True)],
            "neighbourhood": team, "attribution": ATTRIBUTION}  # fmt: skip
     if not team and not every:
-        out["note"] = "No police force covers this point (data.police.uk covers England, Wales and Northern Ireland)."
+        out["note"] = (
+            "No police force covers this point (data.police.uk covers England, Wales and Northern Ireland)."
+        )
     return out
 
 
@@ -241,8 +274,10 @@ def words(d: dict[str, Any]) -> str:
     month = datetime.strptime(d["month"], "%Y-%m").strftime("%B %Y")
     cats = d.get("by_category") or []
     if d.get("months", 1) > 1:
-        s = (f"In the {d['months']} months to {month}, {d['total']} crimes were reported within a mile "
-             f"(about {d['per_month']:g} a month; {d['latest']} in {month.split()[0]})")
+        s = (
+            f"In the {d['months']} months to {month}, {d['total']} crimes were reported within a mile "
+            f"(about {d['per_month']:g} a month; {d['latest']} in {month.split()[0]})"
+        )
     else:
         s = f"{d['total']} crimes reported within a mile in {month}"
     if cats:
@@ -261,7 +296,11 @@ def words(d: dict[str, Any]) -> str:
     t = d.get("neighbourhood")
     if t:
         phone = (t.get("contact") or {}).get("telephone")
-        s += f"\nPolice team: {t['name']} ({t['force_name']})" + (f", {phone}" if phone else "") + "."
+        s += (
+            f"\nPolice team: {t['name']} ({t['force_name']})"
+            + (f", {phone}" if phone else "")
+            + "."
+        )
         if t.get("priorities"):
             s += f"\nIts latest priority: {t['priorities'][0]['issue'][:160]}."
     if d.get("note"):
@@ -281,7 +320,9 @@ async def point_for(request: Request, postcode: str | None) -> tuple[float, floa
         try:
             got = await lookup_postcode(postcode.strip())
         except PostcodeError as exc:
-            raise HTTPException(404, f"Could not find the postcode {postcode.strip().upper()!r} ({exc})") from exc
+            raise HTTPException(
+                404, f"Could not find the postcode {postcode.strip().upper()!r} ({exc})"
+            ) from exc
     return got.lat, got.lon
 
 
@@ -313,7 +354,9 @@ async def crime(request: Request, lat: float | None = Query(None, ge=49.5, le=61
         try:
             d["boroughs"] = await asyncio.wait_for(asyncio.shield(task), BOROUGH_WAIT_S)
         except TimeoutError:
-            d["boroughs"] = {"error": "the borough comparison is still being worked out: ask again in a minute"}
+            d["boroughs"] = {
+                "error": "the borough comparison is still being worked out: ask again in a minute"
+            }
         except CrimeError as exc:
             d["boroughs"] = {"error": str(exc)}
     return {**d, "text": words(d)}
@@ -331,4 +374,10 @@ if __name__ == "__main__":  # the live check's probe: python -m app.modules.crim
         sys.exit(1)
     print(words(out))
     # not where it was asked for (home): the counts, kinds, months and police team only
-    print(json.dumps({k: v for k, v in out.items() if k not in ("attribution", "lat", "lon", "streets")}, indent=1, default=str)[:3000])
+    print(
+        json.dumps(
+            {k: v for k, v in out.items() if k not in ("attribution", "lat", "lon", "streets")},
+            indent=1,
+            default=str,
+        )[:3000]
+    )

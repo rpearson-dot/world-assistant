@@ -48,17 +48,25 @@ def problems(new: Manifest, checks: Checks, allow_vulnerable: bool = False) -> l
     if not checks.signed:
         out.append("its image is not signed by its repository's release workflow for this release")
     if not checks.provenance:
-        out.append("its image has no build attestation tying it to the repository and this release's commit")
+        out.append(
+            "its image has no build attestation tying it to the repository and this release's commit"
+        )
     if not checks.sbom:
         out.append("its image has no SBOM (software bill of materials) attached")
     if (checks.high or checks.critical) and not allow_vulnerable:
-        out.append(f"its scan found {checks.critical} critical and {checks.high} high-severity vulnerabilities")
+        out.append(
+            f"its scan found {checks.critical} critical and {checks.high} high-severity vulnerabilities"
+        )
     if checks.licence and checks.licence != new.licence:
-        out.append(f"its repository's licence ({checks.licence}) is not the one it declares ({new.licence})")
+        out.append(
+            f"its repository's licence ({checks.licence}) is not the one it declares ({new.licence})"
+        )
     return out
 
 
-def update(installed: Manifest, new: Manifest, checks: Checks, auto: bool = True) -> tuple[str, list[str]]:
+def update(
+    installed: Manifest, new: Manifest, checks: Checks, auto: bool = True
+) -> tuple[str, list[str]]:
     """("install", []) when a new release may install by itself; ("hold", reasons) when it needs your attention."""
     reasons = problems(new, checks)
     more = more_access(installed, new)

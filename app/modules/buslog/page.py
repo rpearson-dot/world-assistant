@@ -584,5 +584,12 @@ setInterval(() => { if (!document.hidden && !playing) load(); }, 60000);
 @page_router.get("/buslog", response_class=HTMLResponse, include_in_schema=False)
 async def buslog_page(request: Request) -> str:
     s = get_settings()
-    cfg = json.dumps({"tile_url": s.map_tile_url, "attribution": s.map_tile_attribution, "max_zoom": s.map_max_zoom}, ensure_ascii=False)
+    cfg = json.dumps(
+        {
+            "tile_url": s.map_tile_url,
+            "attribution": s.map_tile_attribution,
+            "max_zoom": s.map_max_zoom,
+        },
+        ensure_ascii=False,
+    )
     return themed(PAGE.replace("/*MAP_CONFIG*/", cfg), "buslog", request)

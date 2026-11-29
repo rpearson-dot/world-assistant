@@ -42,13 +42,17 @@ async def _gtfs(name: str, fetch, live: set[str], line: str) -> bool:  # type: i
             print(f"   {size} bytes, not a zip; starts {tmp.read(80)!r}")
             return False
     known = live & routes.keys()
-    print(f"   {size // 1024} KB, {len(routes)} routes; {len(known)} of the {len(live)} live route ids are in it")
+    print(
+        f"   {size // 1024} KB, {len(routes)} routes; {len(known)} of the {len(live)} live route ids are in it"
+    )
     for rid in sorted(known)[:5]:
         r = routes[rid]
         print(f"   e.g. {rid} = {r.short_name or '?'} ({r.agency}) {r.long_name[:50]}")
     mine = [r for r in routes.values() if r.short_name.upper() == line.upper()]
     for r in mine:
-        print(f"   line {line}: route id {r.route_id} ({r.agency}){' - running now' if r.route_id in live else ''}")
+        print(
+            f"   line {line}: route id {r.route_id} ({r.agency}){' - running now' if r.route_id in live else ''}"
+        )
     if not mine:
         print(f"   no route named {line}")
     return bool(known)
@@ -65,11 +69,19 @@ async def main(line: str, lat: float | None, lon: float | None) -> int:
     live = {u["trip"].get("route_id", "") for u in updates} - {""}
     print(f"TfWM live feed: {len(updates)} trips on {len(live)} route ids")
 
-    found = await _gtfs("1. TfWM's GTFS timetable (/gtfs/tfwm_gtfs.zip)",
-                        lambda out: client.download("/gtfs/tfwm_gtfs.zip", out), live, line)
+    found = await _gtfs(
+        "1. TfWM's GTFS timetable (/gtfs/tfwm_gtfs.zip)",
+        lambda out: client.download("/gtfs/tfwm_gtfs.zip", out),
+        live,
+        line,
+    )
     if s.bods_api_key:
-        found |= await _gtfs("2. BODS GTFS, West Midlands",
-                             lambda out: stream_to(BODS_GTFS, out, {"api_key": s.bods_api_key}), live, line)
+        found |= await _gtfs(
+            "2. BODS GTFS, West Midlands",
+            lambda out: stream_to(BODS_GTFS, out, {"api_key": s.bods_api_key}),
+            live,
+            line,
+        )
     else:
         print("\n2. BODS GTFS: skipped, no bods_api_key")
 
@@ -78,8 +90,13 @@ async def main(line: str, lat: float | None, lon: float | None) -> int:
     try:
         if lat is None or lon is None:
             async with engine.connect() as conn:
-                row = (await conn.execute(text(
-                    "SELECT lat, lon FROM place ORDER BY (kind = 'home') DESC, (id = 'home') DESC LIMIT 1"))).first()
+                row = (
+                    await conn.execute(
+                        text(
+                            "SELECT lat, lon FROM place ORDER BY (kind = 'home') DESC, (id = 'home') DESC LIMIT 1"
+                        )
+                    )
+                ).first()
             if row is None:
                 print("   no home place saved: give a latitude and longitude after the line")
                 return 0 if found else 1
@@ -90,14 +107,20 @@ async def main(line: str, lat: float | None, lon: float | None) -> int:
             async with engine.connect() as c:
                 return await store.stop_coords(c, sids)
 
-        route, noc = await bods_source.load_route(s.bods_api_key, line, None, box, bods_source.near_check(coords_of, box))
+        route, noc = await bods_source.load_route(
+            s.bods_api_key, line, None, box, bods_source.near_check(coords_of, box)
+        )
         stops = {x["id"] for seq in route.sequences().values() for x in seq}
         print(f"   BODS timetable for {line} ({noc}): {len(stops)} stops")
         best = match_by_stops(updates, stops)
         for rid, share, shared in best:
-            print(f"   route id {rid}: {shared} stops shared, {share:.0%} of its stops are on line {line}")
+            print(
+                f"   route id {rid}: {shared} stops shared, {share:.0%} of its stops are on line {line}"
+            )
         if not best:
-            print("   no live TfWM trip calls at these stops now (no bus running, or a different stop code scheme)")
+            print(
+                "   no live TfWM trip calls at these stops now (no bus running, or a different stop code scheme)"
+            )
         found |= bool(best and best[0][1] >= 0.8)
     except BodsError as exc:
         print("   could not load the line from BODS:", exc)

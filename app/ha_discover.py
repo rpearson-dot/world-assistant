@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import re
 from datetime import UTC, datetime
@@ -37,9 +38,13 @@ from app import ha_names as N
 from app.auth import require_token
 from app.ha import unique_id
 
+log = logging.getLogger("wa.ha.discover")
 router = APIRouter(prefix="/v1/ha", tags=["home assistant"], dependencies=[Depends(require_token)])
 INVENTORY_KEY = "ha_inventory"
-API_KEY, TOKEN_SECRET = "ha_api", "ha_token"  # Home Assistant's address (database) and long-lived token (keys folder)
+API_KEY, TOKEN_SECRET = (
+    "ha_api",
+    "ha_token",
+)  # Home Assistant's address (database) and long-lived token (keys folder)
 ZONES_FILE = "packages/wa_zones.yaml"
 STORAGE = ("core.config", "core.config_entries", "core.entity_registry", "core.device_registry", "zone", "person",
            "lovelace_dashboards")  # fmt: skip
@@ -75,7 +80,9 @@ def _pick(found: list[str], current: str) -> str | None:
     return current if current in found else (found[0] if found else None)
 
 
-def names_from(entities: list[dict[str, Any]], entries: list[dict[str, Any]], current: dict[str, str]) -> dict[str, Any]:
+def names_from(
+    entities: list[dict[str, Any]], entries: list[dict[str, Any]], current: dict[str, str]
+) -> dict[str, Any]:
     """Each name: what was found (the best one) and every candidate, from the entity registry and integrations."""
     ids = {e["entity_id"] for e in entities}
     by_platform: dict[str, list[dict[str, Any]]] = {}
@@ -91,9 +98,15 @@ def names_from(entities: list[dict[str, Any]], entries: list[dict[str, Any]], cu
                        if (m := re.match(r"switch\.(.+)_charge_control$", e["entity_id"]))})  # fmt: skip
     out["ocpp_charger"] = chargers
 
-    vehicles = {str((x.get("data") or {}).get("vehicle_id", "")).lower() for x in entries if x.get("domain") == "ovms"}
+    vehicles = {
+        str((x.get("data") or {}).get("vehicle_id", "")).lower()
+        for x in entries
+        if x.get("domain") == "ovms"
+    }
     for e in by_platform.get("ovms", []):
-        if m := re.match(r"(?:device_tracker\.(.+)_location|sensor\.(.+)_12v_battery_voltage)$", e["entity_id"]):
+        if m := re.match(
+            r"(?:device_tracker\.(.+)_location|sensor\.(.+)_12v_battery_voltage)$", e["entity_id"]
+        ):
             vehicles.add(m.group(1) or m.group(2))
     out["ovms_vehicle"] = sorted(v for v in vehicles if v and N.TOKEN.match(v))
 
@@ -101,17 +114,27 @@ def names_from(entities: list[dict[str, Any]], entries: list[dict[str, Any]], cu
         out[key] = sorted(e["entity_id"] for e in by_platform.get("forecast_solar", [])
                           if str(e.get("unique_id", "")).endswith(suffix) and e["entity_id"].startswith("sensor."))  # fmt: skip
 
-    return {k: {"found": _pick(v, current.get(k, "")), "candidates": v, "current": current.get(k)} for k, v in out.items()}
+    return {
+        k: {"found": _pick(v, current.get(k, "")), "candidates": v, "current": current.get(k)}
+        for k, v in out.items()
+    }
 
 
-def editor_dashboards(items: list[dict[str, Any]], raw: dict[str, str | None]) -> list[dict[str, Any]]:
+def editor_dashboards(
+    items: list[dict[str, Any]], raw: dict[str, str | None]
+) -> list[dict[str, Any]]:
     """Dashboards made in Home Assistant's editor, with their config (from .storage/lovelace.<id>)."""
     out = []
     for d in items:
         if d.get("mode") == "yaml" or not d.get("id"):
             continue
         cfg = _data(raw.get(f"lovelace.{d['id']}")).get("config")
-        out.append({"title": d.get("title") or d.get("url_path"), "config": cfg if isinstance(cfg, dict) else None})
+        out.append(
+            {
+                "title": d.get("title") or d.get("url_path"),
+                "config": cfg if isinstance(cfg, dict) else None,
+            }
+        )
     return out
 
 
@@ -138,7 +161,9 @@ def match_zones(zones: list[dict[str, Any]], places: list[dict[str, Any]],
     Assistant's home, which is not a zone)."""
     rows, used = [], set()
     for z in zones:
-        if not isinstance(z.get("latitude"), (int, float)) or not isinstance(z.get("longitude"), (int, float)):
+        if not isinstance(z.get("latitude"), (int, float)) or not isinstance(
+            z.get("longitude"), (int, float)
+        ):
             continue
         reach = max(float(z.get("radius") or 100), 150.0) / 1000
         hit = next((p for p in places if p.get("lat") is not None
@@ -153,7 +178,15 @@ def match_zones(zones: list[dict[str, Any]], places: list[dict[str, Any]],
             continue
         if home and _km((home["lat"], home["lon"]), (p["lat"], p["lon"])) <= 0.15:
             continue
-        rest.append({"id": p["id"], "name": p["name"], "kind": p.get("kind"), "lat": p["lat"], "lon": p["lon"]})
+        rest.append(
+            {
+                "id": p["id"],
+                "name": p["name"],
+                "kind": p.get("kind"),
+                "lat": p["lat"],
+                "lon": p["lon"],
+            }
+        )
     return rows, rest
 
 
@@ -184,16 +217,34 @@ def secrets_checks(check: Any, text_: str | None, installed: dict[str, str | Non
     if missing:
         check("problem", "secrets.yaml", "missing " + ", ".join(missing) + ": Home Assistant will not load the packages "
               "that use them (step 3 adds them)")  # fmt: skip
-    wrong = [n for n in used if n in have and n in paths and not have[n].rstrip("/").endswith(paths[n].rstrip("/"))]
+    wrong = [
+        n
+        for n in used
+        if n in have and n in paths and not have[n].rstrip("/").endswith(paths[n].rstrip("/"))
+    ]
     if wrong:
-        check("problem", "secrets.yaml", ", ".join(wrong) + " do not end in World Assistant's path for them (step 3)")
+        check(
+            "problem",
+            "secrets.yaml",
+            ", ".join(wrong) + " do not end in World Assistant's path for them (step 3)",
+        )
     stale_token = "wa_authorization" in used and "wa_authorization" in have and token
     if stale_token and have["wa_authorization"] != f"Bearer {token}":
         check("problem", "secrets.yaml", "wa_authorization is not World Assistant's current API token, so every "
               "request from the packages is refused: put the token in again (step 3, \"Put the token in\")")  # fmt: skip
-    hosts = sorted({m.group(1) for n in used if (m := re.match(r"^https?://([^/]+)", have.get(n, "")))})
-    if not missing and not wrong and (not token or have.get("wa_authorization") == f"Bearer {token}"):
-        check("ok", "secrets.yaml", f"{len(used)} lines in place" + (f", pointing at {', '.join(hosts)}" if hosts else ""))
+    hosts = sorted(
+        {m.group(1) for n in used if (m := re.match(r"^https?://([^/]+)", have.get(n, "")))}
+    )
+    if (
+        not missing
+        and not wrong
+        and (not token or have.get("wa_authorization") == f"Bearer {token}")
+    ):
+        check(
+            "ok",
+            "secrets.yaml",
+            f"{len(used)} lines in place" + (f", pointing at {', '.join(hosts)}" if hosts else ""),
+        )
     elif hosts:
         check("info", "secrets.yaml", "the packages ask World Assistant at " + ", ".join(hosts))
 
@@ -240,7 +291,9 @@ def live_checks(check: Any, live: dict[str, Any] | None, names: dict[str, str], 
         if entity not in states and entity not in registry:
             continue  # not set up here: the registry check already says so
         st = (states.get(entity) or {}).get("state")
-        (fine if st not in (None, "unknown", "unavailable") else dead).append(f"{entity} ({st or 'missing'})")
+        (fine if st not in (None, "unknown", "unavailable") else dead).append(
+            f"{entity} ({st or 'missing'})"
+        )
     if dead:
         check("problem", "Entities not reporting", ", ".join(dead))
     if fine:
@@ -264,27 +317,40 @@ def live_checks(check: Any, live: dict[str, Any] | None, names: dict[str, str], 
                                     "for areas with nothing to report")  # fmt: skip
     if wa and not asked and not published:
         newest = max((str(s.get("last_updated") or "") for s in wa), default="")
-        check("ok", "World Assistant sensors live", f"{len(wa)}, last updated {newest[:16].replace('T', ' ')}")
+        check(
+            "ok",
+            "World Assistant sensors live",
+            f"{len(wa)}, last updated {newest[:16].replace('T', ' ')}",
+        )
 
 
 def inventory(raw: dict[str, str | None], current: dict[str, str], installed: dict[str, str | None],
               rendered: dict[str, str], wa_mqtt: dict[str, Any], wa_home: tuple[float, float] | None,
               places: list[dict[str, Any]] | None = None, live: dict[str, Any] | None = None,
               api_token: str = "", secret_paths: dict[str, str] | None = None,
-              provided: set[str] | None = None) -> dict[str, Any]:  # fmt: skip
+              provided: set[str] | None = None, expected: list[dict[str, str]] | None = None) -> dict[str, Any]:  # fmt: skip
     """Everything found and every problem, from Home Assistant's files (raw: name -> text, None when missing).
     installed / rendered: World Assistant's files as found in the config folder / as they would be written now.
     places: World Assistant's places (id, name, kind, lat, lon). live: Home Assistant's states through its API
     ({"states": [...]} or {"error": "..."}), when a token is set. provided: the unique ids World Assistant published
-    last (None when not known yet), to find the sensors it no longer provides."""
+    last (None when not known yet), to find the sensors it no longer provides. expected: entities modules publish
+    themselves (entity_id, group, note), checked against Home Assistant's registry."""
     cfg = _data(raw.get("core.config"))
-    entries = [e for e in _data(raw.get("core.config_entries")).get("entries") or [] if isinstance(e, dict)]
+    entries = [
+        e for e in _data(raw.get("core.config_entries")).get("entries") or [] if isinstance(e, dict)
+    ]
     entities = [e for e in _data(raw.get("core.entity_registry")).get("entities") or []
                 if isinstance(e, dict) and e.get("entity_id") and not e.get("disabled_by")]  # fmt: skip
-    devices = [d for d in _data(raw.get("core.device_registry")).get("devices") or [] if isinstance(d, dict)]
+    devices = [
+        d
+        for d in _data(raw.get("core.device_registry")).get("devices") or []
+        if isinstance(d, dict)
+    ]
     zones = [z for z in _data(raw.get("zone")).get("items") or [] if isinstance(z, dict)]
     persons = [p for p in _data(raw.get("person")).get("items") or [] if isinstance(p, dict)]
-    dashboards = [d for d in _data(raw.get("lovelace_dashboards")).get("items") or [] if isinstance(d, dict)]
+    dashboards = [
+        d for d in _data(raw.get("lovelace_dashboards")).get("items") or [] if isinstance(d, dict)
+    ]
     version = (raw.get(".HA_VERSION") or "").strip() or None
     checks: list[dict[str, str]] = []
 
@@ -296,27 +362,49 @@ def inventory(raw: dict[str, str | None], current: dict[str, str], installed: di
                                      "is this the config share?")  # fmt: skip
     v = _version(version)
     if v and v < MIN_HA:
-        check("problem", "Home Assistant version", f"{version}: the packages need {MIN_HA[0]}.{MIN_HA[1]} or later")
+        check(
+            "problem",
+            "Home Assistant version",
+            f"{version}: the packages need {MIN_HA[0]}.{MIN_HA[1]} or later",
+        )
     elif v:
         check("ok", "Home Assistant version", version or "")
 
     # World Assistant's sensors, under the names the packages use
-    mqtt_wa = [e for e in entities if e.get("platform") == "mqtt" and str(e.get("unique_id", "")).startswith("wa_")]
+    mqtt_wa = [
+        e
+        for e in entities
+        if e.get("platform") == "mqtt" and str(e.get("unique_id", "")).startswith("wa_")
+    ]
     # the text of every World Assistant file in use: installed packages and dashboards, and dashboards pasted in the editor
     used = "\n".join(b for b in installed.values() if b) + "\n".join(
         json.dumps(d["config"]) for d in editor_dashboards(dashboards, raw) if d["config"])  # fmt: skip
     renamed_all = sorted((e["entity_id"], f"{e['entity_id'].split('.')[0]}.{_slug(e['unique_id'])}") for e in mqtt_wa
                          if e["entity_id"].split(".", 1)[1] != _slug(e["unique_id"]))  # fmt: skip
-    renamed = [f"{have} (expected {want})" for have, want in renamed_all if re.search(re.escape(want) + r"(?![a-z0-9_])", used)]
+    renamed = [
+        f"{have} (expected {want})"
+        for have, want in renamed_all
+        if re.search(re.escape(want) + r"(?![a-z0-9_])", used)
+    ]
     ids = {e["entity_id"] for e in entities}
     needed: set[str] = set()
-    for body in [*installed.values(), *(json.dumps(d["config"]) for d in editor_dashboards(dashboards, raw) if d["config"])]:
+    for body in [
+        *installed.values(),
+        *(json.dumps(d["config"]) for d in editor_dashboards(dashboards, raw) if d["config"]),
+    ]:
         if body is not None:  # installed files, and dashboards pasted in the editor
-            needed |= {x for x in WA_ENTITY.findall(body)
-                       if not x.endswith("_") and x.split(".", 1)[1].split("_")[1] in WA_DEVICES}  # a prefix is not a sensor
+            needed |= {
+                x
+                for x in WA_ENTITY.findall(body)
+                if not x.endswith("_") and x.split(".", 1)[1].split("_")[1] in WA_DEVICES
+            }  # a prefix is not a sensor
     missing = sorted(needed - ids)
     if not mqtt_wa:
-        check("problem", "World Assistant sensors", "none are in Home Assistant: is MQTT connected (step 1)?")
+        check(
+            "problem",
+            "World Assistant sensors",
+            "none are in Home Assistant: is MQTT connected (step 1)?",
+        )
     else:
         check("ok", "World Assistant sensors", f"{len(mqtt_wa)} in Home Assistant")
     if renamed:
@@ -337,6 +425,23 @@ def inventory(raw: dict[str, str | None], current: dict[str, str], installed: di
         check("problem", "Sensors your files need", "not in Home Assistant (World Assistant too old, that part not set up "
                                                     "or switched off, or not published yet): " + ", ".join(missing[:30]))  # fmt: skip
 
+    if expected is not None and entities:
+        have = {e["entity_id"] for e in entities}
+        for group in dict.fromkeys(x["group"] for x in expected):
+            mine = [x for x in expected if x["group"] == group]
+            gone = [x["entity_id"] for x in mine if x["entity_id"] not in have]
+            note = next((x["note"] for x in mine if x.get("note")), "")
+            if gone:
+                checks.append({"level": "problem", "what": group, "resend": True,
+                               "detail": f"{len(mine) - len(gone)} of {len(mine)} are in Home Assistant; missing: {', '.join(gone)}. "
+                                         f"\"Send again\" below publishes them now. {note}".strip()})  # fmt: skip
+            else:
+                check(
+                    "ok",
+                    group,
+                    f"all {len(mine)} are in Home Assistant ({', '.join(x['entity_id'] for x in mine)}). {note}".strip(),
+                )
+
     secrets_checks(check, raw.get("secrets.yaml"), installed, api_token, secret_paths or {})
 
     # MQTT: the same broker?
@@ -356,7 +461,9 @@ def inventory(raw: dict[str, str | None], current: dict[str, str], installed: di
 
     # home
     home = None
-    if isinstance(cfg.get("latitude"), (int, float)) and isinstance(cfg.get("longitude"), (int, float)):
+    if isinstance(cfg.get("latitude"), (int, float)) and isinstance(
+        cfg.get("longitude"), (int, float)
+    ):
         home = {"name": cfg.get("location_name"), "lat": cfg["latitude"], "lon": cfg["longitude"],
                 "time_zone": cfg.get("time_zone"), "country": cfg.get("country"), "currency": cfg.get("currency")}  # fmt: skip
         if wa_home:
@@ -372,9 +479,17 @@ def inventory(raw: dict[str, str | None], current: dict[str, str], installed: di
     for key, n in names.items():
         label = N.BY_KEY[key].label
         if n["found"] and n["found"] != current.get(key):
-            check("change", label, f"found {n['found']} (the files say {current.get(key)}): save to use it")
+            check(
+                "change",
+                label,
+                f"found {n['found']} (the files say {current.get(key)}): save to use it",
+            )
         elif not n["candidates"]:
-            check("info", label, "not found in Home Assistant: the files that need it will not work until it is set up")
+            check(
+                "info",
+                label,
+                "not found in Home Assistant: the files that need it will not work until it is set up",
+            )
 
     # World Assistant's files: installed and current?
     editor = editor_dashboards(dashboards, raw)
@@ -393,11 +508,19 @@ def inventory(raw: dict[str, str | None], current: dict[str, str], installed: di
         check("change", "Files to copy again", ", ".join(stale))
     ui_dash = [d.get("title") or d.get("url_path") for d in dashboards if d.get("mode") != "yaml"]
     conf_yaml = raw.get("configuration.yaml")
-    ours = [p.removeprefix("dashboards/").rsplit(".", 1)[0] for p in rendered if p.startswith("dashboards/")]
+    ours = [
+        p.removeprefix("dashboards/").rsplit(".", 1)[0]
+        for p in rendered
+        if p.startswith("dashboards/")
+    ]
     if conf_yaml is not None and ours:
-        yaml_mode = [k for k in ours if re.search(rf"^\s+wa-{re.escape(k)}:\s*$", conf_yaml, re.MULTILINE)]
+        yaml_mode = [
+            k for k in ours if re.search(rf"^\s+wa-{re.escape(k)}:\s*$", conf_yaml, re.MULTILINE)
+        ]
         if len(yaml_mode) == len(ours):
-            check("ok", "Dashboards", "set up from World Assistant's files: they update on every copy")
+            check(
+                "ok", "Dashboards", "set up from World Assistant's files: they update on every copy"
+            )
             pasted = [f["path"] for f in files if f.get("pasted")]
             if pasted:
                 check("info", "Pasted dashboards", "you can delete the ones you pasted by hand (Settings > Dashboards), "
@@ -442,6 +565,7 @@ def read_share(share: Any, user: str, password: str, paths: list[str]) -> dict[s
     out: dict[str, str | None] = {}
     try:
         _session(share, user, password, cache)
+
         def get(rel: str) -> None:
             try:
                 out[rel.removeprefix(".storage/")] = _read(share.unc(rel), cache, share.port)
@@ -450,8 +574,14 @@ def read_share(share: Any, user: str, password: str, paths: list[str]) -> dict[s
 
         for rel in [".HA_VERSION", *[f".storage/{n}" for n in STORAGE], *paths]:
             get(rel)
-        for d in (_data(out.get("lovelace_dashboards")).get("items") or [])[:40]:  # the editor's dashboards
-            if isinstance(d, dict) and d.get("mode") != "yaml" and re.match(r"^[a-z0-9_]+$", str(d.get("id", ""))):
+        for d in (_data(out.get("lovelace_dashboards")).get("items") or [])[
+            :40
+        ]:  # the editor's dashboards
+            if (
+                isinstance(d, dict)
+                and d.get("mode") != "yaml"
+                and re.match(r"^[a-z0-9_]+$", str(d.get("id", "")))
+            ):
                 get(f".storage/lovelace.{d['id']}")
         return out
     finally:
@@ -461,7 +591,9 @@ def read_share(share: Any, user: str, password: str, paths: list[str]) -> dict[s
 async def _places(engine: Any) -> list[dict[str, Any]]:
     try:
         async with engine.connect() as conn:
-            rows = await conn.execute(text("SELECT id, name, kind, lat, lon FROM place ORDER BY name"))
+            rows = await conn.execute(
+                text("SELECT id, name, kind, lat, lon FROM place ORDER BY name")
+            )
             return [dict(r._mapping) for r in rows]
     except Exception:  # noqa: BLE001 - no places table yet
         return []
@@ -483,7 +615,9 @@ async def _api(engine: Any) -> tuple[str, str] | None:
     return (conf["url"], token) if conf.get("url") and token else None
 
 
-async def live_states(url: str, token: str, transport: httpx.AsyncBaseTransport | None = None) -> dict[str, Any]:
+async def live_states(
+    url: str, token: str, transport: httpx.AsyncBaseTransport | None = None
+) -> dict[str, Any]:
     """Home Assistant's current states through its API, or the reason they could not be read."""
     try:
         async with httpx.AsyncClient(base_url=url.rstrip("/"), timeout=15.0, transport=transport,
@@ -498,14 +632,19 @@ async def live_states(url: str, token: str, transport: httpx.AsyncBaseTransport 
     try:
         return {"states": r.json()}
     except ValueError:
-        return {"error": "Home Assistant's answer was not JSON: is the address its own (port 8123)?"}
+        return {
+            "error": "Home Assistant's answer was not JSON: is the address its own (port 8123)?"
+        }
 
 
 def zones_package(places: list[dict[str, Any]]) -> str:
     """World Assistant places as Home Assistant zones (a package: Home Assistant loads zone: from YAML)."""
     icon = {"home": "mdi:home", "work": "mdi:briefcase"}
-    lines = ["# World Assistant places as Home Assistant zones. Made by World Assistant (Find my setup on /ha);",
-             "# copying again replaces this file. Zones you made in Home Assistant itself are not touched.", "zone:"]
+    lines = [
+        "# World Assistant places as Home Assistant zones. Made by World Assistant (Find my setup on /ha);",
+        "# copying again replaces this file. Zones you made in Home Assistant itself are not touched.",
+        "zone:",
+    ]
     for p in places:
         lines += [f"  - name: {json.dumps(p['name'])}", f"    latitude: {round(float(p['lat']), 6)}",
                   f"    longitude: {round(float(p['lon']), 6)}", "    radius: 150",
@@ -538,7 +677,9 @@ async def discover(request: Request) -> dict[str, Any]:
     where = {p: (f"{PACKAGES_DIR}/{f['name']}" if f["kind"] == "package" else f"{DASHBOARDS_DIR}/{f['name']}")
              for p, f in ours.items()}  # fmt: skip
     try:
-        raw = await asyncio.to_thread(read_share, share, user, pw, [*where.values(), "secrets.yaml", "configuration.yaml"])
+        raw = await asyncio.to_thread(
+            read_share, share, user, pw, [*where.values(), "secrets.yaml", "configuration.yaml"]
+        )
     except SmbError as exc:
         raise HTTPException(502, str(exc)) from exc
     conf, _ = await load(engine)
@@ -548,9 +689,39 @@ async def discover(request: Request) -> dict[str, Any]:
     result = inventory(raw, current, installed,
                        {p: render((HA_DIR / p).read_text(), current) for p in ours},
                        {"host": conf.host, "port": conf.port}, await _wa_home(engine), await _places(engine), live,
-                       get_settings().api_token, SECRET_PATHS, await provided_ids(request))  # fmt: skip
+                       get_settings().api_token, SECRET_PATHS, await provided_ids(request), await module_entities(engine))  # fmt: skip
     await _put(engine, INVENTORY_KEY, result)
     return result
+
+
+async def module_entities(engine: Any) -> list[dict[str, str]]:
+    """The entities modules publish to Home Assistant on their own (the air conditioners), for the checks."""
+    from app.modules import registry
+
+    out: list[dict[str, str]] = []
+    for mid, fn in registry.provided("ha.entities"):
+        try:
+            out += list(await fn(engine))
+        except Exception:
+            log.warning("module %s: ha.entities failed", mid, exc_info=True)
+    return out
+
+
+@router.post("/resend")
+async def resend(request: Request) -> dict[str, Any]:
+    """Ask each module that publishes to Home Assistant on its own to send its entities again now."""
+    from app.modules import registry
+
+    sent: list[str] = []
+    for mid, fn in registry.provided("ha.resend"):
+        try:
+            await fn(request.app.state.engine)
+            sent.append(mid)
+        except Exception as exc:
+            raise HTTPException(502, f"{mid}: {exc}") from exc
+    if not sent:
+        raise HTTPException(404, "no module has anything to send")
+    return {"sent": sent}
 
 
 async def provided_ids(request: Request) -> set[str] | None:
@@ -576,15 +747,22 @@ async def remove_leftovers(request: Request) -> dict[str, Any]:
     inv = await _get(request.app.state.engine, INVENTORY_KEY) or {}
     provided = await provided_ids(request)
     if provided is None:
-        raise HTTPException(409, "World Assistant has not recorded what it publishes yet: wait for the next publish")
+        raise HTTPException(
+            409, "World Assistant has not recorded what it publishes yet: wait for the next publish"
+        )
     gone = [x for x in (inv.get("wa_sensors") or {}).get("leftover") or []
             if str(x.get("unique_id", "")).startswith("wa_") and x["unique_id"] not in provided
             and re.match(r"^[a-z_]+$", str(x.get("domain", "")))]  # fmt: skip
     if not gone:
-        return {"removed": [], "detail": "nothing to remove: run Find my setup again if Home Assistant still shows some"}
+        return {
+            "removed": [],
+            "detail": "nothing to remove: run Find my setup again if Home Assistant still shows some",
+        }
     conf, _ = await load(request.app.state.engine)
     disc = get_settings().mqtt_discovery_prefix
-    ok = await mqtt.publish([(f"{disc}/{x['domain']}/{x['unique_id']}/config", "", True) for x in gone], conf)
+    ok = await mqtt.publish(
+        [(f"{disc}/{x['domain']}/{x['unique_id']}/config", "", True) for x in gone], conf
+    )
     if not ok:
         raise HTTPException(502, f"could not reach the MQTT broker: {mqtt.last_error}")
     return {"removed": [x["entity_id"] for x in gone]}
@@ -642,7 +820,11 @@ async def zones_file(request: Request) -> PlainTextResponse:
     from app.ha_smb import _get
 
     inv = await _get(request.app.state.engine, INVENTORY_KEY) or {}
-    places = inv["places_not_zones"] if "places_not_zones" in inv else await _places(request.app.state.engine)
+    places = (
+        inv["places_not_zones"]
+        if "places_not_zones" in inv
+        else await _places(request.app.state.engine)
+    )
     return PlainTextResponse(zones_package([p for p in places if p.get("lat") is not None]),
                              media_type="text/yaml; charset=utf-8",
                              headers={"Content-Disposition": 'attachment; filename="wa_zones.yaml"'})  # fmt: skip
@@ -673,7 +855,10 @@ async def get_api(request: Request) -> dict[str, Any]:
     from app.ha_smb import _get
 
     conf = await _get(request.app.state.engine, API_KEY) or {}
-    return {"url": conf.get("url", ""), "token_set": bool(secretstore.read_secret(TOKEN_SECRET, SECRETS_DIR))}
+    return {
+        "url": conf.get("url", ""),
+        "token_set": bool(secretstore.read_secret(TOKEN_SECRET, SECRETS_DIR)),
+    }
 
 
 @router.put("/api")
@@ -692,8 +877,12 @@ async def put_api(body: ApiIn, request: Request) -> dict[str, Any]:
     await _put(request.app.state.engine, API_KEY, {"url": url})
     api = await _api(request.app.state.engine)
     test = await live_states(*api) if api else {"error": "no token saved yet"}
-    return {**(await get_api(request)), "ok": "states" in test, "error": test.get("error"),
-            "entities": len(test.get("states") or [])}
+    return {
+        **(await get_api(request)),
+        "ok": "states" in test,
+        "error": test.get("error"),
+        "entities": len(test.get("states") or []),
+    }
 
 
 @router.delete("/api")

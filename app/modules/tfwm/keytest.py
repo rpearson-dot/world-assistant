@@ -13,4 +13,6 @@ async def test_key(s: Settings) -> tuple[bool, str]:
         _, updates = await client.trip_updates()
     except TfwmError as exc:
         return False, str(exc)
-    return True, f"TfWM answered with {len(updates)} trip updates" + ("." if client.secure else " (over plain HTTP).")
+    return True, f"TfWM answered with {len(updates)} trip updates" + (
+        "." if client.secure else " (over plain HTTP)."
+    )

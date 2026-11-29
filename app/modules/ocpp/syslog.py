@@ -44,7 +44,12 @@ def read(raw: str) -> dict[str, Any]:
         if pri <= 191:  # 23 facilities * 8 severities - 1
             facility, severity = pri >> 3, pri & 7
     message = _strip_header(raw)
-    return {"facility": facility, "severity": severity, "message": message[:1000] or raw[:1000], "raw": raw[:2000]}
+    return {
+        "facility": facility,
+        "severity": severity,
+        "message": message[:1000] or raw[:1000],
+        "raw": raw[:2000],
+    }
 
 
 def severity_word(severity: int | None) -> str:

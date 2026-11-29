@@ -33,7 +33,9 @@ def parse_time(value: Any, tz: str = "Europe/London") -> datetime | None:
     if not isinstance(value, str) or not value.strip():
         return None
     try:
-        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00") if value.strip().endswith("Z") else value.strip())
+        parsed = datetime.fromisoformat(
+            value.strip().replace("Z", "+00:00") if value.strip().endswith("Z") else value.strip()
+        )
     except ValueError:
         return None
     if parsed.tzinfo is None:
@@ -46,7 +48,9 @@ def _valid(lon: Any, lat: Any) -> tuple[float, float] | None:
         lo, la = float(lon), float(lat)
     except (TypeError, ValueError):
         return None
-    return (lo, la) if -9.0 <= lo <= 3.0 and 49.0 <= la <= 61.0 else None  # the British Isles; the rest is noise
+    return (
+        (lo, la) if -9.0 <= lo <= 3.0 and 49.0 <= la <= 61.0 else None
+    )  # the British Isles; the rest is noise
 
 
 def _pairs(raw: Any) -> list[tuple[float, float]]:
@@ -83,7 +87,12 @@ def _geojson_parts(
     if not isinstance(geo, dict):
         return
     kind, coords = geo.get("type"), geo.get("coordinates")
-    if kind == "Point" and isinstance(coords, list) and len(coords) >= 2 and (v := _valid(coords[0], coords[1])):
+    if (
+        kind == "Point"
+        and isinstance(coords, list)
+        and len(coords) >= 2
+        and (v := _valid(coords[0], coords[1]))
+    ):
         points.append(v)
     elif kind == "LineString" and (ln := _pairs(coords)):
         lines.append(ln)
@@ -93,7 +102,9 @@ def _geojson_parts(
         areas.append(ring)
     elif kind == "MultiPolygon" and isinstance(coords, list):
         # TfL's "geometry": the area the works affect, one polygon per stretch of road (outer rings only)
-        areas.extend(ring for poly in coords if isinstance(poly, list) and poly and (ring := _ring(poly[0])))
+        areas.extend(
+            ring for poly in coords if isinstance(poly, list) and poly and (ring := _ring(poly[0]))
+        )
     elif kind == "GeometryCollection":
         for g in geo.get("geometries") or []:
             _geojson_parts(g, lines, points, areas)
@@ -129,7 +140,10 @@ def geometry_of(item: dict[str, Any]) -> dict[str, Any] | None:
     if lines:
         return {"type": "MultiLineString", "coordinates": [[list(p) for p in ln] for ln in lines]}
     if areas:
-        return {"type": "MultiPolygon", "coordinates": [[[list(p) for p in ring]] for ring in areas]}
+        return {
+            "type": "MultiPolygon",
+            "coordinates": [[[list(p) for p in ring]] for ring in areas],
+        }
     if points:
         return {"type": "Point", "coordinates": list(points[0])}
     return None

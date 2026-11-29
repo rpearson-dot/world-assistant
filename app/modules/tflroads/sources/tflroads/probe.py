@@ -25,7 +25,9 @@ async def main() -> int:
     redis = Redis.from_url(s.redis_dsn, decode_responses=True)
     try:
         key = s.tfl_app_key
-        async with TflClient(key, limiter=SlidingWindowLimiter(redis, "tfl", 250 if key else 30), timeout=60.0) as c:
+        async with TflClient(
+            key, limiter=SlidingWindowLimiter(redis, "tfl", 250 if key else 30), timeout=60.0
+        ) as c:
             data = await c.get("/Road/all/Disruption")
     except TflError as exc:
         print(f"Failed: {exc}")
@@ -39,7 +41,9 @@ async def main() -> int:
     print("fields:", ", ".join(f"{k}:{type(v).__name__}" for k, v in items[0].items()))
     parsed = [p for i in items if (p := parse_item(i, s.tfl_naive_tz))]
     shapes = Counter(p["geom"]["type"] if p["geom"] else None for p in parsed)
-    print(f"parsed {len(parsed)}; with a position {sum(1 for p in parsed if p['geom'])}; stored as {dict(shapes)}")
+    print(
+        f"parsed {len(parsed)}; with a position {sum(1 for p in parsed if p['geom'])}; stored as {dict(shapes)}"
+    )
     for name in ("category", "sub_category", "severity", "status", "scope"):
         print(f"{name}:", dict(Counter(p[name] for p in parsed).most_common(8)))
     for field in ("geography", "geometry"):

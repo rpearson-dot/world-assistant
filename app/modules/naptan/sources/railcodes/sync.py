@@ -45,7 +45,13 @@ def parse(body: str) -> list[dict[str, Any]]:
         except (KeyError, TypeError, ValueError):
             continue
         if len(crs) == 3 and crs.isalpha() and name and 49.5 <= lat <= 61.0 and -8.7 <= lon <= 2.0:
-            out[crs] = {"crs": crs, "name": name, "lat": lat, "lon": lon, "country": (row.get("constituentCountry") or None)}
+            out[crs] = {
+                "crs": crs,
+                "name": name,
+                "lat": lat,
+                "lon": lon,
+                "country": (row.get("constituentCountry") or None),
+            }
     return list(out.values())
 
 
@@ -56,7 +62,9 @@ async def load(engine: AsyncEngine, body: str) -> dict[str, int]:
     started = datetime.now(UTC)
     async with engine.begin() as conn:
         await conn.execute(UPSERT, [{**s, "seen": started} for s in stations])
-        removed = (await conn.execute(text("DELETE FROM rail_station WHERE seen < :s"), {"s": started})).rowcount
+        removed = (
+            await conn.execute(text("DELETE FROM rail_station WHERE seen < :s"), {"s": started})
+        ).rowcount
     return {"stations": len(stations), "removed": removed}
 
 
@@ -66,8 +74,12 @@ async def due(engine: AsyncEngine) -> bool:
     return newest is None or (datetime.now(UTC) - newest).days >= REFRESH_DAYS
 
 
-async def sync(engine: AsyncEngine, url: str, transport: httpx.AsyncBaseTransport | None = None) -> dict[str, int]:
-    async with httpx.AsyncClient(timeout=60.0, follow_redirects=True, transport=transport) as client:
+async def sync(
+    engine: AsyncEngine, url: str, transport: httpx.AsyncBaseTransport | None = None
+) -> dict[str, int]:
+    async with httpx.AsyncClient(
+        timeout=60.0, follow_redirects=True, transport=transport
+    ) as client:
         resp = await client.get(url)
         resp.raise_for_status()
     return await load(engine, resp.text)

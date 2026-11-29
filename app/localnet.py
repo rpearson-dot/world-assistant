@@ -35,7 +35,13 @@ from starlette.requests import HTTPConnection
 from app.config import get_settings
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-PROXY_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip")
+PROXY_HEADERS = (
+    "forwarded",
+    "x-forwarded-for",
+    "x-forwarded-host",
+    "x-forwarded-proto",
+    "x-real-ip",
+)
 HOME_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".ts.net")
 TAILSCALE = ip_network("100.64.0.0/10")
 
@@ -77,7 +83,12 @@ def private_peer(conn: HTTPConnection) -> bool:
     ip = _peer(conn)
     if ip is None:
         return False
-    return ip.is_private or ip.is_loopback or ip.is_link_local or (isinstance(ip, IPv4Address) and ip in TAILSCALE)
+    return (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or (isinstance(ip, IPv4Address) and ip in TAILSCALE)
+    )
 
 
 def host_name(raw: str) -> str:
@@ -118,7 +129,11 @@ def is_local(conn: HTTPConnection, method: str = "GET") -> bool:
         return False
     if proxied(conn):
         return False
-    return private_peer(conn) and home_host(conn.headers.get("host", ""), s.local_hosts) and same_origin(conn, method)
+    return (
+        private_peer(conn)
+        and home_host(conn.headers.get("host", ""), s.local_hosts)
+        and same_origin(conn, method)
+    )
 
 
 # --- Tailscale (docker-compose.tailscale.yml) -----------------------------------------------------------
@@ -151,7 +166,11 @@ def from_tailnet(conn: HTTPConnection) -> bool:
     if not (s.tailscale_proxy and s.tailnet_web_no_token):
         return False
     ip = _peer(conn)
-    return ip is not None and str(ip) in _proxy_ips(s.tailscale_proxy) and bool(conn.headers.get("tailscale-user-login"))
+    return (
+        ip is not None
+        and str(ip) in _proxy_ips(s.tailscale_proxy)
+        and bool(conn.headers.get("tailscale-user-login"))
+    )
 
 
 def tailnet_page_fetch(conn: HTTPConnection, method: str = "GET") -> bool:

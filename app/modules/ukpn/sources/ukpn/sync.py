@@ -90,7 +90,9 @@ def _json(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{**r, "detail": json.dumps(compact(r["detail"]))} for r in rows]
 
 
-async def sync_faults(engine: AsyncEngine, c: UkpnClient, now: datetime | None = None) -> dict[str, int]:
+async def sync_faults(
+    engine: AsyncEngine, c: UkpnClient, now: datetime | None = None
+) -> dict[str, int]:
     now = now or datetime.now(UTC)
     ds = await c.dataset("faults")
     feed = list({r["id"]: r for r in (N.fault(x, now) for x in await c.export(ds))}.values())
@@ -100,8 +102,12 @@ async def sync_faults(engine: AsyncEngine, c: UkpnClient, now: datetime | None =
         if not feed and held > SUSPICIOUS_EMPTY_OVER:
             raise UkpnError("the portal returned no power cuts; keeping the stored ones")
         # the whole feed, finished cuts included, so a short cut between two reads still reaches the history
-        await conn.execute(text("CREATE TEMP TABLE ukpn_feed (LIKE ukpn_fault INCLUDING GENERATED) ON COMMIT DROP"))
-        await conn.execute(text("ALTER TABLE ukpn_feed ADD COLUMN active boolean, ADD COLUMN ended_at timestamptz"))
+        await conn.execute(
+            text("CREATE TEMP TABLE ukpn_feed (LIKE ukpn_fault INCLUDING GENERATED) ON COMMIT DROP")
+        )
+        await conn.execute(
+            text("ALTER TABLE ukpn_feed ADD COLUMN active boolean, ADD COLUMN ended_at timestamptz")
+        )
         if feed:
             await conn.execute(text(
                 "INSERT INTO ukpn_feed (id, planned, status, description, postcodes, customers, started_at, restore_at, "
@@ -113,7 +119,9 @@ async def sync_faults(engine: AsyncEngine, c: UkpnClient, now: datetime | None =
             "INSERT INTO ukpn_fault (id, planned, status, description, postcodes, customers, started_at, restore_at, lat, "
             "lon, detail, seen) SELECT id, planned, status, description, postcodes, customers, started_at, restore_at, "
             "lat, lon, detail, seen FROM ukpn_feed WHERE active"))  # fmt: skip
-        await conn.execute(text(f"WITH at_places AS ({AT_PLACES}) {HISTORY_UPSERT}"), {"m": AT_PLACE_M})
+        await conn.execute(
+            text(f"WITH at_places AS ({AT_PLACES}) {HISTORY_UPSERT}"), {"m": AT_PLACE_M}
+        )
         ended = (await conn.execute(text(
             "UPDATE ukpn_fault_history SET ended_at = :now WHERE ended_at IS NULL "
             "AND id NOT IN (SELECT id FROM ukpn_feed)"), {"now": now})).rowcount  # fmt: skip
@@ -142,22 +150,34 @@ async def faults_due(engine: AsyncEngine, now: datetime | None = None) -> tuple[
     s = get_settings()
     now = now or datetime.now(UTC)
     async with engine.connect() as conn:
-        read = (await conn.execute(text("SELECT value FROM app_setting WHERE key = 'ukpn_faults_read'"))).scalar()
+        read = (
+            await conn.execute(text("SELECT value FROM app_setting WHERE key = 'ukpn_faults_read'"))
+        ).scalar()
         home = await home_affected(conn)
     last = datetime.fromisoformat(read["at"]) if isinstance(read, dict) and read.get("at") else None
     every = s.ukpn_fault_alert_interval_min if home else s.ukpn_fault_interval_min
-    if last is None or now - last >= timedelta(minutes=every - 2):  # a little slack for the job's own timing
+    if last is None or now - last >= timedelta(
+        minutes=every - 2
+    ):  # a little slack for the job's own timing
         return True, f"every {every} minutes" + (" (a cut is at home)" if home else "")
-    return False, f"next read due {every} minutes after the last" + (" (a cut is at home)" if home else "")
+    return False, f"next read due {every} minutes after the last" + (
+        " (a cut is at home)" if home else ""
+    )
 
 
-async def sync_works(engine: AsyncEngine, c: UkpnClient, stage: str, now: datetime | None = None) -> dict[str, int]:
+async def sync_works(
+    engine: AsyncEngine, c: UkpnClient, stage: str, now: datetime | None = None
+) -> dict[str, int]:
     """stage: open (works under way) or proposed (permit applications)."""
     now = now or datetime.now(UTC)
     ds = await c.dataset("works_open" if stage == "open" else "works_proposed")
     rows = list({r["id"]: r for r in (N.works(x, stage, now) for x in await c.export(ds))}.values())
     async with engine.begin() as conn:
-        held = (await conn.execute(text("SELECT count(*) FROM ukpn_works WHERE stage = :s"), {"s": stage})).scalar_one()
+        held = (
+            await conn.execute(
+                text("SELECT count(*) FROM ukpn_works WHERE stage = :s"), {"s": stage}
+            )
+        ).scalar_one()
         if not rows and held > SUSPICIOUS_EMPTY_OVER:
             raise UkpnError(f"the portal returned no {stage} works; keeping the stored ones")
         await conn.execute(text("DELETE FROM ukpn_works WHERE stage = :s"), {"s": stage})
@@ -170,11 +190,16 @@ async def sync_works(engine: AsyncEngine, c: UkpnClient, stage: str, now: dateti
     return {f"{stage}_works": len(rows), "placed": sum(r["lat"] is not None for r in rows)}
 
 
-async def sync_places(engine: AsyncEngine, c: UkpnClient, now: datetime | None = None) -> dict[str, Any]:
+async def sync_places(
+    engine: AsyncEngine, c: UkpnClient, now: datetime | None = None
+) -> dict[str, Any]:
     """For every saved place, the parts of the network it sits in. A dataset the portal does not have is skipped."""
     now = now or datetime.now(UTC)
     async with engine.connect() as conn:
-        places = [(r[0], float(r[1]), float(r[2])) for r in await conn.execute(text("SELECT id, lat, lon FROM place"))]
+        places = [
+            (r[0], float(r[1]), float(r[2]))
+            for r in await conn.execute(text("SELECT id, lat, lon FROM place"))
+        ]
     found: list[dict[str, Any]] = []
     missing: list[str] = []
     for kind in AREA_KINDS:
@@ -191,7 +216,9 @@ async def sync_places(engine: AsyncEngine, c: UkpnClient, now: datetime | None =
                 break
             for rec in recs[:3]:
                 a = N.area(rec, kind)
-                found.append({**a, "place_id": pid, "detail": json.dumps(compact(rec)), "seen": now})
+                found.append(
+                    {**a, "place_id": pid, "detail": json.dumps(compact(rec)), "seen": now}
+                )
     async with engine.begin() as conn:
         await conn.execute(text("DELETE FROM ukpn_place_area WHERE kind = ANY(:k)"),
                            {"k": [k for k in AREA_KINDS if not any(m.startswith(k + ":") for m in missing)]})  # fmt: skip

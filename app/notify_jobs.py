@@ -29,7 +29,15 @@ async def send_many(engine: AsyncEngine, kind: str, items: list[tuple[str, str]]
     if not st["enabled"] or not st["kinds"].get(kind):
         return 0
     title = one if len(fresh) == 1 else many.format(n=len(fresh))
-    r = await notify.send(engine, kind, fresh[0][0], title, "\n".join(line for _, line in fresh), tags=tags, click=click)
+    r = await notify.send(
+        engine,
+        kind,
+        fresh[0][0],
+        title,
+        "\n".join(line for _, line in fresh),
+        tags=tags,
+        click=click,
+    )
     if r.get("sent"):  # the others are said too: remembered so they are not said again
         async with engine.begin() as c:
             for k, line in fresh[1:]:

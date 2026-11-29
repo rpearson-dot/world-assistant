@@ -53,7 +53,9 @@ class IncompleteError(RuntimeError):
 def describe(path: Path) -> list[dict[str, Any]]:
     db = osgpkg.open_db(path)
     try:
-        return [{"table": layer.table, "columns": list(layer.columns)} for layer in osgpkg.layers(db)]
+        return [
+            {"table": layer.table, "columns": list(layer.columns)} for layer in osgpkg.layers(db)
+        ]
     finally:
         db.close()
 
@@ -81,7 +83,9 @@ async def load(engine: AsyncEngine, path: Path, started: datetime | None = None)
                 number = int(attrs[col])
             except (TypeError, ValueError):
                 continue
-            batch.append({"usrn": number, "seen": started, "wkb": wkb, "srs": srs, "tol": SIMPLIFY_M})
+            batch.append(
+                {"usrn": number, "seen": started, "wkb": wkb, "srs": srs, "tol": SIMPLIFY_M}
+            )
             seen += 1
             if len(batch) >= BATCH:
                 await flush()
@@ -91,7 +95,9 @@ async def load(engine: AsyncEngine, path: Path, started: datetime | None = None)
     if seen < MIN_STREETS:
         raise IncompleteError(f"only {seen} streets; kept what was there and removed nothing")
     async with engine.begin() as conn:
-        removed = (await conn.execute(text("DELETE FROM usrn WHERE seen < :s"), {"s": started})).rowcount
+        removed = (
+            await conn.execute(text("DELETE FROM usrn WHERE seen < :s"), {"s": started})
+        ).rowcount
     return {"streets": seen, "removed": removed}
 
 
@@ -132,7 +138,9 @@ async def _cli(args: argparse.Namespace) -> int:
             with tempfile.TemporaryDirectory(prefix="usrn-") as tmp:
                 path = Path(args.file) if args.file else Path(tmp) / "usrn.zip"
                 if not args.file:
-                    print("Downloading the Open USRN file to look inside it (large; use --file to reuse one)...")
+                    print(
+                        "Downloading the Open USRN file to look inside it (large; use --file to reuse one)..."
+                    )
                     await download(settings.usrn_url, path)
                 gpkg = osgpkg.unpack(path, Path(tmp)) if zipfile.is_zipfile(path) else path
                 print(describe(gpkg))
@@ -141,7 +149,11 @@ async def _cli(args: argparse.Namespace) -> int:
         try:
             if args.file:
                 with tempfile.TemporaryDirectory(prefix="usrn-") as tmp:
-                    gpkg = osgpkg.unpack(Path(args.file), Path(tmp)) if args.file.lower().endswith(".zip") else Path(args.file)
+                    gpkg = (
+                        osgpkg.unpack(Path(args.file), Path(tmp))
+                        if args.file.lower().endswith(".zip")
+                        else Path(args.file)
+                    )
                     print(await load(engine, gpkg))
             else:
                 print(await sync(engine, settings.usrn_url))
@@ -154,7 +166,9 @@ async def _cli(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Load Ordnance Survey Open USRN streets into the database.")
+    parser = argparse.ArgumentParser(
+        description="Load Ordnance Survey Open USRN streets into the database."
+    )
     parser.add_argument("--file", help="a zip or .gpkg you already have, instead of downloading")
     parser.add_argument("--list", action="store_true", help="show the layers in --file")
     return asyncio.run(_cli(parser.parse_args(argv)))

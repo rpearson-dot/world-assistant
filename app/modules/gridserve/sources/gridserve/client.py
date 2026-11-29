@@ -52,9 +52,13 @@ class GridserveClient:
         try:
             r = await self._http.get(path)
         except httpx.HTTPError as exc:
-            raise GridserveError(f"GRIDSERVE's API could not be reached: {type(exc).__name__}") from exc
+            raise GridserveError(
+                f"GRIDSERVE's API could not be reached: {type(exc).__name__}"
+            ) from exc
         if r.status_code in (401, 403):
-            raise GridserveError("GRIDSERVE's API refused the key: check gridserve_api_key (Settings > Keys)")
+            raise GridserveError(
+                "GRIDSERVE's API refused the key: check gridserve_api_key (Settings > Keys)"
+            )
         if r.status_code == 429:
             raise GridserveError("GRIDSERVE's API asked us to slow down (HTTP 429)")
         if r.status_code != 200:

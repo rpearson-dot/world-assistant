@@ -27,13 +27,26 @@ async def floods_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     if not r["count"]:
         return {"text": f"No flood warnings or alerts cover {where}.", "data": r}
     bits = [f"{w['severity'] or 'warning'} for {w['area']}" for w in r["warnings"][:4]]
-    return {"text": f"{r['count']} flood warning(s) cover {where}: " + "; ".join(bits) + ".", "data": r}
+    return {
+        "text": f"{r['count']} flood warning(s) cover {where}: " + "; ".join(bits) + ".",
+        "data": r,
+    }
 
 
 TOOLS: list[Tool] = [
-    Tool("floods_near", "Environment Agency flood warnings and alerts covering a saved place (or within some km of it).",
-         {"type": "object", "properties": _props(place=PLACE, km=("number", "0 (default): the place must be inside the warned area"))},
-         floods_tool,
-         title="Flood warnings", summary="Environment Agency flood warnings and alerts covering a saved place.",
-         phrases=("any flood warnings near {place}", "flood alerts near me"), kind="query"),
+    Tool(
+        "floods_near",
+        "Environment Agency flood warnings and alerts covering a saved place (or within some km of it).",
+        {
+            "type": "object",
+            "properties": _props(
+                place=PLACE, km=("number", "0 (default): the place must be inside the warned area")
+            ),
+        },
+        floods_tool,
+        title="Flood warnings",
+        summary="Environment Agency flood warnings and alerts covering a saved place.",
+        phrases=("any flood warnings near {place}", "flood alerts near me"),
+        kind="query",
+    ),
 ]

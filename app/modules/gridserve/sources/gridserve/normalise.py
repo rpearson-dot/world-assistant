@@ -13,7 +13,12 @@ from typing import Any
 OPERATOR = "gridserve"
 
 # OCPI EVSE statuses, and how they count. GRIDSERVE has been seen to spell some its own way ("Out_Of_Order").
-WORKING = {"AVAILABLE", "CHARGING", "BLOCKED", "RESERVED"}  # can charge a car (now or when it is free)
+WORKING = {
+    "AVAILABLE",
+    "CHARGING",
+    "BLOCKED",
+    "RESERVED",
+}  # can charge a car (now or when it is free)
 BROKEN = {"OUT_OF_ORDER", "INOPERATIVE"}
 GONE = {"REMOVED", "PLANNED"}  # not there to use: left out
 STATUSES = WORKING | BROKEN | GONE | {"UNKNOWN"}
@@ -47,8 +52,11 @@ def asked_connector(text: str | None) -> str | None:
     if not text:
         return None
     t = text.strip().lower()
-    return ASKED.get(t) or ASKED.get(t.replace("-", "").replace(" ", "")) or next(
-        (v for v in CONNECTORS.values() if v.lower() == t), None)
+    return (
+        ASKED.get(t)
+        or ASKED.get(t.replace("-", "").replace(" ", ""))
+        or next((v for v in CONNECTORS.values() if v.lower() == t), None)
+    )
 
 
 def _float(v: Any) -> float | None:
@@ -110,7 +118,9 @@ def site(loc: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]] | N
     sid = f"{OPERATOR}:{loc['id']}"
     name, network = name_and_network(str(loc.get("name") or loc.get("address") or loc["id"]))
     hours = loc.get("opening_times") or {}
-    chargers = [x for x in (evse(e, sid) for e in loc.get("evses") or [] if isinstance(e, dict)) if x]
+    chargers = [
+        x for x in (evse(e, sid) for e in loc.get("evses") or [] if isinstance(e, dict)) if x
+    ]
     row = {"id": sid, "operator": OPERATOR, "name": name, "network": network, "address": loc.get("address"),
            "city": loc.get("city"), "postcode": loc.get("postal_code"), "lat": lat, "lon": lon,
            "facilities": [str(f) for f in loc.get("facilities") or []],
@@ -128,7 +138,10 @@ def tariff(t: dict[str, Any]) -> dict[str, Any] | None:
     price = None
     for el in t.get("elements") or []:
         for pc in (el or {}).get("price_components") or []:
-            if str(pc.get("type") or "").upper() == "ENERGY" and _float(pc.get("price")) is not None:
+            if (
+                str(pc.get("type") or "").upper() == "ENERGY"
+                and _float(pc.get("price")) is not None
+            ):
                 p = _float(pc["price"]) * (1 + (_float(pc.get("vat")) or 0) / 100) * 100
                 price = p if price is None else min(price, p)
     return {"id": f"{OPERATOR}:{t['id']}", "currency": t.get("currency"),
@@ -186,7 +199,11 @@ def hours_now(opening: dict[str, Any] | None, now: datetime, tz: Any) -> dict[st
                 return {"open": True, "closes": _hm(end), "opens": None}
     nxt = min(((start - t) % week, start) for start, _ in spans)[1]
     same_day = nxt // 1440 == local.weekday() and nxt > t
-    return {"open": False, "closes": None, "opens": _hm(nxt) if same_day else f"{DAYS[nxt // 1440]} {_hm(nxt)}"}
+    return {
+        "open": False,
+        "closes": None,
+        "opens": _hm(nxt) if same_day else f"{DAYS[nxt // 1440]} {_hm(nxt)}",
+    }
 
 
 # --- a site summed up -------------------------------------------------------------------------------------------------
@@ -201,7 +218,9 @@ def unit_of(evse_id: str) -> str:
     return re.sub(r"-\d{1,2}$", "", evse_id)
 
 
-def summary(chargers: list[dict[str, Any]], prices: dict[str, float], want: str | None = None) -> dict[str, Any]:
+def summary(
+    chargers: list[dict[str, Any]], prices: dict[str, float], want: str | None = None
+) -> dict[str, Any]:
     """How many chargers (boxes) there are, how many work and are free now, the same by connector, the fastest and
     the price range. A charger is in use when any of its leads is; free when none is and one is available. With `want`
     (a connector name), only the chargers with that connector, and only that connector, count."""
@@ -248,13 +267,19 @@ def sentence(name: str, s: dict[str, Any], km: float | None = None, want: str | 
         return f"{name}: no {what}."
     bits = [f"{s['working']} of {s['total']} {what} working", f"{s['free']} free now"]
     if hours and hours.get("open") is False:
-        bits = [f"closed now (opens {hours['opens']})" if hours.get("opens") else "closed now",
-                f"{s['working']} of {s['total']} {what} working"]
+        bits = [
+            f"closed now (opens {hours['opens']})" if hours.get("opens") else "closed now",
+            f"{s['working']} of {s['total']} {what} working",
+        ]
     if s["max_kw"]:
         bits.append(f"up to {s['max_kw']:g} kW")
     p = s["pence_per_kwh"]
     if p:
-        bits.append(f"{p['min']:.0f}p/kWh" if round(p["min"]) == round(p["max"]) else f"{p['min']:.0f}-{p['max']:.0f}p/kWh")
+        bits.append(
+            f"{p['min']:.0f}p/kWh"
+            if round(p["min"]) == round(p["max"])
+            else f"{p['min']:.0f}-{p['max']:.0f}p/kWh"
+        )
     if km is not None:
         bits.append(f"{km:.1f} km away")
     return f"{name}: " + ", ".join(bits) + "."
@@ -266,6 +291,8 @@ def reliability_sentence(r: dict[str, Any] | None) -> str:
         return "Not enough history yet to tell how reliable it is."
     if not r["share_with_broken"]:
         return f"Over the last {r['days']} days ({r['readings']} readings): no charger seen out of order."
-    return (f"Over the last {r['days']} days ({r['readings']} readings): at least one charger out of order "
-            f"{r['share_with_broken'] * 100:.0f}% of the time, {r['average_out_of_order']:g} on average, "
-            f"{r['worst_out_of_order']} at worst.")
+    return (
+        f"Over the last {r['days']} days ({r['readings']} readings): at least one charger out of order "
+        f"{r['share_with_broken'] * 100:.0f}% of the time, {r['average_out_of_order']:g} on average, "
+        f"{r['worst_out_of_order']} at worst."
+    )

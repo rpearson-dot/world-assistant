@@ -27,8 +27,9 @@ SESSIONS_QUERY = """query { savingSessions {
     joinedEvents { eventId startAt endAt rewardGivenInOctoPoints eventType } } } }"""
 
 SAVING_TYPES = {"TURN_DOWN"}
-SESSIONS_TIMEOUT = 90.0  # the account part of this query is slow at busy times; 30 s timed out (0.21.1)
-
+SESSIONS_TIMEOUT = (
+    90.0  # the account part of this query is slow at busy times; 30 s timed out (0.21.1)
+)
 
 
 def _time(value: Any) -> datetime | None:
@@ -143,4 +144,3 @@ async def post_sessions(client: httpx.AsyncClient, t: str, account: str) -> http
         r.raise_for_status()
         return r
     raise AssertionError("unreachable")
-

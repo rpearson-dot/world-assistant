@@ -20,7 +20,9 @@ def norm(name: str) -> str:
     return s
 
 
-def rank(rows: list[dict[str, Any]], query: str, ref: tuple[float, float] | None) -> list[dict[str, Any]]:
+def rank(
+    rows: list[dict[str, Any]], query: str, ref: tuple[float, float] | None
+) -> list[dict[str, Any]]:
     """Stations matching the words asked for, best first: exact name, then names starting with them, then names
     containing every word; within each, the nearer to `ref` first. Each row gets `km` when `ref` is given."""
     q = norm(query)
@@ -30,7 +32,15 @@ def rank(rows: list[dict[str, Any]], query: str, ref: tuple[float, float] | None
     out: list[dict[str, Any]] = []
     for r in rows:
         n = norm(r["name"])
-        tier = 0 if n == q else 1 if n.startswith(q) else 2 if all(w in n.split() for w in words) else None
+        tier = (
+            0
+            if n == q
+            else 1
+            if n.startswith(q)
+            else 2
+            if all(w in n.split() for w in words)
+            else None
+        )
         if tier is None:
             continue
         km = round(haversine_km(ref, (r["lat"], r["lon"])), 1) if ref else None
@@ -48,7 +58,11 @@ def best_group(ranked: list[dict[str, Any]]) -> list[dict[str, Any]]:
     top = ranked[0].get("tier", 0)
     best = [r for r in ranked if r.get("tier", 0) == top]
     if best[0].get("km") is not None and best[0]["km"] > NEAR_KM:
-        near = [r for r in ranked if r.get("tier", 0) > top and r.get("km") is not None and r["km"] <= NEAR_KM]
+        near = [
+            r
+            for r in ranked
+            if r.get("tier", 0) > top and r.get("km") is not None and r["km"] <= NEAR_KM
+        ]
         if near:
             return sorted(near + best, key=lambda r: (r["km"], r["name"]))
     return best
@@ -65,7 +79,9 @@ def clear_winner(group: list[dict[str, Any]]) -> dict[str, Any] | None:
     return None
 
 
-def describe_where(name: str, locality: str | None, district: str | None, county: str | None) -> str:
+def describe_where(
+    name: str, locality: str | None, district: str | None, county: str | None
+) -> str:
     """Where a station is, in words that tell two of one name apart: "Epsom and Ewell, Surrey". The locality is left out
     when it only repeats the station's own name; a part that repeats an earlier one is dropped."""
     seen = {norm(name)}

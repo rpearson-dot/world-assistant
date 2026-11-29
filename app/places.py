@@ -65,7 +65,9 @@ def _rows(result: Any) -> list[dict[str, Any]]:
 async def place_row(request: Request, pid: str) -> tuple[str, float, float]:
     """A saved place's name and position, or a 404 (one lookup for every route that takes ``place=``)."""
     async with request.app.state.engine.connect() as conn:
-        row = (await conn.execute(text("SELECT name, lat, lon FROM place WHERE id = :p"), {"p": pid})).first()
+        row = (
+            await conn.execute(text("SELECT name, lat, lon FROM place WHERE id = :p"), {"p": pid})
+        ).first()
     if row is None:
         raise HTTPException(404, f"no place {pid!r}")
     return row[0], row[1], row[2]
@@ -87,7 +89,9 @@ async def place_or_default(request: Request, place: str | None) -> str:
     async with request.app.state.engine.connect() as conn:
         row = (
             await conn.execute(
-                text("SELECT id FROM place ORDER BY (kind = 'home') DESC, (id = 'home') DESC, name LIMIT 1")
+                text(
+                    "SELECT id FROM place ORDER BY (kind = 'home') DESC, (id = 'home') DESC, name LIMIT 1"
+                )
             )
         ).first()
     if row is None:
@@ -118,7 +122,10 @@ async def search_places_endpoint(
         hits = await search_places(q, near=near, base_url=get_settings().geocoder_url)
     except GeocodeError as exc:
         raise HTTPException(502, str(exc)) from exc
-    return [{"label": h.label, "lat": h.lat, "lon": h.lon, "postcode": h.postcode, "kind": h.kind} for h in hits]
+    return [
+        {"label": h.label, "lat": h.lat, "lon": h.lon, "postcode": h.postcode, "kind": h.kind}
+        for h in hits
+    ]
 
 
 @router.put("/places/{place_id}")
@@ -128,7 +135,9 @@ async def put_place(place_id: str, body: PlaceIn, request: Request) -> dict[str,
     if postcode:
         try:
             # the local Code-Point Open table first; postcodes.io for anything it does not know
-            located = await local_postcode(request.app.state.engine, postcode) or await lookup_postcode(postcode)
+            located = await local_postcode(
+                request.app.state.engine, postcode
+            ) or await lookup_postcode(postcode)
         except PostcodeError as exc:
             raise HTTPException(422, str(exc)) from exc
         postcode = located.postcode

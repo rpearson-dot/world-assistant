@@ -16,9 +16,7 @@ KEEP_DAYS = 14
 _SKIPPED = {"disabled", "no key", "up to date"}
 
 
-async def tracked(
-    engine: AsyncEngine, name: str, work: Callable[[], Awaitable[Any]]
-) -> Any:
+async def tracked(engine: AsyncEngine, name: str, work: Callable[[], Awaitable[Any]]) -> Any:
     """Run `work`, writing a job_run row before and after. Errors are re-raised."""
     async with engine.begin() as conn:
         await conn.execute(
@@ -35,7 +33,9 @@ async def tracked(
     except Exception as exc:
         await _finish(engine, run_id, "error", None, f"{type(exc).__name__}: {exc}")
         raise
-    skipped = (isinstance(result, str) and result in _SKIPPED) or (isinstance(result, dict) and bool(result.get("not_set_up")))
+    skipped = (isinstance(result, str) and result in _SKIPPED) or (
+        isinstance(result, dict) and bool(result.get("not_set_up"))
+    )
     status = "skipped" if skipped else "ok"
     await _finish(engine, run_id, status, result, None)
     return result

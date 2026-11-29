@@ -40,8 +40,6 @@ class FuelHit:
         return d
 
 
-
-
 _SELECT = text(
     """
     SELECT s.node_id, s.trading_name, s.brand_name, s.postcode, s.city, s.lat, s.lon,
@@ -119,7 +117,18 @@ def brand_key(brand: str | None) -> str:
 
 
 SUPERMARKET_BRANDS = frozenset(
-    {"tesco", "sainsburys", "asda", "morrisons", "waitrose", "costco", "coop", "co-op", "aldi", "lidl"}
+    {
+        "tesco",
+        "sainsburys",
+        "asda",
+        "morrisons",
+        "waitrose",
+        "costco",
+        "coop",
+        "co-op",
+        "aldi",
+        "lidl",
+    }
 )
 _PRETTY = {"sainsburys": "Sainsbury's", "bp": "BP", "eg on the move": "EG On The Move"}
 

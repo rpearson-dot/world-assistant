@@ -16,8 +16,12 @@ from typing import Any
 
 CALL, RESULT, ERROR = 2, 3, 4
 HEARTBEAT_S = 300
-ID_TAG = "WorldAssistant"  # what World Assistant starts a charge with (the charger has no cards in use)
-CURRENT_PROFILE_ID = 1  # the one charging profile World Assistant sets: a default current limit (amps)
+ID_TAG = (
+    "WorldAssistant"  # what World Assistant starts a charge with (the charger has no cards in use)
+)
+CURRENT_PROFILE_ID = (
+    1  # the one charging profile World Assistant sets: a default current limit (amps)
+)
 # What the central system can ask the charger to do (1.6 core and the trigger, availability, unlock and smart-charging extras)
 COMMANDS = ("RemoteStartTransaction", "RemoteStopTransaction", "Reset", "GetConfiguration", "ChangeConfiguration",
             "TriggerMessage", "UnlockConnector", "ChangeAvailability", "ClearCache",
@@ -27,7 +31,9 @@ COMMANDS = ("RemoteStartTransaction", "RemoteStopTransaction", "Reset", "GetConf
 class FrameError(ValueError):
     """A frame that is not OCPP-J: answered with a CALLERROR when it has an id, otherwise only recorded."""
 
-    def __init__(self, message: str, unique_id: str | None = None, code: str = "FormationViolation") -> None:
+    def __init__(
+        self, message: str, unique_id: str | None = None, code: str = "FormationViolation"
+    ) -> None:
         super().__init__(message)
         self.unique_id, self.code = unique_id, code
 
@@ -50,8 +56,16 @@ def parse(raw: str) -> Frame:
         msg = json.loads(raw)
     except ValueError as exc:
         raise FrameError(f"not JSON ({exc})") from exc
-    if not isinstance(msg, list) or len(msg) < 3 or msg[0] not in (CALL, RESULT, ERROR) or not isinstance(msg[1], str):
-        raise FrameError("not an OCPP-J frame", msg[1] if isinstance(msg, list) and len(msg) > 1 and isinstance(msg[1], str) else None)
+    if (
+        not isinstance(msg, list)
+        or len(msg) < 3
+        or msg[0] not in (CALL, RESULT, ERROR)
+        or not isinstance(msg[1], str)
+    ):
+        raise FrameError(
+            "not an OCPP-J frame",
+            msg[1] if isinstance(msg, list) and len(msg) > 1 and isinstance(msg[1], str) else None,
+        )
     kind, uid = msg[0], msg[1]
     if kind == CALL:
         if len(msg) != 4 or not isinstance(msg[2], str) or not isinstance(msg[3], dict):
@@ -82,7 +96,16 @@ def now_iso(now: datetime | None = None) -> str:
 
 # --- meter values --------------------------------------------------------------------------------------------------
 
-_SCALE = {"Wh": 1.0, "kWh": 1000.0, "W": 1.0, "kW": 1000.0, "A": 1.0, "V": 1.0, "Percent": 1.0, "Celsius": 1.0}
+_SCALE = {
+    "Wh": 1.0,
+    "kWh": 1000.0,
+    "W": 1.0,
+    "kW": 1000.0,
+    "A": 1.0,
+    "V": 1.0,
+    "Percent": 1.0,
+    "Celsius": 1.0,
+}
 _NAMES = {"Energy.Active.Import.Register": "energy_wh", "Power.Active.Import": "power_w", "Current.Import": "current_a",
           "Current.Offered": "offered_a", "Voltage": "voltage_v", "SoC": "soc", "Temperature": "temperature_c"}  # fmt: skip
 
@@ -100,10 +123,16 @@ def meter(values: list[dict[str, Any]]) -> dict[str, Any]:
             if not name:
                 continue
             try:
-                v = float(sv.get("value")) * _SCALE.get(sv.get("unit") or ("Wh" if name == "energy_wh" else ""), 1.0)
+                v = float(sv.get("value")) * _SCALE.get(
+                    sv.get("unit") or ("Wh" if name == "energy_wh" else ""), 1.0
+                )
             except (TypeError, ValueError):
                 continue
-            if sv.get("phase") and name in ("power_w", "current_a") and not str(sv.get("phase")).endswith("-N"):
+            if (
+                sv.get("phase")
+                and name in ("power_w", "current_a")
+                and not str(sv.get("phase")).endswith("-N")
+            ):
                 seen[name] = seen.get(name, 0.0) + v
             elif sv.get("phase") and name in seen:
                 continue
@@ -124,15 +153,25 @@ class Effects:
 
     answer: dict[str, Any] | None = None
     error: tuple[str, str] | None = None
-    events: list[tuple[str, str, dict[str, Any]]] = field(default_factory=list)  # (kind, text, detail)
+    events: list[tuple[str, str, dict[str, Any]]] = field(
+        default_factory=list
+    )  # (kind, text, detail)
     charger: dict[str, Any] = field(default_factory=dict)  # columns of ocpp_charger to set
     session_start: dict[str, Any] | None = None
     session_stop: dict[str, Any] | None = None
     session_meter: dict[str, Any] | None = None
 
 
-def respond(action: str, p: dict[str, Any], *, connected_s: float, booted_before: bool, transaction_id: int,
-            now: datetime | None = None, last_status: str | None = None) -> Effects:
+def respond(
+    action: str,
+    p: dict[str, Any],
+    *,
+    connected_s: float,
+    booted_before: bool,
+    transaction_id: int,
+    now: datetime | None = None,
+    last_status: str | None = None,
+) -> Effects:
     """The answer to one call from the charger.
 
     connected_s: how long this connection has been open; booted_before: whether this connection has already seen a
@@ -142,7 +181,9 @@ def respond(action: str, p: dict[str, Any], *, connected_s: float, booted_before
     e = Effects()
     if action == "BootNotification":
         e.answer = {"status": "Accepted", "currentTime": now_iso(t), "interval": HEARTBEAT_S}
-        what = " ".join(str(p.get(k)) for k in ("chargePointVendor", "chargePointModel") if p.get(k))
+        what = " ".join(
+            str(p.get(k)) for k in ("chargePointVendor", "chargePointModel") if p.get(k)
+        )
         fw = p.get("firmwareVersion")
         why = ("restarted while still connected" if booted_before else
                "started up" if connected_s < 120 else "said it started up, after being connected a while")  # fmt: skip
@@ -153,22 +194,42 @@ def respond(action: str, p: dict[str, Any], *, connected_s: float, booted_before
         e.answer = {"currentTime": now_iso(t)}
     elif action == "StatusNotification":
         e.answer = {}
-        conn, status, code = p.get("connectorId", 0), p.get("status"), p.get("errorCode") or "NoError"
+        conn, status, code = (
+            p.get("connectorId", 0),
+            p.get("status"),
+            p.get("errorCode") or "NoError",
+        )
         e.charger = {"status_info": p}
         if conn != 0 or not last_status:
             e.charger.update(status=status, error_code=code)
         if code != "NoError":
-            extra = ", ".join(str(p[k]) for k in ("info", "vendorErrorCode", "vendorId") if p.get(k))
-            e.events.append(("fault", f"Fault: {code}" + (f" ({extra})" if extra else "") + f", status {status}", p))
+            extra = ", ".join(
+                str(p[k]) for k in ("info", "vendorErrorCode", "vendorId") if p.get(k)
+            )
+            e.events.append(
+                (
+                    "fault",
+                    f"Fault: {code}" + (f" ({extra})" if extra else "") + f", status {status}",
+                    p,
+                )
+            )
         if status != last_status:
-            e.events.append(("status", f"{'Charger' if conn == 0 else 'Connector ' + str(conn)}: {status}", p))
+            e.events.append(
+                ("status", f"{'Charger' if conn == 0 else 'Connector ' + str(conn)}: {status}", p)
+            )
     elif action == "Authorize":
         e.answer = {"idTagInfo": {"status": "Accepted"}}
     elif action == "StartTransaction":
         e.answer = {"transactionId": transaction_id, "idTagInfo": {"status": "Accepted"}}
         e.session_start = {"transaction_id": transaction_id, "connector": p.get("connectorId"), "id_tag": p.get("idTag"),
                            "started_at": p.get("timestamp") or now_iso(t), "meter_start_wh": p.get("meterStart")}  # fmt: skip
-        e.events.append(("session", f"Charging session {transaction_id} started (meter {p.get('meterStart')} Wh)", p))
+        e.events.append(
+            (
+                "session",
+                f"Charging session {transaction_id} started (meter {p.get('meterStart')} Wh)",
+                p,
+            )
+        )
     elif action == "StopTransaction":
         e.answer = {"idTagInfo": {"status": "Accepted"}}
         m = meter(p.get("transactionData") or [])
@@ -185,7 +246,9 @@ def respond(action: str, p: dict[str, Any], *, connected_s: float, booted_before
                 e.session_meter = {"transaction_id": p.get("transactionId"), **m}
     elif action == "DataTransfer":
         e.answer = {"status": "UnknownVendorId"}
-        e.events.append(("data", f"Vendor data from {p.get('vendorId')}: {p.get('messageId') or ''}".strip(), p))
+        e.events.append(
+            ("data", f"Vendor data from {p.get('vendorId')}: {p.get('messageId') or ''}".strip(), p)
+        )
     elif action in ("DiagnosticsStatusNotification", "FirmwareStatusNotification"):
         e.answer = {}
         e.events.append(("firmware", f"{action.replace('Notification', '')}: {p.get('status')}", p))
@@ -194,16 +257,23 @@ def respond(action: str, p: dict[str, Any], *, connected_s: float, booted_before
     return e
 
 
-def command_payload(action: str, args: dict[str, Any], *, transaction_id: int | None) -> dict[str, Any]:
+def command_payload(
+    action: str, args: dict[str, Any], *, transaction_id: int | None
+) -> dict[str, Any]:
     """The payload for a command, from the few things a person gives. Raises ValueError when it cannot be sent."""
     if action not in COMMANDS:
         raise ValueError(f"not a command World Assistant sends: {action}")
     if action == "RemoteStartTransaction":
-        return {"connectorId": int(args.get("connector") or 1), "idTag": str(args.get("id_tag") or ID_TAG)[:20]}
+        return {
+            "connectorId": int(args.get("connector") or 1),
+            "idTag": str(args.get("id_tag") or ID_TAG)[:20],
+        }
     if action == "RemoteStopTransaction":
         tid = args.get("transaction_id", transaction_id)
         if tid is None:
-            raise ValueError("no charging session is known to stop (the charger has not said one started)")
+            raise ValueError(
+                "no charging session is known to stop (the charger has not said one started)"
+            )
         return {"transactionId": int(tid)}
     if action == "Reset":
         kind = str(args.get("type") or "Soft").capitalize()
@@ -221,7 +291,10 @@ def command_payload(action: str, args: dict[str, Any], *, transaction_id: int | 
         if msg not in ("BootNotification", "DiagnosticsStatusNotification", "FirmwareStatusNotification", "Heartbeat",
                        "MeterValues", "StatusNotification"):  # fmt: skip
             raise ValueError(f"the charger cannot be asked for {msg}")
-        return {"requestedMessage": msg, **({"connectorId": int(args["connector"])} if args.get("connector") else {})}
+        return {
+            "requestedMessage": msg,
+            **({"connectorId": int(args["connector"])} if args.get("connector") else {}),
+        }
     if action == "UnlockConnector":
         return {"connectorId": int(args.get("connector") or 1)}
     if action == "ChangeAvailability":

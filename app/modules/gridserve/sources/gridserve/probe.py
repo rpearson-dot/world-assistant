@@ -1,6 +1,6 @@
 """What GRIDSERVE's API sends, and how this app reads it. Prints no key.
 
-    docker compose exec worker python -m app.modules.gridserve.sources.gridserve.probe
+docker compose exec worker python -m app.modules.gridserve.sources.gridserve.probe
 """
 
 from __future__ import annotations
@@ -32,13 +32,26 @@ async def main() -> int:
     print(f"locations: {len(locs)} listed, {len(got)} published with a position")
     print("charger status as sent:", dict(raw.most_common()))
     print("as read:", dict(Counter(c["status"] for _, cs in got for c in cs).most_common()))
-    print("connectors:", dict(Counter(x["type"] for _, cs in got for c in cs for x in c["connectors"]).most_common()))
+    print(
+        "connectors:",
+        dict(
+            Counter(x["type"] for _, cs in got for c in cs for x in c["connectors"]).most_common()
+        ),
+    )
     prices = {t["id"]: t["pence_per_kwh"] for t in (N.tariff(x) for x in tariffs) if t}
     print("tariffs (p/kWh with VAT):", prices)
     if got:
         row, chargers = max(got, key=lambda g: len(g[1]))
         print("\nthe biggest site, as read:")
-        print(json.dumps({k: row[k] for k in ("id", "name", "network", "postcode", "lat", "lon", "open_24h")}, default=str))
+        print(
+            json.dumps(
+                {
+                    k: row[k]
+                    for k in ("id", "name", "network", "postcode", "lat", "lon", "open_24h")
+                },
+                default=str,
+            )
+        )
         short = {k.removeprefix(f"{N.OPERATOR}:"): v for k, v in prices.items() if v is not None}
         print(N.sentence(row["name"], N.summary(chargers, short)))
     return 0

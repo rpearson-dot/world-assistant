@@ -58,7 +58,9 @@ def quiet_now(spec: list[dict[str, Any]] | None, at: datetime) -> bool:
         days = w.get("days") or list(range(7))
         if s < e and at.weekday() in days and s <= now < e:
             return True
-        if s > e and ((at.weekday() in days and now >= s) or (((at.weekday() - 1) % 7) in days and now < e)):  # over midnight
+        if s > e and (
+            (at.weekday() in days and now >= s) or (((at.weekday() - 1) % 7) in days and now < e)
+        ):  # over midnight
             return True
     return False
 
@@ -71,10 +73,14 @@ def allocate(loads: list[Load], extra_kw: float, cap_kw: float) -> dict[str, Sha
     live = []
     for ld in loads:
         if ld.quiet:
-            out[ld.id] = Share(ld.id, ld.running_kw, 1.0 if ld.running_kw else 0.0, "held: quiet hours")
+            out[ld.id] = Share(
+                ld.id, ld.running_kw, 1.0 if ld.running_kw else 0.0, "held: quiet hours"
+            )
             used += ld.running_kw
         elif not ld.enabled:
-            out[ld.id] = Share(ld.id, ld.running_kw, 1.0 if ld.running_kw else 0.0, "not enabled: shown only")
+            out[ld.id] = Share(
+                ld.id, ld.running_kw, 1.0 if ld.running_kw else 0.0, "not enabled: shown only"
+            )
         else:
             live.append(ld)
     given = {ld.id: 0.0 for ld in live}
@@ -105,18 +111,37 @@ def allocate(loads: list[Load], extra_kw: float, cap_kw: float) -> dict[str, Sha
             out[ld.id] = Share(ld.id, 0.0, 0.0, ld.why or "nothing needed")
         elif ld.min_kw > 0 and g < ld.min_kw:
             duty = min(1.0, g / ld.min_kw)
-            out[ld.id] = Share(ld.id, ld.min_kw if duty >= 0.5 else 0.0, round(duty, 2),
-                               f"on about {duty * 100:.0f}% of the time" if duty > 0.05 else "waiting for cheap or spare power")
+            out[ld.id] = Share(
+                ld.id,
+                ld.min_kw if duty >= 0.5 else 0.0,
+                round(duty, 2),
+                f"on about {duty * 100:.0f}% of the time"
+                if duty > 0.05
+                else "waiting for cheap or spare power",
+            )
         elif g <= 1e-9:
             out[ld.id] = Share(ld.id, 0.0, 0.0, "waiting for cheap or spare power")
         else:
             floor_only = g <= ld.floor_kw + 1e-9
-            out[ld.id] = Share(ld.id, round(g, 2), 1.0, "needed now (floor)" if floor_only and ld.floor_kw > 0 else "its share")
+            out[ld.id] = Share(
+                ld.id,
+                round(g, 2),
+                1.0,
+                "needed now (floor)" if floor_only and ld.floor_kw > 0 else "its share",
+            )
     return out
 
 
-def car_weight(base: float, temp_c: float | None, soc: float | None, cold_below: float = 10.0, taper_from: float = 70.0,
-               target: float = 80.0, warm_factor: float = 0.4, taper_floor: float = 0.3) -> float:
+def car_weight(
+    base: float,
+    temp_c: float | None,
+    soc: float | None,
+    cold_below: float = 10.0,
+    taper_from: float = 70.0,
+    target: float = 80.0,
+    warm_factor: float = 0.4,
+    taper_floor: float = 0.3,
+) -> float:
     """The car's weight: full in the cold, a fraction of it in the warm, and falling from `taper_from` % up to the target
     so the last charge does not take the window from other loads. Unknown temperature counts as cold (the safe side)."""
     w = base if temp_c is None or temp_c < cold_below else base * warm_factor
@@ -126,7 +151,9 @@ def car_weight(base: float, temp_c: float | None, soc: float | None, cold_below:
     return round(w, 2)
 
 
-def window_kw(cheap: bool, free: bool, solar_spare_kw: float, grid_room_kw: float) -> tuple[float, str]:
+def window_kw(
+    cheap: bool, free: bool, solar_spare_kw: float, grid_room_kw: float
+) -> tuple[float, str]:
     """What may be spent beyond floors now, and why: free or cheap power may use all the grid room; otherwise only spare
     solar; at the standard rate nothing."""
     if free:

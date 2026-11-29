@@ -41,7 +41,13 @@ class Selection:
         if not isinstance(raw, dict) or raw.get("mode") not in ("all", "only"):
             return Selection()
         ids = lambda k: frozenset(str(x) for x in raw.get(k) or [] if isinstance(x, str))
-        return Selection(mode=raw["mode"], off=ids("off"), on=ids("on"), chosen=True, new_install=bool(raw.get("new_install")))
+        return Selection(
+            mode=raw["mode"],
+            off=ids("off"),
+            on=ids("on"),
+            chosen=True,
+            new_install=bool(raw.get("new_install")),
+        )
 
 
 def enabled_ids(modules: list[Module], sel: Selection) -> set[str]:
@@ -74,7 +80,9 @@ async def load(engine: Any, *, fresh: bool = False) -> Selection:
         return _cache["sel"]
     try:
         async with engine.connect() as conn:
-            row = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})).first()
+            row = (
+                await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})
+            ).first()
         sel = Selection.from_json(row[0] if row else None)
     except Exception:  # noqa: BLE001 - no table yet, database down: leave everything on
         return _cache["sel"] if _cache["at"] > 0 else Selection()
@@ -103,7 +111,9 @@ async def first_start(engine: Any) -> bool:
     set up (no saved places). An existing install is left exactly as it is. True when it saved the choice."""
     try:
         async with engine.begin() as conn:
-            if (await conn.execute(text("SELECT 1 FROM app_setting WHERE key = :k"), {"k": KEY})).first():
+            if (
+                await conn.execute(text("SELECT 1 FROM app_setting WHERE key = :k"), {"k": KEY})
+            ).first():
                 return False
             if (await conn.execute(text("SELECT 1 FROM place LIMIT 1"))).first():
                 return False
@@ -113,4 +123,3 @@ async def first_start(engine: Any) -> bool:
         return False
     clear_cache()
     return True
-

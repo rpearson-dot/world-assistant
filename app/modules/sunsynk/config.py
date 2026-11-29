@@ -24,11 +24,26 @@ GLOBAL = ("sysWorkMode", "energyMode", "battMode", "solarSell", "zeroExportPower
           "batteryRestartCap", "allowRemoteControl", "mondayOn", "tuesdayOn", "wednesdayOn", "thursdayOn", "fridayOn",
           "saturdayOn", "sundayOn")  # fmt: skip
 DAYS = ("mondayOn", "tuesdayOn", "wednesdayOn", "thursdayOn", "fridayOn", "saturdayOn", "sundayOn")
-SLOT_FIELDS = ("time{n}on", "genTime{n}on", "cap{n}", "sellTime{n}Pac", "sellTime{n}", "sellTime{n}on", "sellTime{n}En", "sellTime{n}Volt")
+SLOT_FIELDS = (
+    "time{n}on",
+    "genTime{n}on",
+    "cap{n}",
+    "sellTime{n}Pac",
+    "sellTime{n}",
+    "sellTime{n}on",
+    "sellTime{n}En",
+    "sellTime{n}Volt",
+)
 TIMER_GROUP = frozenset({"sn", "safetyType", "battMode", "solarSell", "pvMaxLimit", "energyMode", "peakAndVallery", "sysWorkMode",
                          "zeroExportPower", "solarMaxSellPower", *DAYS, *(f"genTime{n}on" for n in SLOTS),
                          *(f.format(n=n) for n in SLOTS for f in SLOT_FIELDS)})  # fmt: skip
-MODES = {0: "Selling first", 1: "Zero export to load", 2: "Zero export to CT", 3: "Limit to load only", 4: "Limit to home"}
+MODES = {
+    0: "Selling first",
+    1: "Zero export to load",
+    2: "Zero export to CT",
+    3: "Limit to load only",
+    4: "Limit to home",
+}
 
 
 def _int(v: Any) -> int | None:
@@ -47,7 +62,11 @@ def _bool(v: Any) -> bool | None:
 
 def _sell_key(settings: dict[str, Any], n: int) -> str:
     """Which key holds slot n's discharge flag: the one this inverter reports (Sunsynk sellTimeNon, Deye sellTimeNEn)."""
-    return f"sellTime{n}En" if f"sellTime{n}En" in settings and f"sellTime{n}on" not in settings else f"sellTime{n}on"
+    return (
+        f"sellTime{n}En"
+        if f"sellTime{n}En" in settings and f"sellTime{n}on" not in settings
+        else f"sellTime{n}on"
+    )
 
 
 def view(settings: dict[str, Any]) -> dict[str, Any]:
@@ -70,7 +89,9 @@ def _mins(t: str) -> int:
     return int(h) * 60 + int(m)
 
 
-def check(settings: dict[str, Any], changes: list[dict[str, Any]], max_power_w: int = 5000) -> dict[str, Any]:
+def check(
+    settings: dict[str, Any], changes: list[dict[str, Any]], max_power_w: int = 5000
+) -> dict[str, Any]:
     """Apply slot changes [{n, start?, target_soc?, power_w?, grid_charge?, discharge?}] to the settings and return {updates
     (the setting keys changed), payload (the whole timer group to send)}. Raises ValueError for anything unsafe: a slot
     outside 1-6, a time that is not HH:MM, a target outside 0-100, power outside 0 to the limit, or slots out of time order."""
@@ -83,8 +104,14 @@ def check(settings: dict[str, Any], changes: list[dict[str, Any]], max_power_w: 
         n = _int(ch.get("n"))
         if n not in SLOTS:
             raise ValueError("a slot is 1 to 6")
-        for field, key in (("start", f"sellTime{n}"), ("target_soc", f"cap{n}"), ("power_w", f"sellTime{n}Pac"),
-                           ("grid_charge", f"time{n}on"), ("discharge", _sell_key(settings, n)), ("generator", f"genTime{n}on")):
+        for field, key in (
+            ("start", f"sellTime{n}"),
+            ("target_soc", f"cap{n}"),
+            ("power_w", f"sellTime{n}Pac"),
+            ("grid_charge", f"time{n}on"),
+            ("discharge", _sell_key(settings, n)),
+            ("generator", f"genTime{n}on"),
+        ):
             if field not in ch or ch[field] is None:
                 continue
             v = ch[field]
@@ -110,7 +137,9 @@ def check(settings: dict[str, Any], changes: list[dict[str, Any]], max_power_w: 
     merged = {**settings, **updates}
     starts = [_mins(str(merged.get(f"sellTime{n}") or "00:00")) for n in SLOTS]
     if any(a > b for a, b in itertools.pairwise(starts)):
-        raise ValueError("the slots must be in time order: each starts at or after the one before (only slot 6 runs past midnight)")
+        raise ValueError(
+            "the slots must be in time order: each starts at or after the one before (only slot 6 runs past midnight)"
+        )
     payload = {k: merged[k] for k in TIMER_GROUP if k in merged}
     payload["sn"] = settings.get("sn") or merged.get("sn")
     return {"updates": updates, "payload": payload}

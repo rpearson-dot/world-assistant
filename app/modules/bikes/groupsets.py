@@ -23,7 +23,9 @@ class Groupset:
     freehub: str
     bars: str  # drop or flat
     fluid: str | None  # a hydraulic brake's fluid: mineral (Shimano) or dot (SRAM)
-    parts: dict[str, Any] = field(default_factory=dict)  # kind: model, or {"rim": model, "disc": model}
+    parts: dict[str, Any] = field(
+        default_factory=dict
+    )  # kind: model, or {"rim": model, "disc": model}
     year: str = ""
 
 

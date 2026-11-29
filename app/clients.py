@@ -59,9 +59,15 @@ def allowed(c: Client, method: str, path: str) -> str | None:
         return f"{c.name} may use only {', '.join(c.paths)}"
     if c.access == "full" or method.upper() in READ_METHODS:
         return None
-    if c.access == "read" and method.upper() == "POST" and any(path == p or path.startswith(p + "/") for p in ASSISTANT_PATHS):
+    if (
+        c.access == "read"
+        and method.upper() == "POST"
+        and any(path == p or path.startswith(p + "/") for p in ASSISTANT_PATHS)
+    ):
         return None  # the path is open; the assistant then lets a read client run only the tools that read
-    if c.access == "assistant" and any(path == p or path.startswith(p + "/") for p in ASSISTANT_PATHS):
+    if c.access == "assistant" and any(
+        path == p or path.startswith(p + "/") for p in ASSISTANT_PATHS
+    ):
         return None
     return f"{c.name} may only read" + (" and ask the assistant" if c.access == "assistant" else "")
 
@@ -96,7 +102,9 @@ async def lookup(engine: Any, token: str) -> Client | None:
 async def _touch(engine: Any, cid: int) -> None:
     with contextlib.suppress(Exception):
         async with engine.begin() as conn:
-            await conn.execute(text("UPDATE api_client SET last_used_at = now() WHERE id = :i"), {"i": cid})
+            await conn.execute(
+                text("UPDATE api_client SET last_used_at = now() WHERE id = :i"), {"i": cid}
+            )
 
 
 def forget() -> None:
@@ -114,7 +122,9 @@ class Audit:
         self.app = app
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope["type"] != "http" or not (scope["path"].startswith("/v1/") or scope["path"].startswith("/mcp")):
+        if scope["type"] != "http" or not (
+            scope["path"].startswith("/v1/") or scope["path"].startswith("/mcp")
+        ):
             return await self.app(scope, receive, send)
         status = {"code": 500}
 
@@ -148,8 +158,12 @@ class Audit:
 async def _write(engine: Any, who: str, method: str, path: str, code: int, peer: str) -> None:
     with contextlib.suppress(Exception):
         async with engine.begin() as conn:
-            await conn.execute(text("INSERT INTO audit_log (client, method, path, status, peer) VALUES (:c, :m, :p, :s, :peer)"),
-                               {"c": who[:80], "m": method, "p": path, "s": code, "peer": peer[:60] or None})
+            await conn.execute(
+                text(
+                    "INSERT INTO audit_log (client, method, path, status, peer) VALUES (:c, :m, :p, :s, :peer)"
+                ),
+                {"c": who[:80], "m": method, "p": path, "s": code, "peer": peer[:60] or None},
+            )
 
 
 # --- managing clients (/v1/clients: the main token, the home network or a full client) -------------------------
@@ -158,10 +172,14 @@ async def _write(engine: Any, who: str, method: str, path: str, code: int, peer:
 def _full_only(request: Request) -> None:
     who = getattr(request.state, "client_access", "full")
     if who != "full":
-        raise HTTPException(403, "only the main token, the home network or a full client manages clients")
+        raise HTTPException(
+            403, "only the main token, the home network or a full client manages clients"
+        )
 
 
-router = APIRouter(prefix="/v1", tags=["clients"], dependencies=[Depends(require_token), Depends(_full_only)])
+router = APIRouter(
+    prefix="/v1", tags=["clients"], dependencies=[Depends(require_token), Depends(_full_only)]
+)
 
 
 @router.get("/clients")
@@ -202,7 +220,14 @@ async def make_client(request: Request, body: ClientIn) -> dict[str, Any]:
 async def revoke(request: Request, cid: int) -> dict[str, Any]:
     """Stop a client's token working, now. The client stays listed, with when it was revoked."""
     async with request.app.state.engine.begin() as conn:
-        n = (await conn.execute(text("UPDATE api_client SET revoked_at = now() WHERE id = :i AND revoked_at IS NULL"), {"i": cid})).rowcount
+        n = (
+            await conn.execute(
+                text(
+                    "UPDATE api_client SET revoked_at = now() WHERE id = :i AND revoked_at IS NULL"
+                ),
+                {"i": cid},
+            )
+        ).rowcount
     forget()
     if not n:
         raise HTTPException(404, "no such client, or already revoked")
@@ -210,8 +235,12 @@ async def revoke(request: Request, cid: int) -> dict[str, Any]:
 
 
 @router.get("/audit")
-async def audit(request: Request, days: int = Query(7, ge=1, le=400), client: str | None = None,
-                limit: int = Query(500, ge=1, le=5000)) -> dict[str, Any]:
+async def audit(
+    request: Request,
+    days: int = Query(7, ge=1, le=400),
+    client: str | None = None,
+    limit: int = Query(500, ge=1, le=5000),
+) -> dict[str, Any]:
     """Changes made through the API, and refused tokens, newest first."""
     q = "SELECT at, client, method, path, status, peer FROM audit_log WHERE at > now() - make_interval(days => :d)"
     args: dict[str, Any] = {"d": days, "n": limit}
@@ -228,7 +257,12 @@ async def audit_housekeep(ctx: dict[str, Any]) -> Any:
 
     async def work() -> dict[str, Any]:
         async with ctx["engine"].begin() as conn:
-            n = (await conn.execute(text("DELETE FROM audit_log WHERE at < now() - make_interval(days => :d)"), {"d": KEEP_AUDIT_DAYS})).rowcount
+            n = (
+                await conn.execute(
+                    text("DELETE FROM audit_log WHERE at < now() - make_interval(days => :d)"),
+                    {"d": KEEP_AUDIT_DAYS},
+                )
+            ).rowcount
         return {"deleted": n}
 
     return await tracked(ctx["engine"], "audit_housekeep", work)

@@ -19,7 +19,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/airstage` | Every unit: on or off, mode, temperatures, fan, extras, error code, filter, and when it last answered. |
 | GET | `/v1/airstage/ha` | Whether the units are being sent to Home Assistant (over MQTT) and the last result, with the entity ids to look for. |
 | POST | `/v1/airstage/ha/publish` | Send every unit to Home Assistant now, from the latest readings, instead of waiting for the next poll. |
-| GET | `/v1/airstage/loads` | Per-unit and per-group settings for the planner: comfort floor, quiet hours, pre-heat/pre-cool, draw. What applies to each unit is shown. |
+| GET | `/v1/airstage/loads` | Per-unit and per-group settings for the planner: warm-below and cool-above temperatures, quiet hours, pre-heat/pre-cool, draw. What applies to each unit is shown. |
 | PUT | `/v1/airstage/loads` | Put Loads |
 | POST | `/v1/airstage/set-all` | Apply the same change to every unit at once (all to one temperature, all off, all to a mode). Each unit is changed on its own: one that refuses or does not answer is reported, the rest still change. |
 | POST | `/v1/airstage/units` | Add one air conditioner. It is read within two minutes. |
@@ -239,6 +239,7 @@ pages themselves hold no data: each one calls these endpoints.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/v1/energyflow` | Source-to-target links for the last `days` days, and which parts are set up. |
+| GET | `/v1/energyflow/history` | Today hour by hour (solar, battery, grid, kWh) and each earlier day's share of the house's power by source. |
 | POST | `/v1/energyflow/refresh` | Refresh |
 | GET | `/v1/energyflow/settings` | Get Settings  |
 | PUT | `/v1/energyflow/settings` | Which Home Assistant energy statistic is each part of the flow (blank to leave one out). |
@@ -332,6 +333,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/ha/locations/events` | Events near each place. Each search is cached for the refresh interval, so calling this often does not cost provider requests. |
 | DELETE | `/v1/ha/locations/{loc_id}` | Delete Location |
 | PUT | `/v1/ha/names` | Names to write the files with (any subset; an empty value puts the default back). Used in every copy and download of the files that name them. |
+| POST | `/v1/ha/resend` | Ask each module that publishes to Home Assistant on its own to send its entities again now. |
 | GET | `/v1/ha/routes` | List Routes |
 | POST | `/v1/ha/routes` | Add Route |
 | POST | `/v1/ha/routes/delete` | Delete Route |
@@ -515,8 +517,11 @@ pages themselves hold no data: each one calls these endpoints.
 |---|---|---|
 | GET | `/v1/planner/charging` | The latest decision and why; how often it matched Home Assistant's plan; and each time they differed. |
 | GET | `/v1/planner/demand` | How predictable evening demand is from the cold (a straight-line fit of each evening's kWh on its heating degree-hours), and tomorrow evening's likely need. Worked out at most every six hours unless fresh. |
+| GET | `/v1/planner/live` | What is happening now, for the flow picture: the inverter's power flows, the stores, the car's and heat pump's power, and the efficiencies (measured where the records allow, otherwise typical figures, listed as assumed). |
 | GET | `/v1/planner/loads` | The flexible loads and how the planner would share power between them now (shadow: nothing is acted on). |
+| GET | `/v1/planner/outlook` | Now, expected, and for today and tomorrow either what is worth moving (what, when, how much, the saving) or the plain reason nothing is. |
 | GET | `/v1/planner/reviews` | Each month (the last 12): what charging the car really cost and what it would have with the planner in charge, worked out on the 1st. Also the month so far. |
+| GET | `/v1/planner/savings` | What the planner expected to save (pence) in each day, week, month or year, newest first, and by load. Anticipated from the prices and what each load needed; the bill is the measure of what really happened. |
 | GET | `/v1/planner/settings` | Get Settings  |
 | PUT | `/v1/planner/settings` | The demand statistic and evening; the house battery and grid power entities for solar to spare (and which sign is export); and "act": World Assistant starts and stops the charger itself (Auto only). |
 

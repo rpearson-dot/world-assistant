@@ -42,14 +42,22 @@ async def car_connector(engine: Any, vehicle: str | None = None) -> tuple[str | 
     none is set, or your EVs take different ones."""
     async with engine.connect() as conn:
         if vehicle:
-            row = (await conn.execute(text("SELECT name, connector FROM vehicle WHERE id = :v"), {"v": vehicle})).first()
+            row = (
+                await conn.execute(
+                    text("SELECT name, connector FROM vehicle WHERE id = :v"), {"v": vehicle}
+                )
+            ).first()
             if row is None:
                 raise HTTPException(404, f"no vehicle {vehicle!r}")
             return row.connector, row.name
         rows = (await conn.execute(text(
             "SELECT name, connector FROM vehicle WHERE kind = 'ev' AND connector IS NOT NULL ORDER BY name"))).all()  # fmt: skip
     kinds = {r.connector for r in rows}
-    return (rows[0].connector, rows[0].name if len(rows) == 1 else "your electric vehicles") if len(kinds) == 1 else (None, None)
+    return (
+        (rows[0].connector, rows[0].name if len(rows) == 1 else "your electric vehicles")
+        if len(kinds) == 1
+        else (None, None)
+    )
 
 
 async def _want(request: Request, connector: str | None, vehicle: str | None) -> str | None:
@@ -80,7 +88,9 @@ async def reliability(conn: Any, site_ids: list[str], days: int = 30) -> dict[st
             for r in rows}  # fmt: skip
 
 
-async def _details(conn: Any, site_ids: list[str]) -> tuple[dict[str, list[dict[str, Any]]], dict[str, float]]:
+async def _details(
+    conn: Any, site_ids: list[str]
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, float]]:
     """Each site's chargers, and the prices by tariff id (as the connectors name them)."""
     by: dict[str, list[dict[str, Any]]] = {i: [] for i in site_ids}
     if site_ids:
@@ -91,7 +101,9 @@ async def _details(conn: Any, site_ids: list[str]) -> tuple[dict[str, list[dict[
             by[r.site_id].append({"id": r.id, "status": r.status, "connectors": r.connectors or [], "max_kw": r.max_kw,
                                   "updated": _iso(r.updated_at)})  # fmt: skip
     prices = {}
-    for r in await conn.execute(text("SELECT id, pence_per_kwh FROM ev_tariff WHERE pence_per_kwh IS NOT NULL")):
+    for r in await conn.execute(
+        text("SELECT id, pence_per_kwh FROM ev_tariff WHERE pence_per_kwh IS NOT NULL")
+    ):
         prices[r.id.split(":", 1)[-1]] = r.pence_per_kwh
     return by, prices
 
@@ -122,12 +134,20 @@ async def sites(
     request: Request,
     place: str | None = None,
     km: float = Query(25.0, gt=0, le=500),
-    connector: str | None = Query(None, description="ccs, chademo or type2: only chargers with that connector"),
+    connector: str | None = Query(
+        None, description="ccs, chademo or type2: only chargers with that connector"
+    ),
     free: bool = Query(False, description="only sites with a free charger now"),
-    vehicle: str | None = Query(None, description="a saved vehicle: its connector, when none is given"),
-    q: str | None = Query(None, max_length=80, description="a name to look for (anywhere, not only near the place)"),
+    vehicle: str | None = Query(
+        None, description="a saved vehicle: its connector, when none is given"
+    ),
+    q: str | None = Query(
+        None, max_length=80, description="a name to look for (anywhere, not only near the place)"
+    ),
     limit: int = Query(20, ge=1, le=200),
-    lat: float | None = Query(None, ge=49.5, le=61.0, description="with lon: near this point, not a place"),
+    lat: float | None = Query(
+        None, ge=49.5, le=61.0, description="with lon: near this point, not a place"
+    ),
     lon: float | None = Query(None, ge=-8.7, le=2.0),
 ) -> dict[str, Any]:
     """Charging sites nearest a saved place (home by default) or a point, or whose name matches `q`."""
@@ -137,9 +157,17 @@ async def sites(
     pid = "here" if point else await place_or_default(request, place)
     src = POINT if point else "(SELECT geog FROM place WHERE id = :p)"
     async with request.app.state.engine.connect() as conn:
-        if not point and (await conn.execute(text("SELECT 1 FROM place WHERE id = :p"), {"p": pid})).first() is None:
+        if (
+            not point
+            and (await conn.execute(text("SELECT 1 FROM place WHERE id = :p"), {"p": pid})).first()
+            is None
+        ):
             raise HTTPException(404, f"no place {pid!r}")
-        where = "ST_DWithin(s.geog, pl.geog, :m)" if not q else "(s.name ILIKE :q OR s.city ILIKE :q OR s.postcode ILIKE :q)"
+        where = (
+            "ST_DWithin(s.geog, pl.geog, :m)"
+            if not q
+            else "(s.name ILIKE :q OR s.city ILIKE :q OR s.postcode ILIKE :q)"
+        )
         rows = (await conn.execute(text(
             f"SELECT {SITE_COLS}, ST_Distance(s.geog, pl.geog) / 1000.0 AS km FROM ev_site s CROSS JOIN {src} pl "
             f"WHERE {where} ORDER BY km LIMIT :n"),
@@ -147,7 +175,9 @@ async def sites(
         by, prices = await _details(conn, [r.id for r in rows])
         rel = await reliability(conn, [r.id for r in rows])
         total = (await conn.execute(text("SELECT count(*), max(seen) FROM ev_site"))).first()
-    items = [x for x in (site_out(r, by[r.id], prices, want, r.km) for r in rows) if _keep(x, want, free)][:limit]
+    items = [
+        x for x in (site_out(r, by[r.id], prices, want, r.km) for r in rows) if _keep(x, want, free)
+    ][:limit]
     for x in items:
         x["reliability"] = rel.get(x["id"])
         x["reliability_summary"] = N.reliability_sentence(x["reliability"])
@@ -161,7 +191,11 @@ async def one_site(request: Request, site_id: str, connector: str | None = None,
     """One site, with each charger and its status, and how reliable it has been."""
     want = _connector(connector)
     async with request.app.state.engine.connect() as conn:
-        r = (await conn.execute(text(f"SELECT {SITE_COLS} FROM ev_site s WHERE s.id = :i"), {"i": site_id})).first()
+        r = (
+            await conn.execute(
+                text(f"SELECT {SITE_COLS} FROM ev_site s WHERE s.id = :i"), {"i": site_id}
+            )
+        ).first()
         if r is None:
             raise HTTPException(404, f"no charging site {site_id!r}")
         by, prices = await _details(conn, [r.id])
@@ -179,7 +213,9 @@ async def along_trip(
     within_km: float = Query(2.0, gt=0, le=20, description="how far off the route a site may be"),
     connector: str | None = Query(None, description="ccs, chademo or type2"),
     free: bool = Query(False, description="only sites with a free charger now"),
-    vehicle: str | None = Query(None, description="a saved vehicle: its connector, when none is given"),
+    vehicle: str | None = Query(
+        None, description="a saved vehicle: its connector, when none is given"
+    ),
 ) -> dict[str, Any]:
     """Charging sites along a trip's route, in the order you pass them, with how far along each is."""
     want = await _want(request, connector, vehicle)
@@ -188,7 +224,10 @@ async def along_trip(
         if trip is None:
             raise HTTPException(404, f"no trip {trip_id!r}")
         if not trip.corridor_id:
-            raise HTTPException(409, f"{trip.name} has no route yet: build it first (POST /v1/trips/{trip_id}/route)")
+            raise HTTPException(
+                409,
+                f"{trip.name} has no route yet: build it first (POST /v1/trips/{trip_id}/route)",
+            )
         rows = (await conn.execute(text(
             f"WITH {ROUTE} SELECT {SITE_COLS}, ST_Distance(s.geog, r.line) / 1000.0 AS off_km, "
             "ST_LineLocatePoint(r.line::geometry, s.geog::geometry) AS along "
@@ -204,7 +243,8 @@ async def along_trip(
         x["off_route_km"] = x.pop("km")
         hours = {"open": x["open_now"], "opens": x["opens"]}
         x["summary"] = N.sentence(r.name, x["chargers"], None, want, hours) + (
-            f" {x['km_along']:.0f} km along." if x["km_along"] is not None else "")
+            f" {x['km_along']:.0f} km along." if x["km_along"] is not None else ""
+        )
         items.append(x)
     return {"trip": {"id": trip.id, "name": trip.name, "distance_km": trip.distance_km}, "within_km": within_km,
             "connector": want, "count": len(items), "sites": items}  # fmt: skip
@@ -218,7 +258,9 @@ async def everywhere(request: Request) -> dict[str, Any]:
     now = datetime.now(UTC)
     tz = ZoneInfo(get_settings().local_tz)
     async with request.app.state.engine.connect() as conn:
-        rows = (await conn.execute(text(f"SELECT {SITE_COLS} FROM ev_site s ORDER BY s.name"))).all()
+        rows = (
+            await conn.execute(text(f"SELECT {SITE_COLS} FROM ev_site s ORDER BY s.name"))
+        ).all()
         by, prices = await _details(conn, [r.id for r in rows])
         rel = await reliability(conn, [r.id for r in rows])
         updated = (await conn.execute(text("SELECT max(seen) FROM ev_site"))).scalar()
@@ -233,4 +275,10 @@ async def everywhere(request: Request) -> dict[str, Any]:
                     "opens": h["opens"], "kw": s["max_kw"], "p": p.get("min"), "p_max": p.get("max"),
                     "by": {k: [v["total"], v["working"], v["free"], v["max_kw"]] for k, v in s["connectors"].items()},
                     "broken": (rel.get(r.id) or {}).get("share_with_broken")})  # fmt: skip
-    return {"updated": _iso(updated), "my_connector": connector, "my_vehicle": whose, "count": len(out), "sites": out}
+    return {
+        "updated": _iso(updated),
+        "my_connector": connector,
+        "my_vehicle": whose,
+        "count": len(out),
+        "sites": out,
+    }

@@ -1,6 +1,6 @@
 """Look at a real pollen response while setting up (needs the pollen_api_key secret).
 
-    python -m app.modules.pollen.sources.pollen.probe 51.5074 -0.1278      # latitude longitude
+python -m app.modules.pollen.sources.pollen.probe 51.5074 -0.1278      # latitude longitude
 """
 
 from __future__ import annotations
@@ -37,7 +37,10 @@ async def _main(argv: list[str]) -> int:
             allergens = raw.get("contamination") or []
             print(f"{len(allergens)} allergens")
             if allergens and isinstance(allergens[0], dict):
-                print("allergen fields:", ", ".join(f"{k}:{type(v).__name__}" for k, v in allergens[0].items()))
+                print(
+                    "allergen fields:",
+                    ", ".join(f"{k}:{type(v).__name__}" for k, v in allergens[0].items()),
+                )
                 print(json.dumps(allergens[0], indent=2, default=str)[:1500])
             for k in ("allergyrisk", "allergyrisk_hourly"):
                 print(k, "=", json.dumps(raw.get(k), default=str)[:400])

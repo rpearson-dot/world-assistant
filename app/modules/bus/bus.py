@@ -52,7 +52,9 @@ def _tfl(request: Request) -> TflClient:
     )
 
 
-async def _home_box(request: Request, place: str | None, lat: float | None, lon: float | None) -> Box | None:
+async def _home_box(
+    request: Request, place: str | None, lat: float | None, lon: float | None
+) -> Box | None:
     """A box round the given point or place (default: home) to look for a line's buses in; None if no place is saved."""
     if lat is None or lon is None:
         try:
@@ -60,7 +62,9 @@ async def _home_box(request: Request, place: str | None, lat: float | None, lon:
         except HTTPException:
             return None
         async with request.app.state.engine.connect() as conn:
-            row = (await conn.execute(text("SELECT lat, lon FROM place WHERE id = :p"), {"p": pid})).first()
+            row = (
+                await conn.execute(text("SELECT lat, lon FROM place WHERE id = :p"), {"p": pid})
+            ).first()
         if row is None:
             return None
         lat, lon = row
@@ -68,8 +72,13 @@ async def _home_box(request: Request, place: str | None, lat: float | None, lon:
 
 
 async def _sequences(
-    request: Request, line: str, source: str | None = None, operator: str | None = None,
-    place: str | None = None, lat: float | None = None, lon: float | None = None,
+    request: Request,
+    line: str,
+    source: str | None = None,
+    operator: str | None = None,
+    place: str | None = None,
+    lat: float | None = None,
+    lon: float | None = None,
 ) -> tuple[dict[str, list[dict[str, str]]], dict[str, Any]]:
     """The line's stops by direction and where they came from: TfL when it knows the line (it has predictions),
     otherwise BODS. `source` forces one, as the setup page does after the stops step."""
@@ -89,7 +98,10 @@ async def _sequences(
             raise HTTPException(404 if "not found" in tfl_problem else 502, tfl_problem)
     key = get_settings().bods_api_key
     if not key:
-        raise HTTPException(404, f"{tfl_problem or 'Not a TfL line'}. For lines outside London add a free BODS key under Settings > Keys.")
+        raise HTTPException(
+            404,
+            f"{tfl_problem or 'Not a TfL line'}. For lines outside London add a free BODS key under Settings > Keys.",
+        )
     box = await _home_box(request, place, lat, lon)
 
     async def coords_of(sids: list[str]) -> dict[str, tuple[float, float]]:
@@ -100,7 +112,10 @@ async def _sequences(
     try:
         seqs = {d: await client.route_sequence(line, d) for d in ("outbound", "inbound")}
     except (BodsError, TxcError) as exc:
-        raise HTTPException(404 if "no timetable" in str(exc) else 502, f"{tfl_problem + '; ' if tfl_problem else ''}{exc}") from exc
+        raise HTTPException(
+            404 if "no timetable" in str(exc) else 502,
+            f"{tfl_problem + '; ' if tfl_problem else ''}{exc}",
+        ) from exc
     if not any(seqs.values()):
         raise HTTPException(404, f"no stops found for line {line!r}")
     return seqs, {"source": "bods", "operator": client.noc}
@@ -115,14 +130,25 @@ class SetupIn(BaseModel):
     deadline: str = Field("08:10", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     name: str = "main"
     return_earliest: str | None = Field(
-        None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$",
+        None,
+        pattern=r"^([01]\d|2[0-3]):[0-5]\d$",
         description="also track the way back (the other side of each stop), earliest bus; needs return_deadline",
     )
-    return_deadline: str | None = Field(None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="the way back: arrive by")
-    return_board: str | None = Field(None, description="the way back: the stop to get on at, where its name differs")
-    return_target: str | None = Field(None, description="the way back: the stop to get off at, where its name differs")
-    source: Literal["tfl", "bods"] | None = Field(None, description="as reported when the stops were listed")
-    operator: str | None = Field(None, pattern=r"^[A-Za-z0-9]{2,10}$", description="BODS only, as reported with the stops")
+    return_deadline: str | None = Field(
+        None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="the way back: arrive by"
+    )
+    return_board: str | None = Field(
+        None, description="the way back: the stop to get on at, where its name differs"
+    )
+    return_target: str | None = Field(
+        None, description="the way back: the stop to get off at, where its name differs"
+    )
+    source: Literal["tfl", "bods"] | None = Field(
+        None, description="as reported when the stops were listed"
+    )
+    operator: str | None = Field(
+        None, pattern=r"^[A-Za-z0-9]{2,10}$", description="BODS only, as reported with the stops"
+    )
 
 
 _HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
@@ -132,11 +158,15 @@ class SettingsIn(BaseModel):
     tracker: str | None = Field(None, description="which tracker; optional when there is only one")
     deadline: str | None = Field(None, pattern=_HHMM, description="arrive by this time, e.g. 08:10")
     earliest: str | None = Field(None, pattern=_HHMM)
-    show_until: str | None = Field(None, pattern=_HHMM, description="stop showing the chance after this time")
+    show_until: str | None = Field(
+        None, pattern=_HHMM, description="stop showing the chance after this time"
+    )
 
     @field_validator("tracker", "deadline", "earliest", "show_until", mode="before")
     @classmethod
-    def _blank_is_unset(cls, v: Any) -> Any:  # Home Assistant sends "" for the fields it is not changing
+    def _blank_is_unset(
+        cls, v: Any
+    ) -> Any:  # Home Assistant sends "" for the fields it is not changing
         return None if isinstance(v, str) and not v.strip() else v
 
 
@@ -155,7 +185,12 @@ async def change_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
         elif len(rows) == 1:
             tid = rows[0]["id"]
         else:
-            return {"ok": False, "message": "say which tracker: " + ", ".join(r["id"] for r in rows) if rows else "no bus tracker is set up"}
+            return {
+                "ok": False,
+                "message": "say which tracker: " + ", ".join(r["id"] for r in rows)
+                if rows
+                else "no bus tracker is set up",
+            }
         row = await store.get_tracker(conn, tid)
         if not row:
             return {"ok": False, "message": f"no tracker called {tid!r}"}
@@ -167,14 +202,23 @@ async def change_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
         if to_minutes(cfg.get("earliest", "07:00")) >= to_minutes(cfg.get("deadline", "08:10")):
             return {"ok": False, "message": "the earliest time must be before the deadline"}
         await store.update_config(conn, tid, cfg)
-    return {"ok": True, "tracker": tid, "message": "updated " + ", ".join(f"{k} {v}" for k, v in changes.items()), **changes}
+    return {
+        "ok": True,
+        "tracker": tid,
+        "message": "updated " + ", ".join(f"{k} {v}" for k, v in changes.items()),
+        **changes,
+    }
 
 
 @router.get("/lines/{line}/stops")
 async def line_stops(
-    request: Request, line: str,
-    place: str | None = Query(None, description="where to look for the line's buses outside London; default: home"),
-    lat: float | None = Query(None, ge=49.5, le=61.0), lon: float | None = Query(None, ge=-8.7, le=2.0),
+    request: Request,
+    line: str,
+    place: str | None = Query(
+        None, description="where to look for the line's buses outside London; default: home"
+    ),
+    lat: float | None = Query(None, ge=49.5, le=61.0),
+    lon: float | None = Query(None, ge=-8.7, le=2.0),
 ) -> dict[str, Any]:
     """The stops on a line in each direction, for choosing a journey. London lines come from TfL (with
     arrival predictions); any other line in Britain comes from BODS (GPS positions and the operator's timetable)."""
@@ -205,8 +249,16 @@ async def setup(request: Request, body: SetupIn) -> dict[str, Any]:
     back: dict[str, Any] | None = None
     if body.return_earliest and body.return_deadline:
         try:
-            back = return_config(body.line, seqs, body.board, body.target, body.return_earliest, body.return_deadline,
-                                 body.return_board, body.return_target)
+            back = return_config(
+                body.line,
+                seqs,
+                body.board,
+                body.target,
+                body.return_earliest,
+                body.return_deadline,
+                body.return_board,
+                body.return_target,
+            )
             if src["source"] == "bods":
                 back.update(source="bods", operator=src["operator"])
             TrackerConfig.model_validate(back)
@@ -327,13 +379,18 @@ async def live(request: Request, tid: str) -> dict[str, Any]:
              "expected": p.get("expectedArrival"), "towards": p.get("destinationName")}
             for p in rows[:3]
         ]  # fmt: skip
-    async with request.app.state.engine.connect() as conn:  # how full each one says it is, when it does
+    async with (
+        request.app.state.engine.connect() as conn
+    ):  # how full each one says it is, when it does
         vehicles = sorted({r["vehicle"] for rows in next_at.values() for r in rows if r["vehicle"]})
         occ = await store.latest_occupancy(conn, tid, vehicles)
     for rows in next_at.values():
         for r in rows:
             o = occ.get(r["vehicle"] or "")
-            r["occupancy"], r["occupancy_counts"] = (o or {}).get("occupancy"), (o or {}).get("counts") or {}
+            r["occupancy"], r["occupancy_counts"] = (
+                (o or {}).get("occupancy"),
+                (o or {}).get("counts") or {},
+            )
     return {"as_of": now, "active": active, "next": next_at}
 
 
@@ -378,23 +435,37 @@ async def target(
         due = await store.get_timetable(conn, tid, cfg.sid(cfg.target.alight), max_age_days=60)
     is_today = the_day == now.date().isoformat()
     journeys = journey_rows(
-        slots, hits, pair_arrivals(slots, due or []), now.hour * 60 + now.minute if is_today else None,
+        slots,
+        hits,
+        pair_arrivals(slots, due or []),
+        now.hour * 60 + now.minute if is_today else None,
         lambda t: t.astimezone(tz).strftime("%H:%M") if t else None,
     )
     explained = dict(d[1] or {}) if d else {}
-    left_ts = {(h["vehicle"], h["board_at"].astimezone(tz).strftime("%H:%M")): h["board_at"].timestamp() for h in hits}
+    left_ts = {
+        (h["vehicle"], h["board_at"].astimezone(tz).strftime("%H:%M")): h["board_at"].timestamp()
+        for h in hits
+    }
     for j in journeys:  # the bus that missed, and why (see events.explain_misses)
         why = explained.get(j["slot"]) if j["status"] == "missed" else None
         if why:
             j.update(vehicle=why.get("vehicle"), why=why.get("why"), why_kind=why.get("kind"))
         j["left_ts"] = (why or {}).get("left_ts") or left_ts.get((j.get("vehicle"), j.get("left")))
-    async with request.app.state.engine.connect() as conn:  # how full each bus said it was as it left your stop
+    async with (
+        request.app.state.engine.connect() as conn
+    ):  # how full each bus said it was as it left your stop
         for j in journeys:
             ts = j.pop("left_ts", None)
-            occ = await store.occupancy_at(conn, tid, j["vehicle"], ts) if j.get("vehicle") and ts else None
+            occ = (
+                await store.occupancy_at(conn, tid, j["vehicle"], ts)
+                if j.get("vehicle") and ts
+                else None
+            )
             j["occupancy"] = (occ or {}).get("occupancy")
             j["occupancy_counts"] = (occ or {}).get("counts") or {}
-        occupancy = await store.occupancy_summary(conn, tid, (now - timedelta(days=HISTORY_DAYS)).date())
+        occupancy = await store.occupancy_summary(
+            conn, tid, (now - timedelta(days=HISTORY_DAYS)).date()
+        )
     labels = {s.key: s.label for s in cfg.stops}
     pending = [s for s in slots if s not in hit_slots]
     last = hits[-1] if hits else None
@@ -422,7 +493,9 @@ async def target(
 
 
 @router.get("/trackers/{tid}/log")
-async def log(request: Request, tid: str, days: int = Query(HISTORY_DAYS, ge=1, le=90)) -> dict[str, Any]:
+async def log(
+    request: Request, tid: str, days: int = Query(HISTORY_DAYS, ge=1, le=90)
+) -> dict[str, Any]:
     """Success and failure of every scheduled bus on every recorded day: did a bus from the boarding
     stop reach the target (either side of the road) before the deadline?"""
     _, cfg = await _load(request, tid)
@@ -447,7 +520,9 @@ def _clock(epoch_s: Any, tz: ZoneInfo) -> str | None:
 
 
 @router.get("/trackers/{tid}/terminations")
-async def terminations(request: Request, tid: str, days: int = Query(7, ge=1, le=60)) -> dict[str, Any]:
+async def terminations(
+    request: Request, tid: str, days: int = Query(7, ge=1, le=60)
+) -> dict[str, Any]:
     """A daily log of buses that ended a trip short of the end of the route while the tracker was
     watching: where they were last seen and when, whether they turned back (and where they next
     appeared) or just stopped appearing. Newest day first."""
@@ -532,7 +607,10 @@ async def conditions(request: Request, tid: str) -> list[dict[str, Any]]:
 
 @router.get("/trackers/{tid}/positions")
 async def positions(
-    request: Request, tid: str, day: date | None = None, vehicle: str | None = None,
+    request: Request,
+    tid: str,
+    day: date | None = None,
+    vehicle: str | None = None,
     limit: int = Query(2000, ge=1, le=20000),
 ) -> dict[str, Any]:
     """GPS fixes of the buses the tracker followed inside its journey window (from BODS), oldest first.

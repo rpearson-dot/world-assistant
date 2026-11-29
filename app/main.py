@@ -41,7 +41,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from app.modules import selection
 
     if await selection.first_start(app.state.engine):
-        log.info("new install: starting from the essentials; the setup wizard asks which areas to add")
+        log.info(
+            "new install: starting from the essentials; the setup wizard asks which areas to add"
+        )
     for _, start in registry.provided("startup"):
         try:
             await start(app)
@@ -66,7 +68,9 @@ app = FastAPI(title="World Assistant", version=VERSION, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 for _module_id, _path in registry.router_paths():
     app.include_router(registry.import_string(_path))
-app.add_middleware(ModuleGate)  # a switched-off module's routes answer 404 (see app/modules/gate.py)
+app.add_middleware(
+    ModuleGate
+)  # a switched-off module's routes answer 404 (see app/modules/gate.py)
 
 
 class ErrorCount:
@@ -86,7 +90,9 @@ class ErrorCount:
             return await self.inner(scope, receive, send)
 
         async def counted(message: Any) -> None:
-            if message["type"] == "http.response.start" and (message["status"] == 500 or message["status"] >= 505):
+            if message["type"] == "http.response.start" and (
+                message["status"] == 500 or message["status"] >= 505
+            ):
                 ErrorCount.n += 1
             await send(message)
 

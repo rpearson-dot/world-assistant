@@ -11,7 +11,12 @@ from typing import Any
 MIN_CHARGING_W = 100.0  # below this the car is not really taking power, whatever the charger says
 
 # the words, so the page and the tests share them
-DISCONNECTED, READY, CHARGING, COMPLETE = "Disconnected", "Ready to charge", "Charging", "Charging complete"
+DISCONNECTED, READY, CHARGING, COMPLETE = (
+    "Disconnected",
+    "Ready to charge",
+    "Charging",
+    "Charging complete",
+)
 OFFLINE, FAULT, STARTING, SWITCHED_OFF = "Charger offline", "Fault", "Starting", "Switched off"
 
 _WHY_READY = {
@@ -21,7 +26,9 @@ _WHY_READY = {
 }
 
 
-def car_state(c: dict[str, Any], mode: str, kwh_added: float | None, car_charging: bool | None = None) -> dict[str, str]:
+def car_state(
+    c: dict[str, Any], mode: str, kwh_added: float | None, car_charging: bool | None = None
+) -> dict[str, str]:
     """{"word", "why", "tone"} for a charger row (status, error_code, connected, meter), the master switch, the energy
     added this session and what the car itself reports (True, False, or None when it says nothing recent). tone is good,
     bad or neutral, for the colour."""
@@ -42,11 +49,23 @@ def car_state(c: dict[str, Any], mode: str, kwh_added: float | None, car_chargin
             return {"word": CHARGING, "why": f"the car reports it is charging (the charger's power reading is missing){added}",
                     "tone": "good"}  # fmt: skip
         if car_charging is False:
-            return {"word": STARTING, "why": "the charger says charging but the car says it is not", "tone": "neutral"}
-        return {"word": STARTING, "why": "the charger says charging; nothing yet confirms the car is taking power", "tone": "neutral"}
+            return {
+                "word": STARTING,
+                "why": "the charger says charging but the car says it is not",
+                "tone": "neutral",
+            }
+        return {
+            "word": STARTING,
+            "why": "the charger says charging; nothing yet confirms the car is taking power",
+            "tone": "neutral",
+        }
     if status == "Finishing" or (status == "SuspendedEV" and (kwh_added or 0) > 0):
         added = f": {kwh_added:.2f} kWh added" if kwh_added else ""
-        return {"word": COMPLETE, "why": f"the car has stopped taking charge{added}", "tone": "neutral"}
+        return {
+            "word": COMPLETE,
+            "why": f"the car has stopped taking charge{added}",
+            "tone": "neutral",
+        }
     if status == "SuspendedEV":
         return {"word": READY, "why": "the car is not taking charge", "tone": "neutral"}
     if status in ("Preparing", "SuspendedEVSE", "Reserved"):

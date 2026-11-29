@@ -27,7 +27,9 @@ from app.modules.floods.sources.flood.normalise import geometry_of, parse_item
 log = logging.getLogger("wa.flood")
 
 BASE = "https://environment.data.gov.uk/flood-monitoring"
-POLYGONS_PER_RUN = 25  # a first run after a big storm may need hundreds; the rest follow in later runs
+POLYGONS_PER_RUN = (
+    25  # a first run after a big storm may need hundreds; the rest follow in later runs
+)
 USER_AGENT = "world-assistant (self-hosted)"
 
 UPSERT_AREA = text(
@@ -78,7 +80,9 @@ async def fetch_items(client: httpx.AsyncClient) -> list[dict[str, Any]]:
     return items
 
 
-async def store_warnings(engine: AsyncEngine, items: list[dict[str, Any]], tz: str) -> dict[str, int]:
+async def store_warnings(
+    engine: AsyncEngine, items: list[dict[str, Any]], tz: str
+) -> dict[str, int]:
     parsed = [p for i in items if (p := parse_item(i, tz)) is not None]
     now = datetime.now(UTC)
     async with engine.begin() as conn:
@@ -86,9 +90,16 @@ async def store_warnings(engine: AsyncEngine, items: list[dict[str, Any]], tz: s
             areas = {p["area"]["notation"]: p["area"] for p in parsed}
             await conn.execute(UPSERT_AREA, list(areas.values()))
             await conn.execute(UPSERT_WARNING, [{**p["warning"], "seen": now} for p in parsed])
-        gone = (await conn.execute(text("DELETE FROM flood_warning WHERE seen < :n"), {"n": now})).rowcount
+        gone = (
+            await conn.execute(text("DELETE FROM flood_warning WHERE seen < :n"), {"n": now})
+        ).rowcount
     live = sum(1 for p in parsed if p["warning"]["severity_level"] <= 3)
-    return {"warnings": len(parsed), "live": live, "ended": gone, "skipped": len(items) - len(parsed)}
+    return {
+        "warnings": len(parsed),
+        "live": live,
+        "ended": gone,
+        "skipped": len(items) - len(parsed),
+    }
 
 
 async def fetch_polygons(engine: AsyncEngine, client: httpx.AsyncClient) -> dict[str, int]:
@@ -114,7 +125,9 @@ async def fetch_polygons(engine: AsyncEngine, client: httpx.AsyncClient) -> dict
 async def sync(engine: AsyncEngine, client: httpx.AsyncClient | None = None) -> dict[str, int]:
     tz = get_settings().tfl_naive_tz
     owned = client is None
-    client = client or httpx.AsyncClient(timeout=30.0, follow_redirects=True, headers={"User-Agent": USER_AGENT})
+    client = client or httpx.AsyncClient(
+        timeout=30.0, follow_redirects=True, headers={"User-Agent": USER_AGENT}
+    )
     try:
         items = await fetch_items(client)
         result = await store_warnings(engine, items, tz)

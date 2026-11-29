@@ -23,7 +23,11 @@ def _json(v: Any) -> Any:
 
 
 async def read_setting(conn: Any, key: str) -> Any:
-    return _json((await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})).scalar())
+    return _json(
+        (
+            await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})
+        ).scalar()
+    )
 
 
 async def write_setting(conn: Any, key: str, value: Any) -> None:
@@ -40,8 +44,22 @@ async def load(conn: Any) -> tuple[dict[str, Any], dict[str, Any], float | None]
     return st, cal, float(until) if until else None
 
 
-async def poll(conn: Any, *, at: datetime, day: date, line: str, source: str, url: str, status: int | None, ok: bool,
-               error: str | None, ms: int, items: int | None, body: bytes | None, content_type: str | None) -> int:
+async def poll(
+    conn: Any,
+    *,
+    at: datetime,
+    day: date,
+    line: str,
+    source: str,
+    url: str,
+    status: int | None,
+    ok: bool,
+    error: str | None,
+    ms: int,
+    items: int | None,
+    body: bytes | None,
+    content_type: str | None,
+) -> int:
     """One request, however it went, and the response exactly as it came (gzipped)."""
     pid = (await conn.execute(text(
         "INSERT INTO buslog_poll (polled_at, service_day, line, source, url, status, ok, error, ms, items, bytes) "
@@ -50,12 +68,18 @@ async def poll(conn: Any, *, at: datetime, day: date, line: str, source: str, ur
          "error": (error or None) and error[:500], "ms": ms, "items": items,
          "bytes": len(body) if body is not None else None})).scalar_one()  # fmt: skip
     if body:
-        await conn.execute(text("INSERT INTO buslog_raw (poll_id, polled_at, content_type, body) VALUES (:p, :at, :ct, :b)"),
-                           {"p": pid, "at": at, "ct": content_type, "b": gzip.compress(body, 6)})
+        await conn.execute(
+            text(
+                "INSERT INTO buslog_raw (poll_id, polled_at, content_type, body) VALUES (:p, :at, :ct, :b)"
+            ),
+            {"p": pid, "at": at, "ct": content_type, "b": gzip.compress(body, 6)},
+        )
     return pid
 
 
-async def predictions(conn: Any, pid: int, at: datetime, day: date, line: str, rows: list[dict[str, Any]]) -> None:
+async def predictions(
+    conn: Any, pid: int, at: datetime, day: date, line: str, rows: list[dict[str, Any]]
+) -> None:
     if not rows:
         return
     await conn.execute(text(
@@ -69,7 +93,9 @@ async def predictions(conn: Any, pid: int, at: datetime, day: date, line: str, r
          for r in rows])  # fmt: skip
 
 
-async def positions(conn: Any, pid: int, at: datetime, day: date, line: str, rows: list[dict[str, Any]]) -> None:
+async def positions(
+    conn: Any, pid: int, at: datetime, day: date, line: str, rows: list[dict[str, Any]]
+) -> None:
     """Every bus in the answer, with how far it is from the day's route line (none when there is no route yet)."""
     if not rows:
         return
@@ -89,7 +115,9 @@ async def positions(conn: Any, pid: int, at: datetime, day: date, line: str, row
           "at": at, "pid": pid, "day": day, "line": line, "fields": json.dumps(r.get("fields") or {})} for r in rows])  # fmt: skip
 
 
-async def status(conn: Any, pid: int, at: datetime, day: date, line: str, s: dict[str, Any]) -> None:
+async def status(
+    conn: Any, pid: int, at: datetime, day: date, line: str, s: dict[str, Any]
+) -> None:
     await conn.execute(text(
         "INSERT INTO buslog_status (seen_at, poll_id, service_day, line, severity, reason, disruptions) "
         "VALUES (:at, :pid, :day, :line, :sev, :reason, CAST(:d AS jsonb))"),
@@ -97,7 +125,9 @@ async def status(conn: Any, pid: int, at: datetime, day: date, line: str, s: dic
          "d": json.dumps(s["disruptions"], default=str)})  # fmt: skip
 
 
-async def route(conn: Any, pid: int, at: datetime, day: date, line: str, direction: str, r: dict[str, Any]) -> None:
+async def route(
+    conn: Any, pid: int, at: datetime, day: date, line: str, direction: str, r: dict[str, Any]
+) -> None:
     await conn.execute(text(
         "INSERT INTO buslog_route (taken_at, poll_id, service_day, line, direction, stops, shape) "
         "VALUES (:at, :pid, :day, :line, :dir, CAST(:stops AS jsonb), "
@@ -106,7 +136,15 @@ async def route(conn: Any, pid: int, at: datetime, day: date, line: str, directi
          "wkt": r["shape_wkt"]})  # fmt: skip
 
 
-async def timetable(conn: Any, pid: int, at: datetime, day: date, line: str, direction: str, rows: list[dict[str, Any]]) -> None:
+async def timetable(
+    conn: Any,
+    pid: int,
+    at: datetime,
+    day: date,
+    line: str,
+    direction: str,
+    rows: list[dict[str, Any]],
+) -> None:
     if not rows:
         return
     await conn.execute(text(
@@ -168,7 +206,10 @@ async def housekeep(conn: Any) -> dict[str, Any]:
     gone = 0
     if cal:
         kept = drop_past(cal, datetime.now(ZoneInfo(get_settings().local_tz)).date())
-        gone = sum(len(cal.get(k) or []) - len(kept.get(k) or []) for k in ("terms", "breaks", "inset", "notes"))
+        gone = sum(
+            len(cal.get(k) or []) - len(kept.get(k) or [])
+            for k in ("terms", "breaks", "inset", "notes")
+        )
         if gone:
             await write_setting(conn, CALENDAR_KEY, kept)
     return {"dropped": list(old), "calendar_entries_over": gone}

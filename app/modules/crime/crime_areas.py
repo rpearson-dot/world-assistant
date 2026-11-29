@@ -49,12 +49,25 @@ async def boroughs(engine: AsyncEngine, lat: float, lon: float) -> list[dict[str
     """The point's borough first, then those touching it (nearest first)."""
     async with engine.connect() as c:
         rows = (await c.execute(text(NEAR), {"lat": lat, "lon": lon, "n": MOST + 1})).all()
-    return [{"name": r.name, "code": r.code, "km2": round(float(r.km2), 1), "here": bool(r.here), "shape": json.loads(r.shape)} for r in rows]
+    return [
+        {
+            "name": r.name,
+            "code": r.code,
+            "km2": round(float(r.km2), 1),
+            "here": bool(r.here),
+            "shape": json.loads(r.shape),
+        }
+        for r in rows
+    ]
 
 
 def poly(shape: dict[str, Any]) -> str:
     """The borough's outline (its largest part) as data.police.uk's poly: lat,lng:lat,lng:..., at most POINTS points."""
-    rings = [shape["coordinates"][0]] if shape["type"] == "Polygon" else [p[0] for p in shape["coordinates"]]
+    rings = (
+        [shape["coordinates"][0]]
+        if shape["type"] == "Polygon"
+        else [p[0] for p in shape["coordinates"]]
+    )
     ring = max(rings, key=len)
     if len(ring) > POINTS:
         step = (len(ring) - 1) / (POINTS - 1)
@@ -62,7 +75,9 @@ def poly(shape: dict[str, Any]) -> str:
     return ":".join(f"{y:.5f},{x:.5f}" for x, y in ring)
 
 
-async def count(client: httpx.AsyncClient, code: str, shape: dict[str, Any], month: str) -> int | None:
+async def count(
+    client: httpx.AsyncClient, code: str, shape: dict[str, Any], month: str
+) -> int | None:
     """Crimes recorded inside a borough in a month (None: too many for one request, or not answered)."""
     key = (code, month)
     hit = _counts.get(key)
@@ -89,7 +104,9 @@ async def count(client: httpx.AsyncClient, code: str, shape: dict[str, Any], mon
 async def populations(client: httpx.AsyncClient, codes: list[str]) -> dict[str, dict[str, Any]]:
     """The latest mid-year population of each borough (by its ONS code), from Nomis; those it does not answer for are
     left out."""
-    out = {c: v for c in codes if (h := _pops.get(c)) and time.time() - h[0] < YEAR_S for v in [h[1]]}
+    out = {
+        c: v for c in codes if (h := _pops.get(c)) and time.time() - h[0] < YEAR_S for v in [h[1]]
+    }
     todo = [c for c in codes if c not in out]
     if not todo:
         return out
@@ -98,7 +115,9 @@ async def populations(client: httpx.AsyncClient, codes: list[str]) -> dict[str, 
                                             "select": "geography_code,geography_name,date_name,obs_value"}, timeout=30)  # fmt: skip
         r.raise_for_status()
         for o in (r.json() or {}).get("obs") or []:
-            code = ((o.get("geography") or {}).get("geogcode")) or ((o.get("geography") or {}).get("value"))
+            code = ((o.get("geography") or {}).get("geogcode")) or (
+                (o.get("geography") or {}).get("value")
+            )
             val = (o.get("obs_value") or {}).get("value")
             if code and isinstance(val, int | float):
                 v = {"population": int(val), "year": (o.get("date") or {}).get("description")}
@@ -109,7 +128,9 @@ async def populations(client: httpx.AsyncClient, codes: list[str]) -> dict[str, 
     return out
 
 
-async def compare(engine: AsyncEngine, lat: float, lon: float, client: httpx.AsyncClient | None = None) -> dict[str, Any] | None:
+async def compare(
+    engine: AsyncEngine, lat: float, lon: float, client: httpx.AsyncClient | None = None
+) -> dict[str, Any] | None:
     """The point's borough and its neighbours: crimes a year per 1,000 residents (or per km²), lowest first, and where
     the point's borough comes. None where there are no boroughs (Boundary-Line not loaded, or outside Britain)."""
     try:
@@ -138,7 +159,12 @@ async def compare(engine: AsyncEngine, lat: float, lon: float, client: httpx.Asy
         year = a["crimes"] * 12 / MONTHS if a["crimes"] is not None else None
         a["per_1000"] = round(year / p * 1000, 1) if year is not None and p else None
         a["per_km2"] = round(year / a["km2"], 1) if year is not None and a["km2"] else None
-    by = "per_1000" if all(a["per_1000"] is not None for a in areas if a["crimes"] is not None) and areas[0]["per_1000"] is not None else "per_km2"
+    by = (
+        "per_1000"
+        if all(a["per_1000"] is not None for a in areas if a["crimes"] is not None)
+        and areas[0]["per_1000"] is not None
+        else "per_km2"
+    )
     ranked = sorted([a for a in areas if a.get(by) is not None], key=lambda a: a[by])
     home = areas[0]
     return {"borough": home["name"], "by": by, "months": months, "boroughs": ranked,
@@ -155,8 +181,10 @@ def words(cmp: dict[str, Any] | None) -> str:
     r, n = cmp["rank"], cmp["of"]
     where = "the lowest" if r == 1 else "the highest" if r == n else f"{_nth(r)} lowest"
     lo, hi = cmp["boroughs"][0], cmp["boroughs"][-1]
-    return (f"{home['name']}: about {home[cmp['by']]:g} crimes {unit}, {where} of {n} neighbouring boroughs"
-            f" (lowest {lo['name']} {lo[cmp['by']]:g}, highest {hi['name']} {hi[cmp['by']]:g}).")
+    return (
+        f"{home['name']}: about {home[cmp['by']]:g} crimes {unit}, {where} of {n} neighbouring boroughs"
+        f" (lowest {lo['name']} {lo[cmp['by']]:g}, highest {hi['name']} {hi[cmp['by']]:g})."
+    )
 
 
 def _nth(n: int) -> str:
@@ -183,6 +211,10 @@ if __name__ == "__main__":  # the live check's probe
         for a in got["boroughs"]:
             print(f"  {a['name']} ({a['code']}): {a['crimes']} crimes in {MONTHS} months, population {a['population']}, "
                   f"{a['per_1000']} per 1,000, {a['per_km2']} per km²")  # fmt: skip
-        print("Population for every borough:" if all(a["population"] for a in got["boroughs"]) else "Some populations missing (Nomis).")
+        print(
+            "Population for every borough:"
+            if all(a["population"] for a in got["boroughs"])
+            else "Some populations missing (Nomis)."
+        )
 
     asyncio.run(_main(float(sys.argv[1]), float(sys.argv[2])))

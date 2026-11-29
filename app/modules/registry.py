@@ -57,7 +57,9 @@ def _outside() -> list[Module]:
             found += [_tagged(m, dist) for m in _as_modules(ep.load(), ep.name)]
         except Exception:
             log.warning("module %s could not be loaded", ep.name, exc_info=True)
-    for path in filter(None, (p.strip() for p in os.environ.get("WA_EXTRA_MODULES", "").split(","))):
+    for path in filter(
+        None, (p.strip() for p in os.environ.get("WA_EXTRA_MODULES", "").split(","))
+    ):
         try:
             found += [_tagged(m, path) for m in _as_modules(import_string(path), path)]
         except Exception:
@@ -68,7 +70,9 @@ def _outside() -> list[Module]:
 def _tagged(m: Module, source: str) -> Module:
     from dataclasses import replace
 
-    return replace(m, source=source, core=False)  # an outside module is never core: it can be switched off
+    return replace(
+        m, source=source, core=False
+    )  # an outside module is never core: it can be switched off
 
 
 @lru_cache(maxsize=1)
@@ -84,10 +88,17 @@ def modules() -> tuple[Module, ...]:
         if m.id in out:
             log.warning("module id %r declared twice; keeping the first", m.id)
             continue
-        if m.category not in CATEGORIES:  # the headings are a curated list: an unknown one is listed under Other data
+        if (
+            m.category not in CATEGORIES
+        ):  # the headings are a curated list: an unknown one is listed under Other data
             from dataclasses import replace
 
-            log.warning("module %r has category %r, not one of %s: listed under Other data", m.id, m.category, ", ".join(CATEGORIES))
+            log.warning(
+                "module %r has category %r, not one of %s: listed under Other data",
+                m.id,
+                m.category,
+                ", ".join(CATEGORIES),
+            )
             m = replace(m, category="data")
         out[m.id] = m
     return tuple(out.values())
@@ -155,4 +166,3 @@ def provider(point: str) -> Any | None:
     """The first module's object at an extension point, or None when no module provides it."""
     got = provided(point)
     return got[0][1] if got else None
-

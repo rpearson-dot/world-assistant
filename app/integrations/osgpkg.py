@@ -19,7 +19,9 @@ from pathlib import Path
 from typing import Any
 
 ENVELOPE_BYTES = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}  # by the envelope indicator in the header flags
-MAX_UNPACKED = 6 * 1024**3  # a national boundary or street file is a few GB unpacked; more is not one
+MAX_UNPACKED = (
+    6 * 1024**3
+)  # a national boundary or street file is a few GB unpacked; more is not one
 
 
 class GpkgError(Exception):
@@ -58,13 +60,15 @@ def wkb_of(blob: bytes) -> tuple[bytes, int] | None:
         return None
     order = "<" if flags & 0x01 else ">"
     srs = struct.unpack(f"{order}i", blob[4:8])[0]
-    return blob[8 + envelope:], srs
+    return blob[8 + envelope :], srs
 
 
 def layers(db: sqlite3.Connection) -> list[Layer]:
     """The feature tables, with their geometry column, SRS and attribute columns."""
     try:
-        rows = db.execute("SELECT table_name, column_name, srs_id FROM gpkg_geometry_columns").fetchall()
+        rows = db.execute(
+            "SELECT table_name, column_name, srs_id FROM gpkg_geometry_columns"
+        ).fetchall()
     except sqlite3.DatabaseError as exc:
         raise GpkgError(f"not a GeoPackage: {exc}") from exc
     out = []
@@ -80,7 +84,9 @@ def pick(columns: tuple[str, ...], *wanted: str) -> str | None:
     return next((lower[w] for w in wanted if w in lower), None)
 
 
-def features(db: sqlite3.Connection, layer: Layer, columns: tuple[str, ...]) -> Iterator[tuple[dict[str, Any], bytes, int]]:
+def features(
+    db: sqlite3.Connection, layer: Layer, columns: tuple[str, ...]
+) -> Iterator[tuple[dict[str, Any], bytes, int]]:
     """(attributes, WKB, SRS) of every feature with a geometry."""
     names = ", ".join(f'"{c}"' for c in (*columns, layer.geom))
     for row in db.execute(f'SELECT {names} FROM "{layer.table}"'):

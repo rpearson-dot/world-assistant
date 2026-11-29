@@ -25,7 +25,9 @@ from app.geoquery import haversine_km
 log = logging.getLogger("wa.events")
 
 MISPLACED_KM = 10.0  # a venue's postcode centre is within a few hundred metres of it; 10 km is plainly somewhere else
-TOWN_KM = 25.0  # a town's venues spread further than a postcode's: 25 km from its centre is another town
+TOWN_KM = (
+    25.0  # a town's venues spread further than a postcode's: 25 km from its centre is another town
+)
 _PC = re.compile(r"[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}")
 
 
@@ -34,7 +36,9 @@ def _compact(v: Any) -> str | None:
     return pc if _PC.fullmatch(pc) else None
 
 
-async def postcode_points(engine: Any, postcodes: set[str]) -> dict[str, tuple[float, float]] | None:
+async def postcode_points(
+    engine: Any, postcodes: set[str]
+) -> dict[str, tuple[float, float]] | None:
     """Where each postcode is, from the local table; None when the table cannot be read."""
     if not postcodes or engine is None:
         return {}
@@ -42,8 +46,15 @@ async def postcode_points(engine: Any, postcodes: set[str]) -> dict[str, tuple[f
         async with engine.connect() as conn:
             rows = (await conn.execute(text("SELECT pc, lat, lon FROM postcode WHERE pc = ANY(:pcs)"),
                                        {"pcs": sorted(postcodes)})).all()  # fmt: skip
-    except (DBAPIError, AttributeError, OSError) as exc:  # the check is optional: a search goes on without it
-        log.warning("the postcode table is not available (%s): event positions are not checked", type(exc).__name__)
+    except (
+        DBAPIError,
+        AttributeError,
+        OSError,
+    ) as exc:  # the check is optional: a search goes on without it
+        log.warning(
+            "the postcode table is not available (%s): event positions are not checked",
+            type(exc).__name__,
+        )
         return None
     return {r.pc: (float(r.lat), float(r.lon)) for r in rows}
 
@@ -65,7 +76,10 @@ async def town_points(engine: Any, towns: set[str]) -> dict[str, tuple[float, fl
                 "FROM event_venue v JOIN postcode p ON p.pc = upper(regexp_replace(v.postcode, '\\s', '', 'g')) "
                 "WHERE lower(regexp_replace(trim(v.town), '\\s+', ' ', 'g')) = ANY(:t) GROUP BY 1"), {"t": sorted(towns)})).all()  # fmt: skip
     except (DBAPIError, AttributeError, OSError) as exc:
-        log.warning("town centres are not available (%s): events without a postcode are not checked", type(exc).__name__)
+        log.warning(
+            "town centres are not available (%s): events without a postcode are not checked",
+            type(exc).__name__,
+        )
         return {}
     return {r.t: (float(r.lat), float(r.lon)) for r in rows if r.lat is not None}
 
@@ -97,7 +111,12 @@ def correct(events: list[dict[str, Any]], points: dict[str, tuple[float, float]]
                 continue
             moved += 1
             where = "the postcode" if limit == MISPLACED_KM else "the town's centre"
-            e = {**e, "lat": at[0], "lon": at[1], "moved": f"listed {off:.0f} km from {by}; shown at {where}"}
+            e = {
+                **e,
+                "lat": at[0],
+                "lon": at[1],
+                "moved": f"listed {off:.0f} km from {by}; shown at {where}",
+            }
         if origin is not None:
             e["distance_km"] = round(haversine_km(origin, at), 2)
             if radius_km is not None and e["distance_km"] > radius_km:
@@ -114,7 +133,11 @@ async def check(engine: Any, events: list[dict[str, Any]], origin: tuple[float, 
     points = await postcode_points(engine, pcs)
     if points is None:
         return events, 0, 0
-    towns = {t for e in events if (t := _town(e.get("town"))) and _compact(e.get("postcode")) not in points}
+    towns = {
+        t
+        for e in events
+        if (t := _town(e.get("town"))) and _compact(e.get("postcode")) not in points
+    }
     town_at = await town_points(engine, towns)
     if not points and not town_at:
         return events, 0, 0

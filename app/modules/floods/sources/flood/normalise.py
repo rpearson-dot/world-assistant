@@ -12,7 +12,12 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 LIVE_LEVELS = (1, 2, 3)
-LEVEL_NAMES = {1: "Severe flood warning", 2: "Flood warning", 3: "Flood alert", 4: "No longer in force"}
+LEVEL_NAMES = {
+    1: "Severe flood warning",
+    2: "Flood warning",
+    3: "Flood alert",
+    4: "No longer in force",
+}
 
 
 def parse_time(value: Any, tz: str = "Europe/London") -> datetime | None:
@@ -80,6 +85,10 @@ def geometry_of(body: Any) -> dict[str, Any] | None:
         body = features[0] if features and isinstance(features[0], dict) else {}
     if body.get("type") == "Feature":
         body = body.get("geometry") or {}
-    if isinstance(body, dict) and body.get("type") in ("Polygon", "MultiPolygon") and body.get("coordinates"):
+    if (
+        isinstance(body, dict)
+        and body.get("type") in ("Polygon", "MultiPolygon")
+        and body.get("coordinates")
+    ):
         return body
     return None

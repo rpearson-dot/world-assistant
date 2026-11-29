@@ -64,7 +64,9 @@ class Lookup:
         self.by_sid: dict[str, tuple[str, int]] = {}
         self.names: dict[str, str] = {}
         self.end_pos: dict[str, int] = {}  # position of the last stop of each direction
-        self.towards: dict[str, str] = {}  # name of the last stop of each direction: "towards Kingston"
+        self.towards: dict[
+            str, str
+        ] = {}  # name of the last stop of each direction: "towards Kingston"
         for r in rows:
             if r["pos"] >= self.end_pos.get(r["direction"], -1) and r["name"]:
                 self.towards[r["direction"]] = r["name"]
@@ -88,16 +90,28 @@ def compute_hits(
     tcfg = cfg.target_cfg()
     if not tcfg:
         return []
-    hits = target_hits(state, now, tcfg, local_epoch(local_day, cfg.earliest, tz), local_epoch(local_day, cfg.deadline, tz))
+    hits = target_hits(
+        state,
+        now,
+        tcfg,
+        local_epoch(local_day, cfg.earliest, tz),
+        local_epoch(local_day, cfg.deadline, tz),
+    )
     claimed: set[str] = set(state.setdefault("claimed", []))
     hits = sorted(hits, key=lambda x: x["board_ts"])
     locals_ = [datetime.fromtimestamp(h["board_ts"], tz) for h in hits]
-    chosen = assign_slots([t.hour * 60 + t.minute for t in locals_], slots, claimed)  # in order: buses do not overtake
+    chosen = assign_slots(
+        [t.hour * 60 + t.minute for t in locals_], slots, claimed
+    )  # in order: buses do not overtake
     for h, board_local, slot in zip(hits, locals_, chosen, strict=True):
         if slot:
             claimed.add(slot)
         h["slot"] = slot
-        h["delay_min"] = round(board_local.hour * 60 + board_local.minute - to_minutes(slot), 1) if slot else None
+        h["delay_min"] = (
+            round(board_local.hour * 60 + board_local.minute - to_minutes(slot), 1)
+            if slot
+            else None
+        )
     state["claimed"] = sorted(claimed)
     return hits
 
@@ -147,7 +161,9 @@ def explain_day(
     if not tcfg or not cfg.target:
         return {}
     deadline_ts = local_epoch(local_day, cfg.deadline, tz)
-    track_boarders(state, tcfg["board"], tcfg["alight"], local_epoch(local_day, cfg.earliest, tz), deadline_ts)
+    track_boarders(
+        state, tcfg["board"], tcfg["alight"], local_epoch(local_day, cfg.earliest, tz), deadline_ts
+    )
     labels = {s.key: (s.label or s.key).split(" (")[0] for s in cfg.stops}
     local = datetime.fromtimestamp(now, tz)
     return explain_misses(
@@ -216,9 +232,7 @@ async def _sequences(
     return await store.load_sequences(conn, tid)
 
 
-async def _slots(
-    conn: AsyncConnection, client: Any, tid: str, cfg: TrackerConfig
-) -> list[str]:
+async def _slots(conn: AsyncConnection, client: Any, tid: str, cfg: TrackerConfig) -> list[str]:
     if not cfg.target:
         return []
     board = cfg.sid(cfg.target.board)
@@ -230,10 +244,17 @@ async def _slots(
             log.warning("timetable fetch failed: %s", exc)
             return []
         await store.save_timetable(conn, tid, board, times)
-    alight = cfg.sid(cfg.target.alight)  # the scheduled times at the target stop, for the "due" column
+    alight = cfg.sid(
+        cfg.target.alight
+    )  # the scheduled times at the target stop, for the "due" column
     if await store.get_timetable(conn, tid, alight) is None:
         try:
-            await store.save_timetable(conn, tid, alight, await client.timetable_times(cfg.line, alight, cfg.target.direction))
+            await store.save_timetable(
+                conn,
+                tid,
+                alight,
+                await client.timetable_times(cfg.line, alight, cfg.target.direction),
+            )
         except TflError as exc:
             log.warning("target timetable fetch failed: %s", exc)
     return slots_in_window(times, cfg.earliest, cfg.deadline, cfg.min_travel_min)
@@ -243,8 +264,12 @@ Publisher = Callable[[str, TrackerConfig, dict[str, dict[str, Any]]], Awaitable[
 
 
 async def _live_fixes(
-    engine: AsyncEngine, cfg: TrackerConfig, state: dict[str, Any], preds: list[dict[str, Any]],
-    lookup: Lookup, local: datetime,
+    engine: AsyncEngine,
+    cfg: TrackerConfig,
+    state: dict[str, Any],
+    preds: list[dict[str, Any]],
+    lookup: Lookup,
+    local: datetime,
 ) -> list[dict[str, Any]]:
     """GPS positions of the followed buses, only inside this tracker's journey window (see live.py)."""
     settings = get_settings()
@@ -274,10 +299,14 @@ async def _bods_arrivals(
     routes: dict[str, list[bods_source.Stop]] = {}
     for r in sorted(rows, key=lambda x: (x["direction"], x["pos"])):
         if r["sid"] in coords:
-            routes.setdefault(r["direction"], []).append(bods_source.Stop(r["sid"], r["name"] or "", *coords[r["sid"]]))
+            routes.setdefault(r["direction"], []).append(
+                bods_source.Stop(r["sid"], r["name"] or "", *coords[r["sid"]])
+            )
     pts = [(s.lat, s.lon) for stops in routes.values() for s in stops]
     if not pts:
-        raise BodsError("the national stop register has none of this route's stops (has NaPTAN loaded yet?)")
+        raise BodsError(
+            "the national stop register has none of this route's stops (has NaPTAN loaded yet?)"
+        )
     margin = 0.01
     box = Box(min(p[1] for p in pts) - margin, min(p[0] for p in pts) - margin,
               max(p[1] for p in pts) + margin, max(p[0] for p in pts) + margin)  # fmt: skip
@@ -304,9 +333,15 @@ async def poll_one(
         await store.ensure_day(conn, tid, local.date(), slots)
         current = await store.get_tracker(conn, tid)
     state = (current or row).get("state") or new_state()
-    preds = await (_bods_arrivals(engine, cfg, seq_rows, now) if cfg.source == "bods" else client.line_arrivals(cfg.line))
+    preds = await (
+        _bods_arrivals(engine, cfg, seq_rows, now)
+        if cfg.source == "bods"
+        else client.line_arrivals(cfg.line)
+    )
     out = process_poll(cfg, state, preds, lookup, now, local.date(), tz, slots)
-    fixes = [] if cfg.source == "bods" else await _live_fixes(engine, cfg, state, preds, lookup, local)
+    fixes = (
+        [] if cfg.source == "bods" else await _live_fixes(engine, cfg, state, preds, lookup, local)
+    )
     live.attach(out["anomalies"], {v["vehicle"]: v for v in fixes}, lookup.towards)
     async with engine.begin() as conn:
         if fixes:
@@ -360,10 +395,12 @@ async def poll_bus(ctx: dict[str, Any]) -> str:
             for row in due:
                 try:
                     conf = row["config"]
-                    src = BodsLineClient(settings.bods_api_key, conf.get("operator")) if conf.get("source") == "bods" else client
-                    results.append(
-                        f"{row['id']}: {await poll_one(engine, src, row, now)}"
+                    src = (
+                        BodsLineClient(settings.bods_api_key, conf.get("operator"))
+                        if conf.get("source") == "bods"
+                        else client
                     )
+                    results.append(f"{row['id']}: {await poll_one(engine, src, row, now)}")
                 except (TflError, BodsError, RateLimitExceeded) as exc:
                     log.warning("bus poll %s failed: %s", row["id"], exc)
                     results.append(f"{row['id']}: {type(exc).__name__}")

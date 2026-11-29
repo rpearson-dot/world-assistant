@@ -25,15 +25,38 @@ async def _gauge(client: httpx.AsyncClient, lat: float, lon: float, start: datet
     for s in (await E._stations(client, lat, lon, km, parameter="rainfall"))[:2]:
         if skip and s["stationReference"] in skip:
             return None  # the nearest is one already counted
-        m = next((m for m in E._measures(s) if "rainfall" in str(m.get("parameter", "")) or "rainfall" in str(m.get("@id", ""))), None)
+        m = next(
+            (
+                m
+                for m in E._measures(s)
+                if "rainfall" in str(m.get("parameter", "")) or "rainfall" in str(m.get("@id", ""))
+            ),
+            None,
+        )
         if not m or not m.get("@id"):
-            m = next((m for m in E._measures(await E._detail(client, s["stationReference"])) if m.get("parameter") == "rainfall"), None)
+            m = next(
+                (
+                    m
+                    for m in E._measures(await E._detail(client, s["stationReference"]))
+                    if m.get("parameter") == "rainfall"
+                ),
+                None,
+            )
         if not m or not m.get("@id"):
             continue
-        got = [(t, v) for t, v in await E._recent(client, m["@id"], start) if t <= end + timedelta(minutes=15)]
+        got = [
+            (t, v)
+            for t, v in await E._recent(client, m["@id"], start)
+            if t <= end + timedelta(minutes=15)
+        ]
         if not got:
             continue
-        return round(sum(v for _, v in got), 1), s.get("label") or s["stationReference"], s["_km"], s["stationReference"]
+        return (
+            round(sum(v for _, v in got), 1),
+            s.get("label") or s["stationReference"],
+            s["_km"],
+            s["stationReference"],
+        )
     return None
 
 
@@ -53,7 +76,9 @@ async def suggest(client: httpx.AsyncClient, lat: float, lon: float, started: da
     return mm >= WET_MM, f"{mm} mm at {where} gauge ({km:.0f} km) during and before the ride"
 
 
-def along(route: list[list[float]], every_km: float = 12.0, most: int = 8) -> list[tuple[float, float]]:
+def along(
+    route: list[list[float]], every_km: float = 12.0, most: int = 8
+) -> list[tuple[float, float]]:
     """Points along a route (its start, then about every `every_km`), at most `most`, to ask the gauges near."""
     import itertools
     import math
@@ -63,7 +88,9 @@ def along(route: list[list[float]], every_km: float = 12.0, most: int = 8) -> li
     out = [(route[0][0], route[0][1])]
     since = 0.0
     for a, b in itertools.pairwise(route):
-        since += math.hypot((b[0] - a[0]) * 111.32, (b[1] - a[1]) * 111.32 * math.cos(math.radians(a[0])))
+        since += math.hypot(
+            (b[0] - a[0]) * 111.32, (b[1] - a[1]) * 111.32 * math.cos(math.radians(a[0]))
+        )
         if since >= every_km:
             out.append((b[0], b[1]))
             since = 0.0
@@ -96,11 +123,16 @@ async def suggest_route(client: httpx.AsyncClient, route: list[list[float]], sta
     mm, where = max(found)
     if len(found) == 1:
         return mm >= WET_MM, f"{mm} mm at {where} gauge on the route, during and before the ride"
-    return mm >= WET_MM, f"up to {mm} mm along the route ({where}; {len(found)} gauges), during and before the ride"
+    return (
+        mm >= WET_MM,
+        f"up to {mm} mm along the route ({where}; {len(found)} gauges), during and before the ride",
+    )
 
 
 def home_point(places: list[dict[str, Any]]) -> tuple[float, float] | None:
-    home = next((p for p in places if p.get("kind") == "home" or p.get("id") == "home"), None) or (places[0] if places else None)
+    home = next((p for p in places if p.get("kind") == "home" or p.get("id") == "home"), None) or (
+        places[0] if places else None
+    )
     return (float(home["lat"]), float(home["lon"])) if home else None
 
 
@@ -112,7 +144,9 @@ async def _probe(lat: float, lon: float) -> int:
     started = (now - timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)
     async with httpx.AsyncClient(timeout=15) as client:
         wet, why = await suggest(client, lat, lon, started, 2.0, now)
-    print(f"A 2 h ride from {started:%a %d %b %H:%M}: {'wet' if wet else 'dry' if wet is False else 'no suggestion'} ({why})")
+    print(
+        f"A 2 h ride from {started:%a %d %b %H:%M}: {'wet' if wet else 'dry' if wet is False else 'no suggestion'} ({why})"
+    )
     if wet is None:
         print("FAILED: no rain gauge reading")
         return 1

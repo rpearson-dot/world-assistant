@@ -28,7 +28,9 @@ QUIET_MIN = 30
 
 
 async def units(conn: Any) -> list[dict[str, str]]:
-    v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})).scalar()
+    v = (
+        await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})
+    ).scalar()
     v = json.loads(v) if isinstance(v, str) else v
     return list(v or [])
 
@@ -38,7 +40,9 @@ def _state(uid: str, raw: Any) -> tuple[dict[str, Any] | None, str | None]:
     try:
         return unit.state(raw), None
     except Exception as exc:
-        log.exception("air conditioning: unit %s sent a reading that could not be read: %r", uid, raw)
+        log.exception(
+            "air conditioning: unit %s sent a reading that could not be read: %r", uid, raw
+        )
         return None, f"its answer could not be read ({type(exc).__name__}: {exc})"[:200]
 
 
@@ -60,11 +64,23 @@ async def overview(request: Request) -> dict[str, Any]:
     """Every unit: on or off, mode, temperatures, fan, extras, error code, filter, and when it last answered."""
     async with request.app.state.engine.connect() as conn:
         us, last = await units(conn), await latest(conn)
-    return {"units": [{**u, **last.get(u["id"], {"at": None, "ok": None, "error": None, "good_at": None, "state": None})} for u in us]}
+    return {
+        "units": [
+            {
+                **u,
+                **last.get(
+                    u["id"], {"at": None, "ok": None, "error": None, "good_at": None, "state": None}
+                ),
+            }
+            for u in us
+        ]
+    }
 
 
 class UnitIn(BaseModel):
-    id: str | None = Field(default=None, max_length=32)  # kept when editing a unit, so its history and HA entity stay
+    id: str | None = Field(
+        default=None, max_length=32
+    )  # kept when editing a unit, so its history and HA entity stay
     name: str = Field(min_length=1, max_length=40)
     ip: str = Field(max_length=45)
     device_id: str = Field(min_length=4, max_length=32)
@@ -78,7 +94,9 @@ def _clean(u: UnitIn, taken: set[str]) -> dict[str, str]:
     try:
         ip = ipaddress.ip_address(u.ip.strip())
     except ValueError as exc:
-        raise HTTPException(422, f"{u.name}: the address is an IP address such as 10.0.2.150") from exc
+        raise HTTPException(
+            422, f"{u.name}: the address is an IP address such as 10.0.2.150"
+        ) from exc
     if not ip.is_private or ip.is_loopback:
         raise HTTPException(422, f"{u.name}: only an address on your home network")
     if not re.fullmatch(r"[A-Za-z0-9:_-]+", u.device_id):
@@ -87,7 +105,12 @@ def _clean(u: UnitIn, taken: set[str]) -> dict[str, str]:
     while not uid or uid in taken:
         uid = "u" + secrets.token_hex(3)
     taken.add(uid)
-    return {"id": uid, "name": u.name.strip(), "ip": str(ip), "device_id": u.device_id.replace(":", "").strip()}
+    return {
+        "id": uid,
+        "name": u.name.strip(),
+        "ip": str(ip),
+        "device_id": u.device_id.replace(":", "").strip(),
+    }
 
 
 async def _save(conn: Any, out: list[dict[str, str]]) -> None:
@@ -102,11 +125,18 @@ async def ha_status(request: Request) -> dict[str, Any]:
     from app.mqtt_config import load
 
     async with request.app.state.engine.connect() as conn:
-        v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": ha.STATUS_KEY})).scalar()
+        v = (
+            await conn.execute(
+                text("SELECT value FROM app_setting WHERE key = :k"), {"k": ha.STATUS_KEY}
+            )
+        ).scalar()
         us = await units(conn)
     conf, _ = await load(request.app.state.engine)
-    return {"mqtt_active": conf.active, "units": [{"name": u["name"], "entity": f"climate.wa_aircon_{u['id']}"} for u in us],
-            "last": json.loads(v) if isinstance(v, str) else v}
+    return {
+        "mqtt_active": conf.active,
+        "units": [{"name": u["name"], "entity": f"climate.wa_aircon_{u['id']}"} for u in us],
+        "last": json.loads(v) if isinstance(v, str) else v,
+    }
 
 
 @router.post("/ha/publish")
@@ -125,7 +155,7 @@ class LoadsIn(BaseModel):
 
 @router.get("/loads")
 async def get_loads(request: Request) -> dict[str, Any]:
-    """Per-unit and per-group settings for the planner: comfort floor, quiet hours, pre-heat/pre-cool, draw. What applies to each unit is shown."""
+    """Per-unit and per-group settings for the planner: warm-below and cool-above temperatures, quiet hours, pre-heat/pre-cool, draw. What applies to each unit is shown."""
     from app.modules.airstage import loads
 
     async with request.app.state.engine.connect() as conn:
@@ -144,7 +174,15 @@ async def put_loads(request: Request, body: LoadsIn) -> dict[str, Any]:
             if bad:
                 raise HTTPException(422, f"{kind} {key}: unknown setting {', '.join(sorted(bad))}")
             if v.get("floor_c") is not None and not 5 <= float(v["floor_c"]) <= 25:
-                raise HTTPException(422, f"{kind} {key}: the comfort floor is between 5 and 25 °C")
+                raise HTTPException(
+                    422, f"{kind} {key}: it warms below a temperature between 5 and 25 °C"
+                )
+            if v.get("ceiling_c") is not None and not 20 <= float(v["ceiling_c"]) <= 35:
+                raise HTTPException(
+                    422, f"{kind} {key}: it cools above a temperature between 20 and 35 °C"
+                )
+            if v.get("group") not in (None, "", "1", "2", "3", "4"):
+                raise HTTPException(422, f"{kind} {key}: the group is 1 to 4, or none")
     conf = {"units": body.units, "groups": body.groups}
     async with request.app.state.engine.begin() as conn:
         await _save_loads(conn, conf, loads.KEY)
@@ -185,7 +223,9 @@ async def add_unit(request: Request, body: UnitIn) -> dict[str, Any]:
             raise HTTPException(422, "up to 12 units")
         if any(x["name"].strip().lower() == body.name.strip().lower() for x in us):
             raise HTTPException(422, f"a unit is already called {body.name}")
-        u = _clean(UnitIn(name=body.name, ip=body.ip, device_id=body.device_id), {x["id"] for x in us})
+        u = _clean(
+            UnitIn(name=body.name, ip=body.ip, device_id=body.device_id), {x["id"] for x in us}
+        )
         await _save(conn, [*us, u])
     return {"unit": u}
 
@@ -198,9 +238,14 @@ async def edit_unit(request: Request, uid: str, body: UnitIn) -> dict[str, Any]:
         us = await units(conn)
         if not any(x["id"] == uid for x in us):
             raise HTTPException(404, "no such unit")
-        if any(x["id"] != uid and x["name"].strip().lower() == body.name.strip().lower() for x in us):
+        if any(
+            x["id"] != uid and x["name"].strip().lower() == body.name.strip().lower() for x in us
+        ):
             raise HTTPException(422, f"another unit is called {body.name}")
-        u = _clean(UnitIn(id=uid, name=body.name, ip=body.ip, device_id=body.device_id), {x["id"] for x in us if x["id"] != uid})
+        u = _clean(
+            UnitIn(id=uid, name=body.name, ip=body.ip, device_id=body.device_id),
+            {x["id"] for x in us if x["id"] != uid},
+        )
         await _save(conn, [u if x["id"] == uid else x for x in us])
     return {"unit": u}
 
@@ -287,7 +332,9 @@ async def set_all(request: Request, body: SetIn) -> dict[str, Any]:
 
 
 @router.get("/{uid}/history")
-async def history(request: Request, uid: str, hours: int = Query(24, ge=1, le=24 * 60)) -> dict[str, Any]:
+async def history(
+    request: Request, uid: str, hours: int = Query(24, ge=1, le=24 * 60)
+) -> dict[str, Any]:
     async with request.app.state.engine.connect() as conn:
         rows = (await conn.execute(text(
             "SELECT at, ok, power, mode, target_c, indoor_c, outdoor_c, fan, energy FROM airstage_reading "
@@ -315,8 +362,11 @@ async def airstage_poll(ctx: dict[str, Any]) -> Any:
     async with engine.connect() as conn:
         us = await units(conn)
     if not us:
+
         async def nothing() -> dict[str, Any]:
-            return {"not_set_up": "No units added yet: add each one's address and device id on the Air conditioning page"}
+            return {
+                "not_set_up": "No units added yet: add each one's address and device id on the Air conditioning page"
+            }
 
         return await tracked(engine, "airstage_poll", nothing)
 
@@ -358,7 +408,11 @@ async def airstage_poll(ctx: dict[str, Any]) -> Any:
 async def airstage_housekeep(ctx: dict[str, Any]) -> Any:
     async def work() -> dict[str, Any]:
         async with ctx["engine"].begin() as conn:
-            n = (await conn.execute(text("DELETE FROM airstage_reading WHERE at < now() - interval '730 days'"))).rowcount
+            n = (
+                await conn.execute(
+                    text("DELETE FROM airstage_reading WHERE at < now() - interval '730 days'")
+                )
+            ).rowcount
         return {"deleted": n}
 
     return await tracked(ctx["engine"], "airstage_housekeep", work)

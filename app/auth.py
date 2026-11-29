@@ -18,7 +18,9 @@ from app.localnet import is_local, tailnet_page_fetch
 async def require_token(request: Request, authorization: str | None = Header(default=None)) -> None:
     if is_local(request, request.method) or tailnet_page_fetch(request, request.method):
         request.state.client, request.state.client_access = (
-            "home network" if is_local(request, request.method) else "web app (tailnet)"), "full"
+            ("home network" if is_local(request, request.method) else "web app (tailnet)"),
+            "full",
+        )
         return
     expected = get_settings().api_token
     scheme, _, supplied = (authorization or "").partition(" ")
@@ -40,4 +42,6 @@ async def require_token(request: Request, authorization: str | None = Header(def
     if not expected:
         # Fail closed: an unset token must never mean "open" (beyond the local network, above).
         raise HTTPException(status_code=503, detail="api_token secret is not set")
-    raise HTTPException(status_code=401, detail="invalid token", headers={"WWW-Authenticate": "Bearer"})
+    raise HTTPException(
+        status_code=401, detail="invalid token", headers={"WWW-Authenticate": "Bearer"}
+    )

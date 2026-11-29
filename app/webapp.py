@@ -30,7 +30,12 @@ MANIFEST = {
     "icons": [
         {"src": "/static/app/icon-192.png", "sizes": "192x192", "type": "image/png"},
         {"src": "/static/app/icon-512.png", "sizes": "512x512", "type": "image/png"},
-        {"src": "/static/app/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        {
+            "src": "/static/app/icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable",
+        },
     ],
     "shortcuts": [
         {"name": "Buses", "url": "/bus"},
@@ -79,7 +84,11 @@ async def start(request: Request) -> RedirectResponse:
     """Open on the map once there is a home; before that, on Settings, where the setup wizard starts."""
     try:
         async with request.app.state.engine.connect() as conn:
-            home = (await conn.execute(text("SELECT count(*) FROM place WHERE kind = 'home' OR id = 'home'"))).scalar_one()
+            home = (
+                await conn.execute(
+                    text("SELECT count(*) FROM place WHERE kind = 'home' OR id = 'home'")
+                )
+            ).scalar_one()
     except Exception:  # noqa: BLE001 - no database yet: Settings explains what is wrong
         home = 0
     return RedirectResponse("/map" if home else "/settings", status_code=307)

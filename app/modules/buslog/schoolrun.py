@@ -27,7 +27,12 @@ router = APIRouter(prefix="/v1/buslog", tags=["buslog"], dependencies=[Depends(r
 KEY = "buslog.schoolrun"
 CAPACITY_KEY = "buslog.capacity"
 VERSION = 1  # bump when run.morning changes what it finds: kept days are worked out again
-DEFAULTS = {"first": "490001346C", "school": "490005569W", "school_other": "490005569E", "by": "08:30"}
+DEFAULTS = {
+    "first": "490001346C",
+    "school": "490005569W",
+    "school_other": "490005569E",
+    "by": "08:30",
+}
 
 
 async def load_settings(conn: Any) -> dict[str, Any]:
@@ -51,18 +56,25 @@ def _towards(routes: dict[str, dict[str, Any]], school: str) -> tuple[str, str |
     for d, r in routes.items():
         if any(s.get("stop") == school for s in r["stops"]):
             return d, next((o for o in routes if o != d), None)
-    raise HTTPException(409, "the school's stop is not on the recorded route: check the stops in the school run settings")
+    raise HTTPException(
+        409,
+        "the school's stop is not on the recorded route: check the stops in the school run settings",
+    )
 
 
 def _line(shape: Any) -> list[list[float]] | None:
     """The longest line of a recorded route's shape."""
     if not shape or not shape.get("coordinates"):
         return None
-    lines = shape["coordinates"] if shape.get("type") == "MultiLineString" else [shape["coordinates"]]
+    lines = (
+        shape["coordinates"] if shape.get("type") == "MultiLineString" else [shape["coordinates"]]
+    )
     return max(lines, key=len)
 
 
-async def compute(conn: Any, line: str, day: date, st: dict[str, Any], window: tuple[str, str]) -> dict[str, Any]:
+async def compute(
+    conn: Any, line: str, day: date, st: dict[str, Any], window: tuple[str, str]
+) -> dict[str, Any]:
     """The school run on one day, from what was recorded."""
     w0, w1 = _local(day, window[0]), _local(day, window[1])
     routes = await _routes(conn, line, day)
@@ -82,7 +94,9 @@ async def compute(conn: Any, line: str, day: date, st: dict[str, Any], window: t
             "FROM buslog_position WHERE line = :l AND service_day = :d AND seen_at BETWEEN :a AND :b AND lat IS NOT NULL "
             "ORDER BY vehicle, recorded_at, seen_at"),
             {"l": line, "d": day, "a": w0 - timedelta(minutes=30), "b": w1 + timedelta(minutes=75)})).mappings().all():  # fmt: skip
-        pos.setdefault(r["vehicle"], []).append({**r, "capacity": capacity.read(r["occupancy"], r["cap"])})
+        pos.setdefault(r["vehicle"], []).append(
+            {**r, "capacity": capacity.read(r["occupancy"], r["cap"])}
+        )
     preds = [dict(r) for r in (await conn.execute(text(
         "SELECT seen_at, vehicle, stop, change, expected_at FROM buslog_prediction "
         "WHERE line = :l AND service_day = :d AND seen_at BETWEEN :a AND :b ORDER BY seen_at"),
@@ -125,7 +139,9 @@ async def compute(conn: Any, line: str, day: date, st: dict[str, Any], window: t
 
 
 def _jsonable(v: Any) -> Any:
-    return json.loads(json.dumps(v, default=lambda x: x.isoformat() if isinstance(x, datetime | date) else str(x)))
+    return json.loads(
+        json.dumps(v, default=lambda x: x.isoformat() if isinstance(x, datetime | date) else str(x))
+    )
 
 
 async def day_result(engine: Any, day: date, fresh: bool = False) -> dict[str, Any]:
@@ -154,7 +170,9 @@ async def day_result(engine: Any, day: date, fresh: bool = False) -> dict[str, A
 
 
 @router.get("/schoolrun")
-async def schoolrun(request: Request, day: str | None = None, fresh: bool = False) -> dict[str, Any]:
+async def schoolrun(
+    request: Request, day: str | None = None, fresh: bool = False
+) -> dict[str, Any]:
     """The morning's buses from the first stop towards Kingston: timetabled and actual departure, the school's stop
     (timetabled, expected, actual or probable), what happened (reached it, from the other side, turned and where,
     left the route and what it missed), each stop's times, and the moments to mark on the playback."""
@@ -176,14 +194,18 @@ async def reliability(request: Request, days: int = Query(120, ge=1, le=400)) ->
     for d in recorded:
         r = await day_result(engine, d)
         if r.get("recorded") and r.get("summary", {}).get("recorded"):
-            out.append({"day": d.isoformat(), "summary": r["summary"], "gap_minutes": r.get("gap_minutes")})
+            out.append(
+                {"day": d.isoformat(), "summary": r["summary"], "gap_minutes": r.get("gap_minutes")}
+            )
     return run.reliability(out)
 
 
 class SchoolRunIn(BaseModel):
     first: str = Field(DEFAULTS["first"], max_length=20, pattern=r"^[0-9A-Za-z]+$")
     school: str = Field(DEFAULTS["school"], max_length=20, pattern=r"^[0-9A-Za-z]+$")
-    school_other: str | None = Field(DEFAULTS["school_other"], max_length=20, pattern=r"^[0-9A-Za-z]*$")
+    school_other: str | None = Field(
+        DEFAULTS["school_other"], max_length=20, pattern=r"^[0-9A-Za-z]*$"
+    )
     by: str | None = Field(DEFAULTS["by"], pattern=r"^(\d{1,2}:\d{2})?$")
 
 
@@ -213,7 +235,10 @@ async def tracks(request: Request, day: str | None = None) -> dict[str, Any]:
     d = _day(day)
     async with request.app.state.engine.connect() as conn:
         st_, _, _ = await store.load(conn)
-        a, b = _local(d, st_["start"]) - timedelta(minutes=30), _local(d, st_["end"]) + timedelta(minutes=60)
+        a, b = (
+            _local(d, st_["start"]) - timedelta(minutes=30),
+            _local(d, st_["end"]) + timedelta(minutes=60),
+        )
         rows = (await conn.execute(text(
             "SELECT DISTINCT ON (vehicle, recorded_at) vehicle, recorded_at, lat, lon, destination_name, occupancy, "
             "(SELECT jsonb_object_agg(k, v) FROM jsonb_each_text(fields) e(k, v) WHERE k ~* '(occupancy|capacity)') FROM buslog_position "
@@ -222,7 +247,9 @@ async def tracks(request: Request, day: str | None = None) -> dict[str, Any]:
     out: dict[str, list[Any]] = {}
     for v, at, lat, lon, dest, occ, cap in rows:
         c = capacity.read(occ, cap)
-        out.setdefault(v, []).append([round(at.timestamp()), round(lat, 6), round(lon, 6), dest, c["words"] if c else None])
+        out.setdefault(v, []).append(
+            [round(at.timestamp()), round(lat, 6), round(lon, 6), dest, c["words"] if c else None]
+        )
     return {"day": d.isoformat(), "from": a, "to": b, "buses": out}
 
 
@@ -236,19 +263,51 @@ async def export(request: Request, day: str | None = None) -> Response:
         st_, _, _ = await store.load(conn)
         out["line"] = st_["line"]
         for name, sql in (
-            ("route", "SELECT direction, taken_at, stops, ST_AsGeoJSON(shape)::jsonb AS shape FROM buslog_route WHERE line = :l AND service_day = :d"),
-            ("timetable", "SELECT taken_at, direction, journey, stop, stop_name, stop_seq, scheduled_at FROM buslog_timetable WHERE line = :l AND service_day = :d"),
-            ("positions", ("SELECT seen_at, vehicle, recorded_at, lat, lon, bearing, direction, journey_ref, origin_aimed_departure, "
-                          "destination_name, off_route_m FROM buslog_position WHERE line = :l AND service_day = :d ORDER BY seen_at")),
-            ("predictions", ("SELECT seen_at, vehicle, stop, stop_name, direction, destination, change, expected_at, moved_s "
-                            "FROM buslog_prediction WHERE line = :l AND service_day = :d ORDER BY seen_at")),
-            ("status", "SELECT seen_at, severity, reason, disruptions FROM buslog_status WHERE line = :l AND service_day = :d ORDER BY seen_at"),
-            ("polls", "SELECT polled_at, source, status, ok, error, ms, items FROM buslog_poll WHERE line = :l AND service_day = :d ORDER BY polled_at"),
+            (
+                "route",
+                "SELECT direction, taken_at, stops, ST_AsGeoJSON(shape)::jsonb AS shape FROM buslog_route WHERE line = :l AND service_day = :d",
+            ),
+            (
+                "timetable",
+                "SELECT taken_at, direction, journey, stop, stop_name, stop_seq, scheduled_at FROM buslog_timetable WHERE line = :l AND service_day = :d",
+            ),
+            (
+                "positions",
+                (
+                    "SELECT seen_at, vehicle, recorded_at, lat, lon, bearing, direction, journey_ref, origin_aimed_departure, "
+                    "destination_name, off_route_m FROM buslog_position WHERE line = :l AND service_day = :d ORDER BY seen_at"
+                ),
+            ),
+            (
+                "predictions",
+                (
+                    "SELECT seen_at, vehicle, stop, stop_name, direction, destination, change, expected_at, moved_s "
+                    "FROM buslog_prediction WHERE line = :l AND service_day = :d ORDER BY seen_at"
+                ),
+            ),
+            (
+                "status",
+                "SELECT seen_at, severity, reason, disruptions FROM buslog_status WHERE line = :l AND service_day = :d ORDER BY seen_at",
+            ),
+            (
+                "polls",
+                "SELECT polled_at, source, status, ok, error, ms, items FROM buslog_poll WHERE line = :l AND service_day = :d ORDER BY polled_at",
+            ),
         ):
-            out[name] = [dict(r) for r in (await conn.execute(text(sql), {"l": st_["line"], "d": d})).mappings().all()]
+            out[name] = [
+                dict(r)
+                for r in (await conn.execute(text(sql), {"l": st_["line"], "d": d}))
+                .mappings()
+                .all()
+            ]
     body = gzip.compress(json.dumps(_jsonable(out)).encode())
-    return Response(body, media_type="application/gzip",
-                    headers={"Content-Disposition": f'attachment; filename="buslog-{st_["line"]}-{d.isoformat()}.json.gz"'})
+    return Response(
+        body,
+        media_type="application/gzip",
+        headers={
+            "Content-Disposition": f'attachment; filename="buslog-{st_["line"]}-{d.isoformat()}.json.gz"'
+        },
+    )
 
 
 async def keep_yesterday(engine: Any) -> dict[str, Any]:
@@ -290,6 +349,11 @@ async def buslog_capacity_check(ctx: dict[str, Any]) -> Any:
             await notify.send(engine, "buses", f"buslog:capacity:{st_['line']}", f"BODS now says how full the {st_['line']} is",
                               f"{with_occ} of {positions} positions this week carry it. The school run shows it from now on.",
                               click="/buslog")  # fmt: skip
-        return {"positions": positions, "with_occupancy": with_occ, "fields": keys, "first_seen": first}
+        return {
+            "positions": positions,
+            "with_occupancy": with_occ,
+            "fields": keys,
+            "first_seen": first,
+        }
 
     return await tracked(engine, "buslog_capacity_check", work)

@@ -73,7 +73,11 @@ def _read(r: httpx.Response) -> dict[str, Any]:
         if r.status_code == 429:
             raise What3WordsError("what3words says this key's allowance is used" + said, "this key's allowance is used",
                                   refused=True)  # fmt: skip
-        if code == "QuotaExceeded" or r.status_code in (402, 403) or code in ("PlanNotAllowed", "NotAllowed", "Forbidden"):
+        if (
+            code == "QuotaExceeded"
+            or r.status_code in (402, 403)
+            or code in ("PlanNotAllowed", "NotAllowed", "Forbidden")
+        ):
             # what3words says "Quota exceeded or API plan does not have access to this feature" for both
             raise What3WordsError("what3words declined: its allowance is used, or its plan does not include this" + said,
                                   "not available on this key's plan", refused=True)  # fmt: skip
@@ -89,13 +93,17 @@ def _place(d: dict[str, Any]) -> dict[str, Any]:
             "country": d.get("country"), "map": d.get("map") or (f"https://w3w.co/{d['words']}" if d.get("words") else None)}  # fmt: skip
 
 
-async def to_words(lat: float, lon: float, key: str = "", transport: httpx.AsyncBaseTransport | None = None) -> dict[str, Any]:
+async def to_words(
+    lat: float, lon: float, key: str = "", transport: httpx.AsyncBaseTransport | None = None
+) -> dict[str, Any]:
     """The three words for a place. Not counted: unlimited on the free plan."""
     key = key or get_settings().what3words_api_key
     if not key:
         raise What3WordsError("no what3words_api_key saved")
     if _refused.get("until", 0) > time.monotonic():
-        raise What3WordsError(_refused["why"], _refused["brief"] + " (checking again later)", refused=True)
+        raise What3WordsError(
+            _refused["why"], _refused["brief"] + " (checking again later)", refused=True
+        )
     try:
         async with httpx.AsyncClient(timeout=10, transport=transport) as c:
             r = await c.get(f"{API}/convert-to-3wa", params={"coordinates": f"{lat:.6f},{lon:.6f}", "language": "en"},
@@ -120,15 +128,21 @@ async def to_place(words: str, redis: Any = None, key: str = "", limit: int | No
         raise What3WordsError(f"{words!r} is not three words like ///filled.count.soap")
     key = key or get_settings().what3words_api_key
     if not key:
-        raise What3WordsError("no what3words_api_key saved: add it on the Keys page to look up three words")
+        raise What3WordsError(
+            "no what3words_api_key saved: add it on the Keys page to look up three words"
+        )
     limit = get_settings().what3words_monthly_limit if limit is None else limit
     if redis is not None:
         used = int(await redis.get(month_key()) or 0)
         if used >= limit:
-            raise What3WordsError(f"this month's {limit} three-word look-ups are used (what3words' free plan allows 100)")
+            raise What3WordsError(
+                f"this month's {limit} three-word look-ups are used (what3words' free plan allows 100)"
+            )
     try:
         async with httpx.AsyncClient(timeout=10, transport=transport) as c:
-            r = await c.get(f"{API}/convert-to-coordinates", params={"words": w}, headers={"X-Api-Key": key})
+            r = await c.get(
+                f"{API}/convert-to-coordinates", params={"words": w}, headers={"X-Api-Key": key}
+            )
     except httpx.HTTPError as exc:
         raise What3WordsError(f"what3words could not be reached ({type(exc).__name__})") from exc
     if redis is not None:

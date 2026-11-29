@@ -51,12 +51,23 @@ async def fuel_cheapest(request: Request, args: dict[str, Any]) -> dict[str, Any
 
 
 TOOLS: list[Tool] = [
-    Tool("fuel_cheapest", "Cheapest fuel near a saved place.",
-         {"type": "object", "properties": _props(
-             place=("string", "id of a saved place; default: home"), fuel=("string", "E10 (default), E5, B7_STANDARD, B7_PREMIUM"),
-             radius_km=("number", "search radius in km, default 5"),
-             brands=("string", "comma-separated brands to limit to, e.g. Tesco,Asda"),
-             supermarkets=("boolean", "limit to supermarkets"))}, fuel_cheapest,
-         title="Cheapest fuel", summary="The cheapest fuel near a saved place.",
-         phrases=("cheapest fuel near {place}", "where's the cheapest petrol"), kind="query"),
+    Tool(
+        "fuel_cheapest",
+        "Cheapest fuel near a saved place.",
+        {
+            "type": "object",
+            "properties": _props(
+                place=("string", "id of a saved place; default: home"),
+                fuel=("string", "E10 (default), E5, B7_STANDARD, B7_PREMIUM"),
+                radius_km=("number", "search radius in km, default 5"),
+                brands=("string", "comma-separated brands to limit to, e.g. Tesco,Asda"),
+                supermarkets=("boolean", "limit to supermarkets"),
+            ),
+        },
+        fuel_cheapest,
+        title="Cheapest fuel",
+        summary="The cheapest fuel near a saved place.",
+        phrases=("cheapest fuel near {place}", "where's the cheapest petrol"),
+        kind="query",
+    ),
 ]

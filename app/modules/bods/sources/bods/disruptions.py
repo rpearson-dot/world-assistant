@@ -25,7 +25,13 @@ URLS = (
     "https://data.bus-data.dft.gov.uk/api/v1/siri-sx/",
     "https://data.bus-data.dft.gov.uk/disruptions/download/",
 )
-REASONS = ("MiscellaneousReason", "PersonnelReason", "EquipmentReason", "EnvironmentReason", "UndefinedReason")
+REASONS = (
+    "MiscellaneousReason",
+    "PersonnelReason",
+    "EquipmentReason",
+    "EnvironmentReason",
+    "UndefinedReason",
+)
 
 
 @dataclass
@@ -42,7 +48,9 @@ class Situation:
     operators: list[str] = field(default_factory=list)
     lines: list[str] = field(default_factory=list)
     stops: list[str] = field(default_factory=list)
-    places: list[tuple[float, float]] = field(default_factory=list)  # (lat, lon) given in the message itself
+    places: list[tuple[float, float]] = field(
+        default_factory=list
+    )  # (lat, lon) given in the message itself
 
     def brief(self) -> dict[str, Any]:
         return {"publisher": self.publisher, "summary": self.summary[:120], "reason": self.reason,
@@ -120,13 +128,17 @@ def km(a: tuple[float, float], b: tuple[float, float]) -> float:
     return math.hypot((a[0] - b[0]) * 111.2, (a[1] - b[1]) * 111.2 * math.cos(lat))
 
 
-async def fetch(api_key: str, client: httpx.AsyncClient | None = None) -> tuple[str, bytes, list[str]]:
+async def fetch(
+    api_key: str, client: httpx.AsyncClient | None = None
+) -> tuple[str, bytes, list[str]]:
     """The first address that answers with XML or a zip: (url, body, what each earlier try said)."""
     if not api_key:
         raise BodsError("the bods_api_key secret is not set")
     tries: list[str] = []
     owned = client is None
-    client = client or httpx.AsyncClient(timeout=httpx.Timeout(30.0, read=300.0), follow_redirects=True)
+    client = client or httpx.AsyncClient(
+        timeout=httpx.Timeout(30.0, read=300.0), follow_redirects=True
+    )
     try:
         for url in URLS:
             try:
@@ -136,9 +148,13 @@ async def fetch(api_key: str, client: httpx.AsyncClient | None = None) -> tuple[
                 continue
             kind = r.headers.get("content-type", "")
             body = r.content
-            if r.status_code == 200 and (body[:2] == b"PK" or body.lstrip()[:5] == b"<?xml" or b"<Siri" in body[:2000]):
+            if r.status_code == 200 and (
+                body[:2] == b"PK" or body.lstrip()[:5] == b"<?xml" or b"<Siri" in body[:2000]
+            ):
                 return url, body, tries
-            tries.append(f"{url}: HTTP {r.status_code}, {kind.split(';')[0] or 'no type'}, {len(body)} bytes")
+            tries.append(
+                f"{url}: HTTP {r.status_code}, {kind.split(';')[0] or 'no type'}, {len(body)} bytes"
+            )
     finally:
         if owned:
             await client.aclose()

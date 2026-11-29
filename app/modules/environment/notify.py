@@ -32,7 +32,9 @@ async def environment_alerts(ctx: dict[str, Any]) -> Any:
     return await tracked(engine, "environment_alerts", run)
 
 
-async def environment_check(engine: AsyncEngine, client: httpx.AsyncClient | None = None, today: date | None = None) -> dict[str, int]:
+async def environment_check(
+    engine: AsyncEngine, client: httpx.AsyncClient | None = None, today: date | None = None
+) -> dict[str, int]:
     from app.modules.environment.sources.environment import clients as C
 
     st = await notify.settings(engine)
@@ -40,7 +42,13 @@ async def environment_check(engine: AsyncEngine, client: httpx.AsyncClient | Non
         return {"skipped": 1}
     today = today or date.today()
     async with engine.connect() as c:
-        places = (await c.execute(text("SELECT id, name, lat, lon FROM place ORDER BY (id = 'home') DESC, id LIMIT 12"))).all()
+        places = (
+            await c.execute(
+                text(
+                    "SELECT id, name, lat, lon FROM place ORDER BY (id = 'home') DESC, id LIMIT 12"
+                )
+            )
+        ).all()
     out = {"floods": 0, "air": 0, "pollen": 0}
     # floods: live warnings whose area covers a place (or is within a km), most serious first
     for pid, name, lat, lon in places:
@@ -89,7 +97,9 @@ async def environment_check(engine: AsyncEngine, client: httpx.AsyncClient | Non
             hit = None
         if hit:
             fc = hit[0]["forecast"]
-            very = [a.get("name") for a in fc.get("allergens") or [] if (a.get("levels") or [0])[0] == 4]
+            very = [
+                a.get("name") for a in fc.get("allergens") or [] if (a.get("levels") or [0])[0] == 4
+            ]
             if very:
                 r = await notify.send(engine, "environment", f"pollen:home:{today}", "Very high pollen today",
                                       f"{', '.join(str(x) for x in very)} at {home[0]}.", tags=["blossom"], click=_page("/pollen"))  # fmt: skip

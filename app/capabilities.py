@@ -29,7 +29,9 @@ from fastapi.responses import JSONResponse
 
 from app.auth import require_token
 
-router = APIRouter(prefix="/v1/capabilities", tags=["capabilities"], dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/v1/capabilities", tags=["capabilities"], dependencies=[Depends(require_token)]
+)
 
 # Parameter names whose options the app can list from a live endpoint, so "add bread to {list}" offers the real lists.
 _VALUES_FROM = {"place": "list_options", "vehicle": "list_options", "trip": "list_options", "board": "list_options",
@@ -41,7 +43,11 @@ def _parameters(schema: dict[str, Any]) -> list[dict[str, Any]]:
     required = set((schema or {}).get("required") or [])
     out = []
     for name, spec in props.items():
-        p: dict[str, Any] = {"name": name, "type": (spec or {}).get("type", "string"), "optional": name not in required}
+        p: dict[str, Any] = {
+            "name": name,
+            "type": (spec or {}).get("type", "string"),
+            "optional": name not in required,
+        }
         if (spec or {}).get("description"):
             p["description"] = spec["description"]
         if name in _VALUES_FROM:
@@ -82,11 +88,20 @@ def build() -> dict[str, Any]:
             if t is not None:
                 caps.append(_tool_capability(t))
         for _section, _pid, path, label in m.tabs:
-            caps.append({"kind": "page", "title": label, "summary": m.unlocks, "consume": {"page_url": path}})
+            caps.append(
+                {
+                    "kind": "page",
+                    "title": label,
+                    "summary": m.unlocks,
+                    "consume": {"page_url": path},
+                }
+            )
         for g in m.gives:
             caps.append({"kind": "feed", "title": g, "summary": "", "consume": {"ha": g}})
         if caps:
-            modules.append({"id": m.id, "name": m.name, "category": m.category, "capabilities": caps})
+            modules.append(
+                {"id": m.id, "name": m.name, "category": m.category, "capabilities": caps}
+            )
     modules.sort(key=lambda x: x["id"])
     return {"modules": modules}
 

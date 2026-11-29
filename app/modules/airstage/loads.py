@@ -1,10 +1,9 @@
 """Air conditioners as flexible loads for the planner (shadow). Each unit has its own settings, or inherits them from a
-named group (several units can share one): a comfort floor, quiet hours, whether it may pre-heat or pre-cool, and its
+named group (several units can share one): a temperature below which it always warms the room and one above which it always cools it, quiet hours, whether it may pre-heat or pre-cool, and its
 draw. A unit's own value beats its group's, which beats the default.
 
 Quiet hours are the point: the plan finishes before them and holds through them, so a unit never starts by itself while
-someone sleeps. The one exception is a unit that is the only heat on its floor: when its room is about to breach the
-comfort floor it may run at its quietest, if `quiet_override` is on (the page notifies).
+someone sleeps. The one exception: when its room is below the warm-below or above the cool-above temperature it may run at its quietest, if `quiet_override` is on (the page notifies).
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ from sqlalchemy import text
 from app import loads as L
 
 KEY = "airstage.loads"
-DEFAULTS: dict[str, Any] = {"floor_c": 17.0, "pre_heat": False, "pre_cool": False, "draw_kw": 1.0, "quiet": [],
+DEFAULTS: dict[str, Any] = {"floor_c": 16.0, "ceiling_c": 27.0, "pre_heat": False, "pre_cool": False, "draw_kw": 1.0, "quiet": [],
                             "quiet_override": False, "weight": None, "group": ""}  # fmt: skip
 
 
@@ -33,27 +32,49 @@ def effective(conf: dict[str, Any], uid: str) -> dict[str, Any]:
 
 
 async def settings(conn: Any) -> dict[str, Any]:
-    v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})).scalar()
+    v = (
+        await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": KEY})
+    ).scalar()
     v = json.loads(v) if isinstance(v, str) else v
     return {"units": {}, "groups": {}, **(v or {})}
 
 
-def unit_load(uid: str, name: str, st: dict[str, Any] | None, eff: dict[str, Any], weight: float, now: Any,
-              cheap: bool, free: bool, solar: bool) -> L.Load | None:
+def unit_load(
+    uid: str,
+    name: str,
+    st: dict[str, Any] | None,
+    eff: dict[str, Any],
+    weight: float,
+    now: Any,
+    cheap: bool,
+    free: bool,
+    solar: bool,
+) -> L.Load | None:
     """One unit as a load, or None when there is nothing to plan (no reading, or off with no pre-heat/cool in play). Pure."""
     if not st or st.get("indoor_c") is None:
         return None
     indoor, mode = float(st["indoor_c"]), (st.get("mode") or "").lower()
     quiet = L.quiet_now(eff["quiet"], now)
     cold = indoor < float(eff["floor_c"])
+    hot = indoor > float(eff["ceiling_c"])
     cheap_now = cheap or free or solar
-    pre = cheap_now and ((eff["pre_heat"] and mode in ("heat", "auto", "")) or (eff["pre_cool"] and mode in ("cool", "auto")))
-    wants = float(eff["draw_kw"]) if (st.get("power") or cold or pre) else 0.0
+    pre = cheap_now and (
+        (eff["pre_heat"] and mode in ("heat", "auto", ""))
+        or (eff["pre_cool"] and mode in ("cool", "auto"))
+    )
+    wants = float(eff["draw_kw"]) if (st.get("power") or cold or hot or pre) else 0.0
     # Below the floor a unit has a floor share; quiet hours hold it unless the override allows it to run quietly.
-    floor = float(eff["draw_kw"]) if cold and (not quiet or eff["quiet_override"]) else 0.0
-    why = f"{indoor:.1f}°C, floor {eff['floor_c']:.0f}°C" + (" (quiet hours)" if quiet else "")
+    need = cold or hot
+    floor = float(eff["draw_kw"]) if need and (not quiet or eff["quiet_override"]) else 0.0
+    why = (
+        f"{indoor:.1f}°C, above {eff['ceiling_c']:.0f}°C so it cools"
+        if hot
+        else f"{indoor:.1f}°C, below {eff['floor_c']:.0f}°C so it warms"
+        if cold
+        else f"{indoor:.1f}°C, between {eff['floor_c']:.0f}° and {eff['ceiling_c']:.0f}°C"
+    ) + (" (quiet hours)" if quiet else "")
     return L.Load(f"ac_{uid}", name, wants_kw=wants, floor_kw=floor, weight=float(eff["weight"] or weight), min_kw=float(eff["draw_kw"]),
-                  running_kw=float(eff["draw_kw"]) if st.get("power") else 0.0, quiet=quiet and not (cold and eff["quiet_override"]),
+                  running_kw=float(eff["draw_kw"]) if st.get("power") else 0.0, quiet=quiet and not (need and eff["quiet_override"]),
                   why=why, extra={"unit": uid})  # fmt: skip
 
 

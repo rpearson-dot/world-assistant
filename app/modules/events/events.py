@@ -48,10 +48,14 @@ def _client(request: Request) -> SkiddleClient:
 def _tm_client(request: Request) -> TicketmasterClient:
     s = get_settings()
     limiter = SlidingWindowLimiter(request.app.state.redis, "ticketmaster", 240)
-    return TicketmasterClient(s.ticketmaster_api_key, s.ticketmaster_base_url or TM_BASE, limiter=limiter)
+    return TicketmasterClient(
+        s.ticketmaster_api_key, s.ticketmaster_base_url or TM_BASE, limiter=limiter
+    )
 
 
-DT_DAYS = 14  # one Data Thistle search covers the next two weeks; narrower asks are filtered from it
+DT_DAYS = (
+    14  # one Data Thistle search covers the next two weeks; narrower asks are filtered from it
+)
 DT_KEEP_S = 12 * 3600  # its terms allow up to 24 hours
 
 
@@ -77,7 +81,14 @@ async def datathistle_window(redis: Any, lat: float, lon: float, radius_km: floa
     for attempt in (1, 2):  # a refused token is renewed once, then asked again
         async with DataThistleClient(get_settings().datathistle_token) as c:
             try:
-                got = await c.search(lat, lon, radius_km=rk, first=today, last=today + timedelta(days=DT_DAYS), limit=200)
+                got = await c.search(
+                    lat,
+                    lon,
+                    radius_km=rk,
+                    first=today,
+                    last=today + timedelta(days=DT_DAYS),
+                    limit=200,
+                )
                 break
             except DataThistleError as exc:
                 if attempt == 2 or engine is None or "refused the token" not in str(exc):
@@ -107,13 +118,20 @@ async def mutes(engine: Any) -> dict[str, list[str]]:
         return {"names": [], "words": []}
     try:
         async with engine.connect() as c:
-            row = (await c.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": MUTE_KEY})).first()
+            row = (
+                await c.execute(
+                    text("SELECT value FROM app_setting WHERE key = :k"), {"k": MUTE_KEY}
+                )
+            ).first()
     except Exception:  # noqa: BLE001 - no settings table (a test): nothing muted
         return {"names": [], "words": []}
     v = row[0] if row else {}
     if isinstance(v, str):
         v = json.loads(v)
-    return {"names": [str(x) for x in (v or {}).get("names") or []], "words": [str(x) for x in (v or {}).get("words") or []]}
+    return {
+        "names": [str(x) for x in (v or {}).get("names") or []],
+        "words": [str(x) for x in (v or {}).get("words") or []],
+    }
 
 
 def _norm(s: str | None) -> str:
@@ -129,7 +147,7 @@ def is_muted(e: dict[str, Any], m: dict[str, list[str]]) -> str | None:
     for w in m.get("words") or []:
         w = _norm(w)
         if w and w in hay:
-            return f"the word \"{w}\""
+            return f'the word "{w}"'
     return None
 
 
@@ -147,7 +165,11 @@ def upcoming(out: dict[str, Any], now: datetime) -> dict[str, Any]:
     events = out.get("events") or []
     kept = [e for e in events if not started(e)]
     # Keep count in step with the list: it is shown as "N of total", so it must match what is rendered.
-    return {**out, "events": kept, "count": len(kept), "started": len(events) - len(kept)} if len(kept) != len(events) else out
+    return (
+        {**out, "events": kept, "count": len(kept), "started": len(events) - len(kept)}
+        if len(kept) != len(events)
+        else out
+    )
 
 
 async def apply_mutes(engine: Any, out: dict[str, Any], show: bool = False) -> dict[str, Any]:
@@ -194,7 +216,9 @@ async def put_mutes(request: Request, body: Mutes) -> dict[str, Any]:
 async def near(
     request: Request,
     place: str | None = Query(None, description="id of a saved place; default: home"),
-    lat: float | None = Query(None, ge=49.5, le=61.0, description="with lon: use this point, not a place"),
+    lat: float | None = Query(
+        None, ge=49.5, le=61.0, description="with lon: use this point, not a place"
+    ),
     lon: float | None = Query(None, ge=-8.7, le=2.0),
     radius_km: float = Query(8.0, gt=0, le=50),
     days: int = Query(7, ge=1, le=60, description="how many days ahead, starting today"),
@@ -212,7 +236,16 @@ async def near(
         place = await place_or_default(request, place)
         name, lat, lon = await place_row(request, place)
     out = await search(
-        request, name, lat, lon, radius_km=radius_km, days=days, type=type, keyword=keyword, limit=limit, source=source,
+        request,
+        name,
+        lat,
+        lon,
+        radius_km=radius_km,
+        days=days,
+        type=type,
+        keyword=keyword,
+        limit=limit,
+        source=source,
         show_muted=show_muted,
     )
     if place:
@@ -221,28 +254,48 @@ async def near(
 
 
 async def search(
-    request: Request, name: str, lat: float, lon: float, *, radius_km: float, days: int, type: str | None,
-    keyword: str | None, limit: int, source: str = "all", cache_seconds: int = CACHE_SECONDS,
-    datathistle: bool = True, show_muted: bool = False,
+    request: Request,
+    name: str,
+    lat: float,
+    lon: float,
+    *,
+    radius_km: float,
+    days: int,
+    type: str | None,
+    keyword: str | None,
+    limit: int,
+    source: str = "all",
+    cache_seconds: int = CACHE_SECONDS,
+    datathistle: bool = True,
+    show_muted: bool = False,
 ) -> dict[str, Any]:
     """Events from every configured source (Skiddle, Ticketmaster, Data Thistle), merged and sorted by date, cached
     for cache_seconds (Data Thistle's terms allow up to a day). Shared by /near and the Home Assistant locations."""
     s = get_settings()
-    wanted = [n for n in ("skiddle", "ticketmaster", "datathistle") if source in ("all", n)
-              and (datathistle or n != "datathistle")]  # Home Assistant's repeating refreshes leave Data Thistle out
+    wanted = [
+        n
+        for n in ("skiddle", "ticketmaster", "datathistle")
+        if source in ("all", n) and (datathistle or n != "datathistle")
+    ]  # Home Assistant's repeating refreshes leave Data Thistle out
     have = {"skiddle": bool(s.skiddle_api_key), "ticketmaster": bool(s.ticketmaster_api_key),
             "datathistle": bool(s.datathistle_token)}  # fmt: skip
     active = [n for n in wanted if have[n]]
     if not active:
         raise HTTPException(
-            503, "no events source is set up: add skiddle_api_key, ticketmaster_api_key or datathistle_token"
+            503,
+            "no events source is set up: add skiddle_api_key, ticketmaster_api_key or datathistle_token",
         )
     zone = ZoneInfo(s.local_tz)
     today = datetime.now(zone).date()
     last = today + timedelta(days=days)
-    key = "wa:events:" + hashlib.sha256(
-        json.dumps([lat, lon, radius_km, days, type, keyword, limit, today.isoformat(), active]).encode()
-    ).hexdigest()[:24]
+    key = (
+        "wa:events:"
+        + hashlib.sha256(
+            json.dumps(
+                [lat, lon, radius_km, days, type, keyword, limit, today.isoformat(), active]
+            ).encode()
+        ).hexdigest()[:24]
+    )
     redis = request.app.state.redis
     try:
         cached = await redis.get(key)
@@ -250,7 +303,9 @@ async def search(
         cached = None
     engine = getattr(request.app.state, "engine", None)
     if cached:
-        return await apply_mutes(engine, upcoming({**json.loads(cached), "cached": True}, datetime.now(zone)), show_muted)
+        return await apply_mutes(
+            engine, upcoming({**json.loads(cached), "cached": True}, datetime.now(zone)), show_muted
+        )
 
     async def from_skiddle() -> dict[str, Any]:
         async with _client(request) as c:
@@ -269,13 +324,19 @@ async def search(
             )  # fmt: skip
 
     async def from_datathistle() -> dict[str, Any]:
-        found = await datathistle_window(redis, lat, lon, radius_km, today, getattr(request.app.state, "engine", None))
+        found = await datathistle_window(
+            redis, lat, lon, radius_km, today, getattr(request.app.state, "engine", None)
+        )
         found = [e for e in found if e["date"] <= last.isoformat() and (not type or e["type"] == type)
                  and (e["distance_km"] is None or e["distance_km"] <= radius_km)
                  and (not keyword or keyword.lower() in f"{e['name']} {e['description'] or ''}".lower())]  # fmt: skip
         return {"total": len(found), "events": found[:limit]}
 
-    jobs = {"skiddle": from_skiddle, "ticketmaster": from_ticketmaster, "datathistle": from_datathistle}
+    jobs = {
+        "skiddle": from_skiddle,
+        "ticketmaster": from_ticketmaster,
+        "datathistle": from_datathistle,
+    }
     results = await asyncio.gather(*(jobs[n]() for n in active), return_exceptions=True)
     events: list[dict[str, Any]] = []
     total = 0
@@ -291,7 +352,9 @@ async def search(
     if errors and len(errors) == len(active):
         raise HTTPException(502, "; ".join(errors))
     # a listing whose map position disagrees with its own postcode is moved there, and left out if that is too far
-    events, moved, dropped = await eventplace.check(getattr(request.app.state, "engine", None), events, (lat, lon), radius_km)
+    events, moved, dropped = await eventplace.check(
+        getattr(request.app.state, "engine", None), events, (lat, lon), radius_km
+    )
     total -= dropped
     events.sort(key=_sort_key)
     out = {
@@ -311,7 +374,9 @@ async def search(
     if not errors:
         with contextlib.suppress(Exception):  # the cache is optional
             await redis.set(key, json.dumps(out), ex=cache_seconds)
-    return await apply_mutes(engine, upcoming({**out, "cached": False}, datetime.now(zone)), show_muted)
+    return await apply_mutes(
+        engine, upcoming({**out, "cached": False}, datetime.now(zone)), show_muted
+    )
 
 
 PAGE = """<!doctype html>

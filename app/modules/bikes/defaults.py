@@ -31,58 +31,129 @@ class Kind:
 
 # Typical lives (docs/bikes.md has the sources). km is the distance; hours ridden for suspension and batteries.
 KINDS: dict[str, Kind] = {
-    "chain": Kind("Chain", km=3500, wet=True, indoor=True, icon="chain",
-                  measure="measure its stretch: replace at 0.5% (11- and 12-speed) or 0.75% (10-speed and below)"),
-    "timing_chain": Kind("Timing chain", km=15000, wet=True, indoor=True, icon="chain",
-                         measure="its stretch, and its tension at the eccentric bottom bracket"),
+    "chain": Kind(
+        "Chain",
+        km=3500,
+        wet=True,
+        indoor=True,
+        icon="chain",
+        measure="measure its stretch: replace at 0.5% (11- and 12-speed) or 0.75% (10-speed and below)",
+    ),
+    "timing_chain": Kind(
+        "Timing chain",
+        km=15000,
+        wet=True,
+        indoor=True,
+        icon="chain",
+        measure="its stretch, and its tension at the eccentric bottom bracket",
+    ),
     "timing_rings": Kind("Timing chainrings", km=30000, wet=True, indoor=True, icon="chainring"),
-    "eccentric_bb": Kind("Eccentric bottom bracket (timing chain tension)", days=180, icon="chainring", action="checked",
-                         measure="the timing chain's slack: about 1 cm up and down midway; turn the eccentric to take it up"),
-    "lube": Kind("Chain lube or wax", km=250, wet=True, indoor=True, icon="drop", action="serviced"),
+    "eccentric_bb": Kind(
+        "Eccentric bottom bracket (timing chain tension)",
+        days=180,
+        icon="chainring",
+        action="checked",
+        measure="the timing chain's slack: about 1 cm up and down midway; turn the eccentric to take it up",
+    ),
+    "lube": Kind(
+        "Chain lube or wax", km=250, wet=True, indoor=True, icon="drop", action="serviced"
+    ),
     "cassette": Kind("Cassette", km=10000, on="wheel", wet=True, indoor=True, icon="cassette"),
     "chainrings": Kind("Chainrings", km=20000, wet=True, indoor=True, icon="chainring"),
     "jockey_wheels": Kind("Jockey wheels", km=12000, wet=True, indoor=True, icon="cassette"),
     "belt": Kind("Belt and sprockets", km=20000, icon="chain"),
     "hub_gear": Kind("Hub gear service", days=730, on="wheel", icon="hub", action="serviced"),
     "gear_cables": Kind("Gear cables and housing", km=5000, icon="cable"),
-    "disc_pads": Kind("Disc brake pads", km=2000, wet=True, icon="pads",
-                      measure="check every 500 km: replace at 0.5 mm of pad material"),
-    "rim_pads": Kind("Rim brake pads", km=3000, wet=True, icon="pads", measure="replace at the wear line"),
-    "rotor": Kind("Brake rotor", km=8000, on="wheel", icon="rotor",
-                  measure="replace below its minimum thickness (Shimano 1.5 mm, SRAM 1.55 mm)"),
-    "rim": Kind("Rim (rim brake wear)", km=20000, on="wheel", icon="tyre", measure="the rim's wear indicator"),
+    "disc_pads": Kind(
+        "Disc brake pads",
+        km=2000,
+        wet=True,
+        icon="pads",
+        measure="check every 500 km: replace at 0.5 mm of pad material",
+    ),
+    "rim_pads": Kind(
+        "Rim brake pads", km=3000, wet=True, icon="pads", measure="replace at the wear line"
+    ),
+    "rotor": Kind(
+        "Brake rotor",
+        km=8000,
+        on="wheel",
+        icon="rotor",
+        measure="replace below its minimum thickness (Shimano 1.5 mm, SRAM 1.55 mm)",
+    ),
+    "rim": Kind(
+        "Rim (rim brake wear)",
+        km=20000,
+        on="wheel",
+        icon="tyre",
+        measure="the rim's wear indicator",
+    ),
     "brake_cable": Kind("Brake cable and housing", km=5000, icon="cable"),
     "brake_fluid": Kind("Brake fluid (bleed)", days=365, icon="drop", action="bled"),
     "calliper_service": Kind("Calliper service", days=730, icon="pads", action="serviced"),
-    "drum_brake": Kind("Drum or roller brake service", days=730, on="wheel", icon="hub", action="serviced"),
-    "tyre": Kind("Tyre", km=4500, on="wheel", icon="tyre", measure="the wear indicator, a flat crown or cuts; and age (about 5 years)"),
+    "drum_brake": Kind(
+        "Drum or roller brake service", days=730, on="wheel", icon="hub", action="serviced"
+    ),
+    "tyre": Kind(
+        "Tyre",
+        km=4500,
+        on="wheel",
+        icon="tyre",
+        measure="the wear indicator, a flat crown or cuts; and age (about 5 years)",
+    ),
     "tube": Kind("Inner tube", on="wheel", icon="tyre"),
     "tyre_check": Kind("Tyre pressure check", days=7, on="wheel", icon="gauge", action="checked"),
     "sealant": Kind("Tubeless sealant", days=90, on="wheel", icon="drop", action="topped_up"),
-    "hub": Kind("Hub bearings and freehub", km=8000, days=365, on="wheel", icon="hub", action="serviced"),
+    "hub": Kind(
+        "Hub bearings and freehub", km=8000, days=365, on="wheel", icon="hub", action="serviced"
+    ),
     "spokes": Kind("Spoke tension and true", days=365, on="wheel", icon="wheel", action="checked"),
     "bottom_bracket": Kind("Bottom bracket", km=15000, icon="chainring"),
     "headset": Kind("Headset bearings", days=365, icon="part", action="serviced"),
-    "bar_tape": Kind("Bar tape or grips", icon="part"),  # no reminder; its fitted date is still kept on the part
+    "bar_tape": Kind(
+        "Bar tape or grips", icon="part"
+    ),  # no reminder; its fitted date is still kept on the part
     "pedals": Kind("Pedal bearings", days=540, icon="pedal", action="serviced"),
     "saddle": Kind("Saddle", icon="saddle"),
     "hanger": Kind("Derailleur hanger (alignment)", days=365, icon="part", action="checked"),
-    "fork_lowers": Kind("Fork lower-leg service", hours=50, days=365, icon="fork", action="serviced"),
-    "fork_damper": Kind("Fork spring and damper service", hours=200, days=730, icon="fork", action="serviced"),
+    "fork_lowers": Kind(
+        "Fork lower-leg service", hours=50, days=365, icon="fork", action="serviced"
+    ),
+    "fork_damper": Kind(
+        "Fork spring and damper service", hours=200, days=730, icon="fork", action="serviced"
+    ),
     "shock_air": Kind("Shock air can service", hours=50, days=365, icon="shock", action="serviced"),
-    "shock_damper": Kind("Shock damper service", hours=200, days=730, icon="shock", action="serviced"),
-    "susp_stem": Kind("Suspension stem or headset service", days=365, icon="fork", action="serviced"),
+    "shock_damper": Kind(
+        "Shock damper service", hours=200, days=730, icon="shock", action="serviced"
+    ),
+    "susp_stem": Kind(
+        "Suspension stem or headset service", days=365, icon="fork", action="serviced"
+    ),
     "susp_post": Kind("Suspension seatpost service", days=365, icon="shock", action="serviced"),
-    "dropper_lower": Kind("Dropper post lower service", hours=50, days=365, icon="dropper", action="serviced"),
-    "dropper_full": Kind("Dropper post full service", hours=200, days=730, icon="dropper", action="serviced"),
+    "dropper_lower": Kind(
+        "Dropper post lower service", hours=50, days=365, icon="dropper", action="serviced"
+    ),
+    "dropper_full": Kind(
+        "Dropper post full service", hours=200, days=730, icon="dropper", action="serviced"
+    ),
     "coin_cells": Kind("Shifter coin cells (CR2032)", days=365, icon="battery"),
-    "axs_battery": Kind("AXS battery", hours=20, on="rider", indoor=True, icon="battery", action="charged"),
+    "axs_battery": Kind(
+        "AXS battery", hours=20, on="rider", indoor=True, icon="battery", action="charged"
+    ),
     "di2_battery": Kind("Di2 battery", km=1000, icon="battery", action="charged"),
     "ebike_motor": Kind("E-bike motor service", days=365, icon="motor", action="serviced"),
     "ebike_battery": Kind("E-bike battery check", days=365, icon="battery", action="checked"),
-    "sensor": Kind("Sensor battery", days=365, on="rider", icon="sensor", action="serviced",
-                   measure="Garmin reports its battery after each ride or run that used it"),
-    "helmet": Kind("Helmet", days=1825, on="rider", icon="helmet", measure="replace after any crash"),
+    "sensor": Kind(
+        "Sensor battery",
+        days=365,
+        on="rider",
+        icon="sensor",
+        action="serviced",
+        measure="Garmin reports its battery after each ride or run that used it",
+    ),
+    "helmet": Kind(
+        "Helmet", days=1825, on="rider", icon="helmet", measure="replace after any crash"
+    ),
     "shoes": Kind("Shoes", on="rider", icon="shoe"),
     "cleats": Kind("Pedal cleats", days=540, on="rider", icon="cleat"),
     # the groupset and the rest of the bike: kept for their makes and models (and what goes with what), not worn out by
@@ -96,7 +167,15 @@ KINDS: dict[str, Kind] = {
     "calliper": Kind("Brake calliper", icon="pads"),
     "other": Kind("Other", icon="part"),
 }
-GROUP_KINDS = ("levers", "shifters", "brake_levers", "rear_derailleur", "front_derailleur", "crankset", "calliper")
+GROUP_KINDS = (
+    "levers",
+    "shifters",
+    "brake_levers",
+    "rear_derailleur",
+    "front_derailleur",
+    "crankset",
+    "calliper",
+)
 
 BIKE_TYPES = {
     "road": "Road", "gravel": "Gravel", "cyclocross": "Cyclocross", "hardtail": "Hardtail MTB",
@@ -109,9 +188,24 @@ BRAKES = {
 }  # fmt: skip
 FRONT_SUSPENSION = {"none": "None", "fork": "Suspension fork", "stem": "Suspension stem or headset"}
 REAR_SUSPENSION = {"none": "None", "shock": "Rear shock", "post": "Suspension seatpost"}
-DROPPERS = {"none": "None", "cable": "Cable dropper", "hydraulic": "Hydraulic dropper", "wireless": "Wireless (AXS)"}
-SHIFTING = {"mechanical": "Mechanical (cables)", "axs": "SRAM AXS", "di2": "Shimano Di2", "none": "Single speed"}
-DRIVE = {"derailleur": "Derailleur gears", "single": "Single speed", "hub": "Hub gear", "belt": "Belt drive"}
+DROPPERS = {
+    "none": "None",
+    "cable": "Cable dropper",
+    "hydraulic": "Hydraulic dropper",
+    "wireless": "Wireless (AXS)",
+}
+SHIFTING = {
+    "mechanical": "Mechanical (cables)",
+    "axs": "SRAM AXS",
+    "di2": "Shimano Di2",
+    "none": "Single speed",
+}
+DRIVE = {
+    "derailleur": "Derailleur gears",
+    "single": "Single speed",
+    "hub": "Hub gear",
+    "belt": "Belt drive",
+}
 CHOICES = {"type": BIKE_TYPES, "front_brake": BRAKES, "rear_brake": BRAKES, "front_suspension": FRONT_SUSPENSION,
            "rear_suspension": REAR_SUSPENSION, "dropper": DROPPERS, "shifting": SHIFTING, "drive": DRIVE,
            "front_fluid": {"mineral": "Mineral oil", "dot": "DOT"}, "rear_fluid": {"mineral": "Mineral oil", "dot": "DOT"},
@@ -188,9 +282,18 @@ def _brake(end: str, brake: str, fluid: str) -> list[Planned]:
 
 def _tyre(end: str, tyre: str, width: float) -> list[Planned]:
     tubeless = tyre == "tubeless"
-    out = [Planned("tyre", end, end, {"tubeless": tubeless, "tube": None if tubeless else tyre, "width_mm": width}),
-           Planned("tyre_check", end, end, {"every_days": 1 if tyre == "latex" else 7})]
-    out.append(Planned("sealant", end, end) if tubeless else Planned("tube", end, end, {"tube": tyre}))
+    out = [
+        Planned(
+            "tyre",
+            end,
+            end,
+            {"tubeless": tubeless, "tube": None if tubeless else tyre, "width_mm": width},
+        ),
+        Planned("tyre_check", end, end, {"every_days": 1 if tyre == "latex" else 7}),
+    ]
+    out.append(
+        Planned("sealant", end, end) if tubeless else Planned("tube", end, end, {"tube": tyre})
+    )
     return out
 
 
@@ -204,7 +307,11 @@ def planned_parts(cfg: dict[str, Any]) -> list[Planned]:
     if drive == "belt":
         out.append(Planned("belt", "bike"))
     if drive == "derailleur":
-        out += [Planned("cassette", "rear", "rear"), Planned("jockey_wheels", "bike"), Planned("hanger", "bike")]
+        out += [
+            Planned("cassette", "rear", "rear"),
+            Planned("jockey_wheels", "bike"),
+            Planned("hanger", "bike"),
+        ]
     if drive == "hub":
         out.append(Planned("hub_gear", "rear", "rear"))
     if drive == "single":
@@ -233,7 +340,9 @@ def planned_parts(cfg: dict[str, Any]) -> list[Planned]:
         if c[f"{end}_brake"] not in ("none", "drum"):
             out.append(Planned("calliper", "bike", end))
     if c["shifting"] == "axs":
-        out += [Planned("coin_cells", "bike")]  # the derailleur takes a labelled AXS battery (rider kit)
+        out += [
+            Planned("coin_cells", "bike")
+        ]  # the derailleur takes a labelled AXS battery (rider kit)
     if c["shifting"] == "di2":
         out.append(Planned("di2_battery", "bike"))
     for end in ("front", "rear"):
@@ -313,8 +422,27 @@ def tyre_pressure(width_mm: float, tubeless: bool, bike_type: str, system_kg: fl
 
 
 # Bead seat diameters (ETRTO, mm) by the names on tyres
-BEADS = {"700": 622, "29": 622, "28": 622, "650b": 584, "27.5": 584, "650c": 571, "26": 559, "24": 507, "20": 406, "16": 349}
-WHEELS = {622: "700c / 29-inch", 584: "650b / 27.5-inch", 571: "650c", 559: "26-inch", 507: "24-inch", 406: "20-inch", 349: "16-inch"}
+BEADS = {
+    "700": 622,
+    "29": 622,
+    "28": 622,
+    "650b": 584,
+    "27.5": 584,
+    "650c": 571,
+    "26": 559,
+    "24": 507,
+    "20": 406,
+    "16": 349,
+}
+WHEELS = {
+    622: "700c / 29-inch",
+    584: "650b / 27.5-inch",
+    571: "650c",
+    559: "26-inch",
+    507: "24-inch",
+    406: "20-inch",
+    349: "16-inch",
+}
 
 
 def tyre_size(text: Any) -> dict[str, Any]:
@@ -338,7 +466,12 @@ def tyre_size(text: Any) -> dict[str, Any]:
         if not bead:
             return {}
         w = round(width * 25.4) if width < 5 else round(width)  # inches (2.4) or mm (40)
-    return {"width_mm": w, "bead_mm": bead, "etrto": f"{w}-{bead}", "wheel": WHEELS.get(bead, f"{bead} mm bead")}
+    return {
+        "width_mm": w,
+        "bead_mm": bead,
+        "etrto": f"{w}-{bead}",
+        "wheel": WHEELS.get(bead, f"{bead} mm bead"),
+    }
 
 
 def tyre_details(details: dict[str, Any]) -> dict[str, Any]:
@@ -347,7 +480,13 @@ def tyre_details(details: dict[str, Any]) -> dict[str, Any]:
     got = tyre_size(details.get("size")) or tyre_size(details.get("etrto"))
     if not got:
         return details
-    return {**details, "etrto": got["etrto"], "wheel": got["wheel"], "width_mm": got["width_mm"], "bead_mm": got["bead_mm"]}
+    return {
+        **details,
+        "etrto": got["etrto"],
+        "wheel": got["wheel"],
+        "width_mm": got["width_mm"],
+        "bead_mm": got["bead_mm"],
+    }
 
 
 def bar(psi: float) -> float:
@@ -360,28 +499,56 @@ SPECS: dict[str, list[tuple[str, str]]] = {
     "chain": [("speeds", "Speeds"), ("links", "Links")],
     "timing_chain": [("links", "Links")],
     "timing_rings": [("teeth", "Teeth (each ring)")],
-    "cassette": [("speeds", "Speeds"), ("range", "Range (e.g. 10-44)"), ("freehub", "Freehub (HG, XD, XDR, Microspline)")],
-    "chainrings": [("teeth", "Teeth (e.g. 42 or 50/34)"), ("bcd", "Mount (BCD or direct)"), ("speeds", "Speeds")],
+    "cassette": [
+        ("speeds", "Speeds"),
+        ("range", "Range (e.g. 10-44)"),
+        ("freehub", "Freehub (HG, XD, XDR, Microspline)"),
+    ],
+    "chainrings": [
+        ("teeth", "Teeth (e.g. 42 or 50/34)"),
+        ("bcd", "Mount (BCD or direct)"),
+        ("speeds", "Speeds"),
+    ],
     "jockey_wheels": [("teeth", "Teeth")],
     "belt": [("length", "Length (teeth)")],
     "disc_pads": [("compound", "Compound (resin, metal)"), ("shape", "Pad shape (e.g. L05A)")],
     "rim_pads": [("compound", "Compound")],
-    "rotor": [("diameter_mm", "Diameter mm"), ("mount", "Mount (6-bolt, Centre Lock)"), ("min_mm", "Minimum thickness mm")],
+    "rotor": [
+        ("diameter_mm", "Diameter mm"),
+        ("mount", "Mount (6-bolt, Centre Lock)"),
+        ("min_mm", "Minimum thickness mm"),
+    ],
     "brake_fluid": [("fluid", "Fluid (mineral, DOT 4, DOT 5.1)")],
-    "tyre": [("size", "Size (e.g. 700x40c, 29x2.4, 40-622)"), ("etrto", "ETRTO (width-bead, e.g. 40-622)"),
-             ("width_mm", "Width mm"), ("compound", "Compound or casing"), ("tpi", "Casing TPI"),
-             ("tubeless", "Tubeless (yes/no)"), ("max_psi", "Max psi (tyre or rim)")],
+    "tyre": [
+        ("size", "Size (e.g. 700x40c, 29x2.4, 40-622)"),
+        ("etrto", "ETRTO (width-bead, e.g. 40-622)"),
+        ("width_mm", "Width mm"),
+        ("compound", "Compound or casing"),
+        ("tpi", "Casing TPI"),
+        ("tubeless", "Tubeless (yes/no)"),
+        ("max_psi", "Max psi (tyre or rim)"),
+    ],
     "tube": [("tube", "Tube (butyl, latex, TPU)"), ("valve", "Valve (Presta, Schrader)")],
     "sealant": [("product", "Sealant"), ("ml", "Amount ml")],
-    "hub": [("bearings", "Bearings"), ("freehub", "Freehub (HG, XD, XDR, Microspline)"),
-            ("rotor_mount", "Rotor mount (6-bolt, Centre Lock)")],
+    "hub": [
+        ("bearings", "Bearings"),
+        ("freehub", "Freehub (HG, XD, XDR, Microspline)"),
+        ("rotor_mount", "Rotor mount (6-bolt, Centre Lock)"),
+    ],
     "levers": [("speeds", "Speeds")],
     "shifters": [("speeds", "Speeds")],
     "rear_derailleur": [("speeds", "Speeds"), ("max_cog", "Biggest cog it takes")],
     "front_derailleur": [("mount", "Mount (braze-on, clamp)")],
-    "crankset": [("teeth", "Rings (e.g. 50/34 or 42)"), ("length_mm", "Crank length mm"), ("spindle", "Spindle (24 mm, DUB...)")],
+    "crankset": [
+        ("teeth", "Rings (e.g. 50/34 or 42)"),
+        ("length_mm", "Crank length mm"),
+        ("spindle", "Spindle (24 mm, DUB...)"),
+    ],
     "calliper": [("mount", "Mount (flat, post, rim)"), ("pistons", "Pistons")],
-    "bottom_bracket": [("standard", "Standard (BSA, T47, BB86, PF30...)"), ("spindle", "Spindle (24 mm, DUB, 30 mm)")],
+    "bottom_bracket": [
+        ("standard", "Standard (BSA, T47, BB86, PF30...)"),
+        ("spindle", "Spindle (24 mm, DUB, 30 mm)"),
+    ],
     "headset": [("standard", "Standard (e.g. ZS44/EC44)")],
     "pedals": [("model", "Pedal system (SPD, SPD-SL, Look)")],
     "cleats": [("float", "Float (e.g. 6°)")],
@@ -390,8 +557,15 @@ SPECS: dict[str, list[tuple[str, str]]] = {
     "fork_lowers": [("model", "Fork (e.g. Pike Ultimate 140 mm)")],
     "shock_air": [("model", "Shock (e.g. Deluxe Ultimate 210x55)")],
     "dropper_lower": [("travel_mm", "Travel mm")],
-    "axs_battery": [("bought", "Bought (month)"), ("sensor", "Derailleur serial in Garmin (when a bike has two)")],
-    "sensor": [("battery", "Battery (e.g. CR2032)"), ("serial", "Serial (from Garmin)"), ("type", "Kind (heart rate, speed...)")],
+    "axs_battery": [
+        ("bought", "Bought (month)"),
+        ("sensor", "Derailleur serial in Garmin (when a bike has two)"),
+    ],
+    "sensor": [
+        ("battery", "Battery (e.g. CR2032)"),
+        ("serial", "Serial (from Garmin)"),
+        ("type", "Kind (heart rate, speed...)"),
+    ],
     "helmet": [("size", "Size"), ("made", "Made (date on the label)")],
     "bar_tape": [("colour", "Colour")],
 }

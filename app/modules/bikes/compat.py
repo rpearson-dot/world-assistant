@@ -58,7 +58,9 @@ def end_of(p: dict[str, Any]) -> str | None:
     return e if e in ("front", "rear") else None
 
 
-def between(part: dict[str, Any], others: list[dict[str, Any]], cfg: dict[str, Any] | None = None) -> list[str]:
+def between(
+    part: dict[str, Any], others: list[dict[str, Any]], cfg: dict[str, Any] | None = None
+) -> list[str]:
     """What does not go together between `part` and the other parts on the same bike (and the bike's answers)."""
     cfg = cfg or {}
     d = part.get("details") or {}
@@ -66,7 +68,11 @@ def between(part: dict[str, Any], others: list[dict[str, Any]], cfg: dict[str, A
     out: list[str] = []
 
     def same(k: str, at_end: bool = False) -> list[dict[str, Any]]:
-        return [o for o in others if o["kind"] == k and o.get("id") != part.get("id") and (not at_end or end_of(o) == end)]
+        return [
+            o
+            for o in others
+            if o["kind"] == k and o.get("id") != part.get("id") and (not at_end or end_of(o) == end)
+        ]
 
     if kind in ("cassette", "chain"):  # speeds
         mine = _int(d.get("speeds"))
@@ -74,19 +80,27 @@ def between(part: dict[str, Any], others: list[dict[str, Any]], cfg: dict[str, A
         for o in same(other):
             theirs = _int((o.get("details") or {}).get("speeds"))
             if mine and theirs and mine != theirs:
-                out.append(f"{mine}-speed {kind} with {_a(theirs)}-speed {other}: they need the same speeds")
+                out.append(
+                    f"{mine}-speed {kind} with {_a(theirs)}-speed {other}: they need the same speeds"
+                )
         want = _int(cfg.get("speeds"))
         if mine and want and mine != want:
             out.append(f"{mine}-speed {kind} on a bike with {want}-speed shifting")
     if kind == "cassette" or kind == "hub":  # freehub body
-        for o in (same("hub", True) if kind == "cassette" else same("cassette", True)):
-            cas, hub = (d, o.get("details") or {}) if kind == "cassette" else (o.get("details") or {}, d)
+        for o in same("hub", True) if kind == "cassette" else same("cassette", True):
+            cas, hub = (
+                (d, o.get("details") or {}) if kind == "cassette" else (o.get("details") or {}, d)
+            )
             fc, fh = freehub(cas.get("freehub")), freehub(hub.get("freehub"))
             if fc and fh and fc != fh and fc not in TAKES.get(fh, set()):
-                out.append(f"{fc} cassette on a {fh} freehub: it will not fit (change the freehub body or the cassette)")
+                out.append(
+                    f"{fc} cassette on a {fh} freehub: it will not fit (change the freehub body or the cassette)"
+                )
     if kind in ("rotor", "hub"):  # rotor mount
-        for o in (same("hub", True) if kind == "rotor" else same("rotor", True)):
-            rot, hub = (d, o.get("details") or {}) if kind == "rotor" else (o.get("details") or {}, d)
+        for o in same("hub", True) if kind == "rotor" else same("rotor", True):
+            rot, hub = (
+                (d, o.get("details") or {}) if kind == "rotor" else (o.get("details") or {}, d)
+            )
             mr, mh = mount(rot.get("mount")), mount(hub.get("rotor_mount"))
             if mr == "Centre Lock" and mh == "6-bolt":
                 out.append("Centre Lock rotor on a 6-bolt hub: it will not fit")
@@ -109,10 +123,14 @@ def between(part: dict[str, Any], others: list[dict[str, Any]], cfg: dict[str, A
         if bead and want and bead != want:
             from app.modules.bikes.defaults import WHEELS
 
-            out.append(f"{WHEELS.get(bead, f'{bead} mm')} tyre on a bike with {WHEELS.get(want, f'{want} mm')} wheels")
+            out.append(
+                f"{WHEELS.get(bead, f'{bead} mm')} tyre on a bike with {WHEELS.get(want, f'{want} mm')} wheels"
+            )
         for o in same("tyre"):
             ob = _int((o.get("details") or {}).get("bead_mm"))
-            if bead and ob and bead != ob and not want and end == "front":  # said once, from the front
+            if (
+                bead and ob and bead != ob and not want and end == "front"
+            ):  # said once, from the front
                 out.append(f"The tyres are for different wheel sizes ({bead} and {ob} mm beads)")
     return out
 
@@ -134,4 +152,8 @@ def on_bike(parts: list[dict[str, Any]], cfg: dict[str, Any] | None = None) -> l
 
 def _key(w: str) -> frozenset[str]:
     """The same pair said from either side ("12-speed cassette with an 11-speed chain" and the other way round)."""
-    return frozenset(x for x in re.findall(r"[\w-]+", w.split(":")[0].lower()) if x not in ("a", "an", "with", "on"))
+    return frozenset(
+        x
+        for x in re.findall(r"[\w-]+", w.split(":")[0].lower())
+        if x not in ("a", "an", "with", "on")
+    )

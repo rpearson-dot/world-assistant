@@ -80,7 +80,13 @@ def _event(buf: bytes) -> dict[str, int | None]:
 
 
 def _stop_update(buf: bytes) -> dict[str, Any]:
-    out: dict[str, Any] = {"stop_id": "", "sequence": None, "arrival": None, "departure": None, "skipped": False}
+    out: dict[str, Any] = {
+        "stop_id": "",
+        "sequence": None,
+        "arrival": None,
+        "departure": None,
+        "skipped": False,
+    }
     for n, w, v in _fields(buf):
         if n == 1 and w == 0:
             out["sequence"] = v

@@ -27,17 +27,23 @@ class SunsynkError(Exception):
 
 
 def _success(msg: Any) -> bool:
-    return isinstance(msg, str) and msg.strip().lower().startswith(("success", "send command success"))
+    return isinstance(msg, str) and msg.strip().lower().startswith(
+        ("success", "send command success")
+    )
 
 
 def sign_key(nonce: int, source: str) -> str:
     """The signature the public-key request carries."""
-    return hashlib.md5(f"nonce={nonce}&source={source}POWER_VIEW".encode(), usedforsecurity=False).hexdigest()
+    return hashlib.md5(
+        f"nonce={nonce}&source={source}POWER_VIEW".encode(), usedforsecurity=False
+    ).hexdigest()
 
 
 def sign_token(nonce: int, public_key: str) -> str:
     """The signature the token request carries: always the literal source 'sunsynk', even for Inteless accounts."""
-    return hashlib.md5(f"nonce={nonce}&source=sunsynk{public_key[:10]}".encode(), usedforsecurity=False).hexdigest()
+    return hashlib.md5(
+        f"nonce={nonce}&source=sunsynk{public_key[:10]}".encode(), usedforsecurity=False
+    ).hexdigest()
 
 
 def encrypt_password(public_key: str, password: str) -> str:
@@ -45,7 +51,9 @@ def encrypt_password(public_key: str, password: str) -> str:
     from cryptography.hazmat.primitives.serialization import load_pem_public_key
 
     pem = f"-----BEGIN PUBLIC KEY-----\n{public_key}\n-----END PUBLIC KEY-----\n".encode()
-    return base64.b64encode(load_pem_public_key(pem).encrypt(password.encode(), PKCS1v15())).decode()  # type: ignore[union-attr]
+    return base64.b64encode(
+        load_pem_public_key(pem).encrypt(password.encode(), PKCS1v15())
+    ).decode()  # type: ignore[union-attr]
 
 
 def _num(v: Any) -> float | None:
@@ -57,7 +65,9 @@ def _num(v: Any) -> float | None:
 
 def reading(data: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """One inverter's normalised reading from the cloud's pv, grid, battery, load and inverter answers. Pure."""
-    pv, grid, bat, load, inv = (data.get(k) or {} for k in ("pv", "grid", "battery", "load", "inverter"))
+    pv, grid, bat, load, inv = (
+        data.get(k) or {} for k in ("pv", "grid", "battery", "load", "inverter")
+    )
     soc = _num(bat.get("soc"))
     return {
         "pv_w": _num(pv.get("pac")), "grid_w": _num(grid.get("pac")), "battery_w": _num(bat.get("power")),
@@ -89,15 +99,20 @@ class Client:
 
     async def login(self) -> None:
         nonce = int(time.time() * 1000)
-        r = await self.http.get(f"https://{self.host}/anonymous/publicKey", timeout=15,
-                                params={"source": self.source, "nonce": nonce, "sign": sign_key(nonce, self.source)})
+        r = await self.http.get(
+            f"https://{self.host}/anonymous/publicKey",
+            timeout=15,
+            params={"source": self.source, "nonce": nonce, "sign": sign_key(nonce, self.source)},
+        )
         key = (r.json() if r.status_code < 400 else {}).get("data") or ""
         if not key:
             raise SunsynkError("the Sunsynk cloud did not give a public key")
         n2 = int(time.time() * 1000)
         body = {"client_id": "csp-web", "grant_type": "password", "password": encrypt_password(key, self.password),
                 "source": self.source, "username": self.email, "nonce": n2, "sign": sign_token(n2, key)}  # fmt: skip
-        r = await self.http.post(f"https://{self.host}/oauth/token/new", json=body, timeout=15, follow_redirects=False)
+        r = await self.http.post(
+            f"https://{self.host}/oauth/token/new", json=body, timeout=15, follow_redirects=False
+        )
         if 300 <= r.status_code < 400:
             raise SunsynkError("the login was redirected; not followed")
         d = r.json() if r.status_code < 400 else {}
@@ -109,8 +124,12 @@ class Client:
     async def _get(self, path: str, params: dict[str, str] | None = None) -> dict[str, Any]:
         if not self.token or time.time() >= self.expires:
             await self.login()
-        r = await self.http.get(f"https://{self.host}{path}", params=params, timeout=15,
-                                headers={"Authorization": f"Bearer {self.token}"})
+        r = await self.http.get(
+            f"https://{self.host}{path}",
+            params=params,
+            timeout=15,
+            headers={"Authorization": f"Bearer {self.token}"},
+        )
         if r.status_code == 401:
             self.token = ""
             raise SunsynkError("the cloud refused the sign-in token")
@@ -148,8 +167,13 @@ async def write_settings(client: Client, sn: str, payload: dict[str, Any]) -> No
     """Send a settings payload. Only app/modules/sunsynk/config.py builds one, and only after it has checked the change."""
     if not client.token or time.time() >= client.expires:
         await client.login()
-    r = await client.http.post(f"https://{client.host}/api/v1/common/setting/{sn}/set", json=payload, timeout=20,
-                               headers={"Authorization": f"Bearer {client.token}"}, follow_redirects=False)
+    r = await client.http.post(
+        f"https://{client.host}/api/v1/common/setting/{sn}/set",
+        json=payload,
+        timeout=20,
+        headers={"Authorization": f"Bearer {client.token}"},
+        follow_redirects=False,
+    )
     if 300 <= r.status_code < 400:
         raise SunsynkError("the write was redirected; not followed")
     if r.status_code >= 400:

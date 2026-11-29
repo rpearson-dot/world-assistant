@@ -45,7 +45,7 @@ def topic(t: str, prefix: str) -> tuple[str, str, str] | None:
     for want, got in zip(pre, parts, strict=False):
         if want not in ("+", got):
             return None
-    vehicle, rest = parts[len(pre) - 1], parts[len(pre):]
+    vehicle, rest = parts[len(pre) - 1], parts[len(pre) :]
     if not rest:
         return None
     if rest[0] == "metric" and len(rest) > 1:
@@ -98,7 +98,9 @@ def display_soc(v: dict[str, str | None]) -> float | None:
     return inst if inst is not None else num(v.get("v.b.soc"))
 
 
-def warnings(m: dict[str, tuple[str | None, datetime]], now: datetime, *, quiet_h: float = 6) -> list[dict[str, Any]]:
+def warnings(
+    m: dict[str, tuple[str | None, datetime]], now: datetime, *, quiet_h: float = 6
+) -> list[dict[str, Any]]:
     """What in the car's metrics needs attention. m: metric -> (value, when it last came)."""
     v = {k: x[0] for k, x in m.items()}
     out: list[dict[str, Any]] = []
@@ -130,7 +132,11 @@ def warnings(m: dict[str, tuple[str | None, datetime]], now: datetime, *, quiet_
         add("soc", f"Battery at {soc:.0f}%")
     newest = max((x[1] for x in m.values()), default=None)
     if newest is not None and now - newest > timedelta(hours=quiet_h):
-        add("quiet", f"OVMS has said nothing since {newest.astimezone().strftime('%H:%M %d %b')}", "info")
+        add(
+            "quiet",
+            f"OVMS has said nothing since {newest.astimezone().strftime('%H:%M %d %b')}",
+            "info",
+        )
     return out
 
 

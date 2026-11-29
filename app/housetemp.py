@@ -25,7 +25,12 @@ from dataclasses import dataclass
 from statistics import median
 from typing import Any
 
-DEFAULTS: dict[str, float] = {"running_weight": 0.4, "stale_min": 45, "outlier_c": 4.0, "min_sensors": 2}
+DEFAULTS: dict[str, float] = {
+    "running_weight": 0.4,
+    "stale_min": 45,
+    "outlier_c": 4.0,
+    "min_sensors": 2,
+}
 
 
 @dataclass
@@ -71,7 +76,10 @@ def combine(samples: list[Sample], opts: dict[str, Any] | None = None) -> dict[s
         if s.offset_c:
             notes.append(f"{s.offset_c:+.1f}°C correction")
         key = f"{s.floor}/{s.area}" if s.area else f"sensor/{s.id}"
-        r = rooms.setdefault(key, {"area": s.area or s.name, "floor": s.floor, "wc": 0.0, "w": 0.0, "n": 0, "top": 0.0})
+        r = rooms.setdefault(
+            key,
+            {"area": s.area or s.name, "floor": s.floor, "wc": 0.0, "w": 0.0, "n": 0, "top": 0.0},
+        )
         r["wc"] += (s.c + s.offset_c) * w  # type: ignore[operator]
         r["w"] += w
         r["n"] += 1
@@ -89,7 +97,17 @@ def combine(samples: list[Sample], opts: dict[str, Any] | None = None) -> dict[s
     extra = {"rooms": room_rows, "floors": floor_rows}
     wsum = sum(r["weight"] for r in room_rows)
     if len(ok) < int(o["min_sensors"]) or wsum <= 0:
-        return {"c": None, "used": used, "left_out": left, **extra,
-                "why": f"{len(ok)} usable sensor{'s' if len(ok) != 1 else ''}; at least {int(o['min_sensors'])} are needed"}
-    return {"c": round(sum(r["c"] * r["weight"] for r in room_rows) / wsum, 1), "used": used, "left_out": left, **extra,
-            "why": f"{len(room_rows)} rooms from {len(ok)} sensors, weighted by whether each room's unit is running and how far each is from the rest"}
+        return {
+            "c": None,
+            "used": used,
+            "left_out": left,
+            **extra,
+            "why": f"{len(ok)} usable sensor{'s' if len(ok) != 1 else ''}; at least {int(o['min_sensors'])} are needed",
+        }
+    return {
+        "c": round(sum(r["c"] * r["weight"] for r in room_rows) / wsum, 1),
+        "used": used,
+        "left_out": left,
+        **extra,
+        "why": f"{len(room_rows)} rooms from {len(ok)} sensors, weighted by whether each room's unit is running and how far each is from the rest",
+    }

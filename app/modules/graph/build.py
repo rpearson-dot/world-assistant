@@ -285,7 +285,11 @@ async def read(
             from app.modules.events.events import is_muted
 
             async with conn.begin_nested():  # a savepoint: a missing table must not spoil the rest
-                row = (await conn.execute(text("SELECT value FROM app_setting WHERE key = 'events_mute'"))).first()
+                row = (
+                    await conn.execute(
+                        text("SELECT value FROM app_setting WHERE key = 'events_mute'")
+                    )
+                ).first()
             m = (json.loads(row[0]) if isinstance(row[0], str) else row[0]) if row else None
             if m:
                 out["local_event_rows"] = [e for e in out["local_event_rows"] if not is_muted(e, m)]
@@ -307,15 +311,21 @@ async def read(
             text(NEAR_PAIRS), {"near_m": near_km * 1000.0})]  # fmt: skip
         out["along_pairs"] = [tuple(r) for r in await conn.execute(
             text(ALONG_PAIRS), {"along_m": along_km * 1000.0})]  # fmt: skip
-        out["charge_along"] = [tuple(r) for r in await conn.execute(text(CHARGE_ALONG), {"along_m": along_km * 1000.0})]
+        out["charge_along"] = [
+            tuple(r) for r in await conn.execute(text(CHARGE_ALONG), {"along_m": along_km * 1000.0})
+        ]
         charge_along_ids = sorted({s for s, _, _ in out["charge_along"]})
         out["charge_site_rows"] = [dict(r._mapping) for r in await conn.execute(
             text(CHARGE_SITES), {"along": charge_along_ids, "near_m": near_km * 1000.0})]  # fmt: skip
         chargers: dict[str, list[dict[str, Any]]] = {}
-        for r in await conn.execute(text(CHARGERS), {"ids": [s["id"] for s in out["charge_site_rows"]]}):
+        for r in await conn.execute(
+            text(CHARGERS), {"ids": [s["id"] for s in out["charge_site_rows"]]}
+        ):
             chargers.setdefault(r.site_id, []).append({"id": r.id, "status": r.status, "connectors": r.connectors or [],
                                                        "max_kw": r.max_kw})  # fmt: skip
-        for s in out["charge_site_rows"]:  # chargers counted as boxes in the car park, as the API does
+        for s in out[
+            "charge_site_rows"
+        ]:  # chargers counted as boxes in the car park, as the API does
             got = summary(chargers.get(s["id"], []), {})
             s.update({k: got[k] for k in ("total", "working", "free", "max_kw")})
         out["inside_pairs"] += [tuple(r) for r in await conn.execute(text(INSIDE_MORE), {

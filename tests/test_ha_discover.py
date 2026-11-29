@@ -16,7 +16,13 @@ def _store(key: str, data: dict[str, Any]) -> str:
 
 
 def _e(entity_id: str, platform: str, unique_id: str = "", **kw: Any) -> dict[str, Any]:
-    return {"entity_id": entity_id, "platform": platform, "unique_id": unique_id or entity_id, "disabled_by": None, **kw}
+    return {
+        "entity_id": entity_id,
+        "platform": platform,
+        "unique_id": unique_id or entity_id,
+        "disabled_by": None,
+        **kw,
+    }
 
 
 ENTITIES = [
@@ -32,7 +38,11 @@ ENTITIES = [
     _e("sensor.old_thing", "mqtt", "x", disabled_by="user"),
 ]  # fmt: skip
 ENTRIES = [
-    {"domain": "mqtt", "title": "Mosquitto", "data": {"broker": "10.0.2.49", "port": 1883, "password": "SECRET"}},
+    {
+        "domain": "mqtt",
+        "title": "Mosquitto",
+        "data": {"broker": "10.0.2.49", "port": 1883, "password": "SECRET"},
+    },
     {"domain": "ovms", "title": "OVMS", "data": {"vehicle_id": "AB12CDE", "password": "SECRET"}},
     {"domain": "ocpp", "title": "OCPP", "data": {}},
     {"domain": "forecast_solar", "title": "Roof", "data": {"api_key": "SECRET"}},
@@ -54,7 +64,13 @@ def test_names_render_into_the_files() -> None:
     body = ("sensor.office_inverter_battery_soc switch.charger_charge_control sensor.charger_status_connector "
             "sensor.nissan_leaf_hv66bzd_battery_level device_tracker.hv66bzd_location sensor.energy_production_today "
             "sensor.energy_production_today_remaining # a charger named \"charger\"")  # fmt: skip
-    assert set(N.uses(body)) == {"inverter", "ocpp_charger", "ovms_vehicle", "solar_today", "solar_remaining"}
+    assert set(N.uses(body)) == {
+        "inverter",
+        "ocpp_charger",
+        "ovms_vehicle",
+        "solar_today",
+        "solar_remaining",
+    }
     out = N.render(body, {"inverter": "garage_deye", "ocpp_charger": "wallbox", "ovms_vehicle": "ab12cde",
                           "solar_today": "sensor.energy_production_today_2",
                           "solar_remaining": "sensor.energy_production_today_remaining_2"})  # fmt: skip
@@ -67,8 +83,15 @@ def test_names_render_into_the_files() -> None:
 def test_names_are_checked() -> None:
     assert N.clean("inverter", "sensor.garage_deye_battery_soc") == "garage_deye"
     assert N.clean("ocpp_charger", "switch.wallbox_charge_control") == "wallbox"
-    assert N.clean("solar_today", "Sensor.Energy_Production_Today_2") == "sensor.energy_production_today_2"
-    for key, bad in (("inverter", "Garage Inverter"), ("solar_today", "energy_production_today"), ("nope", "x")):
+    assert (
+        N.clean("solar_today", "Sensor.Energy_Production_Today_2")
+        == "sensor.energy_production_today_2"
+    )
+    for key, bad in (
+        ("inverter", "Garage Inverter"),
+        ("solar_today", "energy_production_today"),
+        ("nope", "x"),
+    ):
         with pytest.raises(ValueError):
             N.clean(key, bad)
 
@@ -81,9 +104,16 @@ def test_names_are_found_in_the_registry() -> None:
     assert found["solar_today"]["found"] == "sensor.energy_production_today_2"
     assert found["solar_now"]["found"] == "sensor.power_production_now_2"
     # the one in use wins when there are several
-    two = [*ENTITIES, _e("sensor.office_inverter_battery_soc", "x"), _e("number.office_inverter_time_slot_1_capacity", "x")]
+    two = [
+        *ENTITIES,
+        _e("sensor.office_inverter_battery_soc", "x"),
+        _e("number.office_inverter_time_slot_1_capacity", "x"),
+    ]
     assert names_from(two, ENTRIES, dict(N.DEFAULTS))["inverter"] == {
-        "found": "office_inverter", "candidates": ["garage_deye", "office_inverter"], "current": "office_inverter"}
+        "found": "office_inverter",
+        "candidates": ["garage_deye", "office_inverter"],
+        "current": "office_inverter",
+    }
 
 
 def test_inventory_checks_everything_shared() -> None:
@@ -91,11 +121,21 @@ def test_inventory_checks_everything_shared() -> None:
               "dashboards/fuel.yaml": "views: []", "dashboards/home-charging.yaml": "new"}  # fmt: skip
     installed = {"packages/wa_energy_plan.yaml": "sensor.wa_energy_charge_schedule sensor.wa_energy_rate",
                  "dashboards/fuel.yaml": None, "dashboards/home-charging.yaml": "old"}  # fmt: skip
-    inv = inventory(RAW, dict(N.DEFAULTS), installed, wanted, {"host": "10.0.2.49", "port": 1883}, (51.38, -0.24))
+    inv = inventory(
+        RAW,
+        dict(N.DEFAULTS),
+        installed,
+        wanted,
+        {"host": "10.0.2.49", "port": 1883},
+        (51.38, -0.24),
+    )
     by = {c["what"]: c for c in inv["checks"]}
     assert by["Home Assistant version"]["level"] == "ok" and inv["version"] == "2026.10.2"
     assert by["MQTT broker"]["level"] == "ok" and inv["mqtt"] == {"host": "10.0.2.49", "port": 1883}
-    assert "sensor.wa_energy_charge_schedule_2 (expected sensor.wa_energy_charge_schedule)" in by["Renamed sensors"]["detail"]
+    assert (
+        "sensor.wa_energy_charge_schedule_2 (expected sensor.wa_energy_charge_schedule)"
+        in by["Renamed sensors"]["detail"]
+    )
     assert by["Sensors your files need"]["detail"].endswith("sensor.wa_energy_charge_schedule")
     assert by["Home"]["level"] == "ok" and inv["home"]["time_zone"] == "Europe/London"
     assert by["Inverter"]["level"] == "change" and "found garage_deye" in by["Inverter"]["detail"]
@@ -104,24 +144,35 @@ def test_inventory_checks_everything_shared() -> None:
         "packages/wa_energy_plan.yaml": "current"}  # fmt: skip
     assert by["Files to copy again"]["detail"] == "dashboards/home-charging.yaml"
     assert inv["persons"] == ["Rob", "Suzie"] and inv["zones"][0]["name"] == "Work"
-    assert inv["ui_dashboards"] == ["Home charging"] and inv["entities"] == 12  # the disabled one left out
+    assert (
+        inv["ui_dashboards"] == ["Home charging"] and inv["entities"] == 12
+    )  # the disabled one left out
     assert "SECRET" not in json.dumps(inv)  # no password or key from any integration is kept
 
 
 def test_inventory_says_what_is_wrong() -> None:
     other = dict(RAW, **{".HA_VERSION": "2024.3.1"})
-    inv = inventory(other, dict(N.DEFAULTS), {}, {}, {"host": "mqtt.example.com", "port": 8883}, (52.48, -1.9))
+    inv = inventory(
+        other, dict(N.DEFAULTS), {}, {}, {"host": "mqtt.example.com", "port": 8883}, (52.48, -1.9)
+    )
     by = {c["what"]: c for c in inv["checks"]}
     assert by["Home Assistant version"]["level"] == "problem"
     assert by["MQTT broker"]["level"] == "check" and "10.0.2.49:1883" in by["MQTT broker"]["detail"]
-    assert by["Home"]["level"] == "check" and "km from World Assistant's home" in by["Home"]["detail"]
+    assert (
+        by["Home"]["level"] == "check" and "km from World Assistant's home" in by["Home"]["detail"]
+    )
     bare = inventory({}, dict(N.DEFAULTS), {}, {}, {}, None)
     kinds = {c["what"]: c["level"] for c in bare["checks"]}
-    assert kinds["Registry"] == "problem" and kinds["MQTT"] == "problem" and kinds["World Assistant sensors"] == "problem"
+    assert (
+        kinds["Registry"] == "problem"
+        and kinds["MQTT"] == "problem"
+        and kinds["World Assistant sensors"] == "problem"
+    )
     assert bare["names"]["ocpp_charger"] == {"found": None, "candidates": [], "current": "charger"}
 
 
 # --- zones and places, live checks, dashboards pasted in the editor ------------------------------------------------
+
 
 def test_zones_and_places_are_matched_both_ways() -> None:
     import yaml
@@ -137,9 +188,21 @@ def test_zones_and_places_are_matched_both_ways() -> None:
     assert [(z["name"], z["place"]) for z in rows] == [("Work", "office"), ("Gym", None)]
     assert [p["id"] for p in rest] == ["mum"]
     pkg = yaml.safe_load(zones_package(rest))
-    assert pkg == {"zone": [{"name": "Mum's", "latitude": 52.48, "longitude": -1.9, "radius": 150, "icon": "mdi:map-marker"}]}
+    assert pkg == {
+        "zone": [
+            {
+                "name": "Mum's",
+                "latitude": 52.48,
+                "longitude": -1.9,
+                "radius": 150,
+                "icon": "mdi:map-marker",
+            }
+        ]
+    }
     inv = inventory(RAW, dict(N.DEFAULTS), {}, {}, {}, None, places)
-    assert inv["places_not_zones"][0]["id"] == "mum" and any(c["what"] == "Places" for c in inv["checks"])
+    assert inv["places_not_zones"][0]["id"] == "mum" and any(
+        c["what"] == "Places" for c in inv["checks"]
+    )
 
 
 def test_live_checks_with_a_token() -> None:
@@ -154,7 +217,16 @@ def test_live_checks_with_a_token() -> None:
     assert by["Entities not reporting"]["detail"] == "sensor.charger_status_connector (unavailable)"
     assert "sensor.office_inverter_battery_soc (53)" in by["Entities reporting"]["detail"]
     assert "sensor.wa_power_power_cut_home" in by["World Assistant sensors unavailable"]["detail"]
-    bad = inventory(RAW, dict(N.DEFAULTS), {}, {}, {}, None, [], {"error": "Home Assistant refused the token (401)"})
+    bad = inventory(
+        RAW,
+        dict(N.DEFAULTS),
+        {},
+        {},
+        {},
+        None,
+        [],
+        {"error": "Home Assistant refused the token (401)"},
+    )
     assert {c["what"]: c["level"] for c in bad["checks"]}["Home Assistant API"] == "problem"
 
 
@@ -190,8 +262,16 @@ def test_dashboards_pasted_in_the_editor_are_compared() -> None:
     assert pasted_state("title: Fuel\nviews: []\n", editor) is None
     inv = inventory(raw, dict(N.DEFAULTS), {"dashboards/home-charging.yaml": None},
                     {"dashboards/home-charging.yaml": shipped.replace("path: x", "path: y")}, {}, None)  # fmt: skip
-    assert inv["files"] == [{"path": "dashboards/home-charging.yaml", "state": "pasted, different", "pasted": "pasted, different"}]
-    assert {c["what"]: c["detail"] for c in inv["checks"]}["Files to copy again"] == "dashboards/home-charging.yaml"
+    assert inv["files"] == [
+        {
+            "path": "dashboards/home-charging.yaml",
+            "state": "pasted, different",
+            "pasted": "pasted, different",
+        }
+    ]
+    assert {c["what"]: c["detail"] for c in inv["checks"]}[
+        "Files to copy again"
+    ] == "dashboards/home-charging.yaml"
 
 
 def _data_items(raw: dict[str, Any]) -> list[dict[str, Any]]:
@@ -216,30 +296,71 @@ def test_only_real_problems_are_problems() -> None:
                        {"entity_id": "sensor.wa_energy_rate", "state": "14.27", "last_updated": "2026-10-25T09:00:00"}]}  # fmt: skip
     inv = inventory(raw, dict(N.DEFAULTS), installed, {}, {}, None, [], live)
     by = {c["what"]: c for c in inv["checks"]}
-    assert by["Renamed sensors"]["detail"].endswith("sensor.wa_energy_charge_schedule_2 (expected sensor.wa_energy_charge_schedule)")
-    assert "lotties" not in by["Renamed sensors"]["detail"] and "bus_tracker" not in by["Renamed sensors"]["detail"]
-    assert by["Older sensor names"]["level"] == "info" and by["Older sensor names"]["detail"].startswith("2 World")
-    assert "Sensors your files need" not in by or "wa_pollen_tile_" not in by["Sensors your files need"]["detail"]
-    assert by["Package sensors failing"]["detail"].startswith("sensor.wa_events_home_upcoming: these ask World Assistant")
+    assert by["Renamed sensors"]["detail"].endswith(
+        "sensor.wa_energy_charge_schedule_2 (expected sensor.wa_energy_charge_schedule)"
+    )
+    assert (
+        "lotties" not in by["Renamed sensors"]["detail"]
+        and "bus_tracker" not in by["Renamed sensors"]["detail"]
+    )
+    assert by["Older sensor names"]["level"] == "info" and by["Older sensor names"][
+        "detail"
+    ].startswith("2 World")
+    assert (
+        "Sensors your files need" not in by
+        or "wa_pollen_tile_" not in by["Sensors your files need"]["detail"]
+    )
+    assert by["Package sensors failing"]["detail"].startswith(
+        "sensor.wa_events_home_upcoming: these ask World Assistant"
+    )
     assert by["Area tiles"]["level"] == "info" and "World Assistant sensors unavailable" not in by
 
 
 def test_secrets_are_checked_without_keeping_them() -> None:
     from app.ha_setup import SECRET_PATHS
 
-    pkg = {"packages/world_assistant_events.yaml": "resource: !secret wa_events_url\nauth: !secret wa_authorization"}
+    pkg = {
+        "packages/world_assistant_events.yaml": "resource: !secret wa_events_url\nauth: !secret wa_authorization"
+    }
     good = 'wa_events_url: "http://10.0.2.49:8010/v1/events/near"\nwa_authorization: "Bearer tok123"\nother: x\n'
-    inv = inventory(dict(RAW, **{"secrets.yaml": good}), dict(N.DEFAULTS), pkg, {}, {}, None, [], None, "tok123", SECRET_PATHS)
-    assert {c["what"]: c for c in inv["checks"]}["secrets.yaml"]["detail"] == "2 lines in place, pointing at 10.0.2.49:8010"
+    inv = inventory(
+        dict(RAW, **{"secrets.yaml": good}),
+        dict(N.DEFAULTS),
+        pkg,
+        {},
+        {},
+        None,
+        [],
+        None,
+        "tok123",
+        SECRET_PATHS,
+    )
+    assert {c["what"]: c for c in inv["checks"]}["secrets.yaml"][
+        "detail"
+    ] == "2 lines in place, pointing at 10.0.2.49:8010"
     old = good.replace("tok123", "OLDTOKEN")
-    inv = inventory(dict(RAW, **{"secrets.yaml": old}), dict(N.DEFAULTS), pkg, {}, {}, None, [], None, "tok123", SECRET_PATHS)
+    inv = inventory(
+        dict(RAW, **{"secrets.yaml": old}),
+        dict(N.DEFAULTS),
+        pkg,
+        {},
+        {},
+        None,
+        [],
+        None,
+        "tok123",
+        SECRET_PATHS,
+    )
     details = [c["detail"] for c in inv["checks"] if c["what"] == "secrets.yaml"]
     assert any("not World Assistant's current API token" in d for d in details)
     assert "OLDTOKEN" not in json.dumps(inv) and "tok123" not in json.dumps(inv)
     inv = inventory(dict(RAW, **{"secrets.yaml": "wa_events_url: http://x/v1/wrong\n"}), dict(N.DEFAULTS), pkg, {}, {}, None,
                     [], None, "tok123", SECRET_PATHS)  # fmt: skip
     details = " ".join(c["detail"] for c in inv["checks"] if c["what"] == "secrets.yaml")
-    assert "missing wa_authorization" in details and "wa_events_url do not end in World Assistant's path" in details
+    assert (
+        "missing wa_authorization" in details
+        and "wa_events_url do not end in World Assistant's path" in details
+    )
 
 
 def test_pasted_dashboards_are_checked_for_missing_sensors() -> None:
@@ -249,7 +370,9 @@ def test_pasted_dashboards_are_checked_for_missing_sensors() -> None:
             {"type": "tile", "entity": "sensor.wa_power_power_cut_home"}, {"type": "tile", "entity": "sensor.wa_energy_rate"}]}]}}),
     })  # fmt: skip
     inv = inventory(raw, dict(N.DEFAULTS), {}, {}, {}, None)
-    assert {c["what"]: c["detail"] for c in inv["checks"]}["Sensors your files need"].endswith("sensor.wa_power_power_cut_home")
+    assert {c["what"]: c["detail"] for c in inv["checks"]}["Sensors your files need"].endswith(
+        "sensor.wa_power_power_cut_home"
+    )
 
 
 def test_find_my_setup_says_whether_the_dashboards_update_by_themselves() -> None:
@@ -257,7 +380,9 @@ def test_find_my_setup_says_whether_the_dashboards_update_by_themselves() -> Non
     raw = dict(RAW, **{"configuration.yaml": "default_config:\n"})
     by = {c["what"]: c for c in inventory(raw, dict(N.DEFAULTS), {}, rendered, {}, None)["checks"]}
     assert by["Dashboards"]["level"] == "info" and "sidebar" in by["Dashboards"]["detail"]
-    raw["configuration.yaml"] += "lovelace:\n  dashboards:\n    wa-home-charging:\n      mode: yaml\n"
+    raw["configuration.yaml"] += (
+        "lovelace:\n  dashboards:\n    wa-home-charging:\n      mode: yaml\n"
+    )
     by = {c["what"]: c for c in inventory(raw, dict(N.DEFAULTS), {}, rendered, {}, None)["checks"]}
     assert by["Dashboards"]["level"] == "ok"
 
@@ -273,27 +398,51 @@ def test_the_address_comes_from_secrets_yaml() -> None:
     assert secrets_base(proxied, SECRET_PATHS) == "https://ha.example.ts.net/wa"
     assert secrets_base("wa_authorization: Bearer x\nother: http://y\n", SECRET_PATHS) is None
     assert secrets_base(None, SECRET_PATHS) is None
-    inv = inventory(dict(RAW, **{"secrets.yaml": good}), dict(N.DEFAULTS), {}, {}, {}, None, [], None, "tok123", SECRET_PATHS)
+    inv = inventory(
+        dict(RAW, **{"secrets.yaml": good}),
+        dict(N.DEFAULTS),
+        {},
+        {},
+        {},
+        None,
+        [],
+        None,
+        "tok123",
+        SECRET_PATHS,
+    )
     assert inv["base_url"] == "http://10.0.2.49:8010" and "tok123" not in json.dumps(inv)
 
 
 def test_sensors_no_longer_provided() -> None:
     gone = [_e("sensor.wa_power_carbon_intensity", "mqtt", "wa_power_carbon_intensity"),
             _e("image.wa_pollen_map", "mqtt", "wa_pollen_map")]  # fmt: skip
-    raw = dict(RAW, **{"core.entity_registry": _store("core.entity_registry", {"entities": ENTITIES + gone})})
+    raw = dict(
+        RAW,
+        **{"core.entity_registry": _store("core.entity_registry", {"entities": ENTITIES + gone})},
+    )
     states = [{"entity_id": "sensor.wa_power_carbon_intensity", "state": "unavailable"},
               {"entity_id": "sensor.wa_energy_rate", "state": "unavailable"}]  # fmt: skip
     provided = {"wa_energy_rate", "wa_energy_charge_schedule"}
-    inv = inventory(raw, dict(N.DEFAULTS), {}, {}, {}, None, [], {"states": states}, provided=provided)
+    inv = inventory(
+        raw, dict(N.DEFAULTS), {}, {}, {}, None, [], {"states": states}, provided=provided
+    )
     left = inv["wa_sensors"]["leftover"]
-    assert [x["entity_id"] for x in left] == ["image.wa_pollen_map", "sensor.wa_power_carbon_intensity"]
+    assert [x["entity_id"] for x in left] == [
+        "image.wa_pollen_map",
+        "sensor.wa_power_carbon_intensity",
+    ]
     assert left[0]["domain"] == "image" and left[1]["unique_id"] == "wa_power_carbon_intensity"
     by = {c["what"]: c for c in inv["checks"]}
-    assert by["Sensors no longer provided"]["level"] == "change" and "Remove leftovers" in by["Sensors no longer provided"]["detail"]
+    assert (
+        by["Sensors no longer provided"]["level"] == "change"
+        and "Remove leftovers" in by["Sensors no longer provided"]["detail"]
+    )
     # a leftover is not also reported as a sensor that should be live
     assert by["World Assistant sensors unavailable"]["detail"].endswith("sensor.wa_energy_rate")
     unknown = inventory(raw, dict(N.DEFAULTS), {}, {}, {}, None, [], None)
-    assert unknown["wa_sensors"]["leftover"] == [] and "Sensors no longer provided" not in {c["what"] for c in unknown["checks"]}
+    assert unknown["wa_sensors"]["leftover"] == [] and "Sensors no longer provided" not in {
+        c["what"] for c in unknown["checks"]
+    }
 
 
 class FakeRedis:
@@ -318,11 +467,15 @@ async def test_what_was_published_is_remembered() -> None:
     assert await published_keys(r) == {"energy": ["rate"], "pollen": ["home", "map"]}
     assert (await published_keys(r, marked=True))["pollen"] == ["home", "image:map"]
     # pollen missing this time (its source failed): it keeps what it had
-    await save_published(r, [Device("energy", "Energy", [Sensor("rate", "Rate"), Sensor("new", "New")])])
+    await save_published(
+        r, [Device("energy", "Energy", [Sensor("rate", "Rate"), Sensor("new", "New")])]
+    )
     assert await published_keys(r) == {"energy": ["rate", "new"], "pollen": ["home", "map"]}
 
 
-async def test_leftovers_are_removed_but_never_current_ones(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_leftovers_are_removed_but_never_current_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from types import SimpleNamespace
 
     import app.ha_smb as smb
@@ -358,4 +511,37 @@ async def test_leftovers_are_removed_but_never_current_ones(monkeypatch: pytest.
     r.d[HA_KEYS_KEY] = json.dumps({"energy": ["rate"]})
     out = await D.remove_leftovers(req)  # type: ignore[arg-type]
     assert out == {"removed": ["sensor.wa_power_carbon_intensity"]}
-    assert [m[0].endswith("/sensor/wa_power_carbon_intensity/config") and m[1] == "" and m[2] for m in sent] == [True]
+    assert [
+        m[0].endswith("/sensor/wa_power_carbon_intensity/config") and m[1] == "" and m[2]
+        for m in sent
+    ] == [True]
+
+
+def test_entities_a_module_publishes_itself_are_checked_against_the_registry() -> None:
+    raw = dict(RAW) | {
+        "core.entity_registry": _store(
+            "core.entity_registry", {"entities": [*ENTITIES, _e("climate.wa_aircon_a", "mqtt")]}
+        )
+    }
+    expected = [
+        {
+            "entity_id": f"climate.wa_aircon_{x}",
+            "group": "Air conditioners",
+            "note": "Last sent 10:57.",
+        }
+        for x in "ab"
+    ]
+    inv = inventory(
+        raw, dict(N.DEFAULTS), {}, {}, {"host": "h", "port": 1883}, None, expected=expected
+    )
+    line = next(c for c in inv["checks"] if c["what"] == "Air conditioners")
+    assert (
+        line["level"] == "problem"
+        and line.get("resend")
+        and "climate.wa_aircon_b" in line["detail"]
+        and "1 of 2" in line["detail"]
+    )
+    ok = inventory(
+        raw, dict(N.DEFAULTS), {}, {}, {"host": "h", "port": 1883}, None, expected=expected[:1]
+    )
+    assert next(c for c in ok["checks"] if c["what"] == "Air conditioners")["level"] == "ok"

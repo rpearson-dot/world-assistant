@@ -64,7 +64,9 @@ def matches(maker: str, results: list[dict[str, Any]], now: datetime) -> list[di
         text = f"{x.get('title') or ''} {x.get('description') or ''}"
         when = str(x.get("public_timestamp") or "")[:10]
         try:
-            old = now - datetime.fromisoformat(when).replace(tzinfo=UTC) > timedelta(days=365 * YEARS)
+            old = now - datetime.fromisoformat(when).replace(tzinfo=UTC) > timedelta(
+                days=365 * YEARS
+            )
         except ValueError:
             old = False
         if old or not word.search(text) or not BIKE_WORDS.search(text):
@@ -100,7 +102,9 @@ async def check(bikes: list[dict[str, Any]], parts: list[dict[str, Any]], client
     return out
 
 
-if __name__ == "__main__":  # python -m app.modules.bikes.recalls MAKER...: what GOV.UK has for each (reads only)
+if (
+    __name__ == "__main__"
+):  # python -m app.modules.bikes.recalls MAKER...: what GOV.UK has for each (reads only)
     import sys
 
     async def _main(names: list[str]) -> None:
@@ -113,7 +117,9 @@ if __name__ == "__main__":  # python -m app.modules.bikes.recalls MAKER...: what
                     print(f"{m}: failed: {exc}")
                     continue
                 hits = matches(m, got, now)
-                print(f"{m}: {len(got)} notices found, {len(hits)} about bikes in the last {YEARS} years")
+                print(
+                    f"{m}: {len(got)} notices found, {len(hits)} about bikes in the last {YEARS} years"
+                )
                 for x in got[:3]:
                     print(f"  {str(x.get('public_timestamp'))[:10]} {x.get('title')}")
 

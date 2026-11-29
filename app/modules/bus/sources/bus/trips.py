@@ -69,7 +69,9 @@ def _retire(state: dict[str, Any], trip: dict[str, Any]) -> None:
     del state["recent"][:-MAX_RECENT]
 
 
-def _end(state: dict[str, Any], trip: dict[str, Any], reason: str, resumed: dict[str, Any] | None) -> None:
+def _end(
+    state: dict[str, Any], trip: dict[str, Any], reason: str, resumed: dict[str, Any] | None
+) -> None:
     """Remember how a trip ended and where it was last seen, for events.early_terminations.
     reason: "reversed" (the same bus next appears going the other way), "lap" (back at the start),
     "gone" (it stopped appearing in the feed)."""
@@ -159,8 +161,10 @@ def all_trips(state: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def detect_anomalies(
-    state: dict[str, Any], dir_of: Callable[[str], str | None],
-    names: dict[str, str] | None = None, towards: dict[str, str] | None = None,
+    state: dict[str, Any],
+    dir_of: Callable[[str], str | None],
+    names: dict[str, str] | None = None,
+    towards: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Trip starts and direction changes, each reported once, at the moment a new stop is added to a trip. A bus
     reported at an earlier stop than before in the same direction is not reported: that is the live predictions

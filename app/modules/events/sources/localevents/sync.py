@@ -66,7 +66,11 @@ def venue_id(name: Any, postcode: Any, lat: float, lon: float) -> str | None:
     if not plain:
         return None
     pc = re.sub(r"\s+", "", str(postcode or "")).upper()
-    return f"{plain}:{pc}" if re.fullmatch(r"[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}", pc) else f"{plain}:{lat:.3f},{lon:.3f}"
+    return (
+        f"{plain}:{pc}"
+        if re.fullmatch(r"[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}", pc)
+        else f"{plain}:{lat:.3f},{lon:.3f}"
+    )
 
 
 def _ends(v: Any) -> datetime | None:
@@ -107,9 +111,16 @@ async def places(engine: AsyncEngine, limit: int) -> list[tuple[str, float, floa
 
 async def sync(engine: AsyncEngine, redis: Any = None) -> dict[str, Any]:
     s = get_settings()
-    sources = [n for n, key in (("skiddle", s.skiddle_api_key), ("ticketmaster", s.ticketmaster_api_key)) if key]
+    sources = [
+        n
+        for n, key in (("skiddle", s.skiddle_api_key), ("ticketmaster", s.ticketmaster_api_key))
+        if key
+    ]
     if not sources:
-        return {"ok": False, "message": "no events source is set up (skiddle_api_key or ticketmaster_api_key)"}
+        return {
+            "ok": False,
+            "message": "no events source is set up (skiddle_api_key or ticketmaster_api_key)",
+        }
     spots = await places(engine, s.events_sync_places)
     if not spots:
         return {"ok": False, "message": "no places saved yet"}
@@ -126,15 +137,25 @@ async def sync(engine: AsyncEngine, redis: Any = None) -> dict[str, Any]:
                 try:
                     if source == "skiddle":
                         if page or calls["skiddle"]:
-                            await asyncio.sleep(SKIDDLE_GAP_S)  # stay under the 30 a minute the live page shares
+                            await asyncio.sleep(
+                                SKIDDLE_GAP_S
+                            )  # stay under the 30 a minute the live page shares
                         calls["skiddle"] += 1
-                        async with SkiddleClient(s.skiddle_api_key, s.skiddle_base_url or DEFAULT_BASE,
-                                                 limiter=SlidingWindowLimiter(redis, "skiddle", 30) if redis else None) as c:
+                        async with SkiddleClient(
+                            s.skiddle_api_key,
+                            s.skiddle_base_url or DEFAULT_BASE,
+                            limiter=SlidingWindowLimiter(redis, "skiddle", 30) if redis else None,
+                        ) as c:
                             found = await c.search(lat, lon, radius_km=s.events_sync_radius_km, min_date=today, max_date=last,
                                                    limit=LIMIT, offset=page * LIMIT)  # fmt: skip
                     else:
-                        async with TicketmasterClient(s.ticketmaster_api_key, s.ticketmaster_base_url or TM_BASE,
-                                                      limiter=SlidingWindowLimiter(redis, "ticketmaster", 240) if redis else None) as c:
+                        async with TicketmasterClient(
+                            s.ticketmaster_api_key,
+                            s.ticketmaster_base_url or TM_BASE,
+                            limiter=SlidingWindowLimiter(redis, "ticketmaster", 240)
+                            if redis
+                            else None,
+                        ) as c:
                             found = await c.search(
                                 lat, lon, radius_km=s.events_sync_radius_km, limit=LIMIT, page=page,
                                 start=datetime.combine(today, time.min, zone).astimezone(UTC),
@@ -144,7 +165,9 @@ async def sync(engine: AsyncEngine, redis: Any = None) -> dict[str, Any]:
                     break
                 got = found.get("events", [])
                 listed = len(got)
-                got, _, _ = await eventplace.check(engine, got, (lat, lon), s.events_sync_radius_km)  # misplaced listings
+                got, _, _ = await eventplace.check(
+                    engine, got, (lat, lon), s.events_sync_radius_km
+                )  # misplaced listings
                 for e in got:
                     row = to_row(source, e, started)
                     if row:
@@ -159,14 +182,27 @@ async def sync(engine: AsyncEngine, redis: Any = None) -> dict[str, Any]:
                       for r in rows.values() if r.get("venue_id")}  # fmt: skip
             if venues:
                 await conn.execute(VENUES, list(venues.values()))
-        await conn.execute(text("DELETE FROM event_venue WHERE last_seen < :before"),
-                           {"before": started - timedelta(days=VENUE_DAYS)})
+        await conn.execute(
+            text("DELETE FROM event_venue WHERE last_seen < :before"),
+            {"before": started - timedelta(days=VENUE_DAYS)},
+        )
         # Over, or no longer listed by a source that answered: dropped. A source that failed keeps what it had.
         answered = [x for x in sources if not any(f.startswith(x + " ") for f in failures)]
-        gone = (await conn.execute(
-            text("DELETE FROM local_event WHERE day < :today OR (seen < :started AND source = ANY(:answered))"),
-            {"today": today, "started": started, "answered": answered})).rowcount
-    return {"ok": True, "events": len(rows), "removed": gone, "places": len(spots), "failures": failures[:5]}
+        gone = (
+            await conn.execute(
+                text(
+                    "DELETE FROM local_event WHERE day < :today OR (seen < :started AND source = ANY(:answered))"
+                ),
+                {"today": today, "started": started, "answered": answered},
+            )
+        ).rowcount
+    return {
+        "ok": True,
+        "events": len(rows),
+        "removed": gone,
+        "places": len(spots),
+        "failures": failures[:5],
+    }
 
 
 async def events_sync(ctx: dict[str, Any]) -> Any:

@@ -15,7 +15,9 @@ MIN_PENCE = 50.0
 MAX_PENCE = 400.0
 GRADES = ("E5", "E10", "B7S", "B7P", "B10", "HVO")
 
-_JS_TIME = re.compile(r"^[A-Za-z]{3} ([A-Za-z]{3}) (\d{1,2}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT([+-]\d{4})")
+_JS_TIME = re.compile(
+    r"^[A-Za-z]{3} ([A-Za-z]{3}) (\d{1,2}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT([+-]\d{4})"
+)
 _MONTHS = {m: i for i, m in enumerate(
     ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], 1)}  # fmt: skip
 
@@ -173,9 +175,13 @@ def parse_station(rec: dict[str, Any]) -> Station | None:
         coords_ok=coords_valid(lat, lon),
         amenities=tuple(a for a in rec.get("amenities") or [] if isinstance(a, str)),
         fuel_types=tuple(
-            c for t in rec.get("fuel_types") or [] if isinstance(t, str) and (c := canonical_fuel(t))
+            c
+            for t in rec.get("fuel_types") or []
+            if isinstance(t, str) and (c := canonical_fuel(t))
         ),
-        opening_times=rec.get("opening_times") if isinstance(rec.get("opening_times"), dict) else None,
+        opening_times=rec.get("opening_times")
+        if isinstance(rec.get("opening_times"), dict)
+        else None,
     )
 
 

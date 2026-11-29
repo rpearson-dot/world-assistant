@@ -108,7 +108,9 @@ def image_states(prefix: str, device: Device) -> list[Message]:
 def states(prefix: str, device: Device) -> list[Message]:
     out: list[Message] = []
     for s in device.sensors:
-        out.append((state_topic(prefix, device.id, s.key), "" if s.state is None else str(s.state), True))
+        out.append(
+            (state_topic(prefix, device.id, s.key), "" if s.state is None else str(s.state), True)
+        )
         out.append((state_topic(prefix, device.id, f"{s.key}/attributes"),
                     json.dumps(s.attributes, default=str), True))  # fmt: skip
     return out

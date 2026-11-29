@@ -20,7 +20,9 @@ class HassError(Exception):
 async def access(engine: Any) -> tuple[str, str]:
     a = await ha_api(engine)
     if a is None:
-        raise HassError("Home Assistant's address and token are not set (Settings → Home Assistant)")
+        raise HassError(
+            "Home Assistant's address and token are not set (Settings → Home Assistant)"
+        )
     return a
 
 
@@ -35,7 +37,9 @@ async def states(engine: Any, ids: list[str]) -> dict[str, dict[str, Any]]:
 
 def _ws_url(url: str) -> str:
     u = url.rstrip("/")
-    return ("wss://" + u[8:] if u.startswith("https://") else "ws://" + u.removeprefix("http://")) + "/api/websocket"
+    return (
+        "wss://" + u[8:] if u.startswith("https://") else "ws://" + u.removeprefix("http://")
+    ) + "/api/websocket"
 
 
 async def _ask(url: str, token: str, messages: list[dict[str, Any]]) -> list[Any]:
@@ -63,12 +67,16 @@ async def _ask(url: str, token: str, messages: list[dict[str, Any]]) -> list[Any
 async def energy_statistics(engine: Any) -> list[dict[str, Any]]:
     """Every statistic Home Assistant keeps a running total of in kWh (the candidates for the house's demand)."""
     url, token = await access(engine)
-    (ids,) = await _ask(url, token, [{"type": "recorder/list_statistic_ids", "statistic_type": "sum"}])
+    (ids,) = await _ask(
+        url, token, [{"type": "recorder/list_statistic_ids", "statistic_type": "sum"}]
+    )
     return [{"id": s["statistic_id"], "name": s.get("name") or s["statistic_id"]} for s in ids or []
             if (s.get("statistics_unit_of_measurement") or s.get("unit_of_measurement")) == "kWh"]  # fmt: skip
 
 
-async def hourly_kwh(engine: Any, statistic_id: str, start: datetime, end: datetime) -> list[tuple[datetime, float]]:
+async def hourly_kwh(
+    engine: Any, statistic_id: str, start: datetime, end: datetime
+) -> list[tuple[datetime, float]]:
     """kWh in each hour from a running-total statistic (its hourly change)."""
     url, token = await access(engine)
     (res,) = await _ask(url, token, [{"type": "recorder/statistics_during_period", "start_time": start.isoformat(),
@@ -77,14 +85,24 @@ async def hourly_kwh(engine: Any, statistic_id: str, start: datetime, end: datet
     out = []
     for r in (res or {}).get(statistic_id) or []:
         at = r.get("start")
-        when = datetime.fromtimestamp(at / 1000, tz=start.tzinfo) if isinstance(at, (int, float)) else datetime.fromisoformat(at)
+        when = (
+            datetime.fromtimestamp(at / 1000, tz=start.tzinfo)
+            if isinstance(at, (int, float))
+            else datetime.fromisoformat(at)
+        )
         if r.get("change") is not None and r["change"] >= 0:
             out.append((when, float(r["change"])))
     return out
 
 
-def temperature_sensors_from(states: list[dict[str, Any]], entities: list[dict[str, Any]], devices: list[dict[str, Any]],
-                             areas: list[dict[str, Any]], floors: list[dict[str, Any]], now: datetime | None = None) -> list[dict[str, Any]]:
+def temperature_sensors_from(
+    states: list[dict[str, Any]],
+    entities: list[dict[str, Any]],
+    devices: list[dict[str, Any]],
+    areas: list[dict[str, Any]],
+    floors: list[dict[str, Any]],
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
     """Every Home Assistant temperature sensor with where it is: its room (area) and floor. A sensor's room is its own, else
     its device's. Pure. Sensors World Assistant publishes itself (unique id starting wa_) are left out, and so are disabled
     ones. Fahrenheit readings are converted."""
@@ -117,10 +135,14 @@ def temperature_sensors_from(states: list[dict[str, Any]], entities: list[dict[s
             c = None
         age = None
         if st.get("last_updated"):
-            age = round((now - datetime.fromisoformat(str(st["last_updated"]))).total_seconds() / 60, 1)
+            age = round(
+                (now - datetime.fromisoformat(str(st["last_updated"]))).total_seconds() / 60, 1
+            )
         out.append({"entity": eid, "name": a.get("friendly_name") or eid, "c": c, "age_min": age,
                     "area": ar.get("name") or "", "floor": fl.get("name") or "", "level": fl.get("level")})  # fmt: skip
-    return sorted(out, key=lambda x: (x["level"] is None, x["level"] or 0, x["floor"], x["area"], x["name"]))
+    return sorted(
+        out, key=lambda x: (x["level"] is None, x["level"] or 0, x["floor"], x["area"], x["name"])
+    )
 
 
 async def temperature_sensors(engine: Any) -> list[dict[str, Any]]:
@@ -135,4 +157,6 @@ async def temperature_sensors(engine: Any) -> list[dict[str, Any]]:
         (floors,) = await _ask(url, token, [{"type": "config/floor_registry/list"}])
     except HassError:
         floors = []
-    return temperature_sensors_from(got["states"], ents or [], devs or [], areas or [], floors or [])
+    return temperature_sensors_from(
+        got["states"], ents or [], devs or [], areas or [], floors or []
+    )

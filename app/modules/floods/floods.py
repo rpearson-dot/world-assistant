@@ -33,7 +33,9 @@ def _warning(r: Any) -> dict[str, Any]:
 @router.get("")
 async def current(
     request: Request,
-    max_level: int = Query(3, ge=1, le=4, description="1 severe, 2 warning, 3 alert, 4 ended; 3 = everything live"),
+    max_level: int = Query(
+        3, ge=1, le=4, description="1 severe, 2 warning, 3 alert, 4 ended; 3 = everything live"
+    ),
 ) -> dict[str, Any]:
     """Every current warning at least as serious as `max_level`, most serious first."""
     async with request.app.state.engine.connect() as conn:
@@ -49,7 +51,9 @@ async def at(
     place: str | None = Query(None, description="a saved place id; default: home"),
     lat: float | None = Query(None, ge=49.5, le=61.0),
     lon: float | None = Query(None, ge=-8.7, le=2.0),
-    within_km: float = Query(0.0, ge=0, le=50, description="0 = the point must be inside the warned area"),
+    within_km: float = Query(
+        0.0, ge=0, le=50, description="0 = the point must be inside the warned area"
+    ),
 ) -> dict[str, Any]:
     """Live warnings covering a point (or within `within_km` of it), most serious first."""
     engine = request.app.state.engine
@@ -60,7 +64,9 @@ async def at(
     sql = (f"SELECT {COLUMNS} {FROM} WHERE w.severity_level <= 3 AND a.geom IS NOT NULL "
            f"AND ST_DWithin(a.geom, {POINT}, :m) ORDER BY w.severity_level, a.label")  # fmt: skip
     async with engine.connect() as conn:
-        rows = (await conn.execute(text(sql), {"lat": lat, "lon": lon, "m": within_km * 1000.0})).all()
+        rows = (
+            await conn.execute(text(sql), {"lat": lat, "lon": lon, "m": within_km * 1000.0})
+        ).all()
         waiting = (await conn.execute(text(
             "SELECT count(*) FROM flood_warning w JOIN flood_area a ON a.notation = w.area "
             "WHERE w.severity_level <= 3 AND a.geom IS NULL"))).scalar_one()  # fmt: skip

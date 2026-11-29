@@ -15,7 +15,9 @@ KEEP_DAYS = 730
 
 
 async def _get(conn: Any, key: str) -> Any:
-    v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})).scalar()
+    v = (
+        await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})
+    ).scalar()
     return json.loads(v) if isinstance(v, str) else v
 
 
@@ -58,17 +60,30 @@ async def latest(conn: Any, rows: list[tuple[str, str, str, datetime]]) -> None:
 
 async def history(conn: Any, rows: list[tuple[str, str, str, datetime]]) -> None:
     if rows:
-        await conn.execute(text("INSERT INTO ovms_metric_log (vehicle, metric, value, at) VALUES (:v, :m, :val, :at)"),
-                           [{"v": v, "m": m, "val": val, "at": at} for v, m, val, at in rows])
+        await conn.execute(
+            text(
+                "INSERT INTO ovms_metric_log (vehicle, metric, value, at) VALUES (:v, :m, :val, :at)"
+            ),
+            [{"v": v, "m": m, "val": val, "at": at} for v, m, val, at in rows],
+        )
 
 
 async def metrics(conn: Any, vehicle: str) -> dict[str, tuple[str | None, datetime]]:
-    rows = (await conn.execute(text("SELECT metric, value, updated_at FROM ovms_metric WHERE vehicle = :v"), {"v": vehicle})).all()
+    rows = (
+        await conn.execute(
+            text("SELECT metric, value, updated_at FROM ovms_metric WHERE vehicle = :v"),
+            {"v": vehicle},
+        )
+    ).all()
     return {r[0]: (r[1], r[2]) for r in rows}
 
 
 async def vehicles(conn: Any) -> list[str]:
-    return list((await conn.execute(text("SELECT DISTINCT vehicle FROM ovms_metric ORDER BY 1"))).scalars().all())
+    return list(
+        (await conn.execute(text("SELECT DISTINCT vehicle FROM ovms_metric ORDER BY 1")))
+        .scalars()
+        .all()
+    )
 
 
 async def warnings_now(conn: Any, vehicle: str, keys: list[str]) -> dict[str, str]:
@@ -82,7 +97,9 @@ async def warnings_now(conn: Any, vehicle: str, keys: list[str]) -> dict[str, st
     return {key: v for key, v in now.items() if key not in before}
 
 
-async def notices(conn: Any, vehicle: str, days: int = 30, limit: int = 200) -> list[dict[str, Any]]:
+async def notices(
+    conn: Any, vehicle: str, days: int = 30, limit: int = 200
+) -> list[dict[str, Any]]:
     rows = (await conn.execute(text(
         "SELECT at, kind, subtype, text FROM ovms_notice WHERE vehicle = :v AND at > now() - make_interval(days => :d) "
         "ORDER BY at DESC LIMIT :n"), {"v": vehicle, "d": days, "n": limit})).all()  # fmt: skip
@@ -90,6 +107,16 @@ async def notices(conn: Any, vehicle: str, days: int = 30, limit: int = 200) -> 
 
 
 async def housekeep(conn: Any) -> dict[str, int]:
-    a = (await conn.execute(text("DELETE FROM ovms_metric_log WHERE at < now() - make_interval(days => :d)"), {"d": KEEP_DAYS})).rowcount
-    b = (await conn.execute(text("DELETE FROM ovms_notice WHERE at < now() - make_interval(days => :d)"), {"d": KEEP_DAYS})).rowcount
+    a = (
+        await conn.execute(
+            text("DELETE FROM ovms_metric_log WHERE at < now() - make_interval(days => :d)"),
+            {"d": KEEP_DAYS},
+        )
+    ).rowcount
+    b = (
+        await conn.execute(
+            text("DELETE FROM ovms_notice WHERE at < now() - make_interval(days => :d)"),
+            {"d": KEEP_DAYS},
+        )
+    ).rowcount
     return {"history_deleted": a, "notices_deleted": b}

@@ -78,11 +78,21 @@ def target_hits(
         if board_ts is None:
             continue
         if before and (stops.get(before) or {}).get("expected") is not None:
-            terminal[vehicle] = {"board_ts": board_ts, "before_ts": stops[before]["expected"], "dir": trip["dir"]}
-        elif cfg.get("either_side") and alight_return:  # no need to have been seen at the stop before
+            terminal[vehicle] = {
+                "board_ts": board_ts,
+                "before_ts": stops[before]["expected"],
+                "dir": trip["dir"],
+            }
+        elif (
+            cfg.get("either_side") and alight_return
+        ):  # no need to have been seen at the stop before
             seen = [x["expected"] for x in trip["stops"] if x.get("expected") is not None]
             if seen:
-                terminal[vehicle] = {"board_ts": board_ts, "before_ts": max(seen), "dir": trip["dir"]}
+                terminal[vehicle] = {
+                    "board_ts": board_ts,
+                    "before_ts": max(seen),
+                    "dir": trip["dir"],
+                }
         key = f"{vehicle}@{int(board_ts)}"
         if key in reported:
             continue
@@ -137,7 +147,9 @@ def nearest_slot(slots: Sequence[str], hhmm: str, taken: Collection[str] = ()) -
     return best if best_diff is not None and best_diff <= MATCH_TOLERANCE_MIN else None
 
 
-def assign_slots(boards: Sequence[int], slots: Sequence[str], taken: Collection[str] = ()) -> list[str | None]:
+def assign_slots(
+    boards: Sequence[int], slots: Sequence[str], taken: Collection[str] = ()
+) -> list[str | None]:
     """Match buses to scheduled departures in order. `boards` are the minutes-of-day each bus left the
     boarding stop, earliest first; buses on one route do not overtake, so the n-th bus gets a later slot
     than the (n-1)-th. Picks the most matches first (a bus is unmatched only if no free slot is within
@@ -145,7 +157,9 @@ def assign_slots(boards: Sequence[int], slots: Sequence[str], taken: Collection[
     free = sorted((s for s in slots if s not in taken), key=to_minutes)
     n, m, unmatched = len(boards), len(free), 10_000
     inf = float("inf")
-    dp = [[0.0] * (m + 1) for _ in range(n + 1)]  # dp[i][j]: best cost for the first i buses and first j slots
+    dp = [
+        [0.0] * (m + 1) for _ in range(n + 1)
+    ]  # dp[i][j]: best cost for the first i buses and first j slots
     for i in range(1, n + 1):
         dp[i][0] = i * unmatched
         for j in range(1, m + 1):
@@ -190,7 +204,10 @@ def pair_arrivals(slots: Sequence[str], arrivals: Sequence[str]) -> dict[str, st
 
 
 def journey_rows(
-    slots: Sequence[str], hits: Sequence[dict[str, Any]], arrivals: dict[str, str], now_minutes: int | None,
+    slots: Sequence[str],
+    hits: Sequence[dict[str, Any]],
+    arrivals: dict[str, str],
+    now_minutes: int | None,
     fmt: Any,
 ) -> list[dict[str, Any]]:
     """One row per scheduled bus today: when it was due to leave and to arrive, when it did, and whether it
@@ -264,7 +281,9 @@ def condition_summary(
 
 
 def turnarounds(
-    state: dict[str, Any], place_of: Callable[[str], str | None], towards: dict[str, str] | None = None
+    state: dict[str, Any],
+    place_of: Callable[[str], str | None],
+    towards: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """A bus that turns back short of the end of the route shows up as two stops at the same
     place in a row, one in each direction (e.g. outbound then inbound at the same road). Report
@@ -344,7 +363,13 @@ def outlook(
         out["reason"] = "no more buses that could make it"
         return out
     first = out["slots"][0]
-    out.update(relevant=True, next_slot=first["slot"], chance=first["chance"], days=first["days"], basis=first["basis"])
+    out.update(
+        relevant=True,
+        next_slot=first["slot"],
+        chance=first["chance"],
+        days=first["days"],
+        basis=first["basis"],
+    )
     return out
 
 
@@ -364,19 +389,40 @@ def result_log(
         for slot in slots:
             h = by.get((date, slot))
             if h:
-                rows.append({"slot": slot, "result": "success", "arrived": h.get("arrive"), "delay_min": h.get("delay_min")})
+                rows.append(
+                    {
+                        "slot": slot,
+                        "result": "success",
+                        "arrived": h.get("arrive"),
+                        "delay_min": h.get("delay_min"),
+                    }
+                )
                 ok += 1
             elif date == today and now_minutes <= to_minutes(slot) + RESOLVE_AFTER_MIN:
                 rows.append({"slot": slot, "result": "pending"})
             else:
                 why = ((explained or {}).get(date) or {}).get(slot) or {}
-                rows.append({"slot": slot, "result": "failure", "vehicle": why.get("vehicle"), "why": why.get("why")})
+                rows.append(
+                    {
+                        "slot": slot,
+                        "result": "failure",
+                        "vehicle": why.get("vehicle"),
+                        "why": why.get("why"),
+                    }
+                )
                 bad += 1
         days.append({"date": date, "buses": rows})
-    return {"success": ok, "failure": bad, "success_rate": round(100 * ok / (ok + bad)) if ok + bad else None, "days": days}
+    return {
+        "success": ok,
+        "failure": bad,
+        "success_rate": round(100 * ok / (ok + bad)) if ok + bad else None,
+        "days": days,
+    }
 
 
-EARLY_MARGIN = 2  # a bus last seen at least this many stops short of the end of its route ended early
+EARLY_MARGIN = (
+    2  # a bus last seen at least this many stops short of the end of its route ended early
+)
 
 
 def early_terminations(
@@ -419,9 +465,13 @@ def track_boarders(
             continue
         after = [s for s in stops[idx:] if s.get("expected") is not None]
         last = after[-1]
-        arrive = next((s["expected"] for s in after if s["sid"] == alight), None) if alight else None
+        arrive = (
+            next((s["expected"] for s in after if s["sid"] == alight), None) if alight else None
+        )
         key = f"{trip['vehicle']}@{int(board_ts)}"
-        b = boarders.setdefault(key, {"vehicle": trip["vehicle"], "board_ts": board_ts, "dir": trip["dir"]})
+        b = boarders.setdefault(
+            key, {"vehicle": trip["vehicle"], "board_ts": board_ts, "dir": trip["dir"]}
+        )
         if last["expected"] >= b.get("last_at", 0):
             b.update(last_sid=last["sid"], last_at=last["expected"])
         if arrive is not None:
@@ -450,11 +500,16 @@ def explain_misses(
     (direction, position); `names` maps stop ids to names; `labels` has "board", "alight" and "deadline"; `fmt` turns a timestamp into HH:MM."""
     reported = set(state.get("reported") or [])
     open_ = sorted((s for s in slots if s not in claimed), key=to_minutes)
-    missed = [s for s in open_ if now_minutes is None or now_minutes > to_minutes(s) + RESOLVE_AFTER_MIN]
+    missed = [
+        s for s in open_ if now_minutes is None or now_minutes > to_minutes(s) + RESOLVE_AFTER_MIN
+    ]
     if not missed:
         return {}
     ended = list(state.get("ended_today") or [])
-    left = sorted((b for k, b in (state.get("boarders") or {}).items() if k not in reported), key=lambda b: b["board_ts"])
+    left = sorted(
+        (b for k, b in (state.get("boarders") or {}).items() if k not in reported),
+        key=lambda b: b["board_ts"],
+    )
     chosen = assign_slots([to_minutes(fmt(b["board_ts"])) for b in left], open_)
     by_slot = {slot: b for b, slot in zip(left, chosen, strict=True) if slot}
     out: dict[str, dict[str, Any]] = {}
@@ -468,12 +523,20 @@ def explain_misses(
         return None
 
     def ending(e: dict[str, Any]) -> str:
-        where = (e.get("stop") or "an unnamed stop") + (" at " + fmt(e["at"]) if e.get("at") else "")
-        text = ("Turned back at " if e.get("kind") == "turned back" else "Stopped reporting at ") + where
+        where = (e.get("stop") or "an unnamed stop") + (
+            " at " + fmt(e["at"]) if e.get("at") else ""
+        )
+        text = (
+            "Turned back at " if e.get("kind") == "turned back" else "Stopped reporting at "
+        ) + where
         if e.get("stops_before_end"):
             text += f", {e['stops_before_end']} stops short of the end of the route"
         if e.get("resumed_stop"):
-            text += "; then due at " + e["resumed_stop"] + (" " + fmt(e["resumed_at"]) if e.get("resumed_at") else "")
+            text += (
+                "; then due at "
+                + e["resumed_stop"]
+                + (" " + fmt(e["resumed_at"]) if e.get("resumed_at") else "")
+            )
         return text
 
     for slot in missed:
@@ -488,10 +551,18 @@ def explain_misses(
                 why, kind = gone + text[0].lower() + text[1:], e.get("kind") or "ended"
             elif b.get("last_sid"):
                 where = names.get(b["last_sid"]) or b["last_sid"]
-                why, kind = f"{gone}last seen at {where} {fmt(b['last_at'])} and not seen at {labels['alight']}", "lost"
+                why, kind = (
+                    f"{gone}last seen at {where} {fmt(b['last_at'])} and not seen at {labels['alight']}",
+                    "lost",
+                )
             else:
                 why, kind = gone + "not seen after that", "lost"
-            out[slot] = {"vehicle": b["vehicle"], "kind": kind, "why": why, "left_ts": b["board_ts"]}
+            out[slot] = {
+                "vehicle": b["vehicle"],
+                "kind": kind,
+                "why": why,
+                "left_ts": b["board_ts"],
+            }
             continue
         # no bus left the boarding stop for this one: did one end its trip on the way there?
         best, best_gap = None, None
@@ -510,5 +581,9 @@ def explain_misses(
             out[slot] = {"vehicle": e.get("vehicle"), "kind": e.get("kind") or "ended",
                          "why": ending(e) + ", before reaching " + labels["board"]}  # fmt: skip
         else:
-            out[slot] = {"vehicle": None, "kind": "not seen", "why": "No bus was seen leaving " + labels["board"] + " for this one"}
+            out[slot] = {
+                "vehicle": None,
+                "kind": "not seen",
+                "why": "No bus was seen leaving " + labels["board"] + " for this one",
+            }
     return out

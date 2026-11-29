@@ -59,8 +59,12 @@ def current(s: Situation, now: datetime, stale_days: int) -> bool:
 
 
 def select(
-    found: list[Situation], places: list[tuple[str, float, float]], coords: dict[str, tuple[float, float]],
-    now: datetime, within_km: float, stale_days: int,
+    found: list[Situation],
+    places: list[tuple[str, float, float]],
+    coords: dict[str, tuple[float, float]],
+    now: datetime,
+    within_km: float,
+    stale_days: int,
 ) -> list[dict[str, Any]]:
     """The rows to keep: every current one with a point, with `near_place` set when a point is within `within_km` of
     a saved place, and its points (under "points") for bus_disruption_point."""
@@ -71,7 +75,10 @@ def select(
         points = list(dict.fromkeys(s.places + [coords[sid] for sid in s.stops if sid in coords]))
         if not points:
             continue
-        best = min(((km((plat, plon), p), pid, p) for pid, plat, plon in places for p in points), default=None)
+        best = min(
+            ((km((plat, plon), p), pid, p) for pid, plat, plon in places for p in points),
+            default=None,
+        )
         if best is not None and best[0] <= within_km:
             dist, pid, (lat, lon) = best
         else:
@@ -91,19 +98,29 @@ async def sync(engine: AsyncEngine, api_key: str, now: datetime | None = None) -
     _, body, _ = await fetch(api_key)
     found = parse_situations(body)
     async with engine.connect() as conn:
-        places = [(r[0], float(r[1]), float(r[2])) for r in await conn.execute(text("SELECT id, lat, lon FROM place"))]
+        places = [
+            (r[0], float(r[1]), float(r[2]))
+            for r in await conn.execute(text("SELECT id, lat, lon FROM place"))
+        ]
         coords = await bus_store.stop_coords(conn, sorted({sid for x in found for sid in x.stops}))
     rows = select(found, places, coords, now, s.bus_disruptions_km, s.bus_disruptions_stale_days)
     async with engine.begin() as conn:
         await conn.execute(text("DELETE FROM bus_disruption"))  # its points go with it
         if rows:
-            await conn.execute(INSERT, [{k: v for k, v in r.items() if k != "points"} for r in rows])
+            await conn.execute(
+                INSERT, [{k: v for k, v in r.items() if k != "points"} for r in rows]
+            )
             pts = [{"id": r["id"], "lat": la, "lon": lo} for r in rows for la, lo in r["points"]]
             await conn.execute(text("INSERT INTO bus_disruption_point (disruption_id, geog) VALUES "
                                     "(:id, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography)"), pts)  # fmt: skip
     publishers = sorted({x.publisher for x in found if x.publisher})
     near = sum(1 for r in rows if r["near_place"])
-    return {"read": len(found), "kept": len(rows), "near_places": near, "publishers": len(publishers)}
+    return {
+        "read": len(found),
+        "kept": len(rows),
+        "near_places": near,
+        "publishers": len(publishers),
+    }
 
 
 async def bus_disruptions_poll(ctx: dict[str, Any]) -> Any:

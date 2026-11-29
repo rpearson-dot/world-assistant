@@ -108,4 +108,3 @@ async def fetch_rates(
         if not url:
             break
     return rows
-

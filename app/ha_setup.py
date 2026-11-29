@@ -61,7 +61,9 @@ DASH_ICONS = {"fuel": "mdi:gas-station", "roads": "mdi:road-variant",
               "home-charging": "mdi:home-battery"}  # fmt: skip
 
 
-def lovelace_yaml(dashboards: list[dict[str, Any]], folder: str = "world_assistant/dashboards") -> str:
+def lovelace_yaml(
+    dashboards: list[dict[str, Any]], folder: str = "world_assistant/dashboards"
+) -> str:
     lines = ["lovelace:", "  dashboards:"]
     for f in dashboards:
         stem = f["name"].rsplit(".", 1)[0]
@@ -89,7 +91,9 @@ def render(body: str, names: dict[str, str] | str) -> str:
 
 async def _setting(engine: Any, key: str) -> Any:
     async with engine.connect() as conn:
-        return (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})).scalar()
+        return (
+            await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})
+        ).scalar()
 
 
 async def saved_names(engine: Any) -> dict[str, str]:
@@ -180,7 +184,11 @@ async def setup(request: Request) -> dict[str, Any]:
         last = json.loads(raw) if raw else None
     except Exception:  # noqa: BLE001 - the page must still show the files
         last = None
-    conf, _ = await load(request.app.state.engine) if hasattr(request.app.state, "engine") else (from_env(s), "env")
+    conf, _ = (
+        await load(request.app.state.engine)
+        if hasattr(request.app.state, "engine")
+        else (from_env(s), "env")
+    )
     mqtt = home_assistant(s, last, conf)
     mqtt.update({"bundled": conf.bundled, "user": conf.user, "publish_port": s.mqtt_publish_port})
     listed = files()
@@ -223,7 +231,9 @@ async def put_names(body: NamesIn, request: Request) -> dict[str, Any]:
 @router.get("/files/{kind}/{name}", response_class=PlainTextResponse)
 async def file(kind: str, name: str, request: Request) -> PlainTextResponse:
     rel = f"{kind}/{name}"
-    if rel not in manifest() or not (HA_DIR / rel).is_file():  # only the files we ship: no path tricks
+    if (
+        rel not in manifest() or not (HA_DIR / rel).is_file()
+    ):  # only the files we ship: no path tricks
         raise HTTPException(404, "no such file")
     body = render((HA_DIR / rel).read_text(), await request_names(request))
     return PlainTextResponse(body, media_type="text/yaml; charset=utf-8",
@@ -253,6 +263,7 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
   in Home Assistant is changed, and no password or key is kept.</p>
   <div class="row"><button id="disc" class="primary" type="button">Find my setup</button><span id="discmsg" class="dim"></span></div>
   <ul id="checks" class="checks-list"></ul>
+  <div class="row" id="resendbox" hidden><button id="resendgo" type="button">Send again</button><span id="resendmsg" class="dim"></span></div>
   <div class="row" id="leftbox" hidden><button id="leftgo" type="button">Remove leftovers</button><span id="leftmsg" class="dim"></span></div>
   <details id="discmore"><summary>What was found</summary><div id="found" class="dim"></div></details>
   <div id="zonebox" hidden><h3>Zones and places</h3>
@@ -502,6 +513,7 @@ function showInventory(inv, fresh) {
   if (inv.base_url && !baseTyped) $('base').value = inv.base_url;  // the address Home Assistant already uses
   const left = (inv.wa_sensors || {}).leftover || [];
   $('leftbox').hidden = !left.length;
+  $('resendbox').hidden = !(inv.checks || []).some(c => c.resend);
   $('leftmsg').textContent = left.length ? left.length + ' sensor' + (left.length === 1 ? '' : 's') + ' World Assistant no longer provides' : '';
   if (data) {
     renderNames(null);
@@ -622,6 +634,12 @@ $('copylove').onclick = () => copyText($('lovelace').textContent).then(() => $('
 
 $('go').onclick = load;
 $('base').oninput = () => { baseTyped = true; secrets(); };
+$('resendgo').onclick = async () => {
+  $('resendmsg').textContent = 'Sending…';
+  try { const r = await fetch('/v1/ha/resend', { method: 'POST', headers: hdr() }), d = await r.json();
+    $('resendmsg').textContent = r.ok ? 'Sent: ' + d.sent.join(', ') + '. Run Find my setup again in a minute.' : (d.detail || r.status); }
+  catch (e) { $('resendmsg').textContent = e.message; }
+};
 $('leftgo').onclick = async () => {
   const n = ((lastInv && lastInv.wa_sensors) || {}).leftover || [];
   if (!confirm('Remove ' + n.length + ' sensors World Assistant no longer provides from Home Assistant?')) return;
