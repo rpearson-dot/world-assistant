@@ -594,6 +594,8 @@ def test_include_matches_a_stop_the_service_calls_at() -> None:
     assert select([a, b], include=["wcp"], exclude=[], now=now, limit=5) == [a]
     assert select([a, b], include=["Hampton"], exclude=[], now=now, limit=5) == [a]
     assert select([a, b], include=["Worcester Park"], exclude=["Hampton"], now=now, limit=5) == []
+    assert select([a, b], include=[], exclude=["Worcester Park"], now=now, limit=5) == [b]  # a stop it calls at
+    assert select([a, b], include=[], exclude=["wcp"], now=now, limit=5) == [b]
 
 
 async def test_a_single_include_becomes_a_national_rail_filter(monkeypatch: pytest.MonkeyPatch) -> None:

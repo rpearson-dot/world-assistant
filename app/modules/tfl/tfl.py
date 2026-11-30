@@ -499,8 +499,8 @@ PAGE = """<!doctype html>
     <label>Pick<select id="hits"></select></label></div>
   <div class="row"><label>Name<input id="bname" placeholder="e.g. To Waterloo"></label>
     <label>TfL line ids (optional)<input id="blines" placeholder="leave empty unless you need to narrow it"></label>
-    <label>Only destinations containing<input id="binc" placeholder="comma separated"></label>
-    <label>Never destinations containing<input id="bexc"></label>
+    <label>Only destinations or stops containing<input id="binc" placeholder="comma separated"></label>
+    <label>Never destinations or stops containing<input id="bexc"></label>
     <button id="add" class="primary" type="button" style="align-self:end">Add board</button></div>
 </div>
 <script>const $ = id => document.getElementById(id), tok = $('t'), msg = $('msg');

@@ -97,19 +97,23 @@ def select(
     deps: Sequence[Departure], *, include: Sequence[str], exclude: Sequence[str], now: datetime,
     limit: int,
 ) -> list[Departure]:  # fmt: skip
-    """Keep upcoming departures matching the filter, soonest first. `include` matches the destination or, where the
-    service lists its later stops, any stop it calls at (by name or three-letter code), so "Worcester Park" finds the
-    trains that call there on the way to somewhere else. `exclude` matches the destination only."""
+    """Keep upcoming departures matching the filter, soonest first. `include` and `exclude` both match the destination
+    or, where the service lists its later stops, any stop it calls at (by name or three-letter code): "Worcester Park"
+    finds the trains that call there on the way to somewhere else, and excluding it drops them."""
     inc = [s.lower() for s in include if s]
     exc = [s.lower() for s in exclude if s]
+
+    def hits(d: Departure, terms: list[str]) -> bool:
+        dest = (d.destination or "").lower()
+        return any(s in dest for s in terms) or any(
+            s in str(c.get("name") or "").lower() or s == str(c.get("crs") or "").lower() for c in d.calling for s in terms
+        )
+
     kept = []
     for d in deps:
-        dest = (d.destination or "").lower()
-        if inc and not any(s in dest for s in inc) and not any(
-            s in str(c.get("name") or "").lower() or s == str(c.get("crs") or "").lower() for c in d.calling for s in inc
-        ):
+        if inc and not hits(d, inc):
             continue
-        if any(s in dest for s in exc):
+        if exc and hits(d, exc):
             continue
         when = d.when
         if when is None or (when - now).total_seconds() < -60:  # already gone
