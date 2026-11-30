@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.87.0] - 2026-11-30
+
+### Added
+- **Land Registry key.** Add `land_registry_api_key` (Setup page) and the monthly company-ownership files (CCOD and OCOD) are fetched from the Land Registry service and loaded for you each morning, skipping a month already loaded; `POST /v1/enrich/titles/sync` does it at once, and the key test checks the key. The key is sent only to the service's own API, never to the file download. Loading by hand still works.
+
 ## [0.86.0] - 2026-11-30
 
 ### Added

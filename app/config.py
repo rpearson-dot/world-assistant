@@ -291,6 +291,10 @@ class Settings(BaseSettings):
         return read_secret("charity_commission_api_key")
 
     @property
+    def land_registry_api_key(self) -> str:
+        return read_secret("land_registry_api_key")
+
+    @property
     def guardian_api_key(self) -> str:
         return read_secret("guardian_api_key")
 

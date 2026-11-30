@@ -207,6 +207,8 @@ async def test_a_land_registry_file_replaces_the_dataset_and_a_bad_one_changes_n
     async with engine.connect() as conn:
         assert await S.title_count(conn) == 2  # the failed file left what was there
     assert (await titles.loaded(engine))["ccod"]["titles"] == 2
+    await titles.import_file(engine, f, "ccod", source="CCOD_FULL_2026_11.zip")
+    assert (await titles.loaded(engine))["ccod"]["source"] == "CCOD_FULL_2026_11.zip"  # kept, so the same month is not fetched twice
 
 
 PRICE_PAID = (

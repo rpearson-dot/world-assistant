@@ -9,7 +9,7 @@ async def test_key(s: Settings) -> tuple[bool, str]:
     from app.modules.enrich.sources.charity.client import CharityCommission, CharityError
     from app.modules.enrich.sources.companieshouse.client import CompaniesHouse, CompaniesHouseError
 
-    if not (s.companies_house_api_key or s.charity_commission_api_key or s.guardian_api_key):
+    if not (s.companies_house_api_key or s.charity_commission_api_key or s.guardian_api_key or s.land_registry_api_key):
         return False, "No key set: add companies_house_api_key (free from developer.company-information.service.gov.uk)."
     said: list[str] = []
     ok = True
@@ -19,6 +19,16 @@ async def test_key(s: Settings) -> tuple[bool, str]:
                 got = await ch.search("tesco", 1)
             said.append(f"Companies House answered ({len(got)} result).")
         except CompaniesHouseError as exc:
+            ok = False
+            said.append(str(exc))
+    if s.land_registry_api_key:
+        from app.modules.enrich.sources.landregistry.client import LandRegistry, LandRegistryError
+
+        try:
+            async with LandRegistry(s.land_registry_api_key) as lr:
+                names = await lr.datasets()
+            said.append(f"The Land Registry service answered ({len(names)} datasets).")
+        except LandRegistryError as exc:
             ok = False
             said.append(str(exc))
     if s.charity_commission_api_key:

@@ -29,8 +29,9 @@ BATCH = 2000
 KEY = "enrich_titles"  # app_setting: when each dataset was loaded, and how many titles
 
 
-async def import_file(engine: Any, path: str | Path, dataset: str | None = None) -> dict[str, Any]:
-    """Replace a dataset's titles with a FULL file's. Returns {dataset, titles, positioned, seconds}."""
+async def import_file(engine: Any, path: str | Path, dataset: str | None = None, source: str | None = None) -> dict[str, Any]:
+    """Replace a dataset's titles with a FULL file's. `source` is the name of the file as the Land Registry service gave it
+    (kept, so the same month is not fetched twice). Returns {dataset, titles, positioned, seconds}."""
     import time
 
     p = Path(path)
@@ -56,7 +57,7 @@ async def import_file(engine: Any, path: str | Path, dataset: str | None = None)
             raise ValueError("no titles were read: is this a CCOD or OCOD file with its heading row?")
         positioned = await S.geocode_titles(conn)
         state = await _state(conn)
-        state[ds] = {"titles": n, "file": p.name, "loaded": time.strftime("%Y-%m-%d %H:%M", time.gmtime())}
+        state[ds] = {"titles": n, "file": p.name, **({"source": source} if source else {}), "loaded": time.strftime("%Y-%m-%d %H:%M", time.gmtime())}
         await conn.execute(text("INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
                                 "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"),
                            {"k": KEY, "v": json.dumps(state)})  # fmt: skip

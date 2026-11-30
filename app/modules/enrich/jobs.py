@@ -130,3 +130,19 @@ async def enrich_refresh(ctx: dict[str, Any]) -> Any:
             return await refresh(ctx["engine"], clients, limit=s.enrich_refresh_limit, seed=s.enrich_seed_limit)
 
     return await tracked(ctx["engine"], "enrich_refresh", run)
+
+
+async def land_registry_sync(ctx: dict[str, Any]) -> Any:
+    """arq job: fetch a new month of the company-ownership files, if the Land Registry service has one."""
+    from app.jobs import tracked
+    from app.modules.enrich import landsync
+    from app.modules.enrich.sources.landregistry.client import LandRegistry
+
+    async def run() -> Any:
+        key = get_settings().land_registry_api_key
+        if not key:
+            return {"not_set_up": True, "message": "land_registry_api_key is not set"}
+        async with LandRegistry(key) as lr:
+            return await landsync.sync(ctx["engine"], lr)
+
+    return await tracked(ctx["engine"], "land_registry_sync", run)

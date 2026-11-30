@@ -1254,12 +1254,13 @@ BUILTIN: tuple[Module, ...] = (
         "Who owns and runs the businesses and land around a place, from Companies House, HM Land Registry, the Charity "
         "Commission, planning.data.gov.uk and the press, and what has changed lately: on Here, in the graph and in the Events page",
         category="place",
-        keys=("companies_house_api_key", "charity_commission_api_key", "guardian_api_key"),
+        keys=("companies_house_api_key", "land_registry_api_key", "charity_commission_api_key", "guardian_api_key"),
         any_key=True,
-        jobs=("enrich_refresh",),
+        jobs=("enrich_refresh", "land_registry_sync"),
         link="https://developer.company-information.service.gov.uk/",
         note="Free keys: Companies House (who controls a company), the Charity Commission, the Guardian (non-commercial). "
-        "Planning constraints and GDELT need none. Land Registry ownership needs its monthly file loaded (docs/enrich.md). "
+        "Planning constraints and GDELT need none. Land Registry ownership: add its API key and the monthly files are fetched for you, "
+        "or load them by hand (docs/enrich.md). "
         "A match is from names and postcodes and can be wrong.",
         routers=("app.modules.enrich.enrich:router",),
         prefixes=("/v1/enrich",),
@@ -1267,6 +1268,10 @@ BUILTIN: tuple[Module, ...] = (
             Job(
                 "app.modules.enrich.jobs:enrich_refresh",
                 {"hour": {5}, "minute": {40}, "timeout": 1800, "max_tries": 1},
+            ),
+            Job(
+                "app.modules.enrich.jobs:land_registry_sync",
+                {"hour": {6}, "minute": {25}, "timeout": 3600, "max_tries": 1},
             ),
         ),
         tools=("who_is_behind", "ownership_changes", "place_profile"),

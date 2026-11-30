@@ -6,6 +6,7 @@ A self-contained module. Other modules reach it only through registry points (`g
 | Key | Source | Notes |
 |---|---|---|
 | `companies_house_api_key` | Companies House | Free. Basic auth, key as username. 600 requests per 5 minutes, shared across the module. |
+| `land_registry_api_key` | HM Land Registry, "Use land and property data" | Free. Create an account on use-land-property-data.service.gov.uk, agree the CCOD and OCOD licences, and copy the API key. Optional: it saves downloading the monthly files by hand. |
 | `charity_commission_api_key` | Charity Commission | Free. Optional; adds charities and trustees. |
 | `guardian_api_key` | Guardian Open Platform | Free developer key, non-commercial use. Optional. Headline, outlet, date and link are kept, nothing else. |
 
@@ -17,7 +18,9 @@ Planning (planning.data.gov.uk) and GDELT need no key. GDELT is paced to about o
 - A nightly job (05:40) re-reads stale companies and seeds new ones near saved places, unlinked venues and food businesses.
 
 ## Land Registry company-owned land
-Load the monthly FULL file (CCOD for UK companies, OCOD for overseas) once a month:
+**With the key (nothing to download).** Put `land_registry_api_key` on the Setup page. Each morning (06:25) the worker asks the service which full file CCOD and OCOD now have, skips a month already loaded and otherwise downloads, unzips and loads it. `POST /v1/enrich/titles/sync` does the same at once (a new month takes a few minutes). The key goes only in the Authorization header of the service's own API; the file is fetched from the temporary signed link the service gives, with no key. One dataset failing (for example its licence is not agreed on your account) does not stop the other.
+
+**By hand.** Load the monthly FULL file (CCOD for UK companies, OCOD for overseas) once a month:
 
     curl -X PUT --data-binary @CCOD_FULL_YYYY_MM.csv -H "Authorization: Bearer $TOKEN" https://HOST/v1/enrich/titles/ccod
     python -m app.modules.enrich.titles CCOD_FULL_YYYY_MM.csv ccod   # or from the command line
