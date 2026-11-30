@@ -1234,6 +1234,21 @@ BUILTIN: tuple[Module, ...] = (
         sdk=4,
     ),
     Module(
+        "subject",
+        "Tell me about",
+        "Pick a place, an organisation or a public figure and see what is known about it as a small graph: the registers, official feeds and "
+        "social chatter, each finding with how far to trust it. Public figures only from Wikipedia and Wikidata; no private individuals",
+        category="place",
+        link="https://www.wikidata.org/",
+        note="Needs no key of its own. Companies and charities need the Companies House and Charity Commission keys (Who is behind a place).",
+        routers=("app.modules.subject.subject:router",),
+        prefixes=("/v1/subject",),
+        tools=("tell_me_about",),
+        provides={"assistant.tools": "app.modules.subject.tools:TOOLS"},
+        uses=("enrich", "buzz", "here", "graph"),
+        sdk=4,
+    ),
+    Module(
         "enrich",
         "Who is behind a place",
         "Who owns and runs the businesses and land around a place, from Companies House, HM Land Registry, the Charity "

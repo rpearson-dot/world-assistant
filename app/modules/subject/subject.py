@@ -1,0 +1,93 @@
+"""Tell me about: pick what you mean, then see what is known about it as a small graph."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+
+from app.auth import require_token
+from app.modules.subject import plan as PL
+from app.modules.subject import resolve as R
+from app.modules.subject.sources.wikidata.client import Wikidata, WikidataError
+from app.ratelimit import SlidingWindowLimiter
+
+log = logging.getLogger(__name__)
+router = APIRouter(prefix="/v1/subject", tags=["subject"], dependencies=[Depends(require_token)])
+
+
+@asynccontextmanager
+async def open_wikidata(redis: Any) -> AsyncIterator[Wikidata]:
+    async with Wikidata(
+        limiter=SlidingWindowLimiter(redis, "wikidata", 30, 60.0) if redis is not None else None
+    ) as wd:
+        yield wd
+
+
+async def candidates(request: Request, q: str) -> list[dict[str, str]]:
+    """Typed candidates for some words: places, companies, charities and Wikidata items, each asked on its own so one failing loses only itself."""
+    from app.geo import search_places
+    from app.modules.enrich.enrich import open_clients
+
+    redis = request.app.state.redis
+
+    async def places() -> list[dict[str, str]]:
+        return R.from_places(await search_places(q, limit=4))
+
+    async def registers() -> list[dict[str, str]]:
+        out: list[dict[str, str]] = []
+        async with open_clients(redis) as c:
+            if c.ch:
+                out += R.from_companies((await c.ch.search(q, 4))[:4])
+            if c.cc:
+                out += R.from_charities((await c.cc.search(q))[:3])
+        return out
+
+    async def items() -> list[dict[str, str]]:
+        async with open_wikidata(redis) as wd:
+            return R.from_wikidata(await wd.search(q, 5))
+
+    got = await asyncio.gather(places(), registers(), items(), return_exceptions=True)
+    out: list[dict[str, str]] = []
+    for r in got:
+        if isinstance(r, BaseException):
+            log.info("subject: a candidate source failed: %s", r)
+        else:
+            out += r
+    return out
+
+
+@router.get("/resolve")
+async def get_resolve(
+    request: Request, q: str = Query(..., min_length=2, max_length=120)
+) -> dict[str, Any]:
+    c = await candidates(request, q.strip())
+    return {
+        "q": q,
+        "candidates": c,
+        "text": f"{len(c)} possible match(es) for {q!r}: choose the one you mean."
+        if c
+        else f"Nothing matched {q!r}.",
+    }
+
+
+@router.get("/graph")
+async def get_graph(
+    request: Request, id: str = Query(..., min_length=4, max_length=160)
+) -> dict[str, Any]:
+    from app.modules.enrich.enrich import open_clients
+
+    if R.parse(id) is None:
+        raise HTTPException(422, "Not a subject id: use one from /v1/subject/resolve.")
+    try:
+        async with (
+            open_clients(request.app.state.redis) as clients,
+            open_wikidata(request.app.state.redis) as wd,
+        ):
+            return await PL.build(request, id, clients=clients, wd=wd)
+    except WikidataError as exc:
+        raise HTTPException(502, str(exc)) from exc

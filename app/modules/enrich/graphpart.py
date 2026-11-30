@@ -18,9 +18,9 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from app.confidence import from_match
-from sqlalchemy.exc import DBAPIError
 
 ORG, CHANGE = "Organisation", "OrgChange"
 GRAPH_KINDS = ("control_began", "control_ceased", "ownership_signal", "status", "insolvency", "gazette", "officer_resigned", "officer_appointed")

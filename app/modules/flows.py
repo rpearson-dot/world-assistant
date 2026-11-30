@@ -265,6 +265,7 @@ FLOWS: dict[str, dict[str, Any]] = {
     "here": {"role": "output", "reads": ()},
     "buzz": {"role": "source", "reads": ("Bluesky (public post search)", "GDELT and the Guardian (news coverage counts)", "Here (transport, roads, flood and power)"),
              "gives": ("notifications: an area has read its history; an alert for areas and trips you switch on",)},
+    "subject": {"role": "output", "reads": ("Wikidata and Wikipedia (public figures, organisations, places)", "Who is behind a place", "Social chatter", "Here")},
     "enrich": {"role": "source", "reads": ("Companies House (API)", "Charity Commission (API)", "planning.data.gov.uk", "The Guardian Open Platform", "GDELT")},
     "crime": {"role": "source", "reads": ("data.police.uk", "Nomis (populations)")},
     "food": {

@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.85.0] - 2026-11-30
+
+### Added
+- **Social chatter, much better judged.** Buzz now reads back up to 28 days of history for an area and sends one ntfy message when it is ready; judges against the same hour of the week; counts unique accounts, not posts; detects repeated or near-copied wording and catchphrases and labels it by behaviour (repeated wording, coordinated posting, possible automation) the same way for every party or cause; checks news (GDELT, Guardian) and official signals; and gives every flag a low/medium/high confidence with reasons. Check a place before you go (`/v1/buzz/check`, assistant `area_chatter` with a place name), watch a place until you arrive (`watch_trip`), and switch alerts on per area (`chatter_alerts`; off by default, medium confidence or better, at most two a day, worded as unverified). Every flag is logged to `/v1/buzz/alerts` whether sent or not.
+- **Confidence on enrich findings**, shown as a chip on Here and Events, using the same shared scale (`app/confidence.py`).
+- New **Tell me about** module (`subject`) and a "Tell me about" row on the graph page: pick a place, company, charity or public figure and see what is known about it as a small graph, each finding with its confidence (dashed when below high). Public figures only from Wikipedia and Wikidata, no private individuals. Assistant tool `tell_me_about`. See docs/subject.md.
+- Notification kind `chatter`.
+
 ## [0.84.0] - 2026-11-30
 
 ### Added
