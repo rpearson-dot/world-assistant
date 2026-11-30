@@ -13,7 +13,7 @@ How to use it: [docs/naptan.md](../../../docs/naptan.md).
 | Endpoints | `/v1/stops` |
 | Scheduled jobs | `naptan_sync`, `railcodes_sync` |
 | Assistant tools | `stops_near` |
-| Plugs into | `assistant.tools`, `rail.stations`, `naptan.station_types` |
+| Plugs into | `assistant.tools`, `rail.stations`, `rail.stations_near`, `naptan.station_types` |
 
 ## Files
 

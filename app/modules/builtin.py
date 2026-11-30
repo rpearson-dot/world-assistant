@@ -174,7 +174,7 @@ BUILTIN: tuple[Module, ...] = (
         note="Works without a key at a low rate.",
         routers=("app.modules.tfl.tfl:router", "app.modules.tfl.tfl:page_router"),
         prefixes=("/v1/tfl", "/trains"),
-        tools=("trains", "train_stops"),
+        tools=("trains", "train_stops", "trains_home"),
         coverage=("london",),
         area=(51.28, -0.52, 51.70, 0.34),
         provides={
@@ -516,6 +516,7 @@ BUILTIN: tuple[Module, ...] = (
         provides={
             "assistant.tools": "app.modules.naptan.tools:TOOLS",
             "rail.stations": "app.modules.naptan.railcodes:find",
+            "rail.stations_near": "app.modules.naptan.railcodes:near",
             "naptan.station_types": "app.modules.naptan.sources.naptan.normalise:STATION_TYPES",
         },
     ),

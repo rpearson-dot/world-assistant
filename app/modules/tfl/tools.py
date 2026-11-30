@@ -4,6 +4,7 @@ Declared on the module (provides "assistant.tools"); app/assistant.py gathers th
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -18,7 +19,15 @@ from app.assistant_base import (
     _wrap,
 )
 from app.config import get_settings
-from app.modules.tfl.tfl import board_departures, resolve_board, vehicle_stops
+from app.modules.tfl.tfl import (
+    _adhoc_nr_board,
+    board_departures,
+    default_ref,
+    rail_stations_named,
+    rail_stations_near,
+    resolve_board,
+    vehicle_stops,
+)
 
 
 async def _ref(request: Request, args: dict[str, Any]) -> tuple[float, float] | None:
@@ -108,6 +117,71 @@ async def train_stops(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     return {"text": f"{label} calls at " + "; ".join(bits) + more + ".", "data": {"service": d, "stops": stops}}
 
 
+async def trains_home(request: Request, args: dict[str, Any]) -> dict[str, Any]:
+    """The next trains from the station nearest where you are, towards the station nearest home (or another station
+    named in `to`). The trains are those that call at the destination, so there is no changing and no guessing the
+    direction; the arrival time there comes with each."""
+    from app.assistant_base import ToolError, _locate
+
+    home = await default_ref(request)
+    to = str(args.get("to") or "").strip()
+    if to:
+        if re.fullmatch(r"[A-Za-z]{3}", to):
+            dest = {"crs": to.upper(), "name": to.upper()}
+        else:
+            found = await rail_stations_named(request, to, home)
+            if not found:
+                return {"text": f"I can't find a station called {to}.", "data": {"found": False}}
+            dest = found[0]
+    else:
+        if home is None:
+            return {"text": "No home is saved, so I don't know which station is home. Say the station, or save a place.",
+                    "data": {"needs": "home"}}  # fmt: skip
+        nearest = await rail_stations_near(request, home[0], home[1], 1)
+        if not nearest:
+            return {"text": "I can't find a station near home yet; the station list may still be loading.", "data": {}}
+        dest = nearest[0]
+    if not any(args.get(k) is not None and args.get(k) != "" for k in ("lat", "lon", "postcode", "place")):
+        return {"text": "I don't know where you are. Share your location, or give a postcode.",
+                "data": {"needs": "location", "to": dest["name"]}}  # fmt: skip
+    try:
+        _label, lat, lon = await _locate(request, args)
+    except (ToolError, HTTPException) as exc:
+        return {"text": str(getattr(exc, "detail", exc)), "data": {}}
+    starts = [s for s in await rail_stations_near(request, lat, lon, 5) if s["crs"] != dest["crs"]]
+    if not starts:
+        near = await rail_stations_near(request, lat, lon, 1)
+        if near and near[0]["crs"] == dest["crs"]:
+            return {"text": f"You're nearest {dest['name']} already.", "data": {"here": dest["name"]}}
+        return {"text": "I can't find a station near you.", "data": {}}
+    tz = ZoneInfo(get_settings().tfl_naive_tz)
+    tried = []
+    for s in starts[:3]:  # the nearest station that has a train to the destination
+        board = {**_adhoc_nr_board(s["crs"], s["name"]), "include": [dest["crs"]]}
+        r = await _wrap(board_departures(request, board))
+        deps = r["departures"][: int(args.get("count") or 3)]
+        tried.append(s["name"])
+        if deps:
+            break
+    else:
+        return {"text": f"No trains from {' or '.join(tried)} to {dest['name']} in the next couple of hours.",
+                "data": {"to": dest, "tried": tried}}  # fmt: skip
+    bits = []
+    for d in deps:
+        arrive = next((c for c in d.get("calling") or [] if (c.get("crs") or "").upper() == dest["crs"]), None)
+        mins = d.get("minutes")
+        when = "now" if mins is not None and mins <= 0 else f"in {mins} minutes" if mins is not None else ""
+        late = ", cancelled" if d.get("status") == "Cancelled" else (
+            f", {d['delay_minutes']} minutes late" if (d.get("delay_minutes") or 0) > 0 else "")  # fmt: skip
+        plat = f", platform {d['platform']}" if d.get("platform") else ""
+        end = f", arriving {_clock((arrive or {}).get('expected') or (arrive or {}).get('scheduled'), tz)}" if arrive else ""
+        bits.append(f"the {_clock(d.get('scheduled') or d.get('expected'), tz)} to {d.get('destination') or dest['name']}"
+                    f" {when}{plat}{late}{end}".replace("  ", " "))  # fmt: skip
+    away = f" ({s['km']:g} km away)" if s.get("km") is not None else ""
+    return {"text": f"From {s['name']}{away} towards {dest['name']}: " + "; ".join(bits) + ".",
+            "data": {"from": s, "to": dest, "departures": deps}}  # fmt: skip
+
+
 TOOLS: list[Tool] = [
     Tool(
         "trains",
@@ -158,6 +232,26 @@ TOOLS: list[Tool] = [
         title="Where a train calls",
         summary="The later stops of a train or London bus, with expected times.",
         phrases=("where does the next train from {board} stop", "what stops does the train from {board} make"),
+        kind="query",
+    ),
+    Tool(
+        "trains_home",
+        "The next trains from the station nearest where you are to the station nearest home (or another station), "
+        "only those that call there, with when they arrive. Needs your location (lat and lon, or a postcode).",
+        {
+            "type": "object",
+            "properties": _props(
+                to=("string", "the destination station, a name or code; default: the station nearest home"),
+                count=("integer", "how many trains, default 3"),
+                **LOCATE_PROPS,
+                place=("string", "id of a saved place to start from instead of a point"),
+            ),
+            "required": [],
+        },
+        trains_home,
+        title="Check trains home",
+        summary="The next trains from the station nearest you to the station nearest home.",
+        phrases=("check trains home", "next train home", "when is the next train home"),
         kind="query",
     ),
 ]
