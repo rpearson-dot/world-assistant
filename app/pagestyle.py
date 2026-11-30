@@ -52,8 +52,8 @@ BASE_CSS = (
   details.setup { margin: 22px 0 0; border-top: 1px solid var(--line); padding-top: 8px; }
   details.setup > summary { font-size: 13px; text-transform: var(--h2-case); letter-spacing: var(--h2-track); color: var(--dim); padding: 6px 0; }
   details.setup[open] > summary { margin-bottom: 10px; }
-  /* app shell: a top bar with every page on wide screens; a bottom tab bar and a More sheet on phones */
-  .appbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; margin: -16px -16px 12px;
+  /* app shell: a top bar with every page on wide screens; on phones a burger at the top left opens a menu of every page */
+  .appbar { position: sticky; top: 0; z-index: 2000; display: flex; align-items: center; gap: 12px; margin: -16px -16px 12px;
     padding: calc(8px + env(safe-area-inset-top)) 16px 8px; background: var(--bar); color: var(--bar-ink);
     backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
   .brand { display: flex; align-items: center; gap: 8px; color: var(--bar-ink); text-decoration: none; font-weight: 700; white-space: nowrap; }
@@ -68,25 +68,24 @@ BASE_CSS = (
   nav.subtabs a { padding: 6px 14px; border-radius: var(--pill); color: var(--dim); text-decoration: none; background: var(--card);
     border: 1px solid var(--chip); font-size: 14px; }
   nav.subtabs a.here { background: var(--chip); color: var(--ink); font-weight: 600; }
-  .sheet { position: fixed; inset: 0; z-index: 30; background: var(--overlay); display: flex; align-items: flex-end; }
-  .sheet-grid { width: 100%; background: var(--card); border-radius: var(--radius) var(--radius) 0 0; padding: 14px 12px calc(84px + env(safe-area-inset-bottom));
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .burger { display: none; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: var(--radius-sm);
+    background: none; color: var(--bar-ink); box-shadow: none; }
+  .burger svg { width: 26px; height: 26px; }
+  .burger:active, .burger[aria-expanded="true"] { background: var(--bar-here); }
+  /* the menu: a dropdown under the top bar, above any map, listing every page */
+  .sheet { position: fixed; inset: calc(56px + env(safe-area-inset-top)) 0 0 0; z-index: 2100; background: var(--overlay); }
+  .sheet-grid { position: absolute; left: 0; right: 0; top: 0; max-height: calc(100dvh - 68px - env(safe-area-inset-top)); overflow-y: auto;
+    background: var(--card); border-bottom: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); padding: 10px 10px 14px;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; box-shadow: var(--raise); }
   .sheet-grid a { display: grid; justify-items: center; gap: 4px; padding: 12px 4px; border-radius: var(--radius); color: var(--ink);
     text-decoration: none; font-size: 13px; font-weight: 600; text-align: center; }
   .sheet-grid a.here, .sheet-grid a:active { background: var(--chip); }
   @media (max-width: 760px) {
-    body.app main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
-    /* a backdrop filter would make the header the box the fixed tab bar is placed in: keep it plain here */
-    .appbar { justify-content: center; backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bar-solid); }
+    /* a backdrop filter would make the header the box a fixed child is placed in: keep it plain here */
+    .appbar { justify-content: center; position: sticky; z-index: 2000; backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bar-solid); }
+    .burger { display: flex; position: absolute; left: 8px; top: calc(50% + env(safe-area-inset-top) / 2); transform: translateY(-50%); }
     .brand span { font-size: 16px; }
-    nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; flex-wrap: nowrap; justify-content: space-around; gap: 0;
-      background: var(--card); border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
-    nav.tabs a, nav.tabs .more { flex: 1; flex-direction: column; gap: 2px; padding: 4px 2px; border-radius: 10px; font-size: 11px; min-width: 0; }
-    nav.tabs svg { width: 22px; height: 22px; }
-    nav.tabs a:not([data-main]) { display: none; }
-    nav.tabs .more { display: flex; align-items: center; }
-    nav.tabs a, nav.tabs .more { color: var(--dim); } nav.tabs a:hover { background: none; }
-    nav.tabs a.here { background: none; color: var(--accent); }
+    nav.tabs { display: none; }
     h1 { font-size: 20px; }
     .card { padding: 14px; }
     input, select, button, textarea { font-size: 16px; }  /* no zoom-on-focus on iPhone */
@@ -131,6 +130,7 @@ ICONS = {
     "bikes": '<circle cx="6" cy="16" r="4"/><circle cx="18" cy="16" r="4"/><path d="M6 16l4-8h5l3 8M10 8l2 8h-6M14 5h3"/>',
     "outdoors": '<path d="M3 20 12 4l9 16z"/><path d="M12 4v16M9 20l3-5 3 5"/>',
     "aircon": '<rect x="3" y="5" width="18" height="8" rx="2"/><path d="M6 10h12"/><path d="M8 16c0 1.5-1 2-1 3M12 16c0 1.5-1 2-1 3M16 16c0 1.5-1 2-1 3"/>',
+    "burger": '<path d="M4 6h16M4 12h16M4 18h16"/>',
     "more": '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
     "logs": '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
 }  # fmt: skip
@@ -250,18 +250,20 @@ def _link(page: tuple[str, str, str, str, bool]) -> str:
 
 
 NAV = (
-    '<header class="appbar"><a class="brand" href="/" aria-label="World Assistant">'
+    '<header class="appbar"><button type="button" class="burger" aria-label="Menu" aria-expanded="false" aria-controls="sheet">'
+    + _icon("burger")
+    + '</button><a class="brand" href="/" aria-label="World Assistant">'
     '<img src="/static/app/icon-192.png" alt="" width="28" height="28"><span>World Assistant</span></a>'
     '<nav class="tabs" aria-label="Pages">'
     + "".join(_link(p) for p in PAGES)
-    + f'<button type="button" class="more" aria-expanded="false" aria-controls="sheet">{_icon("more")}<span>More</span>'
-    "</button></nav></header>"
+    + "</nav></header>"
     '<div id="sheet" class="sheet" hidden><div class="sheet-grid">'
-    + "".join(_link(p) for p in PAGES if not p[4])
+    + "".join(_link(p) for p in PAGES)
     + "</div></div>"
-    "<script>(()=>{const b=document.querySelector('.tabs .more'),s=document.getElementById('sheet');"
+    "<script>(()=>{const b=document.querySelector('.burger'),s=document.getElementById('sheet');"
+    "const c=()=>{s.hidden=true;b.setAttribute('aria-expanded','false')};"
     "b.onclick=()=>{const o=s.hidden;s.hidden=!o;b.setAttribute('aria-expanded',o)};"
-    "s.onclick=e=>{if(e.target===s){s.hidden=true;b.setAttribute('aria-expanded','false')}};"
+    "s.onclick=e=>{if(e.target===s)c()};document.addEventListener('keydown',e=>{if(e.key==='Escape')c()});"
     "if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('/sw.js').catch(()=>{});})()</script>"
 )
 

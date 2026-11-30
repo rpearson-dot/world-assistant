@@ -128,17 +128,6 @@ PAGE = """<!doctype html>
 </section>
 
 <section data-pane="backup" hidden>
-  <div class="card" id="upcard" hidden><h2 id="uptitle"></h2>
-    <ol id="upsteps" class="steps"></ol></div>
-  <div class="card"><h2>Backups</h2>
-    <p class="dim">Your places, trips, vehicles, boards and bus history. Fuel prices and road events refill by themselves
-    and are not included. Download a copy and keep it somewhere other than this server.</p>
-    <div class="row"><button id="bk" class="primary" type="button">Back up now</button>
-    <span id="bkmsg" class="dim"></span></div>
-    <p class="dim">Restore puts a backup's data back: it first saves a copy of the data as it is now, stops the worker,
-    replaces the backed-up tables, and starts everything again. Only backups made by this version's database layout can be
-    restored here. Delete removes a backup from the server for good.</p>
-    <div class="scroll"><table id="bklist"></table></div></div>
   <div class="card"><h2>Update now</h2>
     <p class="dim">Installs the newest signed release straight away, the same way as the nightly update: a backup first,
     then the new version starts beside the running one, is checked, tried on a share of requests, and takes over,
@@ -161,6 +150,17 @@ PAGE = """<!doctype html>
     the nightly update waits while the charger says it is charging, trying again every 10 minutes for three hours.
     Pick a time outside your cheap charging hours if you can.</p>
     <p id="aumsg" class="dim"></p></div>
+  <div class="card" id="upcard"><h2 id="uptitle"></h2>
+    <ol id="upsteps" class="steps"></ol></div>
+  <div class="card"><h2>Backups</h2>
+    <p class="dim">Your places, trips, vehicles, boards and bus history. Fuel prices and road events refill by themselves
+    and are not included. Download a copy and keep it somewhere other than this server.</p>
+    <div class="row"><button id="bk" class="primary" type="button">Back up now</button>
+    <span id="bkmsg" class="dim"></span></div>
+    <p class="dim">Restore puts a backup's data back: it first saves a copy of the data as it is now, stops the worker,
+    replaces the backed-up tables, and starts everything again. Only backups made by this version's database layout can be
+    restored here. Delete removes a backup from the server for good.</p>
+    <div class="scroll"><table id="bklist"></table></div></div>
 </section>
 
 <section data-pane="look" hidden>
@@ -472,8 +472,9 @@ const STEP_MARK = { pending: '\u25CB', running: '\u25B6', done: '\u2713', failed
 function stepsShow(d) {
   const p = d.progress, card = $('upcard');
   const recent = p && (!p.finished || Date.now() - new Date(p.finished) < 3600e3);
-  card.hidden = !recent;
-  if (!recent) return;
+  // an hour after a job finished, the card shows the version now running instead of the job's steps
+  $('upsteps').hidden = !recent;
+  if (!recent) { $('uptitle').textContent = 'Running version ' + (d.running && d.running.version || 'unknown'); return; }
   $('uptitle').textContent = (KIND_TITLE[p.kind] || 'Working') + (p.finished ? ': ' + (AU_WORDS[p.result] || p.result || 'finished') : '...');
   $('upsteps').replaceChildren(...p.steps.map(x => {
     const li = el('li', 'step ' + x.state); li.append(el('span', 'mark', STEP_MARK[x.state] || ''), document.createTextNode(' ' + x.label));

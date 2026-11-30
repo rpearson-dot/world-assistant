@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.85.1] - 2026-11-30
+
+### Changed
+- Phone navigation: the bottom tab bar is gone. A burger button at the top left opens a dropdown of every page (Buses, Trains and the rest, none hidden), which stays above the map and closes on a tap outside or Escape. Wide screens keep the top bar.
+- Settings, Backups and updates: Backups now sit at the bottom of the page, with the update progress card just above them. An hour after an update finishes, that card stops showing the steps and shows the version now running.
+
 ## [0.85.0] - 2026-11-30
 
 ### Added

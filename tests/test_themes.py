@@ -189,3 +189,12 @@ def test_the_servers_default_goes_into_every_page_until_a_device_chooses(
     )
     assert c.get("/v1/settings/look", headers=h).json()["theme"] == "win95"
     assert look.KEY == saved["k"]
+
+
+def test_the_phone_menu_is_a_burger_at_the_top_listing_every_page_and_no_bottom_bar() -> None:
+    from app import pagestyle as PS
+
+    assert 'class="burger"' in PS.NAV and PS.NAV.index('class="burger"') < PS.NAV.index('class="brand"')
+    sheet = PS.NAV.split('id="sheet"', 1)[1]
+    assert all(f'href="{p[1]}"' in sheet for p in PS.PAGES)  # every page, not only the ones that were behind More
+    assert "bottom: 0; z-index: 40" not in PS.BASE_CSS and "calc(84px" not in PS.BASE_CSS
