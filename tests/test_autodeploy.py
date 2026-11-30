@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
@@ -125,6 +126,8 @@ def test_update_now_is_asked_claimed_and_cleared_by_the_report(
     assert AD._ask_view({"asked": old, "claimed": None}, datetime.now(UTC)) == {
         "asked": old,
         "claimed": None,
+        "kind": "update",  # a request made before there were kinds is an update
+        "backup": None,
     }
 
 
@@ -136,3 +139,114 @@ def test_status_page_has_the_switch() -> None:
         and 'id="up"' in html
         and "/v1/auto-deploy/request" in html
     )
+
+
+def _client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    monkeypatch.setenv("API_TOKEN", "s3cret")
+    return TestClient(app)
+
+
+@pytest.mark.skipif(not URL, reason="needs WA_TEST_DATABASE_URL")
+def test_a_check_is_asked_run_and_its_findings_kept(table: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    async def go() -> None:
+        engine = create_async_engine(URL, poolclass=NullPool)  # type: ignore[arg-type]
+        app.state.engine = engine
+        try:
+            c = _client(monkeypatch)
+            r = c.post("/v1/auto-deploy/request", json={"kind": "check"}, headers=H).json()
+            assert r["request"]["kind"] == "check" and r["pending"] is True
+            assert c.post("/v1/auto-deploy/request", json={"kind": "update"}, headers=H).status_code == 409
+            assert c.post("/v1/auto-deploy/request/claim", headers=H).status_code == 200
+            c.post("/v1/auto-deploy/progress", json={"kind": "check", "state": "start"}, headers=H)
+            c.post("/v1/auto-deploy/progress", json={"step": "pull", "state": "done", "note": "0.9.0"}, headers=H)
+            assert c.post("/v1/auto-deploy/progress", json={"step": "nope", "state": "done"}, headers=H).status_code == 422
+            c.post("/v1/auto-deploy/available", headers=H, json={
+                "version": "0.9.0", "newer": True, "notes": [{"version": "0.9.0", "text": "- nine"}]})
+            d = c.post("/v1/auto-deploy/progress", json={"state": "finish", "note": "newest is 0.9.0"}, headers=H).json()
+            assert d["request"] is None  # the check ends the ask
+            assert d["available"]["notes"][0]["text"] == "- nine"
+            assert [s["state"] for s in d["progress"]["steps"]] == ["done", "pending"]
+            assert d["progress"]["finished"] and d["last_run"] is None  # a check is not an update
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
+
+
+@pytest.mark.skipif(not URL, reason="needs WA_TEST_DATABASE_URL")
+def test_a_failed_update_marks_the_running_step_failed(table: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    async def go() -> None:
+        engine = create_async_engine(URL, poolclass=NullPool)  # type: ignore[arg-type]
+        app.state.engine = engine
+        try:
+            c = _client(monkeypatch)
+            c.post("/v1/auto-deploy/progress", json={"kind": "update", "state": "start"}, headers=H)
+            c.post("/v1/auto-deploy/progress", json={"step": "pull", "state": "done"}, headers=H)
+            c.post("/v1/auto-deploy/progress", json={"step": "verify", "state": "running"}, headers=H)
+            d = c.post("/v1/auto-deploy/report", json={"result": "refused", "message": "bad signature"}, headers=H).json()
+            states = {s["id"]: s["state"] for s in d["progress"]["steps"]}
+            assert states["pull"] == "done" and states["verify"] == "failed" and states["backup"] == "pending"
+            assert d["progress"]["result"] == "refused"
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
+
+
+def test_a_restore_needs_a_real_readable_backup_of_this_layout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+    import io
+    import json as _json
+    import tarfile
+
+    from app import backup
+
+    monkeypatch.setenv("WA_BACKUP_DIR", str(tmp_path))
+
+    def make(name: str, head: str) -> None:
+        with tarfile.open(tmp_path / name, "w:gz") as tar:
+            data = _json.dumps({"format": 1, "app_version": "0.5.0", "alembic_head": head, "tables": {}}).encode()
+            info = tarfile.TarInfo("manifest.json")
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+
+    make("wa-20261020-040000-v0.5.0.tar.gz", "0012")
+    make("wa-20261021-040000-v0.6.0.tar.gz", "0013")
+    (tmp_path / "wa-20261022-040000.tar.gz").write_bytes(b"not a tar")
+    monkeypatch.setattr(backup, "current_head", lambda *a, **k: "0013")
+    from fastapi import HTTPException
+
+    from app.autodeploy import _check_restorable
+
+    assert asyncio.run(_check_restorable("wa-20261021-040000-v0.6.0.tar.gz")) == "wa-20261021-040000-v0.6.0.tar.gz"
+    for name, code in [
+        ("wa-20261020-040000-v0.5.0.tar.gz", 409),  # another schema version
+        ("wa-20261022-040000.tar.gz", 409),  # not a backup
+        ("wa-20991231-000000.tar.gz", 404),  # not there
+        ("../etc/passwd", 404),  # not a backup name at all
+        (None, 422),
+    ]:
+        with pytest.raises(HTTPException) as e:
+            asyncio.run(_check_restorable(name))
+        assert e.value.status_code == code, name
+    listed = backup.annotate(backup.list_backups(tmp_path), "0013", tmp_path)
+    assert {b["name"]: b["compatible"] for b in listed} == {
+        "wa-20261022-040000.tar.gz": False,
+        "wa-20261021-040000-v0.6.0.tar.gz": True,
+        "wa-20261020-040000-v0.5.0.tar.gz": False,
+    }
+    assert next(b for b in listed if b["name"].endswith("v0.6.0.tar.gz"))["app_version"] == "0.5.0"
+    backup.delete("wa-20261022-040000.tar.gz", tmp_path)
+    assert not (tmp_path / "wa-20261022-040000.tar.gz").exists()
+    with pytest.raises(FileNotFoundError):
+        backup.delete("../x", tmp_path)

@@ -217,6 +217,12 @@ cannot restart containers, so both are only stored requests. The **updater** con
 them: every night at 04:00 when the switch is on, and within a minute of Update now (whether the switch is on or
 off). Both run `scripts/auto-deploy.sh`.
 
+The same page has **Check for updates** (the updater pulls the newest release without installing it and shows what
+changed since the one running, from the release's change log: read from the release tag when this folder is a git
+checkout, else from the image, which carries `CHANGELOG.md` from 0.82 on) and a checklist that ticks off each step of
+an update, a check or a restore as the updater does it. Each is a stored request the updater picks up within a minute,
+like Update now; `bash scripts/auto-deploy.sh --check` and `--restore <backup>` do the same by hand.
+
 The update:
 
 1. pulls the newest release image and stops if it is not newer than what runs now (it never goes back);

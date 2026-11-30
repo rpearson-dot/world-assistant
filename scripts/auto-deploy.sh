@@ -4,7 +4,10 @@
 #   bash scripts/auto-deploy.sh             # what the nightly schedule runs
 #   bash scripts/auto-deploy.sh --dry-run   # say what it would do; change nothing
 #   bash scripts/auto-deploy.sh --now       # update now, even with the switch off (the same checks and rollback)
-#   bash scripts/auto-deploy.sh --if-requested   # every minute: the --now update, only when "Update now" was pressed
+#   bash scripts/auto-deploy.sh --if-requested   # every minute: what was asked on the Settings page, if anything:
+#                                                #   Update now, Check for updates, or Restore a backup
+#   bash scripts/auto-deploy.sh --check     # look for the newest release and read what changed; install nothing
+#   bash scripts/auto-deploy.sh --restore wa-20261021-040000-v0.81.3.tar.gz   # put a backup's data back
 #
 # When the switch is on it: finds the newest release image, verifies its signature, refuses if the
 # release needs newer compose files than this folder has (unless the folder is a git checkout, in which
@@ -17,10 +20,12 @@ cd "$(dirname "$0")/.."
 # The whole script is one function, read in full before anything runs: this job replaces files in the
 # project folder (including this one) part-way through, and bash must not be reading the old file then.
 auto_deploy_main() {
-  DRY_RUN=0 NOW=0 ASKED=0
+  DRY_RUN=0 NOW=0 ASKED=0 CHECK=0 RESTORE=""
   [ "${1:-}" = "--dry-run" ] && DRY_RUN=1
   [ "${1:-}" = "--now" ] && NOW=1
   [ "${1:-}" = "--if-requested" ] && ASKED=1
+  [ "${1:-}" = "--check" ] && CHECK=1
+  [ "${1:-}" = "--restore" ] && RESTORE="${2:-}"
 
   if [ -f .env ]; then
     set -a
@@ -56,6 +61,15 @@ auto_deploy_main() {
     call -X POST "$API/v1/auto-deploy/report" \
       -d "{\"result\":\"$1\",\"message\":\"$msg\",\"from_version\":\"${3:-}\",\"to_version\":\"${4:-}\"}" >/dev/null 2>&1 || true
   }
+  # The checklist on the Settings page: begin KIND, then step ID running|done|failed|skipped [note]. Best effort: a
+  # missed tick must never stop an update.
+  clean() { printf '%s' "$1" | tr -d '"\\' | tr '\n\r' '  ' | cut -c1-250; }
+  begin() { [ "$DRY_RUN" = 1 ] && return 0; call -X POST "$API/v1/auto-deploy/progress" -d "{\"kind\":\"$1\",\"state\":\"start\"}" >/dev/null 2>&1 || true; }
+  step() {
+    [ "$DRY_RUN" = 1 ] && return 0
+    call -X POST "$API/v1/auto-deploy/progress" -d "{\"step\":\"$1\",\"state\":\"$2\",\"note\":\"$(clean "${3:-}")\"}" >/dev/null 2>&1 || true
+  }
+  finish() { [ "$DRY_RUN" = 1 ] && return 0; call -X POST "$API/v1/auto-deploy/progress" -d "{\"state\":\"finish\",\"note\":\"$(clean "${1:-done}")\"}" >/dev/null 2>&1 || true; }
   set_image() { # ref, or empty to go back to building from this folder
     touch .env
     sed -i '/^WA_IMAGE=/d' .env
@@ -92,51 +106,139 @@ auto_deploy_main() {
     return 0
   }
 
+  # Check for updates: say what the newest release is and what changed since this one. Installs nothing. The change
+  # log comes from the release's tag when this folder is a git checkout, else from the image itself (releases from
+  # 0.82 carry it); where neither has it the page says so.
+  check_main() {
+    step notes running
+    local tmp body="" newer=false
+    tmp="$(mktemp)"
+    if [ -d .git ] && command -v wa_git >/dev/null 2>&1; then
+      wa_git fetch -q --tags origin >/dev/null 2>&1 || true
+      wa_git show "v$new_ver:CHANGELOG.md" > "$tmp" 2>/dev/null || : > "$tmp"
+    fi
+    [ -s "$tmp" ] || docker run --rm --entrypoint cat "$new_ref" /srv/CHANGELOG.md > "$tmp" 2>/dev/null || : > "$tmp"
+    command -v python3 >/dev/null 2>&1 && body="$(python3 scripts/update-notes.py "$tmp" "${running:-0.0.0}" "$new_ver" 2>/dev/null)"
+    rm -f "$tmp"
+    if [ -z "$body" ]; then
+      [ "$new_ver" != "$running" ] && [ "$(printf '%s\n%s\n' "$running" "$new_ver" | sort -V | tail -1)" = "$new_ver" ] && newer=true
+      body="{\"version\":\"$new_ver\",\"newer\":$newer,\"notes\":[],\"notes_missing\":\"could not work out what changed\"}"
+    fi
+    call -X POST "$API/v1/auto-deploy/available" -d "$body" >/dev/null 2>&1 || log "Could not post the result to the api."
+    step notes done
+    finish "newest is $new_ver"
+    log "Check: running ${running:-unknown}, newest $new_ver."
+    return 0
+  }
+
+  # Restore a backup: take a safety copy of the data as it is, stop the worker, put the backup back (one transaction:
+  # all or nothing), start the api and worker again and check they answer. The restore replaces the settings table the
+  # checklist lives in, so the checklist is written again once the api is back.
+  restore_main() {
+    local name="$1" safety="" out i ok=0
+    begin restore
+    if [ -z "$name" ]; then
+      report failed "restore was asked for without a backup name" "$running"; return 1
+    fi
+    step safety running
+    out="$(docker compose exec -T api python -m app.backup create 2>&1)" || {
+      step safety failed "the backup failed"
+      report failed "nothing was changed: the safety backup of the current data failed: $(printf '%s' "$out" | tail -1)" "$running"
+      log "Safety backup failed; nothing changed."; return 1; }
+    safety="$(printf '%s\n' "$out" | sed -n 's/^wrote \([^ ]*\) .*/\1/p')"
+    step safety done "$safety"
+    step stop running
+    if ! docker compose stop worker >/dev/null 2>&1; then
+      step stop failed "could not stop the worker"
+      report failed "nothing was changed: the worker could not be stopped" "$running"; return 1
+    fi
+    step stop done
+    step restore running "$name"
+    if ! out="$(docker compose exec -T api python -m app.backup restore "$name" 2>&1)"; then
+      docker compose start worker >/dev/null 2>&1 || true
+      step restore failed "nothing was changed"
+      report failed "nothing was changed: $(printf '%s' "$out" | grep -v '^ ' | tail -1). The worker is running again. The safety copy is ${safety:-in the backups folder}." "$running"
+      log "Restore of $name failed: $out"; return 1
+    fi
+    log "Restored $name; restarting the api and worker."
+    docker compose restart api worker >/dev/null 2>&1 || docker compose up -d api worker >/dev/null 2>&1 || true
+    for i in $(seq 1 60); do call "$API/v1/auto-deploy" >/dev/null 2>&1 && { ok=1; break; }; sleep 3; done
+    # the data now in the database is the backup's, checklist included: write it again
+    begin restore
+    step safety done "$safety"; step stop done; step restore done "$name"; step start done
+    if [ "$ok" = 1 ]; then
+      step check done "the api answers"
+      report restored "put back $name (a copy of the data as it was is $safety)" "$running" "$running"
+      log "Restore finished."; return 0
+    fi
+    step check failed "the api did not answer within three minutes"
+    report failed "the data was restored from $name, but the api did not answer afterwards. Look at the containers (docs/runbook.md). The previous data is in $safety." "$running" "$running"
+    log "Restored, but the api did not come back."; return 1
+  }
+
   state="$(call "$API/v1/auto-deploy")" || { [ "$ASKED" = 1 ] && exit 0; log "The api did not answer at $API."; exit 1; }
   if [ "$ASKED" = 1 ]; then  # every minute: quiet unless "Update now" was pressed
     printf '%s' "$state" | grep -q '"pending":true' || exit 0
     call -X POST "$API/v1/auto-deploy/request/claim" >/dev/null || exit 0
-    log "Update now was pressed on the Settings page."
-    NOW=1
+    kind="$(printf '%s' "$state" | sed -n 's/.*"request":{[^}]*"kind":"\([a-z]*\)".*/\1/p')"
+    case "$kind" in
+      check) log "Check for updates was pressed on the Settings page."; CHECK=1 ;;
+      restore)
+        RESTORE="$(printf '%s' "$state" | sed -n 's/.*"request":{[^}]*"backup":"\([^"]*\)".*/\1/p')"
+        log "Restore was pressed on the Settings page: ${RESTORE:-no backup named}." ;;
+      *) log "Update now was pressed on the Settings page."; NOW=1 ;;
+    esac
   fi
-  if [ "$NOW" = 0 ] && ! printf '%s' "$state" | grep -q '"enabled":true'; then
+  if [ "$NOW" = 0 ] && [ "$CHECK" = 0 ] && [ -z "$RESTORE" ] && ! printf '%s' "$state" | grep -q '"enabled":true'; then
     log "Automatic updates are switched off (status page); nothing to do."
     exit 0
   fi
   running="$(printf '%s' "$state" | sed -n 's/.*"running":{"version":"\([^"]*\)".*/\1/p')"
   # The nightly run waits while the car is charging (a restart can make Home Assistant's charging plan stop and
   # restart the charge): exit 75 and the updater tries again in 10 minutes, for up to three hours.
-  if [ "$NOW" = 0 ] && [ "$DRY_RUN" = 0 ] && printf '%s' "$state" | grep -q '"held":true'; then
+  if [ "$NOW" = 0 ] && [ "$CHECK" = 0 ] && [ -z "$RESTORE" ] && [ "$DRY_RUN" = 0 ] && printf '%s' "$state" | grep -q '"held":true'; then
     why="$(printf '%s' "$state" | sed -n 's/.*"hold":{"held":true,"why":"\([^"]*\)".*/\1/p')"
     log "Holding the nightly update: ${why:-asked to wait}. Trying again in 10 minutes."
     report held "waiting: ${why:-asked to wait}" "$running"
     exit 75
   fi
   prev_ref="${WA_IMAGE:-}"
+  if [ -n "$RESTORE" ]; then restore_main "$RESTORE"; exit $?; fi
   log "Running version: ${running:-unknown}. Looking for a newer release..."
+  if [ "$CHECK" = 1 ]; then begin check; elif [ "$NOW" = 1 ]; then begin update; fi
+  step pull running
 
   if ! docker pull "$REPO_IMAGE:latest" >/dev/null 2>&1; then
-    report failed "could not pull the newest release; is the server logged in to ghcr.io? (see the runbook)" "$running"
+    step pull failed "could not pull the newest release"
+    if [ "$CHECK" = 1 ]; then finish "could not pull"; else
+      report failed "could not pull the newest release; is the server logged in to ghcr.io? (see the runbook)" "$running"; fi
     log "Could not pull $REPO_IMAGE:latest."; exit 1
   fi
   new_ref="$(docker image inspect "$REPO_IMAGE:latest" --format '{{index .RepoDigests 0}}' 2>/dev/null || true)"
   new_ver="$(docker image inspect "$REPO_IMAGE:latest" --format '{{index .Config.Labels "org.opencontainers.image.version"}}' 2>/dev/null || true)"
   if [ -z "$new_ref" ] || [ -z "$new_ver" ]; then
-    report failed "could not read the digest or version of the newest release" "$running"
+    step pull failed "could not read the digest or version"
+    if [ "$CHECK" = 1 ]; then finish "could not read the release"; else
+      report failed "could not read the digest or version of the newest release" "$running"; fi
     log "Could not read the pulled image."; exit 1
   fi
+  step pull done "newest is $new_ver"
+  if [ "$CHECK" = 1 ]; then check_main; exit $?; fi
 
   semver='^[0-9]+\.[0-9]+\.[0-9]+$'
   newest_of() { printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1; }
   if [ "$new_ref" = "$prev_ref" ] || {
     [[ "$running" =~ $semver ]] && [[ "$new_ver" =~ $semver ]] && [ "$(newest_of "$running" "$new_ver")" = "$running" ]; }; then
+    [ "$NOW" = 1 ] || { begin update; step pull done "already on ${running}"; }
     report unchanged "already on the newest release (${running})" "$running" "$running"
     log "Already up to date ($running)."
     nightly_infra; exit 0
   fi
   log "Newer release found: $new_ver ($new_ref)"
+  [ "$NOW" = 1 ] || { begin update; step pull done "newest is $new_ver"; }  # the nightly run starts its checklist here
 
   if [ "$VERIFY" = "true" ]; then
+    step verify running
     log "Verifying the signature..."
     identity="(?i)https://github.com/${REPO_SLUG}/.github/workflows/release.yml@.*"
     issuer="https://token.actions.githubusercontent.com"
@@ -147,9 +249,13 @@ auto_deploy_main() {
         --certificate-identity-regexp "$identity" --certificate-oidc-issuer "$issuer" >/dev/null 2>&1
     fi
     if [ $? -ne 0 ]; then
+      step verify failed "the signature could not be verified"
       report refused "the signature of $new_ver could not be verified, so it was not installed" "$running" "$new_ver"
       log "Signature check failed; not installing."; exit 0
     fi
+    step verify done
+  else
+    step verify skipped "switched off on this server"
   fi
 
   checkout=0
@@ -170,24 +276,32 @@ auto_deploy_main() {
 
   prev_schema="$(docker compose exec -T wa-db psql -U worldassistant -d worldassistant -tAc 'select version_num from alembic_version' 2>/dev/null | tr -d '[:space:]')"
   log "Taking a backup first..."
+  step backup running
   backup_out="$(docker compose exec -T api python -m app.backup create 2>&1)" || {
     report failed "the backup failed, so nothing was changed: $(printf '%s' "$backup_out" | tail -1)" "$running" "$new_ver"
     log "Backup failed; nothing changed."; exit 1; }
   backup_name="$(printf '%s\n' "$backup_out" | sed -n 's/^wrote \([^ ]*\) .*/\1/p')"
+  step backup done "$backup_name"
 
   prev_head=""
   if [ "$checkout" = 1 ]; then
     prev_head="$(wa_git rev-parse HEAD 2>/dev/null || true)"
     log "Moving the project files to v$new_ver..."
+    step files running
     if ! sync_out="$(bash scripts/sync.sh "v$new_ver" 2>&1)"; then
       report failed "could not move the project files to v$new_ver, so nothing was updated: $(printf '%s' "$sync_out" | tail -1)" "$running" "$new_ver"
       log "Could not sync the project files: $sync_out"; exit 1
     fi
+    step files done
+  else
+    step files skipped "this folder is not a git checkout"
   fi
   log "Updating to $new_ver..."
+  step deploy running
   set_image "$new_ref"
   rc=0; bash scripts/deploy.sh --skip-backup || rc=$?
   if [ "$rc" = 0 ]; then
+    step deploy done "now running $new_ver"
     report updated "now running $new_ver" "$running" "$new_ver"
     log "Updated to $new_ver."
     prune_old; nightly_infra; refresh_updater; exit 0

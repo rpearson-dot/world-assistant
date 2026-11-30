@@ -1,4 +1,5 @@
-"""Backup API: make a backup, list them, download one. Restoring is deliberately command-line only."""
+"""Backup API: make a backup, list them, download one, delete one. Restoring is asked for through /v1/auto-deploy
+(the updater container stops the worker and puts the data back); it cannot be done from here."""
 
 from __future__ import annotations
 
@@ -17,7 +18,14 @@ router = APIRouter(prefix="/v1/backups", tags=["backups"], dependencies=[Depends
 @router.get("")
 async def list_all() -> dict[str, Any]:
     items = await asyncio.to_thread(backup.list_backups)
-    return {"folder": str(backup.backup_dir()), "keep": backup.keep_count(), "backups": items}
+    head = await asyncio.to_thread(backup.current_head)
+    items = await asyncio.to_thread(backup.annotate, items, head)
+    return {
+        "folder": str(backup.backup_dir()),
+        "keep": backup.keep_count(),
+        "head": head,
+        "backups": items,
+    }
 
 
 @router.post("", status_code=201)
@@ -35,3 +43,14 @@ async def download(name: str) -> FileResponse:
     except FileNotFoundError:
         raise HTTPException(404, "no such backup") from None
     return FileResponse(path, media_type="application/gzip", filename=path.name)
+
+
+@router.delete("/{name}")
+async def delete_one(name: str) -> dict[str, Any]:
+    try:
+        await asyncio.to_thread(backup.delete, name)
+    except FileNotFoundError:
+        raise HTTPException(404, "no such backup") from None
+    except OSError as exc:
+        raise HTTPException(503, f"could not delete it ({exc.strerror})") from exc
+    return {"deleted": name}

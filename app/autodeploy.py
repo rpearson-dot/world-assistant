@@ -1,4 +1,5 @@
-"""The automatic-update switch (on the status page), the "Update now" button, and the record of the last update attempt.
+"""The automatic-update switch (on the status page), the "Update now", "Check for updates" and "Restore" buttons, and
+the record of the last attempt, the newest release found and the steps of the job in progress.
 
 The api cannot restart containers, and should not be able to. The switch is only a stored flag.
 The updater container (scripts/updater.sh runs scripts/auto-deploy.sh nightly) reads it, does the update, and posts the
@@ -12,14 +13,16 @@ a job that died part-way does not leave the button stuck.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from app import backup
 from app.auth import require_token
 from app.version import COMMIT, VERSION
 
@@ -30,7 +33,29 @@ router = APIRouter(
 SWITCH = "auto_deploy"
 LAST = "auto_deploy_last"
 ASK = "auto_deploy_request"
+AVAILABLE = "auto_deploy_available"
+PROGRESS = "auto_deploy_progress"
 STALE_S = 45 * 60  # an update that has not reported in this long has died
+Kind = Literal["update", "check", "restore"]
+
+# The steps the page shows as a checklist, in order. The updater posts each as it starts and finishes it, by id.
+STEPS: dict[str, list[tuple[str, str]]] = {
+    "update": [
+        ("pull", "Look for the newest release"),
+        ("verify", "Check its signature"),
+        ("backup", "Take a backup"),
+        ("files", "Move the project files to the new release"),
+        ("deploy", "Start the new version beside the old, check it and take over"),
+    ],
+    "check": [("pull", "Look for the newest release"), ("notes", "Read what changed")],
+    "restore": [
+        ("safety", "Take a backup of the data as it is now"),
+        ("stop", "Stop the worker"),
+        ("restore", "Put the backup's data back"),
+        ("start", "Start everything again"),
+        ("check", "Check the pages answer"),
+    ],
+}
 
 
 class SwitchIn(BaseModel):
@@ -69,11 +94,37 @@ async def hold(request: Request, wait: bool) -> dict[str, Any]:
     return {"held": False, "why": None, "charger": status}
 
 
+class RequestIn(BaseModel):
+    kind: Kind = "update"
+    backup: str | None = Field(default=None, max_length=120)  # restore: which one
+
+
+class StepIn(BaseModel):
+    kind: Kind | None = None  # with state "start": begin a new checklist of this kind
+    step: str | None = Field(default=None, max_length=40)
+    state: Literal["start", "finish", "running", "done", "failed", "skipped"]
+    note: str = Field(default="", max_length=300)
+
+
+class Note(BaseModel):
+    version: str = Field(max_length=40)
+    text: str = Field(max_length=20000)
+
+
+class AvailableIn(BaseModel):
+    version: str = Field(max_length=80)  # the newest release found
+    newer: bool  # newer than the one running
+    notes: list[Note] = Field(default_factory=list, max_length=40)  # what changed, newest first
+    notes_missing: str = Field(
+        default="", max_length=300
+    )  # why there are none, when there are none
+
+
 class ReportIn(BaseModel):
     # updated: now running the new version. unchanged: nothing newer. refused: not applied, and why.
     # rolled_back: the update failed its checks and the previous version is running again.
     # failed: could not update and could not confirm the old version either: needs a look.
-    result: Literal["updated", "unchanged", "refused", "rolled_back", "failed", "held"]
+    result: Literal["updated", "unchanged", "refused", "rolled_back", "failed", "held", "restored"]
     message: str = Field(default="", max_length=1000)
     from_version: str | None = Field(default=None, max_length=80)
     to_version: str | None = Field(default=None, max_length=80)
@@ -112,7 +163,12 @@ def _ask_view(ask: dict[str, Any] | None, now: datetime) -> dict[str, Any] | Non
     claimed = ask.get("claimed")
     if claimed and now - datetime.fromisoformat(claimed) > timedelta(seconds=STALE_S):
         return None
-    return {"asked": ask["asked"], "claimed": claimed}
+    return {
+        "asked": ask["asked"],
+        "claimed": claimed,
+        "kind": ask.get("kind", "update"),
+        "backup": ask.get("backup"),
+    }
 
 
 async def state(request: Request) -> dict[str, Any]:
@@ -128,6 +184,8 @@ async def state(request: Request) -> dict[str, Any]:
         "changed_at": switch["at"] if switch else None,
         "running": {"version": VERSION, "commit": COMMIT},
         "last_run": last,
+        "available": await _get(request, AVAILABLE),
+        "progress": await _get(request, PROGRESS),
         "request": ask,
         "pending": bool(
             ask and not ask["claimed"]
@@ -155,11 +213,46 @@ async def set_switch(body: SwitchIn, request: Request) -> dict[str, Any]:
 
 
 @router.post("/request", status_code=202)
-async def ask_now(request: Request) -> dict[str, Any]:
-    """Update now: the server's every-minute job picks it up. Asking again while one is open changes nothing."""
-    if not (await state(request))["request"]:
-        await _put(request, ASK, {"asked": datetime.now(UTC).isoformat(), "claimed": None})
+async def ask_now(
+    request: Request, body: Annotated[RequestIn | None, Body()] = None
+) -> dict[str, Any]:
+    """Update now, Check for updates or Restore: the server's every-minute job picks it up. Asking again for the
+    same thing while one is open changes nothing; asking for something else while one is open is refused."""
+    body = body or RequestIn()
+    open_ask = (await state(request))["request"]
+    if open_ask:
+        if open_ask["kind"] != body.kind:
+            raise HTTPException(409, f"a {open_ask['kind']} is already waiting or running")
+        return await state(request)
+    chosen: str | None = None
+    if body.kind == "restore":
+        chosen = await _check_restorable(body.backup)
+    await _put(
+        request, ASK,
+        {"asked": datetime.now(UTC).isoformat(), "claimed": None, "kind": body.kind, "backup": chosen},
+    )  # fmt: skip
     return await state(request)
+
+
+async def _check_restorable(name: str | None) -> str:
+    """A backup that exists, reads, and has this database's schema version (the data and the code must agree)."""
+    if not name:
+        raise HTTPException(422, "say which backup to restore")
+    try:
+        path = backup.path_for(name)
+    except FileNotFoundError:
+        raise HTTPException(404, "no such backup") from None
+    manifest = await asyncio.to_thread(backup.read_manifest, path)
+    if manifest is None:
+        raise HTTPException(409, "that file is not a readable backup")
+    head = await asyncio.to_thread(backup.current_head)
+    if head is None or manifest.get("alembic_head") != head:
+        raise HTTPException(
+            409,
+            f"that backup is from version {manifest.get('app_version') or 'unknown'}, whose database layout differs from "
+            "this one's, so it cannot be put back here. Restore it on that release (docs/backup.md).",
+        )
+    return name
 
 
 @router.delete("/request")
@@ -182,9 +275,62 @@ async def claim(request: Request) -> dict[str, Any]:
     return await state(request)
 
 
+@router.post("/available", status_code=201)
+async def set_available(body: AvailableIn, request: Request) -> dict[str, Any]:
+    """The updater's finding from a check: the newest release, and what changed since the one running."""
+    await _put(request, AVAILABLE, body.model_dump())
+    return await state(request)
+
+
+@router.post("/progress", status_code=201)
+async def set_progress(body: StepIn, request: Request) -> dict[str, Any]:
+    """The updater ticks the checklist: "start" with a kind begins a fresh one; then each step goes running, then
+    done, failed or skipped, by id; "finish" closes it (and the open ask) for a job that reports no outcome."""
+    now = datetime.now(UTC).isoformat()
+    if body.state == "start":
+        if not body.kind:
+            raise HTTPException(422, "say which kind of job is starting")
+        steps = [
+            {"id": i, "label": label, "state": "pending", "note": ""}
+            for i, label in STEPS[body.kind]
+        ]
+        await _put(
+            request, PROGRESS, {"kind": body.kind, "started": now, "finished": None, "steps": steps}
+        )
+        return await state(request)
+    cur = await _get(request, PROGRESS)
+    if (
+        body.state == "finish"
+    ):  # a job that has no outcome of its own to report (a check): done, and the ask with it
+        if cur:
+            await _put(request, PROGRESS, {**{k: v for k, v in cur.items() if k != "at"},
+                                           "finished": now, "result": body.note or "done"})  # fmt: skip
+        await _put(request, ASK, {})
+        return await state(request)
+    if not cur or not body.step:
+        raise HTTPException(409, "no checklist is open")
+    steps = cur["steps"]
+    hit = next((x for x in steps if x["id"] == body.step), None)
+    if hit is None:
+        raise HTTPException(422, f"no such step: {body.step}")
+    hit["state"], hit["note"] = body.state, body.note
+    await _put(request, PROGRESS, {k: v for k, v in {**cur, "steps": steps}.items() if k != "at"})
+    return await state(request)
+
+
 @router.post("/report", status_code=201)
 async def report(body: ReportIn, request: Request) -> dict[str, Any]:
     await _put(request, LAST, {**body.model_dump(), "reported": datetime.now(UTC).isoformat()})
+    cur = await _get(request, PROGRESS)
+    if cur and body.result != "held" and not cur.get("finished"):  # the checklist ends with the job
+        bad = body.result in ("failed", "rolled_back", "refused")
+        for x in cur["steps"]:
+            if x["state"] == "running" and bad:
+                x["state"] = "failed"
+        await _put(request, PROGRESS, {
+            **{k: v for k, v in cur.items() if k != "at"},
+            "finished": datetime.now(UTC).isoformat(), "result": body.result,
+        })  # fmt: skip
     if body.result != "held":  # a held nightly update is not an asked-for one
         await _put(request, ASK, {})  # whatever happened, the asked-for update is over
     return await state(request)
