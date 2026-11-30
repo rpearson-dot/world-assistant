@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-11-30
+
 ### Added
 - **People (core), first step.** The household's people are recorded (Settings, People and access; `/v1/people`) and a request that comes through the Tailscale sidecar is matched to its person by the sign-in login. The audit log records who made each change. Nothing is refused because of who it is yet; the last admin cannot be demoted or disabled. Module SDK 5: `app.people` and `Module.people`: a module may ask who is acting or not care, and never keeps user details of its own (checked by the boundary test). See docs/people.md.
 - **Places open Here.** A saved place's name on the Places page opens the Here page for that place (`/here?lat=&lon=`), with every part Here shows for where you are.
