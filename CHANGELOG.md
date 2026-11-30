@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-11-30
+
 ### Added
 - New **Who is behind a place** module (`enrich`), self-contained. From Companies House (company, directors, people with significant control, filings, charges), the Charity Commission, planning.data.gov.uk (constraints and applications), Land Registry company-owned land (a file you load), and press mentions (Guardian, GDELT: headline, outlet, date, link only), it builds a picture of the organisation behind a venue or business and records dated changes, including a possible change of ownership (a different party beginning and ceasing control within 120 days). It appears as a "Who is behind this place" part on Here, a "Who is behind the venue" button on each event, Organisation and OrgChange nodes in the graph, and three assistant tools (who_is_behind, ownership_changes, place_profile). Public roles only: no home addresses or birth dates are read. Needs a free Companies House key (others optional). See docs/enrich.md.
 - Module SDK 4: the `graph.contribute` and `here.parts` extension points.
