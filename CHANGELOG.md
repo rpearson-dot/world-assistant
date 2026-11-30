@@ -6,10 +6,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [0.81.4] - 2026-11-30
 
+### Fixed
+- Trains: a board narrowed to a place such as Worcester Park now shows the trains that call there on the way to somewhere else, not only those that end there. For National Rail, a single place (a name or a three-letter code) is passed to National Rail itself, so a busy station's next ten departures are all trains that call there. Both "only destinations containing" and "never destinations containing" also match any stop a service calls at, so excluding a place drops the trains that call there.
+
+### Changed
+- Energy flow: each World Assistant choice now says what it reads, for example "the inverter (Sunsynk), its solar generation" or "the charger (OCPP), the car's charging sessions", and the help text says one inverter feeds solar, grid in and out, battery in and out and the house.
+
 ### Added
 - Trains page: tap a service on a board to expand the stops it has still to make, with expected times (late or cancelled ones marked). National Rail services show their calling points straight from the board; a service that divides marks the other portion. TfL buses show their predicted arrivals at the following stops, starting at your stop. The open services stay open when the page refreshes.
 - Assistant: a new "train_stops" tool says where a train or London bus calls next, picked by time or destination ("what stops does the 07:58 from Stoneleigh make?").
 - Trains page: Find now also offers bus stops, so a bus stop can be saved as a board and its buses expanded the same way. This covers TfL (London) buses; buses elsewhere are not on this page yet.
+- Trains page: the "only" and "never" boxes each have a Find, so a place is picked from a search rather than typed. For a National Rail board, picking an "only" place also checks for a through train in the next two hours and warns if there is none (for example Waterloo to Aberdeen); it is a hint, not a block.
 
 ## [0.81.3] - 2026-11-29
 
