@@ -534,3 +534,26 @@ async def test_find_any_lists_both_sources_each_tagged(monkeypatch: pytest.Monke
     hits = await tfl.find_stations(None, q="stoneleigh", modes="x", source="any")  # type: ignore[arg-type]
     assert hits[0]["source"] == "nationalrail" and hits[0]["id"] == "SNL"
     assert all(h["source"] == "tfl" for h in hits[1:])
+
+
+def test_vehicle_stops_start_at_the_boarding_stop() -> None:
+    from app.modules.tfl.sources.tfl.normalise import parse_vehicle_stops
+
+    recs = [
+        {"naptanId": "C", "stationName": "Carshalton", "expectedArrival": "2026-11-30T08:20:00Z"},
+        {"naptanId": "A", "stationName": "Ahead", "expectedArrival": "2026-11-30T08:05:00Z"},
+        {"naptanId": "B", "stationName": "Boarding", "platformName": "K", "expectedArrival": "2026-11-30T08:10:00Z"},
+        {"naptanId": "Z", "stationName": "No time"},
+    ]  # fmt: skip
+    assert [s["name"] for s in parse_vehicle_stops(recs)] == ["Ahead", "Boarding", "Carshalton"]
+    got = parse_vehicle_stops(recs, "B")
+    assert [s["name"] for s in got] == ["Boarding", "Carshalton"] and got[0]["platform"] == "K"
+    assert parse_vehicle_stops(recs, "unknown")[0]["name"] == "Ahead"
+
+
+def test_arrivals_carry_the_vehicle_id() -> None:
+    from app.modules.tfl.sources.tfl.normalise import parse_arrivals
+
+    (d,) = parse_arrivals([{"vehicleId": "LJ63ABC", "lineName": "213", "destinationName": "Sutton",
+                            "expectedArrival": "2026-11-30T08:05:00Z"}])  # fmt: skip
+    assert d.service == "LJ63ABC"

@@ -139,6 +139,40 @@ def _lower(value: Any) -> Any:
     return value
 
 
+def _calling(svc: dict[str, Any], now: datetime, tz: ZoneInfo) -> tuple[dict[str, Any], ...]:
+    """The stops a service has still to make, from the board's subsequent calling points. A service that divides has
+    several lists; each stop carries `part` (0 for the first list) only then."""
+    lists = svc.get("subsequentcallingpoints") or []
+    if isinstance(lists, dict):
+        lists = [lists]
+    out: list[dict[str, Any]] = []
+    for part, lst in enumerate(x for x in lists if isinstance(x, dict)):
+        points = lst.get("callingpoint") or []
+        for cp in [points] if isinstance(points, dict) else points:
+            if not isinstance(cp, dict):
+                continue
+            sched, et = _hhmm(cp.get("st"), now, tz), cp.get("et")
+            expected, status = sched, None
+            if cp.get("iscancelled") or et == "Cancelled":
+                status = "Cancelled"
+            elif isinstance(et, str) and et.lower() == "on time":
+                status = "OnTime"
+            elif isinstance(et, str) and et.lower() == "delayed":
+                status = "Delayed"
+            elif (t := _hhmm(et, now, tz)) is not None:
+                expected, status = t, ("OnTime" if sched and t <= sched else "Delayed")
+            name = cp.get("locationname")
+            if not isinstance(name, str) or not name:
+                continue
+            row: dict[str, Any] = {"name": name, "crs": cp.get("crs"), "status": status,
+                                   "scheduled": sched.isoformat() if sched else None,
+                                   "expected": expected.isoformat() if expected else None}  # fmt: skip
+            if len(lists) > 1:
+                row["part"] = part
+            out.append(row)
+    return tuple(out)
+
+
 def parse_services(
     data: dict[str, Any], now: datetime, tz_name: str = "Europe/London"
 ) -> list[Departure]:
@@ -172,6 +206,8 @@ def parse_services(
             platform=str(plat) if plat not in (None, "") else None,
             scheduled=scheduled, expected=expected, status=status,
             cause=cause if isinstance(cause, str) and cause else None,
+            service=svc.get("serviceid") if isinstance(svc.get("serviceid"), str) else None,
+            calling=_calling(svc, now, tz),
         ))  # fmt: skip
     return out
 

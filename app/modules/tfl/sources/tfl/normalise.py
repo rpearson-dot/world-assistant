@@ -67,9 +67,30 @@ def parse_arrivals(
                 expected=parse_time(r.get("expectedArrival"), naive_tz),
                 status=None,
                 cause=None,
+                service=_s(r, "vehicleId"),
             )
         )
     return out
+
+
+def parse_vehicle_stops(
+    records: Sequence[dict[str, Any]], station: str | None = None, naive_tz: str = "Europe/London"
+) -> list[dict[str, Any]]:
+    """One vehicle's predicted arrivals, soonest first, as the stops it has still to make. When `station` (a stop id)
+    is among them, stops before it are dropped, so the list starts where the person gets on."""
+    rows = []
+    for r in records:
+        when = parse_time(r.get("expectedArrival"), naive_tz)
+        name = _s(r, "stationName")
+        if when is None or name is None:
+            continue
+        rows.append({"id": _s(r, "naptanId"), "name": name, "platform": _s(r, "platformName"), "expected": when})
+    rows.sort(key=lambda x: x["expected"])
+    if station:
+        i = next((i for i, x in enumerate(rows) if x["id"] == station), None)
+        if i is not None:
+            rows = rows[i:]
+    return [{**x, "expected": x["expected"].isoformat()} for x in rows]
 
 
 def select(

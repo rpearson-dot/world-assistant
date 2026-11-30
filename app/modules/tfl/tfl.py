@@ -22,6 +22,7 @@ from app.modules.tfl.sources.tfl.client import TflClient, TflError
 from app.modules.tfl.sources.tfl.normalise import (
     parse_arrivals,
     parse_departures,
+    parse_vehicle_stops,
     select,
     summarise_status,
 )
@@ -119,7 +120,7 @@ async def find_stations(
         rail = await _find_rail(request, q, quiet=True)
         try:
             async with _client(request) as c:
-                stops = await c.search_stops(q, _TFL_SEARCH_MODES)
+                stops = await c.search_stops(q, _TFL_SEARCH_MODES + ",bus")
         except TflError:
             stops = []  # National Rail may still answer
         tfl_hits = [{"id": m.get("id"), "name": m.get("name"), "modes": m.get("modes"), "source": "tfl"}
@@ -409,6 +410,26 @@ async def board_departures(request: Request, board: dict[str, Any]) -> dict[str,
             "departures": [d.as_dict(now) for d in deps], **notes}  # fmt: skip
 
 
+@router.get("/vehicles/{vehicle}/stops")
+async def vehicle_stops(
+    vehicle: str, request: Request, station: str | None = Query(None, pattern=_ID.pattern)
+) -> dict[str, Any]:
+    """The stops a TfL vehicle (a bus, mostly) has still to make, with predicted times. Give `station` (the stop the
+    board is for) and the list starts there. For National Rail the stops come with the board itself."""
+    if not _ID.match(vehicle):
+        raise HTTPException(422, "unexpected characters in the vehicle id")
+    try:
+        async with _client(request) as c:
+            records = await _cached(f"veh:{vehicle}", CACHE_SECONDS, lambda: c.vehicle_arrivals(vehicle))
+    except TflError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    now = datetime.now(UTC)
+    stops = parse_vehicle_stops(records, station, get_settings().tfl_naive_tz)
+    for st in stops:
+        st["minutes"] = round((datetime.fromisoformat(st["expected"]) - now).total_seconds() / 60)
+    return {"vehicle": vehicle, "as_of": now.isoformat(), "stops": stops}
+
+
 @router.get("/boards/{board_id}/departures")
 async def departures(board_id: str, request: Request) -> dict[str, Any]:
     async with request.app.state.engine.connect() as conn:
@@ -438,6 +459,13 @@ PAGE = """<!doctype html>
   .closure { margin: 6px 0 8px; padding: 8px 10px; border-radius: 10px; font-size: 14px; }
   .closure.lift { background: var(--bad-bg); color: var(--bad); }
   .closure.other { background: var(--chip); color: var(--dim); }
+  tr.svc { cursor: pointer; }
+  tr.svc td:first-child::before { content: '\\25B8\\00a0'; color: var(--dim); }
+  tr.svc.open td:first-child::before { content: '\\25BE\\00a0'; }
+  tr.stops td { padding: 2px 8px 8px 22px; font-size: 14px; }
+  tr.stops .stop { display: flex; gap: 10px; }
+  tr.stops .stop b { min-width: 3.2em; font-weight: 600; }
+  tr.stops .here { font-weight: 600; }
 </style></head><body><main>
 <!--NAV-->
 <h1>Trains</h1>
@@ -472,6 +500,39 @@ async function api(method, path, body) {
     body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) { let d = r.status; try { d = (await r.json()).detail; } catch (e) {} throw new Error(typeof d === 'string' ? d : JSON.stringify(d)); }
   return r.status === 204 ? null : r.json();
+}
+const openSvc = new Set();  // services the person has expanded; kept across the 30-second refresh
+function stopLines(td, stops, here) {
+  td.replaceChildren();
+  if (!stops.length) { td.className = 'dim'; td.textContent = 'No later stops are known for this service yet.'; return; }
+  td.className = '';
+  for (const s of stops) {
+    const d = document.createElement('div'); d.className = 'stop' + (here && s.id === here ? ' here' : '');
+    const t = document.createElement('b'); t.textContent = hhmm(s.expected || s.scheduled);
+    const n = document.createElement('span'); n.textContent = s.name + (s.part ? ' (other portion)' : '');
+    d.append(t, n);
+    const note = s.status === 'Cancelled' ? 'Cancelled' : s.status === 'Delayed' ? 'Late' : '';
+    if (note) { const m = document.createElement('span'); m.className = 'late'; m.textContent = note; d.appendChild(m); }
+    td.appendChild(d);
+  }
+}
+async function showStops(b, x, td) {
+  if (b.source === 'nationalrail') { stopLines(td, x.calling || []); return; }
+  if (!x.service) { td.className = 'dim'; td.textContent = 'This service does not report its later stops.'; return; }
+  td.className = 'dim'; td.textContent = 'Loading...';
+  try { const r = await api('GET', '/v1/tfl/vehicles/' + encodeURIComponent(x.service) + '/stops?station=' + encodeURIComponent(b.station)); stopLines(td, r.stops, b.station); }
+  catch (e) { td.className = 'err'; td.textContent = e.message; }
+}
+function expandable(b, x, tr) {
+  const key = b.id + ':' + (x.service || (x.scheduled || x.expected) + (x.destination || ''));
+  if (b.source === 'nationalrail' ? !(x.calling || []).length : !x.service) return;
+  tr.className = 'svc'; let box = null;
+  const toggle = open => {
+    if (open && !box) { box = tr.parentNode.insertRow(tr.sectionRowIndex + 1); box.className = 'stops'; const td = box.insertCell(); td.colSpan = 5; showStops(b, x, td); tr.classList.add('open'); openSvc.add(key); }
+    else if (!open && box) { box.remove(); box = null; tr.classList.remove('open'); openSvc.delete(key); }
+  };
+  tr.onclick = () => toggle(!box);
+  if (openSvc.has(key)) toggle(true);
 }
 const hhmm = iso => iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
 function cell(tr, text, cls) { const td = tr.insertCell(); td.textContent = text; if (cls) td.className = cls; }
@@ -546,6 +607,7 @@ async function load() {
             cell(tr, hhmm(x.expected || x.scheduled)); cell(tr, x.destination || ''); cell(tr, g.title ? '' : (x.platform ? 'Plat ' + x.platform : ''));
             cell(tr, x.status || (x.delay_minutes > 0 ? 'Late' : ''), late ? 'late' : '');
             cell(tr, x.minutes == null ? '' : x.minutes + ' min', 'dim');
+            expandable(b, x, tr);
           }
         }
         noticeLines(b, card, d.notices || []);
