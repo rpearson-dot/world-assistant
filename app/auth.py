@@ -16,6 +16,14 @@ from app.localnet import is_local, tailnet_page_fetch
 
 
 async def require_token(request: Request, authorization: str | None = Header(default=None)) -> None:
+    await _check(request, authorization)
+    # who it is, noted for the audit log and for modules that care (app/people); never a reason to refuse (phase 1)
+    from app.people import identify
+
+    await identify(request)
+
+
+async def _check(request: Request, authorization: str | None) -> None:
     if is_local(request, request.method) or tailnet_page_fetch(request, request.method):
         request.state.client, request.state.client_access = (
             ("home network" if is_local(request, request.method) else "web app (tailnet)"),

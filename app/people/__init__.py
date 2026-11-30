@@ -1,0 +1,82 @@
+"""Who is acting: the one place the core knows about the people who use World Assistant.
+
+A module may use this or not care who the user is. It never keeps its own user details (names, logins, credentials):
+at most the opaque `Person.id`, as a reference. Only the core reads the person table. A module that asks who is acting
+says so in its declaration (Module(people="aware")), and the boundary test holds it to that.
+
+Phase 1 identifies people and records them in the audit log; nothing is refused because of who it is yet.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from starlette.requests import HTTPConnection
+
+from app.people import store
+
+log = logging.getLogger("wa.people")
+CACHE_S = 30
+_cache: dict[str, tuple[float, Any]] = {}
+
+
+@dataclass(frozen=True)
+class Person:
+    id: str  # opaque: the only thing a module may keep
+    name: str
+    role: str  # "admin" or "user"
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role == "admin"
+
+
+def forget() -> None:
+    _cache.clear()
+
+
+async def identify(request: Any) -> Person | None:
+    """Who is making this request, or None when they cannot be told. Never raises and never refuses anything.
+
+    A request that came through the Tailscale sidecar carries the signed-in user's login (app/localnet.py trusts the
+    header only from that container); the person with that login is who is acting."""
+    from app.localnet import from_tailnet
+
+    cached = getattr(request.state, "person_checked", False)
+    if cached:
+        return getattr(request.state, "person", None)
+    request.state.person_checked = True
+    request.state.person = None
+    request.state.person_id = None
+    try:
+        conn: HTTPConnection = request
+        if not from_tailnet(conn):
+            return None
+        login = (request.headers.get("tailscale-user-login") or "").strip().lower()
+        engine = getattr(request.app.state, "engine", None)
+        if not login or engine is None:
+            return None
+        hit = _cache.get(login)
+        if hit and time.monotonic() - hit[0] < CACHE_S:
+            row = hit[1]
+        else:
+            async with engine.connect() as c:
+                row = await store.by_login(c, login)
+            _cache[login] = (time.monotonic(), row)
+        if row is None:
+            return None
+        p = Person(row["id"], row["name"], row["role"])
+        request.state.person, request.state.person_id = p, p.id
+        return p
+    except Exception as exc:  # noqa: BLE001 - identity is a note on the request, never a reason to fail it
+        log.warning("people: could not identify the caller: %s", exc)
+        return None
+
+
+async def current_person(request: Any) -> Person | None:
+    """For a module that wants to know who is acting (declare Module(people="aware")). None means unknown: treat as
+    you would have before people existed."""
+    return await identify(request)

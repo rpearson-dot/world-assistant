@@ -74,7 +74,7 @@ PAGE = """<!doctype html>
 
 <div class="seg" role="tablist">
   <button data-tab="setup" class="on" role="tab">Setup</button><button data-tab="keys" role="tab">Keys</button>
-  <button data-tab="mqtt" role="tab">MQTT</button><button data-tab="backup" role="tab">Backups and updates</button><button data-tab="system" role="tab">System</button><button data-tab="look" role="tab">Look</button><button data-tab="notify" role="tab">Notifications</button><button data-tab="outside" role="tab">Outside modules</button>
+  <button data-tab="mqtt" role="tab">MQTT</button><button data-tab="backup" role="tab">Backups and updates</button><button data-tab="system" role="tab">System</button><button data-tab="look" role="tab">Look</button><button data-tab="notify" role="tab">Notifications</button><button data-tab="outside" role="tab">Outside modules</button><button data-tab="people" role="tab">People and access</button>
 </div>
 
 <section data-pane="setup">
@@ -189,6 +189,18 @@ PAGE = """<!doctype html>
     <button id="nfnew" type="button">New topic</button></div>
     <p id="nfmsg" class="dim"></p><ol id="nfsteps" class="small"></ol></div>
   <div class="card"><h2>Sent lately</h2><div id="nflog" class="small dim">Nothing yet.</div></div>
+</section>
+
+<section data-pane="people" hidden>
+  <div class="card"><h2>People</h2>
+    <p class="dim">The people who use this server. A person is recognised by the sign-in login their phone or laptop sends through Tailscale.
+    For now people are identified and recorded in the audit log: nothing is refused because of who it is, and admin step-up is not on yet.</p>
+    <p id="pplme" class="dim"></p>
+    <div class="scroll"><table id="ppllist"></table></div>
+    <div class="row"><input id="pplname" placeholder="Name" maxlength="60"><input id="ppllogin" placeholder="Tailscale login (optional)" maxlength="120">
+    <select id="pplrole"><option value="user">User</option><option value="admin">Admin</option></select>
+    <button id="ppladd" class="primary" type="button">Add person</button></div>
+    <p id="pplmsg" class="dim" aria-live="polite"></p></div>
 </section>
 
 <section data-pane="outside" hidden>
@@ -691,13 +703,35 @@ async function load() {
   $('msg').textContent = '';
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   try { await refreshKeys(); } catch (e) { $('msg').textContent = 'Could not load: ' + e.message; return; }
-  bkLoad(); auLoad(); upPoll(); mqLoad(); nfLoad(); sysLoad().catch(e => $('sys').textContent = e.message);
+  bkLoad(); auLoad(); upPoll(); mqLoad(); nfLoad(); pplLoad(); sysLoad().catch(e => $('sys').textContent = e.message);
   healthLoad().catch(e => $('hlist').textContent = e.message); clientsLoad().catch(e => $('cmsg').textContent = e.message); auditLoad().catch(() => {});
   let done = false; try { done = localStorage.getItem('wa_wizard') === 'done'; } catch (e) {}
   if (!done && setup.you.find(x => x.id === 'home').state !== 'ready') wizard(0);
 }
 $('go').onclick = load;
-const TABS = ['setup', 'keys', 'mqtt', 'backup', 'system', 'look', 'notify', 'outside'];
+const TABS = ['setup', 'keys', 'mqtt', 'backup', 'system', 'look', 'notify', 'outside', 'people'];
+// --- people: who uses this server (core, app/people) -----------------------------------------------------
+async function pplLoad() {
+  try {
+    const [d, me] = await Promise.all([api('/v1/people'), api('/v1/people/me')]);
+    $('pplme').textContent = me.person ? 'You are signed in as ' + me.person.name + ' (' + me.person.role + ').' : 'This device is not matched to a person.';
+    const t = $('ppllist'); t.replaceChildren();
+    const h = t.insertRow(); for (const c of ['Name', 'Role', 'Login', '']) { const th = document.createElement('th'); th.textContent = c; h.append(th); }
+    for (const p of d.people) {
+      const tr = t.insertRow(); tr.insertCell().textContent = p.name + (p.disabled_at ? ' (disabled)' : '');
+      tr.insertCell().textContent = p.role; tr.insertCell().textContent = p.login || '';
+      const b = el('button', null, p.disabled_at ? 'Enable' : 'Disable'); b.type = 'button';
+      b.onclick = async () => { try { await api('/v1/people/' + p.id, { method: 'PATCH', body: JSON.stringify({ disabled: !p.disabled_at }) }); pplLoad(); }
+        catch (e) { $('pplmsg').textContent = e.message; } };
+      tr.insertCell().append(b);
+    }
+  } catch (e) { $('pplmsg').textContent = e.message; }
+}
+$('ppladd').onclick = async () => {
+  try { await api('/v1/people', { method: 'POST', body: JSON.stringify({ name: $('pplname').value, role: $('pplrole').value, login: $('ppllogin').value || null }) });
+    $('pplname').value = $('ppllogin').value = ''; $('pplmsg').textContent = 'Added.'; pplLoad(); }
+  catch (e) { $('pplmsg').textContent = e.message; }
+};
 // --- notifications: an ntfy topic on World Assistant's own server ----------------------------------------
 let nf = null;
 function nfShow(d) {

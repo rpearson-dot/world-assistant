@@ -142,3 +142,26 @@ def test_the_module_readmes_are_current() -> None:
         mid for mid in mod.folders() if (MODULES / mid / "README.md").read_text() != mod.build(mid)
     ]
     assert not stale, f"run: python scripts/module-readmes.py ({', '.join(stale)})"
+
+
+def test_a_module_asks_who_is_acting_only_if_it_says_so_and_never_keeps_user_details() -> None:
+    """app.people is the core's: a module may use it (Module(people="aware")) or not care, and never reads the person
+    table or keeps names, logins or credentials of its own."""
+    import re
+
+    table = re.compile(r"\b(FROM|JOIN|INTO|UPDATE)\s+person\b", re.IGNORECASE)
+    details = re.compile(r"\b(password_hash|totp|passkey|webauthn|credential_id)\b", re.IGNORECASE)
+    bad = []
+    for m in registry.modules():
+        if not (MODULES / m.id).is_dir():
+            continue
+        assert m.people in ("ignore", "aware"), (m.id, m.people)
+        for p in sorted((MODULES / m.id).rglob("*.py")):
+            text_ = p.read_text()
+            if table.search(text_):
+                bad.append(f"{p.relative_to(ROOT)} reads the person table: ask app.people instead")
+            if details.search(text_):
+                bad.append(f"{p.relative_to(ROOT)} handles user credentials: only the core does (app/people)")
+            if m.people != "aware" and any(_real(n) == "app.people" or _real(n).startswith("app.people.") for _, n in _imports(p)):
+                bad.append(f"{p.relative_to(ROOT)} imports app.people: declare Module(people=\"aware\")")
+    assert not bad, "\n".join(bad)

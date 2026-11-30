@@ -1,0 +1,104 @@
+"""/v1/people: the household's people (phase 1: who they are and which sign-in login is theirs)."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
+
+from app.auth import require_token
+from app.people import forget as forget_cache
+from app.people import identify, store
+
+
+def _full_only(request: Request) -> None:
+    if getattr(request.state, "client_access", "full") != "full":
+        raise HTTPException(
+            403, "only the main token, the home network or a full client manages people"
+        )
+
+
+router = APIRouter(
+    prefix="/v1/people", tags=["people"], dependencies=[Depends(require_token), Depends(_full_only)]
+)
+
+
+class PersonIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+    role: str = Field("user", pattern="^(admin|user)$")
+    login: str | None = Field(
+        None,
+        max_length=120,
+        description="the sign-in login that identifies them (the Tailscale login)",
+    )
+
+
+class PersonPatch(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=60)
+    role: str | None = Field(None, pattern="^(admin|user)$")
+    login: str | None = Field(None, max_length=120)
+    clear_login: bool = False
+    disabled: bool | None = None
+
+
+@router.get("")
+async def list_people(request: Request) -> dict[str, Any]:
+    async with request.app.state.engine.connect() as conn:
+        people = await store.all_people(conn)
+    return {"people": people, "enforcing": False,
+            "note": "People are identified and recorded in the audit log. Nothing is refused because of who it is yet."}  # fmt: skip
+
+
+@router.get("/me")
+async def me(request: Request) -> dict[str, Any]:
+    p = await identify(request)
+    return {"person": ({"id": p.id, "name": p.name, "role": p.role} if p else None)}
+
+
+@router.post("", status_code=201)
+async def add_person(request: Request, body: PersonIn) -> dict[str, Any]:
+    login = body.login.strip().lower() if body.login and body.login.strip() else None
+    try:
+        async with request.app.state.engine.begin() as conn:
+            pid = await store.add(conn, body.name.strip(), body.role, login)
+    except IntegrityError as exc:
+        raise HTTPException(409, "another person already has that login") from exc
+    forget_cache()
+    return {"id": pid}
+
+
+@router.patch("/{pid}")
+async def change_person(request: Request, pid: str, body: PersonPatch) -> dict[str, Any]:
+    try:
+        uuid.UUID(pid)
+    except ValueError as exc:
+        raise HTTPException(422, "not a person id") from exc
+    login = body.login.strip().lower() if body.login and body.login.strip() else None
+    try:
+        async with request.app.state.engine.begin() as conn:
+            was = await store.get(conn, pid)
+            if was is None:
+                raise HTTPException(404, "no such person")
+            leaving = (
+                was["role"] == "admin"
+                and was["disabled_at"] is None
+                and (body.role == "user" or body.disabled is True)
+            )
+            if leaving and await store.active_admins(conn) <= 1:
+                raise HTTPException(409, "the last admin cannot be demoted or disabled")
+            await store.update(
+                conn,
+                pid,
+                name=body.name.strip() if body.name else None,
+                role=body.role,
+                login=login,
+                clear_login=body.clear_login,
+                disabled=body.disabled,
+            )
+    except IntegrityError as exc:
+        raise HTTPException(409, "another person already has that login") from exc
+    forget_cache()
+    return {"id": pid}

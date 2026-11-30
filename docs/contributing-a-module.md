@@ -129,6 +129,14 @@ A new key needs to be added in four places:
 A key is never logged, never returned by the API, and never put in an environment variable or a URL if the
 source accepts a header.
 
+### Who is acting (people)
+A module may ignore who is using it (the default) or declare `people="aware"` and call `current_person(request)` from
+`app.people`. It must not keep user details of its own: no names, logins, credentials or anything that identifies a
+person, and it must never read the core's person table. If it must remember whose something is, it keeps only the
+opaque `Person.id`. The boundary test fails otherwise. Every action a module adds will also be given an access class
+(read, act, house-critical, configure, secrets and system, people) when admin step-up arrives; think now about which of
+yours could stop the house working.
+
 ### 7. The database
 
 Add an Alembic revision in `migrations/versions/`. **Migrations only add:** new tables, and new columns that are

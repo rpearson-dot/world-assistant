@@ -100,6 +100,10 @@ jobs:
         # Regenerate the baseline only after reading what is new:
         #   bandit -q -r app scripts -ll -f json -o .bandit-baseline.json
         run: bandit -q -r app scripts -ll -b .bandit-baseline.json
+      - name: No private names in the repository (the list is a secret; without it this does nothing)
+        env:
+          WA_PRIVATE_DENYLIST: ${{ secrets.WA_PRIVATE_DENYLIST }}
+        run: python scripts/check-private-names.py
       - name: Known vulnerabilities in the locked dependencies (pip-audit)
         run: |
           for f in requirements.lock requirements-dev.lock requirements-ci-tools.lock; do

@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+- **People (core), first step.** The household's people are recorded (Settings, People and access; `/v1/people`) and a request that comes through the Tailscale sidecar is matched to its person by the sign-in login. The audit log records who made each change. Nothing is refused because of who it is yet; the last admin cannot be demoted or disabled. Module SDK 5: `app.people` and `Module.people`: a module may ask who is acting or not care, and never keeps user details of its own (checked by the boundary test). See docs/people.md.
+- A repository check (`scripts/check-private-names.py`) that fails the build if names from a private list, supplied by CI as a secret, appear anywhere in the repository.
+
 ## [0.85.2] - 2026-11-30
 
 ### Fixed
