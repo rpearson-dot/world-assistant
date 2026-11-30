@@ -97,6 +97,13 @@ class TflClient:
             raise TflError("unexpected response shape for Arrivals")
         return [d for d in data if isinstance(d, dict)]
 
+    async def vehicle_arrivals(self, vehicle: str) -> list[dict[str, Any]]:
+        """Predicted arrivals of one vehicle at the stops it has still to make (works for buses; thin for trains)."""
+        data = await self.get(f"/Vehicle/{vehicle}/Arrivals")
+        if not isinstance(data, list):
+            raise TflError("unexpected response shape for vehicle Arrivals")
+        return [d for d in data if isinstance(d, dict)]
+
     async def line_status(self, lines: list[str]) -> list[dict[str, Any]]:
         data = await self.get(f"/Line/{','.join(lines)}/Status")
         if not isinstance(data, list):

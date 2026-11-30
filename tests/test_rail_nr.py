@@ -146,3 +146,29 @@ def test_notices_keep_text_link_and_lift_flag() -> None:
     assert "<" not in c["text"]
     assert r["services_available"] is False
     assert parse_notices({}) == {"notices": [], "services_available": True}
+
+
+def test_calling_points_ride_with_the_service() -> None:
+    data = {"locationName": "Stoneleigh", "trainServices": [
+        {"std": "07:58", "etd": "On time", "serviceID": "abc123", "destination": [{"locationName": "London Waterloo"}],
+         "subsequentCallingPoints": [{"callingPoint": [
+             {"locationName": "Worcester Park", "crs": "WCP", "st": "08:01", "et": "On time"},
+             {"locationName": "Raynes Park", "crs": "RAY", "st": "08:06", "et": "08:09"},
+             {"locationName": "Clapham Junction", "crs": "CLJ", "st": "08:20", "et": "Cancelled"},
+             "junk", {"crs": "XXX"}]}]},
+        {"std": "08:05", "etd": "On time", "destination": [{"locationName": "Epsom"}]},
+    ]}  # fmt: skip
+    a, b = parse_services(data, NOW)
+    assert a.service == "abc123" and b.service is None and b.calling == ()
+    assert [c["name"] for c in a.calling] == ["Worcester Park", "Raynes Park", "Clapham Junction"]
+    assert [c["status"] for c in a.calling] == ["OnTime", "Delayed", "Cancelled"]
+    assert a.calling[1]["expected"].startswith("2026-10-20T07:09") and "part" not in a.calling[0]
+    assert a.as_dict(NOW)["calling"][0]["crs"] == "WCP"
+
+
+def test_a_service_that_divides_marks_its_portions() -> None:
+    data = {"trainServices": [{"std": "07:58", "etd": "On time", "destination": [{"locationName": "X"}],
+        "subsequentCallingPoints": [{"callingPoint": [{"locationName": "A", "st": "08:00", "et": "On time"}]},
+                                    {"callingPoint": {"locationName": "B", "st": "08:00", "et": "On time"}}]}]}  # fmt: skip
+    (d,) = parse_services(data, NOW)
+    assert [(c["name"], c["part"]) for c in d.calling] == [("A", 0), ("B", 1)]

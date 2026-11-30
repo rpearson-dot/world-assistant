@@ -67,24 +67,53 @@ def parse_arrivals(
                 expected=parse_time(r.get("expectedArrival"), naive_tz),
                 status=None,
                 cause=None,
+                service=_s(r, "vehicleId"),
             )
         )
     return out
+
+
+def parse_vehicle_stops(
+    records: Sequence[dict[str, Any]], station: str | None = None, naive_tz: str = "Europe/London"
+) -> list[dict[str, Any]]:
+    """One vehicle's predicted arrivals, soonest first, as the stops it has still to make. When `station` (a stop id)
+    is among them, stops before it are dropped, so the list starts where the person gets on."""
+    rows = []
+    for r in records:
+        when = parse_time(r.get("expectedArrival"), naive_tz)
+        name = _s(r, "stationName")
+        if when is None or name is None:
+            continue
+        rows.append({"id": _s(r, "naptanId"), "name": name, "platform": _s(r, "platformName"), "expected": when})
+    rows.sort(key=lambda x: x["expected"])
+    if station:
+        i = next((i for i, x in enumerate(rows) if x["id"] == station), None)
+        if i is not None:
+            rows = rows[i:]
+    return [{**x, "expected": x["expected"].isoformat()} for x in rows]
 
 
 def select(
     deps: Sequence[Departure], *, include: Sequence[str], exclude: Sequence[str], now: datetime,
     limit: int,
 ) -> list[Departure]:  # fmt: skip
-    """Keep upcoming departures matching the destination filter, soonest first."""
+    """Keep upcoming departures matching the filter, soonest first. `include` and `exclude` both match the destination
+    or, where the service lists its later stops, any stop it calls at (by name or three-letter code): "Worcester Park"
+    finds the trains that call there on the way to somewhere else, and excluding it drops them."""
     inc = [s.lower() for s in include if s]
     exc = [s.lower() for s in exclude if s]
+
+    def hits(d: Departure, terms: list[str]) -> bool:
+        dest = (d.destination or "").lower()
+        return any(s in dest for s in terms) or any(
+            s in str(c.get("name") or "").lower() or s == str(c.get("crs") or "").lower() for c in d.calling for s in terms
+        )
+
     kept = []
     for d in deps:
-        dest = (d.destination or "").lower()
-        if inc and not any(s in dest for s in inc):
+        if inc and not hits(d, inc):
             continue
-        if any(s in dest for s in exc):
+        if exc and hits(d, exc):
             continue
         when = d.when
         if when is None or (when - now).total_seconds() < -60:  # already gone
