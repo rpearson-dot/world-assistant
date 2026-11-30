@@ -34,6 +34,17 @@ OWN: dict[str, tuple[str, set[str], str]] = {
     "melcloud": ("ecodan.energy_hours", {"heat_pump"}, "the heat pump (Ecodan, MELCloud)"),
 }  # fmt: skip
 DEFAULT_SOURCE = {k: src for src, (_p, keys, _n) in OWN.items() for k in keys}
+# What each part reads from its own source, so the choice says what it is, not only where it is.
+OWN_WHAT = {
+    "solar": "its solar generation", "load": "its house consumption", "grid_import": "its grid import",
+    "grid_export": "its grid export", "battery_charge": "its battery charging",
+    "battery_discharge": "its battery discharging", "car": "the car's charging sessions",
+    "heat_pump": "its electricity use",
+}  # fmt: skip
+
+
+def default_labels() -> dict[str, str]:
+    return {k: f"{OWN[v][2]}, {OWN_WHAT[k]}" for k, v in DEFAULT_SOURCE.items()}
 NOT_USED = "none"  # a part left out on purpose
 
 
@@ -63,7 +74,7 @@ async def get_settings_(request: Request) -> dict[str, Any]:
     blank choice means for each part."""
     async with request.app.state.engine.connect() as conn:
         st = await settings(conn)
-    return {**st, "defaults": {k: OWN[v][2] for k, v in DEFAULT_SOURCE.items()}}
+    return {**st, "defaults": default_labels()}
 
 
 @router.put("/settings")
@@ -118,7 +129,7 @@ async def energy_flow(request: Request, days: int = Query(7, ge=1, le=90)) -> di
         "days": days,
         "hours": len(hrs),
         "statistics": st["statistics"],
-        "defaults": {k: OWN[v][2] for k, v in DEFAULT_SOURCE.items()},
+        "defaults": default_labels(),
         "set_up": bool(chosen),
         "text": flow.say(s, days),
     }
