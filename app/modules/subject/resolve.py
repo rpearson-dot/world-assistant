@@ -17,6 +17,18 @@ CC = re.compile(r"^cc:(\d{1,9})$")
 WD = re.compile(r"^wd:(Q\d{1,12})$")
 
 
+# words that say what kind of thing it is, not what it is called: "the ivy restaurant" is "the ivy"
+KIND_WORDS = {"restaurant", "restaurants", "pub", "cafe", "café", "bar", "hotel", "shop", "store", "company", "ltd", "limited", "plc", "inc", "group", "chain"}
+
+
+def loosen(q: str) -> str:
+    """The words without a trailing kind-of-thing word ("The IVY restaurant" -> "The IVY"); the same words when there is none."""
+    words = q.split()
+    while len(words) > 1 and words[-1].lower().strip(".,") in KIND_WORDS:
+        words.pop()
+    return " ".join(words)
+
+
 def place_id(lat: float, lon: float, label: str) -> str:
     return f"place:{lat:.5f},{lon:.5f}:{label[:120]}"
 

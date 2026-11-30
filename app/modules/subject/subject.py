@@ -58,6 +58,8 @@ async def candidates(request: Request, q: str) -> list[dict[str, str]]:
             log.info("subject: a candidate source failed: %s", r)
         else:
             out += r
+    if not out and R.loosen(q) != q:  # "The IVY restaurant" found nothing: try "The IVY", which the registers and Wikidata know
+        return await candidates(request, R.loosen(q))
     return out
 
 

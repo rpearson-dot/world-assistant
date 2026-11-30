@@ -198,6 +198,34 @@ async def about_charity(
     return name, {"url": d.get("url"), "status": d.get("status")}, found, []
 
 
+BRANCH = rate([(2, "an OpenStreetMap place with this name"), (-1, "matched by name, so it may be a different business")])
+
+
+async def branches(name: str, near: tuple[float, float] | None = None) -> list[dict[str, Any]]:
+    """Other places with the same name on OpenStreetMap: several of them suggest a chain. Each links to Here for that place.
+    Findings, or nothing when the map has fewer than two or cannot be asked."""
+    from app.geo import search_places
+
+    def core(x: str) -> str:
+        return " ".join(w for w in ("".join(c for c in y if c.isalnum()) for y in x.lower().split()) if w and w != "the")
+
+    want = core(name)
+    if not want:
+        return []
+    try:
+        hits = await search_places(name, near=near, limit=10)
+    except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+        log.info("subject: branches failed: %s", exc)
+        return []
+    same = [h for h in hits if core(h.label.split(",")[0]) == want]  # "The Ivy, Canary Wharf" is The Ivy; "Ivy House" is not
+    if len(same) < 2:
+        return []
+    found = [G.finding("openstreetmap", f"{len(same)} places called {name}", "It may be a chain with several locations. OpenStreetMap does not list every branch.", conf=BRANCH)]
+    for h in same[:8]:
+        found.append(G.finding("openstreetmap", f"Location: {h.label}", h.kind or "place", conf=BRANCH, url=f"/here?lat={h.lat:.5f}&lon={h.lon:.5f}"))
+    return found
+
+
 async def about_item(
     wd: Any, qid: str
 ) -> tuple[str, str, dict[str, Any], list[dict[str, Any]], list[str]]:
@@ -207,7 +235,7 @@ async def about_item(
     name = ent["label"]
     if kind == "private":
         return name, kind, {}, [], ["Nothing is shown about private individuals."]
-    labels = await wd.labels(WN.qids_in(ent, kind))
+    labels = await wd.labels(WN.qids_in(ent, kind) + [q for q in ent["instance_of"][:5] if re.fullmatch(r"Q\d+", str(q))])
     base = [(3, "a statement on Wikidata")] + (
         [(1, "has an English Wikipedia article")] if ent.get("article") else []
     )
@@ -233,8 +261,13 @@ async def about_item(
         found.append(
             G.finding("wikidata", f"{f['what']}: {f['value']}", f["when"], conf=rate(base))
         )
+    types = [labels.get(q, q) for q in ent["instance_of"][:5]]
+    if kind == "organisation" and types:
+        found.insert(0, G.finding("wikidata", "Is a: " + ", ".join(types), "", conf=rate(base)))
     if ent["description"]:
         found.insert(0, G.finding("wikidata", ent["description"][:90], "", conf=rate(base)))
+    if kind == "organisation":
+        found += await branches(name, ent.get("coords"))
     props: dict[str, Any] = {"url": url} if url else {}
     if ent.get("coords"):
         props["lat"], props["lon"] = ent["coords"]
