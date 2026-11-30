@@ -52,7 +52,7 @@ async def place_profile_tool(request: Request, args: dict[str, Any]) -> dict[str
     lat, lon = await _where(request, args)
     async with open_clients(request.app.state.redis) as clients:
         d = await P.place_profile(request.app.state.engine, clients, lat, lon, args.get("postcode"))
-    return {"text": d["text"], "data": {k: d[k] for k in ("constraints", "titles", "changes", "businesses", "problems")}}
+    return {"text": d["text"], "data": {k: d[k] for k in ("constraints", "titles", "sales", "sales_summary", "changes", "businesses", "problems")}}
 
 
 _PLACE = {"lat": ("number", "latitude"), "lon": ("number", "longitude"), "postcode": ("string", "a UK postcode instead"),
@@ -83,7 +83,7 @@ TOOLS: list[Tool] = [
     Tool(
         "place_profile",
         "What the public registers say about a place: planning constraints (conservation area, listed buildings, green belt, flood zone), "
-        "company-owned land nearby, and recent changes in the organisations there.",
+        "company-owned land nearby, what properties nearby sold for (Land Registry Price Paid), and recent changes in the organisations there.",
         {"type": "object", "properties": _props(**_PLACE)},
         place_profile_tool,
         title="Place profile",

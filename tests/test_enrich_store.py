@@ -17,7 +17,7 @@ from alembic.operations import Operations
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-from app.modules.enrich import graphpart, titles
+from app.modules.enrich import graphpart, sales, titles
 from app.modules.enrich import profile as P
 from app.modules.enrich import store as S
 from app.modules.enrich.sources.companieshouse import normalise as N
@@ -27,7 +27,7 @@ from tests.test_enrich_sources import CSV, GUARDIAN, OFFICERS, PROFILE, PSCS
 URL = os.environ.get("WA_TEST_DATABASE_URL")
 VERSIONS = Path(__file__).parent.parent / "migrations" / "versions"
 needs_db = pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
-TABLES = ("enrich_cache", "enrich_press", "enrich_title", "enrich_change", "enrich_link", "enrich_org")
+TABLES = ("enrich_cache", "enrich_press", "enrich_sale", "enrich_title", "enrich_change", "enrich_link", "enrich_org")
 SIDE = {"postcode": "(pc text PRIMARY KEY, lat double precision, lon double precision)",
         "app_setting": "(key text PRIMARY KEY, value jsonb, updated_at timestamptz)"}  # fmt: skip
 TODAY = date(2026, 11, 30)
@@ -74,14 +74,15 @@ def schema(postgis: bool) -> Iterator[None]:
                 conn.execute(text(f"CREATE TABLE {t} {cols}"))
                 made.append(t)
         with Operations.context(MigrationContext.configure(conn)):
-            spec = importlib.util.spec_from_file_location("m0077", VERSIONS / "0077_enrich.py")
-            assert spec and spec.loader
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            if not postgis:
-                module.GEOG = "geog text"
-                module.op = _NoGist()
-            module.upgrade()
+            for name, file in (("m0077", "0077_enrich.py"), ("m0081", "0081_enrich_sale.py")):
+                spec = importlib.util.spec_from_file_location(name, VERSIONS / file)
+                assert spec and spec.loader
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                if not postgis:
+                    module.GEOG = "geog text"
+                    module.op = _NoGist()
+                module.upgrade()
     yield
     with engine.begin() as conn:
         for t in TABLES:
@@ -206,6 +207,52 @@ async def test_a_land_registry_file_replaces_the_dataset_and_a_bad_one_changes_n
     async with engine.connect() as conn:
         assert await S.title_count(conn) == 2  # the failed file left what was there
     assert (await titles.loaded(engine))["ccod"]["titles"] == 2
+
+
+PRICE_PAID = (
+    '"{AAAA-1}","350000","2025-03-14 00:00","KT17 4AA","D","N","F","12","","HIGH STREET","","EPSOM","EPSOM AND EWELL","SURREY","A","A"\n'
+    '"{AAAA-2}","180000","2024-06-01 00:00","KT17 4AA","F","Y","L","3","FLAT 2","HIGH STREET","","EPSOM","EPSOM AND EWELL","SURREY","A","A"\n'
+    '"{AAAA-3}","99000","2012-01-01 00:00","KT17 4AA","T","N","F","5","","HIGH STREET","","EPSOM","EPSOM AND EWELL","SURREY","A","A"\n'
+    '"{AAAA-4}","500000","2025-05-02 00:00","ZZ9 9ZZ","D","N","F","1","","ELSEWHERE ROAD","","NOWHERE","X","Y","A","A"\n'
+)
+
+
+@needs_db
+async def test_price_paid_files_add_change_and_delete_sales_and_load_again_safely(engine: AsyncEngine, tmp_path: Path) -> None:
+    f = tmp_path / "pp-2025.csv"
+    f.write_text(PRICE_PAID)
+    done = await sales.import_file(engine, f)
+    assert done["added"] == 4 and done["positioned"] == 3  # the postcode that is not in the table stays without a position
+    again = await sales.import_file(engine, f)
+    assert again["added"] == 4
+    upd = tmp_path / "pp-monthly.csv"  # a changed price, and a deletion
+    upd.write_text('"{AAAA-1}","360000","2025-03-14 00:00","KT17 4AA","D","N","F","12","","HIGH STREET","","EPSOM","E","S","A","C"\n'
+                   '"{AAAA-2}","180000","2024-06-01 00:00","KT17 4AA","F","Y","L","3","FLAT 2","HIGH STREET","","EPSOM","E","S","A","D"\n')
+    got = await sales.import_file(engine, upd)
+    assert got["added"] == 1 and got["deleted"] == 1
+    async with engine.connect() as conn:
+        assert await S.sale_count(conn) == 3
+        assert (await conn.execute(text("SELECT price FROM enrich_sale WHERE tx_id = 'AAAA-1'"))).scalar_one() == 360000
+        assert (await conn.execute(text("SELECT lat FROM enrich_sale WHERE tx_id = 'AAAA-1'"))).scalar_one() == pytest.approx(51.334)  # a changed record is placed again
+    assert [x["file"] for x in (await sales.loaded(engine))["files"]] == ["pp-2025.csv", "pp-2025.csv", "pp-monthly.csv"]
+    bad = tmp_path / "bad.csv"
+    bad.write_text("not,a,price paid file\n")
+    with pytest.raises(ValueError, match="no sales"):
+        await sales.import_file(engine, bad)
+
+
+@needs_db
+async def test_sales_near_a_point_are_listed_newest_first_with_their_median(engine: AsyncEngine, tmp_path: Path, postgis: bool) -> None:
+    if not postgis:
+        pytest.skip("needs PostGIS")
+    f = tmp_path / "pp.csv"
+    f.write_text(PRICE_PAID)
+    await sales.import_file(engine, f)
+    async with engine.connect() as conn:
+        near = await S.sales_near(conn, 51.3340, -0.2690, 0.15, 3650, 10)
+        sm = await S.sales_summary(conn, 51.3340, -0.2690, 0.15, 3650)
+    assert [x["tx_id"] for x in near] == ["AAAA-1", "AAAA-2"]  # the 2012 sale is older than the ten years asked for
+    assert sm == {"n": 2, "median": 265000, "low": 180000, "high": 350000}
 
 
 # --- putting the sources together ----------------------------------------------------------------------------------

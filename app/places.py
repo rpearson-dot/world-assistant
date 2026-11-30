@@ -364,7 +364,11 @@ async function load() {
   const pb = document.querySelector('#places tbody'); pb.replaceChildren();
   for (const p of places) {
     const tr = document.createElement('tr');
-    cell(tr, p.name); cell(tr, p.kind); cell(tr, p.postcode || '');
+    if (p.lat != null && p.lon != null) {  // the name opens Here for this place: the same parts as Here shows for where you are
+      const td = document.createElement('td'), a = document.createElement('a');
+      a.textContent = p.name; a.href = '/here?lat=' + p.lat.toFixed(5) + '&lon=' + p.lon.toFixed(5); a.title = 'What is known about ' + p.name; td.appendChild(a); tr.appendChild(td);
+    } else cell(tr, p.name);
+    cell(tr, p.kind); cell(tr, p.postcode || '');
     cell(tr, p.lat != null && p.lon != null ? p.lat.toFixed(5) + ', ' + p.lon.toFixed(5) : '');
     const td = delBtn(tr, '/v1/places/' + p.id, p.name), eb = document.createElement('button');
     eb.type = 'button'; eb.textContent = 'Edit'; eb.style.marginRight = '6px'; eb.onclick = () => editPlace(p); td.prepend(eb);

@@ -188,6 +188,77 @@ async def title_count(conn: Any) -> int:
     return int((await conn.execute(text("SELECT count(*) FROM enrich_title"))).scalar() or 0)
 
 
+# --- price paid (what properties sold for) --------------------------------------------------------------------------
+async def replace_sales(conn: Any, rows: list[dict[str, Any]]) -> None:
+    """Add a batch of sales (one already held is replaced: a changed record wins)."""
+    if not rows:
+        return
+    await conn.execute(
+        text("""INSERT INTO enrich_sale (tx_id, price, sold_on, postcode, pc, ptype, new_build, tenure, address)
+                VALUES (:tx_id, :price, CAST(:sold_on AS date), :postcode, :pc, :ptype, :new_build, :tenure, :address)
+                ON CONFLICT (tx_id) DO UPDATE SET price = EXCLUDED.price, sold_on = EXCLUDED.sold_on, postcode = EXCLUDED.postcode,
+                  pc = EXCLUDED.pc, ptype = EXCLUDED.ptype, new_build = EXCLUDED.new_build, tenure = EXCLUDED.tenure,
+                  address = EXCLUDED.address, lat = NULL, lon = NULL"""),
+        [{k: r.get(k) for k in ("tx_id", "price", "sold_on", "postcode", "pc", "ptype", "new_build", "tenure", "address")} for r in rows])  # fmt: skip
+
+
+async def delete_sales(conn: Any, ids: list[str]) -> int:
+    """Sales the Land Registry has since deleted (record status D in a monthly update)."""
+    if not ids:
+        return 0
+    r = await conn.execute(text("DELETE FROM enrich_sale WHERE tx_id = ANY(CAST(:ids AS text[]))"), {"ids": ids})
+    return r.rowcount or 0
+
+
+async def geocode_sales(conn: Any, pcs: list[str] | None = None) -> int:
+    """Give each sale the position of its postcode (the local Code-Point table), for those that have none yet; with `pcs`,
+    only the sales on those postcodes (a batch of a large file)."""
+    try:
+        async with conn.begin_nested():
+            r = await conn.execute(text("UPDATE enrich_sale s SET lat = p.lat, lon = p.lon FROM postcode p WHERE s.pc = p.pc AND s.lat IS NULL "
+                                        "AND (CAST(:pcs AS text[]) IS NULL OR s.pc = ANY(CAST(:pcs AS text[])))"), {"pcs": pcs})
+    except DBAPIError:
+        log.warning("the postcode table is not available: sales are kept without positions")
+        return 0
+    return r.rowcount or 0
+
+
+def _sale(r: Any) -> dict[str, Any]:
+    d = dict(r._mapping)
+    d["sold_on"] = d["sold_on"].isoformat() if d.get("sold_on") else None
+    return d
+
+
+async def sales_near(conn: Any, lat: float, lon: float, km: float, since_days: int, limit: int = 12) -> list[dict[str, Any]]:
+    """The newest sales within km of a point (at a postcode's position: sales on one postcode share it)."""
+    rows = await conn.execute(
+        text("""SELECT tx_id, price, sold_on, postcode, ptype, new_build, tenure, address,
+                       ST_Distance(geog, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography) / 1000.0 AS km
+                FROM enrich_sale
+                WHERE geog IS NOT NULL AND ST_DWithin(geog, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography, :m)
+                  AND sold_on >= CURRENT_DATE - :d
+                ORDER BY sold_on DESC, price DESC LIMIT :n"""),
+        {"lat": lat, "lon": lon, "m": km * 1000.0, "d": since_days, "n": limit})  # fmt: skip
+    return [_sale(r) for r in rows]
+
+
+async def sales_summary(conn: Any, lat: float, lon: float, km: float, since_days: int) -> dict[str, Any]:
+    """How many sales and their median, lowest and highest price in the same area and period."""
+    r = (await conn.execute(
+        text("""SELECT count(*) AS n, percentile_cont(0.5) WITHIN GROUP (ORDER BY price) AS median, min(price) AS low, max(price) AS high
+                FROM enrich_sale
+                WHERE geog IS NOT NULL AND ST_DWithin(geog, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography, :m)
+                  AND sold_on >= CURRENT_DATE - :d"""),
+        {"lat": lat, "lon": lon, "m": km * 1000.0, "d": since_days})).first()  # fmt: skip
+    if not r or not r.n:
+        return {"n": 0}
+    return {"n": int(r.n), "median": round(float(r.median)), "low": int(r.low), "high": int(r.high)}
+
+
+async def sale_count(conn: Any) -> int:
+    return int((await conn.execute(text("SELECT count(*) FROM enrich_sale"))).scalar() or 0)
+
+
 # --- press ---------------------------------------------------------------------------------------------------------
 async def press_replace(conn: Any, subject: str, items: list[dict[str, Any]]) -> None:
     """What the sources say now replaces what was kept (an article withdrawn since is then gone here too)."""

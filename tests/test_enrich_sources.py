@@ -202,6 +202,32 @@ def test_the_dataset_comes_from_the_files_name() -> None:
     assert LN.dataset_of("CCOD_FULL_2026_11.csv") == "ccod" and LN.dataset_of("OCOD_COU_2026_11.csv") == "ocod"
 
 
+def test_a_price_paid_file_has_no_heading_and_each_row_is_a_sale_a_change_or_a_deletion() -> None:
+    from app.modules.enrich.sources.landregistry import pricepaid as PP
+
+    rows = (
+        '"{ABC-1}","350000","2025-03-14 00:00","KT17 4AA","D","N","F","12","","HIGH STREET","","EPSOM","E","S","A","A"\n'
+        '"{ABC-2}","180000","2024-06-01 00:00","kt17 4aa","F","Y","L","3","FLAT 2","HIGH STREET","","EPSOM","E","S","A","C"\n'
+        '"{ABC-3}","1","2020-01-01 00:00","KT17 4AA","O","N","F","","","","","","","","B","D"\n'
+        '"{ABC-4}","oops","2020-01-01 00:00","KT17 4AA","O","N","F","","","","","","","","B","A"\n'
+        "short,row\n"
+    ).splitlines()
+    got = list(PP.parse_csv(rows))
+    assert [(a, s["tx_id"]) for a, s in got] == [("A", "ABC-1"), ("A", "ABC-2"), ("D", "ABC-3")]  # an unreadable price and a short row are skipped
+    s = got[1][1]
+    assert s["pc"] == "KT174AA" and s["address"] == "Flat 2, 3 High Street, Epsom" and s["new_build"] is True
+    assert PP.sale_words(got[0][1]) == "£350,000, 14 Mar 2025, detached freehold"
+    assert PP.sale_words(s) == "£180,000, 1 Jun 2024, new build flat or maisonette leasehold"
+    assert next(PP.parse_csv(["Transaction unique identifier,Price", rows[0]]))[1]["tx_id"] == "ABC-1"  # a heading row someone added is skipped
+
+
+def test_the_sales_around_a_point_are_summed_up_in_words() -> None:
+    from app.modules.enrich.sources.landregistry import pricepaid as PP
+
+    assert PP.summary_words({"n": 0}, 150, 10) == "No sales recorded within 150 m in the last 10 years."
+    assert PP.summary_words({"n": 2, "median": 265000, "low": 180000, "high": 350000}, 150, 10) == "2 sales within 150 m in the last 10 years, median £265,000 (from £180,000 to £350,000)."
+
+
 # --- the press ------------------------------------------------------------------------------------------------------
 GUARDIAN = {"response": {"results": [
     {"webTitle": "Restaurant review: The Crown Inn, Epsom – a proper Sunday roast", "webUrl": "https://www.theguardian.com/food/2026/nov/22/crown-inn", "webPublicationDate": "2026-11-22T06:00:00Z", "sectionName": "Food"},

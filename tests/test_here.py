@@ -179,6 +179,7 @@ def test_the_page_script_compiles_and_calls_real_routes(tmp_path: Any) -> None:
     f = tmp_path / "here.js"
     f.write_text(js)
     subprocess.run(["node", "--check", str(f)], check=True)
+    assert "lookPoint" in PAGE and "q.get('lat')" in PAGE  # /here?lat=&lon= looks at that point (a saved place from Places)
     paths = set(app.openapi()["paths"])
     for p in set(re.findall(r"'(/v1/here[^'?]*)", PAGE)):
         assert p.rstrip("/") in paths, p

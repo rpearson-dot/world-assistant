@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Added
 - **People (core), first step.** The household's people are recorded (Settings, People and access; `/v1/people`) and a request that comes through the Tailscale sidecar is matched to its person by the sign-in login. The audit log records who made each change. Nothing is refused because of who it is yet; the last admin cannot be demoted or disabled. Module SDK 5: `app.people` and `Module.people`: a module may ask who is acting or not care, and never keeps user details of its own (checked by the boundary test). See docs/people.md.
+- **Places open Here.** A saved place's name on the Places page opens the Here page for that place (`/here?lat=&lon=`), with every part Here shows for where you are.
+- **What properties sold for.** HM Land Registry Price Paid Data (a CSV for each year, the monthly update, or the complete file) is loaded with `PUT /v1/enrich/sales` or `python -m app.modules.enrich.sales FILE`. Here, "Who is behind this place" and the `place_profile` assistant tool then list the newest sales within 150 m (address, date, price, type) with the count and median over ten years. The data has no names and is joined to none. The complete file loads from the command line, in resumable batches. See docs/enrich.md.
 - A repository check (`scripts/check-private-names.py`) that fails the build if names from a private list, supplied by CI as a secret, appear anywhere in the repository.
 
 ## [0.85.2] - 2026-11-30
