@@ -150,8 +150,13 @@ async def get_status(request: Request) -> dict[str, Any]:
     """Which sources are set up, and what is kept."""
     s = get_settings()
     async with request.app.state.engine.connect() as conn:
-        counts = {t: int((await conn.execute(text(f"SELECT count(*) FROM {t}"))).scalar() or 0)
-                  for t in ("enrich_org", "enrich_link", "enrich_change", "enrich_title", "enrich_press")}  # fmt: skip
+        counts = {
+            "enrich_org": int((await conn.execute(text("SELECT count(*) FROM enrich_org"))).scalar() or 0),
+            "enrich_link": int((await conn.execute(text("SELECT count(*) FROM enrich_link"))).scalar() or 0),
+            "enrich_change": int((await conn.execute(text("SELECT count(*) FROM enrich_change"))).scalar() or 0),
+            "enrich_title": int((await conn.execute(text("SELECT count(*) FROM enrich_title"))).scalar() or 0),
+            "enrich_press": int((await conn.execute(text("SELECT count(*) FROM enrich_press"))).scalar() or 0),
+        }
     return {"sources": {"companies_house": bool(s.companies_house_api_key), "charity_commission": bool(s.charity_commission_api_key),
                         "guardian": bool(s.guardian_api_key), "planning_data": True, "gdelt": True,
                         "land_registry": counts["enrich_title"] > 0},

@@ -166,20 +166,19 @@ def _title(r: Any) -> dict[str, Any]:
     return d
 
 
-TITLE_COLS = "title_no, dataset, tenure, address, postcode, owners, company_no, price, added_on"
 
 
 async def titles_at(conn: Any, postcode: Any, limit: int = 20) -> list[dict[str, Any]]:
     pc = compact_pc(postcode)
     if not pc:
         return []
-    rows = await conn.execute(text(f"SELECT {TITLE_COLS} FROM enrich_title WHERE pc = :pc ORDER BY address LIMIT :n"), {"pc": pc, "n": limit})
+    rows = await conn.execute(text("SELECT title_no, dataset, tenure, address, postcode, owners, company_no, price, added_on FROM enrich_title WHERE pc = :pc ORDER BY address LIMIT :n"), {"pc": pc, "n": limit})
     return [_title(r) for r in rows]
 
 
 async def titles_near(conn: Any, lat: float, lon: float, km: float, limit: int = 20) -> list[dict[str, Any]]:
     rows = await conn.execute(
-        text(f"""SELECT {TITLE_COLS}, ST_Distance(geog, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography) / 1000.0 AS km
+        text("""SELECT title_no, dataset, tenure, address, postcode, owners, company_no, price, added_on, ST_Distance(geog, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography) / 1000.0 AS km
                  FROM enrich_title WHERE geog IS NOT NULL AND ST_DWithin(geog, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography, :m)
                  ORDER BY km LIMIT :n"""), {"lat": lat, "lon": lon, "m": km * 1000.0, "n": limit})  # fmt: skip
     return [_title(r) for r in rows]

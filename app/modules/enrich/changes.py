@@ -35,7 +35,7 @@ def _day(v: Any) -> date | None:
 
 
 def _id(org: str, kind: str, on: str | None, key: str) -> str:
-    return hashlib.sha1(f"{org}|{kind}|{on}|{key}".encode()).hexdigest()[:24]
+    return hashlib.sha1(f"{org}|{kind}|{on}|{key}".encode(), usedforsecurity=False).hexdigest()[:24]
 
 
 def _change(org: str, kind: str, on: str | None, summary: str, key: str, url: str | None, **detail: Any) -> dict[str, Any]:

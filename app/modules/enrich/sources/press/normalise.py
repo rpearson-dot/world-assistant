@@ -41,7 +41,7 @@ def _kind(title: str | None, section: str | None = None) -> str:
 
 
 def _id(subject: str, url: str) -> str:
-    return hashlib.sha1(f"{subject}|{url}".encode()).hexdigest()[:20]
+    return hashlib.sha1(f"{subject}|{url}".encode(), usedforsecurity=False).hexdigest()[:20]
 
 
 def query_for(name: str, town: str | None = None) -> str:
