@@ -61,6 +61,21 @@ PARTS: tuple[tuple[str, str, str, dict[str, Any]], ...] = (
 )
 
 
+def all_parts() -> tuple[tuple[str, str, str, dict[str, Any]], ...]:
+    """The parts above, then those other modules add at "here.parts" (each answered by an endpoint that returns text, blank
+    and sections). A module that fails to load adds nothing."""
+    from app.modules import registry
+
+    known = {p[0] for p in PARTS}
+    extra: list[tuple[str, str, str, dict[str, Any]]] = []
+    for _module, parts in registry.provided("here.parts"):
+        for p in parts:
+            if p[0] not in known:
+                known.add(p[0])
+                extra.append((p[0], p[1], p[2], dict(p[3])))
+    return PARTS + tuple(extra)
+
+
 def words(part: str, d: dict[str, Any]) -> str:
     """One or two sentences for a part's answer."""
     if part == "buses":
@@ -191,14 +206,14 @@ def words(part: str, d: dict[str, Any]) -> str:
         c = d.get("cuts") or []
         return (f"{len(c)} power cut{'s' if len(c) != 1 else ''} within 3 miles" + (f", {d['at_place']} here" if d.get("at_place") else "") + "."
                 if c else "No power cuts reported nearby.")  # fmt: skip
-    if part in ("crime", "hygiene"):
-        return str(d.get("text") or "")
-    return ""
+    return str(d.get("text") or "")  # crime, hygiene, and any part a module adds: the endpoint says it itself
 
 
 def _blank(part: str, d: dict[str, Any]) -> bool:
     """Nothing worth showing: a part outside its area (London-only sources away from London)."""
-    return part in ("stations", "roads") and not (d.get("stations") or d.get("disruptions"))
+    if part in ("stations", "roads"):
+        return not (d.get("stations") or d.get("disruptions"))
+    return bool(d.get("blank"))  # a part a module adds says itself when it has nothing to show
 
 
 REFUSED = re.compile(
@@ -358,7 +373,7 @@ async def gather(
     async with _client(request) as c:
         out = await _head(c, lat, lon)
         postcode = (out["area"] or {}).get("postcode") or ""
-        todo = [p for p in PARTS if want is None or p[0] in want]
+        todo = [p for p in all_parts() if want is None or p[0] in want]
         out["parts"] = list(
             await asyncio.gather(*(_one(c, lat, lon, postcode, *p, deadline) for p in todo))
         )
@@ -369,10 +384,11 @@ async def stream(request: Request, lat: float, lon: float) -> AsyncIterator[byte
     """The head first, then each part as soon as it answers (newline-delimited JSON), then "done"."""
     async with _client(request) as c:
         head = await _head(c, lat, lon)
-        yield (json.dumps({"type": "head", **head, "parts": [{"part": p[0], "title": p[1]} for p in PARTS],
+        parts = all_parts()
+        yield (json.dumps({"type": "head", **head, "parts": [{"part": p[0], "title": p[1]} for p in parts],
                            "wait_s": STREAM_PART_S}) + "\n").encode()  # fmt: skip
         postcode = (head["area"] or {}).get("postcode") or ""
-        tasks = [asyncio.create_task(_one(c, lat, lon, postcode, *p, STREAM_PART_S)) for p in PARTS]
+        tasks = [asyncio.create_task(_one(c, lat, lon, postcode, *p, STREAM_PART_S)) for p in parts]
         try:
             for t in asyncio.as_completed(tasks):
                 yield (json.dumps({"type": "part", **await t}, default=str) + "\n").encode()

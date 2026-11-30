@@ -73,6 +73,11 @@ ANSWERS: dict[str, Any] = {
         "total": 1,
     },
     "/v1/roads/tfl/at": {"disruptions": []},
+    "/v1/enrich/place": {
+        "text": "Conservation area: Epsom Town Centre.",
+        "blank": False,
+        "sections": [{"title": "Planning constraints", "text": "x", "items": [{"label": "Conservation area", "text": "Epsom Town Centre"}]}],
+    },
 }
 
 
@@ -101,7 +106,7 @@ async def test_every_part_for_a_point(monkeypatch: pytest.MonkeyPatch) -> None:
     req: Any = SimpleNamespace(app=fake_app(seen))
     d = await H.gather(req, 51.3343, -0.2678)
     by = {p["part"]: p for p in d["parts"]}
-    assert d["area"]["postcode"] == "KT17 1AA" and len(d["parts"]) == len(H.PARTS)
+    assert d["area"]["postcode"] == "KT17 1AA" and len(d["parts"]) == len(H.all_parts())
     assert by["buses"]["text"] == ("Epsom Station (Stop C), 120 m: 406 to Kingston in 4 min, 293 to Morden at 17:40, 18:10 "
                                    "(timetable)\nHigh Street, 300 m: nothing due\nStill looking up the timetable for E16: "
                                    "ask again in a minute.")  # fmt: skip
@@ -114,6 +119,7 @@ async def test_every_part_for_a_point(monkeypatch: pytest.MonkeyPatch) -> None:
     assert by["fuel"]["text"] == "Cheapest:\nTesco, 135.9p, 1.0 mile"
     assert by["chargers"]["text"] == "MOTO Cobham: 4 of 6 free."
     assert by["events"]["text"] == "Christmas market at Market Place, Sat 7 Nov"
+    assert by["enrich"]["text"] == "Conservation area: Epsom Town Centre." and by["enrich"]["data"]["sections"][0]["title"] == "Planning constraints" and not by["enrich"]["blank"]
     assert (
         by["stations"]["blank"] and by["roads"]["blank"]
     )  # London-only, away from London: left off the page
@@ -256,11 +262,23 @@ async def test_the_stream_sends_the_head_then_each_part_as_it_answers(
     assert (
         lines[0]["type"] == "head"
         and lines[0]["area"]["postcode"] == "KT17 1AA"
-        and len(lines[0]["parts"]) == len(H.PARTS)
+        and len(lines[0]["parts"]) == len(H.all_parts())
     )
     parts = [x for x in lines if x["type"] == "part"]
-    assert len(parts) == len(H.PARTS) and lines[-1] == {"type": "done"}
+    assert len(parts) == len(H.all_parts()) and lines[-1] == {"type": "done"}
     assert (
         parts[-1]["part"] == "fuel" and parts[-1]["status"] == "no_answer"
     )  # the slow one came last
     assert asyncio  # used above
+
+
+def test_a_module_adds_a_part_through_the_registry_and_cannot_replace_one() -> None:
+    names = [p[0] for p in H.all_parts()]
+    assert names[: len(H.PARTS)] == [p[0] for p in H.PARTS] and names[-1] == "enrich"
+    assert len(names) == len(set(names))
+    assert H.all_parts()[-1][2] == "/v1/enrich/place" and H.all_parts()[-1][3] == {"postcode": "{pc}"}
+
+
+def test_a_part_a_module_adds_says_itself_when_it_has_nothing_to_show() -> None:
+    assert H._blank("enrich", {"blank": True}) and not H._blank("enrich", {"text": "x"})
+    assert H.words("enrich", {"text": "Words from the endpoint."}) == "Words from the endpoint."

@@ -334,6 +334,36 @@ async def read(
     return out
 
 
+async def merge_contributions(engine: AsyncEngine, graph: model.Graph, near_m: float) -> model.Graph:
+    """Add what other modules contribute at "graph.contribute" (nodes and relationships as plain dicts). A relationship is
+    kept only when both ends are in the graph, a node of an unknown label is dropped, and a module that fails is logged and
+    left out: one module cannot spoil the rebuild."""
+    from app.modules import registry
+
+    nodes, rels = list(graph.nodes), list(graph.rels)
+    have = {n.key() for n in nodes}
+    extra_nodes: list[model.Node] = []
+    extra_rels: list[tuple[model.Rel, tuple[str, str], tuple[str, str]]] = []
+    for module_id, fn in registry.provided("graph.contribute"):
+        try:
+            got = await fn(engine, {"near_m": near_m})
+            for n in got.get("nodes") or []:
+                if n["label"] in model.LABELS:
+                    node = model.Node(n["label"], str(n["id"]), dict(n.get("props") or {}))
+                    if node.key() not in have:
+                        have.add(node.key())
+                        extra_nodes.append(node)
+            for r in got.get("rels") or []:
+                if r["type"] in model.TYPES:
+                    a, b = (r["start"][0], str(r["start"][1])), (r["end"][0], str(r["end"][1]))
+                    extra_rels.append((model.Rel(r["type"], a, b, dict(r.get("props") or {})), a, b))
+        except Exception:
+            log.warning("graph: %s could not contribute", module_id, exc_info=True)
+    nodes += extra_nodes
+    rels += [r for r, a, b in extra_rels if a in have and b in have]
+    return model.Graph(nodes, rels)
+
+
 async def rebuild(engine: AsyncEngine) -> dict[str, Any]:
     """Read Postgres, derive the graph, replace what Neo4j holds. Returns what it wrote."""
     s = get_settings()
@@ -341,6 +371,7 @@ async def rebuild(engine: AsyncEngine) -> dict[str, Any]:
     kinds = [k.strip() for k in s.boundary_kinds.split(",") if k.strip()]
     rows = await read(engine, s.graph_near_km, s.graph_along_km, kinds)
     graph = model.build(**rows)
+    graph = await merge_contributions(engine, graph, s.graph_near_km * 1000.0)
     built = uuid.uuid4().hex
     counts = await store.write(graph, built)
     took = round(time.monotonic() - started, 2)

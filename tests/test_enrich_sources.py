@@ -1,0 +1,248 @@
+"""Enrich: each source's answers as plain dicts, and each client's manners (the key in the right place, never in an error)."""
+
+from __future__ import annotations
+
+import base64
+from datetime import date
+
+import httpx
+import pytest
+
+from app.modules.enrich.sources.charity import normalise as CN
+from app.modules.enrich.sources.charity.client import CharityCommission, CharityError
+from app.modules.enrich.sources.companieshouse import normalise as N
+from app.modules.enrich.sources.companieshouse.client import CompaniesHouse, CompaniesHouseError
+from app.modules.enrich.sources.landregistry import normalise as LN
+from app.modules.enrich.sources.planning import normalise as PN
+from app.modules.enrich.sources.planning.client import Planning, PlanningError
+from app.modules.enrich.sources.press import normalise as RN
+from app.modules.enrich.sources.press.client import Press, PressError
+
+KEY = "sekret-key-123"
+
+# --- Companies House -------------------------------------------------------------------------------------------------
+SEARCH = {"items": [
+    {"company_number": "1234567", "title": "THE CROWN INN (EPSOM) LTD", "company_status": "active", "company_type": "ltd",
+     "date_of_creation": "2009-03-04", "address": {"postal_code": "KT17 4AA"}, "address_snippet": "1 High Street, Epsom"},
+    {"company_number": "bad", "title": "NOT A NUMBER"},
+]}  # fmt: skip
+PROFILE = {"company_number": "01234567", "company_name": "THE CROWN INN (EPSOM) LTD", "company_status": "active", "type": "ltd",
+           "date_of_creation": "2009-03-04", "registered_office_address": {"address_line_1": "1 High Street", "locality": "Epsom", "postal_code": "KT17 4AA"},
+           "sic_codes": ["56302"], "has_charges": True, "accounts": {"last_accounts": {"made_up_to": "2025-03-31"}},
+           "previous_company_names": [{"name": "CROWN LEISURE LTD", "ceased_on": "2020-01-02"}]}  # fmt: skip
+OFFICERS = {"items": [
+    {"name": "SMITH, Jane", "officer_role": "director", "appointed_on": "2015-02-01", "address": {"premises": "SECRET HOME"}, "date_of_birth": {"month": 1, "year": 1970}},
+    {"name": "BROWN, Tom", "officer_role": "corporate-secretary", "appointed_on": "2010-01-01", "resigned_on": "2026-10-01"},
+]}  # fmt: skip
+PSCS = {"items": [
+    {"name": "Ms Jane Smith", "kind": "individual-person-with-significant-control", "natures_of_control": ["ownership-of-shares-75-to-100-percent"],
+     "notified_on": "2016-04-06", "address": {"premises": "SECRET HOME"}},
+    {"name": "Acme Holdings Ltd", "kind": "corporate-entity-person-with-significant-control", "natures_of_control": ["right-to-appoint-and-remove-directors"],
+     "notified_on": "2026-10-05", "ceased_on": "2026-11-01", "ceased": True},
+]}  # fmt: skip
+
+
+def test_a_company_number_is_eight_characters() -> None:
+    assert N.number("1234567") == "01234567" and N.number("sc123456") == "SC123456" and N.number("bad") is None and N.number(None) is None
+
+
+def test_a_search_keeps_valid_numbers_and_the_registered_postcode() -> None:
+    got = N.parse_search(SEARCH)
+    assert len(got) == 1 and got[0]["number"] == "01234567" and got[0]["postcode"] == "KT17 4AA" and got[0]["created"] == "2009-03-04"
+    assert N.parse_search(None) == []
+
+
+def test_a_profile_says_its_status_in_words_and_its_signs_of_trouble() -> None:
+    p = N.parse_profile(PROFILE)
+    assert p["status_words"] == "active" and not p["troubled"] and p["has_charges"] and p["sic"] == ["56302"]
+    assert p["address"] == "1 High Street, Epsom, KT17 4AA" and p["previous_names"][0]["until"] == "2020-01-02"
+    assert p["url"].endswith("/company/01234567") and p["last_accounts"] == "2025-03-31"
+    assert N.parse_profile({"company_number": "01234567", "company_status": "liquidation"})["troubled"]
+    assert N.parse_profile({"company_number": "01234567", "has_insolvency_history": True})["troubled"]
+
+
+def test_officers_and_controllers_are_public_roles_with_no_addresses_or_birth_dates() -> None:
+    off = N.parse_officers(OFFICERS)
+    psc = N.parse_pscs(PSCS)
+    assert off[0] == {"name": "SMITH, Jane", "role": "director", "appointed": "2015-02-01", "resigned": None, "corporate": False}
+    assert off[1]["resigned"] == "2026-10-01" and off[1]["role"] == "corporate secretary" and off[1]["corporate"]
+    assert psc[0]["control"] == ["owns 75% or more of the shares"] and psc[0]["person"] and psc[0]["kind"] == "individual"
+    assert psc[1]["ceased"] and psc[1]["kind"] == "corporate-entity" and not psc[1]["person"]
+    assert "SECRET" not in repr((off, psc)) and "1970" not in repr(off)
+
+
+def test_filings_and_charges() -> None:
+    f = N.parse_filings({"items": [{"date": "2026-10-01", "category": "gazette", "description": "gazette-notice-compulsory", "type": "GAZ1", "transaction_id": "t1"}]})
+    assert f[0]["description"] == "gazette notice compulsory" and f[0]["category"] == "gazette"
+    c = N.parse_charges({"items": [{"status": "outstanding", "created_on": "2024-05-01", "persons_entitled": [{"name": "Bank plc"}],
+                                    "classification": {"description": "A registered charge"}}]})  # fmt: skip
+    assert c[0]["holders"] == ["Bank plc"] and c[0]["satisfied"] is None
+
+
+def _transport(seen: list[httpx.Request], status: int = 200, body: object = None) -> httpx.MockTransport:
+    def handler(r: httpx.Request) -> httpx.Response:
+        seen.append(r)
+        return httpx.Response(status, json=body if body is not None else {})
+
+    return httpx.MockTransport(handler)
+
+
+async def test_the_companies_house_key_is_basic_auth_not_in_the_url() -> None:
+    seen: list[httpx.Request] = []
+    async with CompaniesHouse(KEY, transport=_transport(seen, body=SEARCH)) as ch:
+        got = await ch.search("the crown inn")
+    assert got[0]["number"] == "01234567"
+    r = seen[0]
+    assert r.headers["authorization"] == "Basic " + base64.b64encode(f"{KEY}:".encode()).decode()
+    assert KEY not in str(r.url) and r.url.path == "/search/companies" and r.url.params["q"] == "the crown inn"
+
+
+async def test_companies_house_errors_never_carry_the_key() -> None:
+    for status in (401, 429, 500):
+        async with CompaniesHouse(KEY, transport=_transport([], status)) as ch:
+            with pytest.raises(CompaniesHouseError) as e:
+                await ch.profile("01234567")
+        assert KEY not in str(e.value)
+    async with CompaniesHouse(KEY, transport=_transport([], 404)) as ch:
+        assert (await ch.profile("01234567"))["name"] is None  # no such company: an empty entry, not an error
+    async with CompaniesHouse("") as ch:
+        with pytest.raises(CompaniesHouseError, match="not set up"):
+            await ch.search("x")
+
+
+# --- the Charity Commission -----------------------------------------------------------------------------------------
+async def test_a_charity_is_found_by_name_and_read_with_its_trustees() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        seen.append(r)
+        if "searchCharityName" in r.url.path:
+            return httpx.Response(200, json=[{"reg_charity_number": 1234, "group_subsid_suffix": 0, "charity_name": "EPSOM COMMUNITY TRUST", "reg_status": "Registered",
+                                              "date_of_registration": "1990-01-01T00:00:00", "date_of_removal": None}])  # fmt: skip
+        if "charitydetails" in r.url.path:
+            return httpx.Response(200, json={"reg_charity_number": 1234, "charity_name": "EPSOM COMMUNITY TRUST", "reg_status": "Registered", "latest_income": 250000.5,
+                                             "latest_expenditure": 240000, "address_line_one": "1 High St", "address_line_two": "Epsom", "address_post_code": "KT17 4AA",
+                                             "web": "https://example.org", "insolvent": False})  # fmt: skip
+        return httpx.Response(200, json=[{"trustee_name": "A Trustee", "organisation_number": 1}])
+
+    async with CharityCommission(KEY, transport=httpx.MockTransport(handler)) as cc:
+        found = await cc.search("epsom community trust")
+        d = await cc.details(found[0]["number"], found[0]["suffix"])
+        t = await cc.trustees("1234")
+    assert found[0]["name"] == "EPSOM COMMUNITY TRUST" and found[0]["registered"] == "1990-01-01"
+    assert d["income"] == 250000 and d["address"] == "1 High St, Epsom" and d["postcode"] == "KT17 4AA" and d["url"].endswith("regid=1234")
+    assert t == [{"name": "A Trustee"}]
+    assert seen[0].headers["ocp-apim-subscription-key"] == KEY and KEY not in str(seen[0].url)
+    assert CN.parse_details(None)["number"] is None
+
+
+async def test_a_charity_error_never_carries_the_key() -> None:
+    async with CharityCommission(KEY, transport=_transport([], 403)) as cc:
+        with pytest.raises(CharityError) as e:
+            await cc.search("x")
+    assert KEY not in str(e.value)
+
+
+# --- planning.data.gov.uk -------------------------------------------------------------------------------------------
+ENTITIES = {"entities": [
+    {"entity": 11, "dataset": "listed-building-outline", "name": "The Crown Inn", "reference": "1234", "start-date": "1950-01-01"},
+    {"entity": 12, "dataset": "conservation-area", "name": "Epsom Town Centre", "reference": "CA1", "start-date": "1975-06-01"},
+    {"entity": 13, "dataset": "conservation-area", "name": "Epsom Town Centre", "reference": "CA1"},  # a repeat
+    {"entity": 14, "dataset": "tree-preservation-zone", "name": "TPO 4"},
+    {"entity": 15, "dataset": "something-else", "name": "ignored"},
+]}  # fmt: skip
+
+
+def test_constraints_are_named_in_words_without_repeats_and_important_ones_first() -> None:
+    got = PN.parse_entities(ENTITIES)
+    assert [g["kind"] for g in got] == ["Conservation area", "Listed building", "Tree preservation order"]
+    assert got[0]["url"].endswith("/entity/12")
+    assert PN.constraint_words(got).startswith("Conservation area: Epsom Town Centre; Listed building: The Crown Inn")
+    assert "coverage varies" in PN.constraint_words([])  # an empty answer is never 'none'
+
+
+def test_a_search_square_is_closed_and_centred_on_the_point() -> None:
+    wkt = PN.square(51.33, -0.27, 0.3)
+    pts = wkt.removeprefix("POLYGON((").removesuffix("))").split(",")
+    assert pts[0] == pts[-1] and len(pts) == 5
+    xs = [float(p.split()[0]) for p in pts]
+    assert min(xs) < -0.27 < max(xs)
+
+
+async def test_planning_asks_every_dataset_at_the_point_in_one_request() -> None:
+    seen: list[httpx.Request] = []
+    async with Planning(transport=_transport(seen, body=ENTITIES)) as pl:
+        got = await pl.constraints(51.33, -0.27)
+    q = seen[0].url.params
+    assert q["latitude"] == "51.330000" and q["longitude"] == "-0.270000" and "conservation-area" in q.get_list("dataset") and len(got) == 3
+    async with Planning(transport=_transport([], 422)) as pl:
+        with pytest.raises(PlanningError, match="too long"):
+            await pl.constraints(51.0, 0.0)
+
+
+# --- HM Land Registry -----------------------------------------------------------------------------------------------
+CSV = '''Title Number,Tenure,Property Address,District,County,Region,Postcode,Multiple Address Indicator,Price Paid,Proprietor Name (1),Company Registration No. (1),Proprietorship Category (1),Proprietor (1) Address (1),Proprietor Name (2),Company Registration No. (2),Proprietorship Category (2),Date Proprietor Added,Additional Proprietor Indicator
+SY123456,Freehold,"The Crown Inn, 1 High Street, Epsom (KT17 4AA)",EPSOM,SURREY,SOUTH EAST,KT17 4AA,N,"1,250,000",CROWN ESTATES LIMITED,1234567,Limited Company or Public Limited Company,"1 High St",SECOND OWNER LTD,SC123456,Limited Company or Public Limited Company,04-03-2021,Y
+SY000001,Leasehold,"Flat 1, Somewhere",EPSOM,SURREY,SOUTH EAST,KT17 1AA,N,,ACME PLC,,Corporate Body,"x",,,,,N
+,Freehold,"no title number",,,,,,,,,,,,,,,
+'''
+
+
+def test_a_land_registry_file_becomes_titles_with_their_owners() -> None:
+    got = list(LN.parse_csv(CSV.splitlines(), "ccod"))
+    assert [t["title_no"] for t in got] == ["SY123456", "SY000001"]  # the row without a title number is skipped
+    t = got[0]
+    assert t["pc"] == "KT174AA" and t["price"] == 1250000 and t["added_on"] == "2021-03-04" and t["tenure"] == "Freehold"
+    assert [o["name"] for o in t["owners"]] == ["CROWN ESTATES LIMITED", "SECOND OWNER LTD"] and t["company_no"] == "1234567"
+    assert got[1]["company_no"] is None and got[1]["price"] is None and got[1]["owners"][0]["category"] == "Corporate Body"
+    assert "held by CROWN ESTATES LIMITED; SECOND OWNER LTD, since 2021-03-04, price paid £1,250,000" in LN.title_words(t)
+
+
+def test_the_dataset_comes_from_the_files_name() -> None:
+    assert LN.dataset_of("CCOD_FULL_2026_11.csv") == "ccod" and LN.dataset_of("OCOD_COU_2026_11.csv") == "ocod"
+
+
+# --- the press ------------------------------------------------------------------------------------------------------
+GUARDIAN = {"response": {"results": [
+    {"webTitle": "Restaurant review: The Crown Inn, Epsom – a proper Sunday roast", "webUrl": "https://www.theguardian.com/food/2026/nov/22/crown-inn", "webPublicationDate": "2026-11-22T06:00:00Z", "sectionName": "Food"},
+    {"webTitle": "Council budget talks", "webUrl": "https://www.theguardian.com/politics/x", "webPublicationDate": "2026-11-01T06:00:00Z", "sectionName": "Politics"},
+    {"webTitle": "", "webUrl": "https://x"},
+]}}  # fmt: skip
+GDELT = {"articles": [{"url": "https://example.com/a", "title": "The Crown Inn reopens under new owners", "seendate": "20261128T093000Z", "domain": "example.com"}]}
+
+
+def test_press_items_keep_only_the_headline_outlet_date_and_link() -> None:
+    g = RN.parse_guardian(GUARDIAN, "the-crown-inn@kt17")
+    assert len(g) == 2 and g[0]["kind"] == "review" and g[0]["published"] == "2026-11-22" and g[0]["outlet"] == "The Guardian" and g[1]["kind"] == "mention"
+    d = RN.parse_gdelt(GDELT, "the-crown-inn@kt17")
+    assert d[0]["published"] == "2026-11-28" and d[0]["outlet"] == "example.com" and d[0]["source"] == "gdelt"
+    assert set(g[0]) == {"id", "subject", "source", "title", "outlet", "url", "published", "kind"}  # no article text
+
+
+def test_a_headline_must_carry_the_business_name_to_count() -> None:
+    g = RN.parse_guardian(GUARDIAN, "s")
+    assert [RN.mentions_title(i, "The Crown Inn") for i in g] == [True, False]
+    assert RN.query_for("The Crown Inn", "Epsom") == '"the crown inn" Epsom'
+    assert RN.words([]) == "No newspaper coverage found." and "review" not in RN.words(g).split(":")[0] and "Restaurant review" in RN.words(g)
+
+
+async def test_the_guardian_key_is_a_parameter_and_an_error_never_repeats_the_url() -> None:
+    seen: list[httpx.Request] = []
+    async with Press(KEY, transport=_transport(seen, body=GUARDIAN)) as p:
+        got = await p.guardian("The Crown Inn", "Epsom", "s")
+    assert len(got) == 2 and seen[0].url.params["api-key"] == KEY and seen[0].url.params["q"] == '"the crown inn" Epsom'
+    async with Press(KEY, transport=_transport([], 403)) as p:
+        with pytest.raises(PressError) as e:
+            await p.guardian("x", None, "s")
+    assert KEY not in str(e.value)
+    async with Press("", transport=_transport([], 500)) as p:
+        assert await p.guardian("x", None, "s") == []  # no key: nothing asked
+
+
+async def test_gdelt_needs_no_key_and_is_asked_for_uk_sources() -> None:
+    seen: list[httpx.Request] = []
+    async with Press("", transport=_transport(seen, body=GDELT)) as p:
+        got = await p.gdelt("The Crown Inn", "Epsom", "s")
+    q = seen[0].url.params
+    assert len(got) == 1 and "sourcecountry:UK" in q["query"] and q["mode"] == "ArtList" and q["format"] == "json"
+    assert date(2026, 11, 28).isoformat() == got[0]["published"]
