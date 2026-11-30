@@ -369,17 +369,32 @@ def _board_from_hit(hit: dict[str, Any]) -> dict[str, Any]:
     return _adhoc_tfl_board(hit["station"], hit["name"])
 
 
+async def _calls_at(request: Request, include: list[str]) -> str | None:
+    """When a National Rail board is narrowed to one place, its three-letter code, so National Rail itself picks the
+    trains that call there (a busy station's next ten departures may hold none). A code is used as typed; a name is
+    looked up and used only when it matches one station exactly."""
+    terms = [t.strip() for t in include if t.strip()]
+    if len(terms) != 1:
+        return None
+    if re.fullmatch(r"[A-Za-z]{3}", terms[0]):
+        return terms[0].upper()
+    found = await rail_stations_named(request, terms[0], await default_ref(request))
+    same = [f for f in found if _same_name(f["name"], terms[0])]
+    return same[0]["crs"] if len({f["crs"] for f in same}) == 1 else None
+
+
 async def board_departures(request: Request, board: dict[str, Any]) -> dict[str, Any]:
     settings = get_settings()
     now = datetime.now(UTC)
     notes: dict[str, Any] = {"notices": [], "services_available": True}
     try:
         if board.get("source") == "nationalrail":
+            to = await _calls_at(request, board["include"])
             async with _rail_client(request) as rc:
                 data, age = await _cached_aged(
-                    f"nr:{board['station']}",
+                    f"nr:{board['station']}:{to or ''}",
                     CACHE_SECONDS,
-                    lambda: rc.departures(board["station"], 10),
+                    lambda: rc.departures(board["station"], 10, to),
                 )
             parsed = parse_services(data, now - timedelta(seconds=age), settings.tfl_naive_tz)
             notes = parse_notices(data)
