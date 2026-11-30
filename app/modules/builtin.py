@@ -1206,6 +1206,34 @@ BUILTIN: tuple[Module, ...] = (
         uses=("codepoint",),
     ),
     Module(
+        "buzz",
+        "Social chatter",
+        "Whether Bluesky is unusually busy with talk of an incident in an area (police, fire, road closed...), and roughly how "
+        "people sound about it: a rough, unverified flag on Here, kept as counts only",
+        category="place",
+        keys=("bluesky_handle", "bluesky_app_password"),
+        jobs=("buzz_poll",),
+        link="https://bsky.app/settings/app-passwords",
+        note="Needs a Bluesky account and an app password (Settings > Privacy and security > App passwords). Only counts are kept: no post "
+        "text and no author. A flag is a hint to look, never a report.",
+        routers=("app.modules.buzz.buzz:router",),
+        prefixes=("/v1/buzz",),
+        worker=(
+            Job(
+                "app.modules.buzz.jobs:buzz_poll",
+                {"minute": {2, 17, 32, 47}, "timeout": 600, "max_tries": 1},
+            ),
+        ),
+        tools=("area_chatter",),
+        provides={
+            "assistant.tools": "app.modules.buzz.tools:TOOLS",
+            "key.test": "app.modules.buzz.keytest:test_key",
+            "here.parts": "app.modules.buzz.herepart:PARTS",
+        },
+        uses=("boundary",),
+        sdk=4,
+    ),
+    Module(
         "enrich",
         "Who is behind a place",
         "Who owns and runs the businesses and land around a place, from Companies House, HM Land Registry, the Charity "

@@ -4,6 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+- New **Social chatter** module (`buzz`), shadow-first. It reads public Bluesky posts that name an area (needs a Bluesky handle and app password in Settings), keeps only counts, and flags when talk of an incident (police, fire, road closed, crash...) is unusually high compared with that area's own usual, with a rough glad/unhappy share. Shown as a "Social chatter" part on Here and an `area_chatter` assistant tool; `/v1/buzz/flags` lists past flags with links so they can be checked by eye. A flag is a hint to look, never a report. See docs/buzz.md.
+
 ## [0.83.0] - 2026-11-30
 
 ### Added

@@ -263,6 +263,7 @@ FLOWS: dict[str, dict[str, Any]] = {
         ),
     },
     "here": {"role": "output", "reads": ()},
+    "buzz": {"role": "source", "reads": ("Bluesky (public post search)",)},
     "enrich": {"role": "source", "reads": ("Companies House (API)", "Charity Commission (API)", "planning.data.gov.uk", "The Guardian Open Platform", "GDELT")},
     "crime": {"role": "source", "reads": ("data.police.uk", "Nomis (populations)")},
     "food": {

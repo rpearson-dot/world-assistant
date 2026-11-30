@@ -66,6 +66,8 @@ KNOWN: tuple[Known, ...] = (
     Known("skiddle_api_key", False, "Skiddle events API key"),
     Known("companies_house_api_key", False, "Companies House public data API key (free: who is behind a business)"),
     Known("charity_commission_api_key", False, "Charity Commission Register of Charities API key (free)"),
+    Known("bluesky_handle", False, "Bluesky handle for post search (for example you.bsky.social)"),
+    Known("bluesky_app_password", False, "Bluesky app password (created at bsky.app/settings/app-passwords; not your main password)"),
     Known("guardian_api_key", False, "The Guardian Open Platform developer key (free, non-commercial: press mentions)"),
     Known(
         "datathistle_token",
@@ -372,7 +374,7 @@ WEB_KEYS = frozenset({
     "nh_subscription_key", "nh_subscription_key_secondary", "fuel_finder_client_id", "fuel_finder_client_secret",
     "tfl_app_key", "nr_access_token", "ticketmaster_api_key", "skiddle_api_key", "datathistle_token", "datathistle_refresh_token", "what3words_api_key", "octopus_api_key", "bods_api_key",
     "tfwm_app_id", "tfwm_app_key", "pollen_api_key", "ukpn_api_key",
-    "companies_house_api_key", "charity_commission_api_key", "guardian_api_key",
+    "companies_house_api_key", "charity_commission_api_key", "guardian_api_key", "bluesky_handle", "bluesky_app_password",
     "nest_project_id", "nest_client_id", "nest_client_secret", "nest_refresh_token",
     "melcloud_email", "melcloud_password", "sunsynk_email", "sunsynk_password", "sunsynk_serial",
     "gridserve_api_key", "dvla_api_key", "dvsa_mot_api_key", "dvsa_mot_client_id", "dvsa_mot_client_secret", "dvsa_mot_scope_url",

@@ -73,6 +73,11 @@ ANSWERS: dict[str, Any] = {
         "total": 1,
     },
     "/v1/roads/tfl/at": {"disruptions": []},
+    "/v1/buzz/here": {
+        "text": "Nothing unusual in what Bluesky is saying about Epsom and Ewell.",
+        "blank": False,
+        "sections": [{"title": "How to read this", "text": "A rough count.", "items": []}],
+    },
     "/v1/enrich/place": {
         "text": "Conservation area: Epsom Town Centre.",
         "blank": False,
