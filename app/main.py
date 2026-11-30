@@ -66,6 +66,9 @@ app = FastAPI(title="World Assistant", version=VERSION, lifespan=lifespan)
 # Files shipped with the app (Leaflet), so the pages load no third-party script. Read-only and
 # unauthenticated: it holds nothing private, and StaticFiles refuses paths outside the directory.
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+from app.people.routes import router as people_router
+
+app.include_router(people_router)  # the household's people (core, app/people)
 for _module_id, _path in registry.router_paths():
     app.include_router(registry.import_string(_path))
 app.add_middleware(

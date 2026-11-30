@@ -40,14 +40,16 @@ def db() -> Iterator[str]:
     from alembic.operations import Operations
 
     mig = importlib.import_module("migrations.versions.0052_clients_audit")
+    mig_people = importlib.import_module("migrations.versions.0080_people")
     sync = sa.create_engine(URL)  # type: ignore[arg-type]
     with sync.begin() as conn:
-        conn.execute(text("DROP TABLE IF EXISTS audit_log; DROP TABLE IF EXISTS api_client"))
+        conn.execute(text("DROP TABLE IF EXISTS person; DROP TABLE IF EXISTS audit_log; DROP TABLE IF EXISTS api_client"))
         with Operations.context(MigrationContext.configure(conn)):
             mig.upgrade()
+            mig_people.upgrade()
     yield URL  # type: ignore[misc]
     with sync.begin() as conn:
-        conn.execute(text("DROP TABLE IF EXISTS audit_log; DROP TABLE IF EXISTS api_client"))
+        conn.execute(text("DROP TABLE IF EXISTS person; DROP TABLE IF EXISTS audit_log; DROP TABLE IF EXISTS api_client"))
     sync.dispose()
 
 

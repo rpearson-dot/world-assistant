@@ -152,17 +152,17 @@ class Audit:
                     except Exception:  # noqa: BLE001
                         peer = ""
                     # after the answer has gone: the caller does not wait on this
-                    await _write(engine, who, method, scope["path"][:300], code, peer)
+                    await _write(engine, who, method, scope["path"][:300], code, peer, state.get("person_id"))
 
 
-async def _write(engine: Any, who: str, method: str, path: str, code: int, peer: str) -> None:
+async def _write(engine: Any, who: str, method: str, path: str, code: int, peer: str, person_id: str | None = None) -> None:
     with contextlib.suppress(Exception):
         async with engine.begin() as conn:
             await conn.execute(
                 text(
-                    "INSERT INTO audit_log (client, method, path, status, peer) VALUES (:c, :m, :p, :s, :peer)"
+                    "INSERT INTO audit_log (client, method, path, status, peer, person_id) VALUES (:c, :m, :p, :s, :peer, CAST(:pid AS uuid))"
                 ),
-                {"c": who[:80], "m": method, "p": path, "s": code, "peer": peer[:60] or None},
+                {"c": who[:80], "m": method, "p": path, "s": code, "peer": peer[:60] or None, "pid": person_id},
             )
 
 

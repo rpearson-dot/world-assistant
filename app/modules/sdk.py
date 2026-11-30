@@ -15,7 +15,8 @@ from __future__ import annotations
 # without a version that says so. 1: the first (0.52.0). 2: startup, Module.tabs, Module.occasional, app.ha_discover (0.53.0).
 # 3: app.ha_stats, app.ha_smb.read_config_file (0.54.0).
 # 4: the graph.contribute and here.parts extension points (0.83.0).
-SDK_VERSION = 4
+# 5: app.people and Module.people (a module says whether it asks who is acting).
+SDK_VERSION = 5
 
 # The core's published interface, by module. Anything not listed is the core's own business and may change.
 CORE: dict[str, str] = {
@@ -34,6 +35,7 @@ CORE: dict[str, str] = {
     "app.jobs": "recording a worker job's run (Settings shows when it last worked)",
     "app.secretstore": "reading a secret (keys)",
     "app.keys": "the Keys page's view of a secret",
+    "app.people": "Person and current_person: who is acting (an opaque id, a name, admin or user). A module may ask or not care, and never keeps its own user details",
     "app.confidence": "rate, at_least, from_match: low/medium/high with the reasons, the same shape for every module",
     "app.notify": "phone notifications: send, sent, settings",
     "app.notify_jobs": "send_many and page_link, for several notifications in one message",

@@ -73,6 +73,9 @@ class Module:
     # The section is a menu page's id; its own page stays the first tab.
     tabs: tuple[tuple[str, str, str, str], ...] = ()
     sdk: int = 1  # the module SDK version it was written for (app/modules/sdk.py: SDK_VERSION)
+    # "ignore": does not care who is acting (the default). "aware": may ask app.people who is acting, and use or ignore the
+    # answer. Either way a module keeps no user details of its own: at most the opaque person id (docs/module-sdk.md).
+    people: str = "ignore"
     # What it plugs into the core, by extension point: {"assistant.tools": "app.modules.crime.tools:TOOLS"}. The
     # points are listed in docs/module-sdk.md; the core asks the registry (provided, provider), never the module.
     provides: dict[str, str] = field(default_factory=dict, compare=False)
