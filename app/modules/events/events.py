@@ -453,6 +453,22 @@ async function load() {
 }
 /*WHERE*/
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function secs(box, list) {  // sections from /v1/enrich: a title that opens to its lines
+  for (const s of list || []) { const d = el('details'); d.append(el('summary', null, s.title)); if (s.text) d.append(el('p', 'dim', s.text));
+    for (const it of s.items || []) { const p = el('p', 'small');
+      if (it.url) { const a = el('a', null, it.label || it.url); a.href = it.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; p.append(a); } else if (it.label) p.append(el('strong', null, it.label));
+      if (it.text) p.append((it.label ? ' · ' : '') + it.text); d.append(p); }
+    box.append(d); }
+}
+async function behind(e, slot, btn) {  // who owns or runs the venue: its register entry, the premises' owner, the press
+  btn.disabled = true; btn.textContent = 'Looking...';
+  try {
+    const q = new URLSearchParams({ name: e.venue }); if (e.postcode) q.set('postcode', e.postcode); if (e.town) q.set('town', e.town);
+    if (e.lat != null && e.lon != null) { q.set('lat', e.lat); q.set('lon', e.lon); }
+    if (e.venue_id) q.set('subject', 'venue:' + e.venue_id);
+    const d = await get('/v1/enrich/lookup?' + q); btn.remove(); slot.replaceChildren(el('p', 'small', d.text)); secs(slot, d.sections);
+  } catch (x) { btn.disabled = false; btn.textContent = 'Who is behind the venue'; slot.replaceChildren(el('p', 'err small', x.message)); }
+}
 async function search() {
   msg.textContent = ''; $('list').replaceChildren();
   if (!$('place').value) { msg.textContent = 'Add a place on /places first.'; return; }
@@ -481,7 +497,8 @@ async function search() {
       if (e.url) { const a = el('a', null, 'Details and tickets'); a.href = e.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; row.append(a); }
       const mb = el('button', 'small', e.muted ? 'Muted (' + e.muted + ')' : 'Mute'); mb.type = 'button'; mb.disabled = !!e.muted;
       mb.onclick = () => saveMutes({ names: MUTES.names.concat(e.name), words: MUTES.words }); row.append(mb);
-      c.append(row);
+      if (e.venue) { const wb = el('button', 'small', 'Who is behind the venue'), slot = el('div'); wb.type = 'button';
+        wb.onclick = () => behind(e, slot, wb); row.append(wb); c.append(row, slot); } else c.append(row);
       $('list').append(c);
     }
     // More to see: the API gives at most 100, so offer to raise the shown count when the list is full and capped below that.

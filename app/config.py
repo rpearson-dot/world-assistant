@@ -92,6 +92,8 @@ class Settings(BaseSettings):
     graph_enabled: bool = False
     graph_url: str = "bolt://wa-graph:7687"
     graph_user: str = "neo4j"
+    enrich_refresh_limit: int = 120  # companies re-read from Companies House each day (it allows 600 calls in 5 minutes)
+    enrich_seed_limit: int = 12  # new businesses and venues near your places looked into each day
     graph_near_km: float = 3.0  # how close a station or location must be to a place to be "near" it
     graph_along_km: float = 2.0  # how close a station must be to a corridor to be "along" it
 
@@ -277,6 +279,18 @@ class Settings(BaseSettings):
     @property
     def tfwm_app_key(self) -> str:
         return read_secret("tfwm_app_key")
+
+    @property
+    def companies_house_api_key(self) -> str:
+        return read_secret("companies_house_api_key")
+
+    @property
+    def charity_commission_api_key(self) -> str:
+        return read_secret("charity_commission_api_key")
+
+    @property
+    def guardian_api_key(self) -> str:
+        return read_secret("guardian_api_key")
 
     @property
     def ukpn_api_key(self) -> str:

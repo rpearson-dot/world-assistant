@@ -28,6 +28,9 @@ PAGE = """<!doctype html>
 .evs { list-style: none; padding: 0; margin: 0; } .evs li { padding: 2px 0; }
 .bars { display: flex; align-items: flex-end; gap: 3px; height: 42px; margin: 6px 0 2px; } .bars i { flex: 1; background: var(--accent); border-radius: 2px 2px 0 0; }
 .small { font-size: 13px; }
+.parts .card.wide { grid-column: 1 / -1; }
+.parts details.sec { margin: 6px 0; } .parts details.sec > summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.parts .it { margin: 4px 0 6px 10px; } .parts .more { margin: 4px 0 0 6px; }
 .area { font-size: 18px; font-weight: 600; margin: 4px 0; }
 form.save, form.pc { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
 form.pc { margin-top: 10px; }
@@ -103,6 +106,29 @@ function head(d) {  // the point, its area, a saved place it is, its three words
   for (const p of d.parts || []) { const c = el('div', 'card waiting'); c.append(el('h3', null, p.title), el('p', 'txt', 'No data yet: waiting for an answer…')); box.append(c); CARDS[p.part] = c; }
   $('savecard').hidden = !!d.place; $('again').hidden = false;  // already saved: nothing to keep
 }
+function item(it) {  // one line of a section; with `more`, a button that fetches what is behind it only when asked
+  const box = el('div', 'it'), line = el('div', 'small');
+  if (it.url) { const a = el('a', null, it.label || it.url); a.href = it.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; line.append(a); }
+  else if (it.label) line.append(el('strong', null, it.label));
+  if (it.text) line.append(el('span', 'dim', (it.label ? ' · ' : '') + it.text));
+  box.append(line);
+  if (it.more) {
+    const b = el('button', 'small', 'Look into it'), slot = el('div', 'more'); b.type = 'button';
+    b.onclick = async () => { b.disabled = true; b.textContent = 'Looking...';
+      try { const d = await api('GET', it.more); b.remove(); slot.replaceChildren(); if (d.text) slot.append(el('p', 'small', d.text)); secs(slot, d.sections); }
+      catch (e) { b.disabled = false; b.textContent = 'Look into it'; slot.replaceChildren(el('p', 'err small', e.message)); } };
+    box.append(b, slot);
+  }
+  return box;
+}
+function secs(into, list) {  // a part's sections as things to open: a title and a sentence, then its items
+  for (const s of list || []) {
+    const d = el('details', 'sec'); d.append(el('summary', null, s.title));
+    if (s.text) d.append(el('p', 'dim small', s.text));
+    for (const it of s.items || []) d.append(item(it));
+    into.append(d);
+  }
+}
 let CARDS = {}, OFF = [];
 const STATUS = { refused: 'Refused', no_answer: 'Did not respond', not_set_up: 'Not set up', error: 'Problem' };
 const evAnchor = e => 'ev-' + String(e.source || '') + '-' + String(e.id || e.name || '').replace(/[^A-Za-z0-9_-]+/g, '-');
@@ -117,6 +143,9 @@ function part(p) {  // one part's answer into its card
       a.href = '/events?lat=' + point.lat + '&lon=' + point.lon + '&radius_km=8&days=3#' + evAnchor(e);
       li.append(a, el('span', 'dim small', [e.venue ? ' at ' + e.venue : '', e.date ? ', ' + e.date : ''].join(''))); ul.append(li); }
     c.append(ul); if ((p.data.total || 0) > 5) c.append(el('div', 'dim small', 'and ' + (p.data.total - 5) + ' more'));
+  } else if (p.ok && p.data && (p.data.sections || []).length) {  // a part a module adds: its sentence, then sections to open
+    c.classList.add('wide'); c.append(el('p', 'txt', p.text)); secs(c, p.data.sections);
+    if (p.data.attribution) c.append(el('div', 'dim small', p.data.attribution));
   } else c.append(el('p', 'txt' + (p.ok ? '' : ' dim'), p.text));
   if (p.part === 'crime' && p.ok && (p.data.trend || []).length > 1) crimeExtras(c, p.data);
 }

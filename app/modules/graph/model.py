@@ -28,6 +28,8 @@ POWER_CUT, STREET_WORK, SUBSTATION = "PowerCut", "StreetWork", "Substation"
 CHARGE_SITE = "ChargeSite"
 # Where events are held: kept after their events end (the events themselves are in only while they are on)
 VENUE = "Venue"
+# Organisations behind your places (the enrich module adds them through "graph.contribute"), and what has changed in them
+ORGANISATION, ORG_CHANGE = "Organisation", "OrgChange"
 LABELS = (
     PLACE,
     TRIP,
@@ -51,6 +53,8 @@ LABELS = (
     SUBSTATION,
     CHARGE_SITE,
     VENUE,
+    ORGANISATION,
+    ORG_CHANGE,
 )
 
 # Relationship types.
@@ -60,6 +64,8 @@ FROM, TO, USES, AFFECTS, ALONG, NEAR, DRIVES, CALLS_AT, COVERS, CROSSES = (
 IN = "IN"
 SERVES, HAS, AT, INTERCHANGE = "SERVES", "HAS", "AT", "INTERCHANGE"
 FEEDS = "FEEDS"
+# An organisation holds a title at a place or venue, or runs it
+OWNS, OPERATES = "OWNS", "OPERATES"
 TYPES = (
     FROM,
     TO,
@@ -77,6 +83,8 @@ TYPES = (
     AT,
     INTERCHANGE,
     FEEDS,
+    OWNS,
+    OPERATES,
 )
 
 

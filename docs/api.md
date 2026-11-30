@@ -9,7 +9,7 @@ and for the web app in a browser on your tailnet, no token is needed ([security]
 pages themselves hold no data: each one calls these endpoints.
 
 
-**Areas:** [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [discovery](#discovery) · [ecodan](#ecodan) · [energy](#energy) · [energyflow](#energyflow) · [environment](#environment) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [rooms](#rooms) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
+**Areas:** [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [discovery](#discovery) · [ecodan](#ecodan) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [rooms](#rooms) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
 
 
 ## airstage
@@ -248,6 +248,18 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/energyflow/settings` | The choice for each part ("" is World Assistant's own record where it has one, "none" leaves it out), and what the blank choice means for each part. |
 | PUT | `/v1/energyflow/settings` | Which data source is each part of the flow: a Home Assistant energy statistic, "ocpp" for the car or "melcloud" for the heat pump (blank to leave one out). |
 | GET | `/v1/energyflow/statistics` | Home Assistant's energy statistics (running kWh totals) to choose from. |
+
+## enrich
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/v1/enrich/changes` | What has changed lately in the organisations near a point (as recorded: a filing can come weeks after the event). |
+| GET | `/v1/enrich/company/{number}` | A company's card from its register entry, by its number (kept for six hours). |
+| GET | `/v1/enrich/lookup` | Who is behind a named place, by name and postcode: a match says how sure it is. |
+| GET | `/v1/enrich/place` | A point's profile: what constrains it, company-owned land around it, recent changes, and the businesses nearby. |
+| POST | `/v1/enrich/refresh` | Read the companies not read for a day, now, a few at a time (the worker does the rest each morning). |
+| GET | `/v1/enrich/status` | Which sources are set up, and what is kept. |
+| PUT | `/v1/enrich/titles/{dataset}` | Load a Land Registry FULL file (the request body is the CSV). Replaces that dataset's titles in one go. |
 
 ## environment
 

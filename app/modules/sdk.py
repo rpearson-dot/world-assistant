@@ -14,7 +14,8 @@ from __future__ import annotations
 # core offers is not loaded. Additions (a new extension point, a new Module field) raise it; nothing is taken away
 # without a version that says so. 1: the first (0.52.0). 2: startup, Module.tabs, Module.occasional, app.ha_discover (0.53.0).
 # 3: app.ha_stats, app.ha_smb.read_config_file (0.54.0).
-SDK_VERSION = 3
+# 4: the graph.contribute and here.parts extension points (0.83.0).
+SDK_VERSION = 4
 
 # The core's published interface, by module. Anything not listed is the core's own business and may change.
 CORE: dict[str, str] = {
@@ -92,5 +93,7 @@ POINTS: dict[str, str] = {
     "house.temps": "async (engine) -> list of Sample: room temperature readings a module offers toward the whole-house temperature",
     "rail.stations": "async (engine, name, ref) -> stations: National Rail stations by name, nearest to ref first",
     "rail.stations_near": "async (engine, lat, lon, limit, max_km) -> stations: the National Rail stations nearest a point, nearest first, each with km",
+    "graph.contribute": "async (engine, ctx) -> {nodes, rels}: nodes and relationships a module adds to the knowledge graph (ctx has near_m); each node {label, id, props}, each relationship {type, start: (label, id), end: (label, id), props}, joined only to what the graph holds",
+    "here.parts": "a list of (part, title, path, extra query): parts a module adds to Here, each answered by an endpoint that returns {text, blank, sections}",
     "events.search": "async (request, name, lat, lon, ...) -> events: what is on near a point",
 }
