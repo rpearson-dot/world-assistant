@@ -37,12 +37,12 @@ HONEST = (
     "local talk, an area's name can also be a surname or another place, and a spike can be a joke, a film or an old story."
 )
 
-_TRIM = re.compile(r"\s+(london boro(ugh)?|borough|district|city|county|council|co|\(b\)|\(d\))$|^(city of|royal borough of|london borough of)\s+", re.IGNORECASE)
+_TRIM = re.compile(r" (london boro(ugh)?|borough|district|city|county|council|co|\(b\)|\(d\))$|^(city of|royal borough of|london borough of) ", re.IGNORECASE)
 
 
 def clean_name(raw: str) -> str:
     """'Epsom and Ewell District' -> 'Epsom and Ewell'. Repeated, since a name can carry a prefix and a suffix."""
-    n = raw.strip()
+    n = " ".join(raw.split())[:120]  # one space between words, so the pattern cannot backtrack over long runs
     for _ in range(3):
         m = _TRIM.sub("", n).strip()
         if m == n:
