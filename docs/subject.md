@@ -7,7 +7,14 @@ A self-contained module. On the graph page, a "Tell me about" row takes some wor
 - **An organisation**: a company (Companies House) or charity (Charity Commission): register card, control, charges, changes, and chatter near its registered office.
 - **A public figure, organisation or place on Wikidata**: allowlisted Wikidata properties (occupation, positions held, party, employer, notable work, founded, headquarters, owner...) and the first two sentences of the English Wikipedia summary, with credit and a link.
 
-**Chains.** For an organisation, what it is on Wikidata ("restaurant chain") is shown, and when OpenStreetMap has two or more places with exactly that name they are listed as locations (each opens in Here), at low-to-medium confidence: a name match can be a different business, and the map does not hold every branch. If nothing matches the words typed, they are tried again without a trailing word such as "restaurant" or "pub".
+**Chains and a company's own pages.** For an organisation, "Tell me about" shows what it is on Wikidata ("restaurant chain") and then asks three sources about its locations, each as its own finding so they can be compared:
+1. **Wikipedia's infobox**: the number of locations the article gives, with its year, when it starts with a number.
+2. **The company's own website**: the address Wikidata gives for its official site. Its home page is read and, if the home page lists no branches and links a page of locations, that page too (two pages at most). Branches are read only from the page's structured data (schema.org); nothing is guessed from wording, and a site with no such list says so. Each branch with a position opens in Here. Any link to a **menu or a list of services** is kept as a finding with its link.
+3. **OpenStreetMap**: places with exactly that name. This is what the map holds, not a count of branches, so it is the fallback.
+
+If nothing matches the words typed, they are retried without a trailing word such as "restaurant" or "pub".
+
+Reading a website is limited: only the official website Wikidata names (never an address typed in), only public addresses (a name that resolves to a private one, and a redirect into one, are refused), http and https on the usual ports, at most two pages of 1 MB, HTML only, and the site's robots.txt is obeyed (if it cannot be read, the site is not read). Nothing on a page is acted on. The answer is kept for a week. A site that changes its address between the check and the connection could slip past the address check; the risk is accepted for a public site Wikidata names.
 
 ## Rules for people
 - A person is shown only if they have an English Wikipedia article. Any other human is refused ("Nothing is shown about private individuals").

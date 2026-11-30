@@ -114,6 +114,9 @@ class FakeWd:
     async def summary(self, title: str) -> dict[str, str]:
         return {"text": "A politician. Born somewhere.", "url": "https://en.wikipedia.org/wiki/X"}
 
+    async def infobox(self, title: str) -> None:
+        return None
+
     async def search(self, q: str, limit: int = 5) -> list[dict[str, Any]]:
         return [{"id": "Q1", "label": "A. Politician", "description": "British politician"}]
 
@@ -245,7 +248,7 @@ async def test_several_places_with_the_same_name_suggest_a_chain_and_each_opens_
 
     monkeypatch.setattr("app.geo.search_places", fake)
     found = await PL.branches("The Ivy")
-    assert found[0]["title"] == "2 places called The Ivy" and "chain" in found[0]["text"]
+    assert found[0]["title"] == "OpenStreetMap shows 2 places called The Ivy" and "chain" in found[0]["text"]
     assert [f["url"] for f in found[1:]] == ["/here?lat=51.52000&lon=-0.12000", "/here?lat=51.50000&lon=-0.02000"]
     hits[:] = hits[:1]
     assert await PL.branches("The Ivy") == []  # one place is not a chain

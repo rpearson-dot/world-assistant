@@ -236,6 +236,17 @@ function zoomAt(px, py, f) {
 }
 
 // --- details, search, presets, Cypher ------------------------------------------------------------------
+function linkify(cell, text) {  // web addresses (and a /here? link to a place) become links; everything else stays plain text
+  const re = /(https?:\\/\\/[^\\s<>"')]+|\\/here\\?lat=-?[\\d.]+&lon=-?[\\d.]+)/g;
+  let last = 0, m;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) cell.append(document.createTextNode(text.slice(last, m.index)));
+    const a = document.createElement('a'); a.textContent = m[0].length > 60 ? m[0].slice(0, 57) + '...' : m[0]; a.href = m[0];
+    if (m[0][0] !== '/') { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+    cell.append(a); last = m.index + m[0].length;
+  }
+  if (last < text.length) cell.append(document.createTextNode(text.slice(last)));
+}
 function select(n) {
   sel = n; draw(); const d = $('detail'); d.replaceChildren();
   const h = document.createElement('h2'); h.textContent = 'Details'; d.append(h);
@@ -246,7 +257,7 @@ function select(n) {
   const tbl = document.createElement('table');
   for (const [k, v] of Object.entries(n.props || {})) {
     if (v == null || v === '') continue; const tr = tbl.insertRow(); tr.insertCell().textContent = k;
-    tr.insertCell().textContent = typeof v === 'object' ? JSON.stringify(v) : String(v);
+    linkify(tr.insertCell(), typeof v === 'object' ? JSON.stringify(v) : String(v));
   }
   const links = [...edges.values()].filter(e => e.from === n.key || e.to === n.key).length;
   const p = document.createElement('p'); p.className = 'dim'; p.textContent = links + ' connection(s) shown.';

@@ -10,6 +10,7 @@ from app.modules.subject.sources.wikidata import normalise as N
 
 API = "https://www.wikidata.org/w/api.php"
 ENTITY = "https://www.wikidata.org/wiki/Special:EntityData/{}.json"
+WIKI_API = "https://en.wikipedia.org/w/api.php"
 SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/{}"
 UA = "world-assistant (self-hosted home assistant; https://github.com/rpearson-dot/world-assistant)"
 
@@ -83,6 +84,12 @@ class Wikidata:
             },
         )
         return N.parse_labels(d)
+
+    async def infobox(self, title: str) -> dict[str, Any] | None:
+        """The number of locations in a Wikipedia article's infobox (only the article's lead section is read), or None."""
+        d = await self._get(WIKI_API, {"action": "parse", "page": title, "prop": "wikitext", "section": 0, "redirects": 1, "format": "json", "formatversion": 2})
+        text = ((d or {}).get("parse") or {}).get("wikitext")
+        return N.parse_locations(text) if isinstance(text, str) else None
 
     async def summary(self, title: str) -> dict[str, str]:
         return N.parse_summary(await self._get(SUMMARY.format(title.replace(" ", "_"))))
