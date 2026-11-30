@@ -40,7 +40,8 @@ PAGE = """<!doctype html>
 
 <details class="card"><summary>Which data sources</summary>
   <p class="dim small">Where each part's energy comes from. By default World Assistant's own records: the inverter for
-  solar, grid, battery and the house, the charger for the car and the Ecodan for the heat pump. Choose a Home Assistant
+  solar, grid in, grid out, battery in, battery out and the house (one inverter feeds all six, so leave them all on
+  it), the charger for the car and the Ecodan for the heat pump. Choose a Home Assistant
   energy statistic (a running kWh total) to use that instead, or "not used" to leave a part out. With no house figure,
   the house use is worked out from the others.</p>
   <div class="pick" id="pick"></div>
