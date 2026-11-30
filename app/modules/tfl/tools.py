@@ -4,7 +4,9 @@ Declared on the module (provides "assistant.tools"); app/assistant.py gathers th
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, Request
 
@@ -15,7 +17,8 @@ from app.assistant_base import (
     _props,
     _wrap,
 )
-from app.modules.tfl.tfl import board_departures, resolve_board
+from app.config import get_settings
+from app.modules.tfl.tfl import board_departures, resolve_board, vehicle_stops
 
 
 async def _ref(request: Request, args: dict[str, Any]) -> tuple[float, float] | None:
@@ -67,6 +70,44 @@ async def trains(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     return {"text": f"{r['board']}: " + "; ".join(bits) + ".", "data": r}
 
 
+def _clock(iso: str | None, tz: ZoneInfo) -> str:
+    return datetime.fromisoformat(iso).astimezone(tz).strftime("%H:%M") if iso else ""
+
+
+async def train_stops(request: Request, args: dict[str, Any]) -> dict[str, Any]:
+    """The stops one service has still to make. The service is picked by its time ("07:58") and/or a destination
+    word; with neither, it is the next one."""
+    ref = await _ref(request, args)
+    resolved = await _wrap(resolve_board(request, _need(args, "board"), ref))
+    if "candidates" in resolved:
+        return {"text": "More than one station matches that. Which one did you mean? "
+                        + which_station(resolved["candidates"]) + " Say the three-letter code to be sure.",
+                "data": {**resolved, "needs_choice": True}}  # fmt: skip
+    r = await _wrap(board_departures(request, resolved))
+    tz = ZoneInfo(get_settings().tfl_naive_tz)
+    at, to = str(args.get("time") or "").strip(), str(args.get("destination") or "").strip().lower()
+    deps = [d for d in r["departures"]
+            if (not at or at in (_clock(d.get("scheduled"), tz), _clock(d.get("expected"), tz)))
+            and (not to or to in (d.get("destination") or "").lower())]  # fmt: skip
+    if not deps:
+        return {"text": f"No matching service on {r['board']}.", "data": r}
+    d = deps[0]
+    if resolved.get("source") == "nationalrail":
+        stops = d.get("calling") or []
+    elif d.get("service"):
+        stops = (await _wrap(vehicle_stops(d["service"], request, resolved["station"])))["stops"]
+    else:
+        stops = []
+    label = f"The {_clock(d.get('scheduled') or d.get('expected'), tz)} to {d.get('destination') or 'its destination'}"
+    if not stops:
+        return {"text": f"{label} has no later stops listed yet.", "data": {"service": d, "stops": []}}
+    bits = [f"{s['name']} {_clock(s.get('expected') or s.get('scheduled'), tz)}"
+            + (", cancelled" if s.get("status") == "Cancelled" else ", late" if s.get("status") == "Delayed" else "")
+            for s in stops[:10]]  # fmt: skip
+    more = f", and {len(stops) - 10} more" if len(stops) > 10 else ""
+    return {"text": f"{label} calls at " + "; ".join(bits) + more + ".", "data": {"service": d, "stops": stops}}
+
+
 TOOLS: list[Tool] = [
     Tool(
         "trains",
@@ -96,6 +137,27 @@ TOOLS: list[Tool] = [
         title="Next trains",
         summary="Next trains from a saved board or any National Rail, Tube, DLR, Overground or Elizabeth line station.",
         phrases=("next trains from {board}", "when's my train", "next train from {board}"),
+        kind="query",
+    ),
+    Tool(
+        "train_stops",
+        "The stops a train (or London bus) has still to make, with expected times. Pick the service by its time "
+        "(e.g. 07:58) and/or a word from its destination; with neither it is the next one from that station.",
+        {
+            "type": "object",
+            "properties": _props(
+                board=("string", "a saved board's id or name, or a station name or CRS code, e.g. 'Stoneleigh' or 'SNL'"),
+                time=("string", "the departure time to look at, 24-hour HH:MM, e.g. 07:58"),
+                destination=("string", "a word from where it is going, e.g. 'Waterloo'"),
+                **LOCATE_PROPS,
+                place=("string", 'id of a saved place to measure "nearest" from when two stations share a name'),
+            ),
+            "required": ["board"],
+        },
+        train_stops,
+        title="Where a train calls",
+        summary="The later stops of a train or London bus, with expected times.",
+        phrases=("where does the next train from {board} stop", "what stops does the train from {board} make"),
         kind="query",
     ),
 ]

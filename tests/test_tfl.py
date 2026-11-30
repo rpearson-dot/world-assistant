@@ -557,3 +557,27 @@ def test_arrivals_carry_the_vehicle_id() -> None:
     (d,) = parse_arrivals([{"vehicleId": "LJ63ABC", "lineName": "213", "destinationName": "Sutton",
                             "expectedArrival": "2026-11-30T08:05:00Z"}])  # fmt: skip
     assert d.service == "LJ63ABC"
+
+
+@pytest.mark.asyncio
+async def test_train_stops_tool_reads_calling_points(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.modules.tfl import tools
+
+    board = {"name": "Stoneleigh", "source": "nationalrail", "station": "SNL"}
+    deps = [{"scheduled": "2026-11-30T07:58:00+00:00", "expected": "2026-11-30T07:58:00+00:00", "destination": "London Waterloo",
+             "calling": [{"name": "Worcester Park", "scheduled": "2026-11-30T08:01:00+00:00", "expected": "2026-11-30T08:01:00+00:00", "status": "OnTime"},
+                         {"name": "Raynes Park", "scheduled": "2026-11-30T08:06:00+00:00", "expected": "2026-11-30T08:09:00+00:00", "status": "Delayed"}]},
+            {"scheduled": "2026-11-30T08:05:00+00:00", "expected": "2026-11-30T08:05:00+00:00", "destination": "Epsom", "calling": []}]  # fmt: skip
+
+    async def fake_resolve(request: Any, token: str, ref: Any = None) -> dict[str, Any]:
+        return board
+
+    async def fake_board(request: Any, b: dict[str, Any]) -> dict[str, Any]:
+        return {"board": "Stoneleigh", "departures": deps}
+
+    monkeypatch.setattr(tools, "resolve_board", fake_resolve)
+    monkeypatch.setattr(tools, "board_departures", fake_board)
+    r = await tools.train_stops(SimpleNamespace(), {"board": "SNL"})  # type: ignore[arg-type]
+    assert "07:58 to London Waterloo calls at Worcester Park 08:01; Raynes Park 08:09, late" in r["text"]
+    assert "no later stops" in (await tools.train_stops(SimpleNamespace(), {"board": "SNL", "destination": "epsom"}))["text"]  # type: ignore[arg-type]
+    assert "No matching" in (await tools.train_stops(SimpleNamespace(), {"board": "SNL", "time": "09:00"}))["text"]  # type: ignore[arg-type]

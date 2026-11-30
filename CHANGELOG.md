@@ -6,6 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Added
 - Trains page: tap a service on a board to expand the stops it has still to make, with expected times (late or cancelled ones marked). National Rail services show their calling points straight from the board; a service that divides marks the other portion. TfL buses show their predicted arrivals at the following stops, starting at your stop. The open services stay open when the page refreshes.
+- Assistant: a new "train_stops" tool says where a train or London bus calls next, picked by time or destination ("what stops does the 07:58 from Stoneleigh make?").
 - Trains page: Find now also offers bus stops, so a bus stop can be saved as a board and its buses expanded the same way. This covers TfL (London) buses; buses elsewhere are not on this page yet.
 
 ## [0.81.3] - 2026-11-29
