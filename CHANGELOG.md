@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.82.1] - 2026-11-30
+
 ### Added
 - Assistant: a new "trains_home" tool ("check trains home"). It finds the station nearest where you are, and lists the next trains from there that call at the station nearest home (or a station you name), with when each arrives. If the nearest station has no train that way it tries the next two. It needs your location (a point or a postcode), which the phone app can send.
 
