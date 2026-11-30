@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Fail if any word from a private list appears in a file tracked by git.
 
 The repository is public; the household's names and addresses must never be in it. The list is not in the repository:
