@@ -18,6 +18,8 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy import text
+
+from app.confidence import from_match
 from sqlalchemy.exc import DBAPIError
 
 ORG, CHANGE = "Organisation", "OrgChange"
@@ -58,17 +60,17 @@ def shape(owns: list[Any], operates: list[Any], near: list[Any], orgs: list[Any]
     for r in owns:
         if r["org"] in have:
             rels.append({"type": "OWNS", "start": (ORG, r["org"]), "end": (r["label"], r["thing"]),
-                         "props": {"tenure": r["tenure"], "since": r["added_on"].isoformat() if r["added_on"] else None}})  # fmt: skip
+                         "props": {"tenure": r["tenure"], "since": r["added_on"].isoformat() if r["added_on"] else None, "level": "medium"}})  # fmt: skip
     for r in operates:
         if r["org"] in have:
-            rels.append({"type": "OPERATES", "start": (ORG, r["org"]), "end": (r["label"], r["thing"]), "props": {"confidence": r["confidence"]}})
+            rels.append({"type": "OPERATES", "start": (ORG, r["org"]), "end": (r["label"], r["thing"]), "props": {"confidence": r["confidence"], "level": from_match(r["confidence"])["level"]}})
     for r in near:
         if r["org"] in have:
             rels.append({"type": "NEAR", "start": (ORG, r["org"]), "end": ("Place", r["place"]), "props": {"km": round(float(r["km"]), 2)}})
     for c in changes:
         if c["org_id"] in have:
             nodes.append({"label": CHANGE, "id": c["id"], "props": {"kind": c["kind"], "on": c["happened_on"].isoformat() if c["happened_on"] else None,
-                                                                    "summary": c["summary"]}})  # fmt: skip
+                                                                    "summary": c["summary"], "level": "medium" if c["kind"] == "ownership_signal" else "high"}})  # fmt: skip
             rels.append({"type": "AFFECTS", "start": (CHANGE, c["id"]), "end": (ORG, c["org_id"]), "props": {}})
     return {"nodes": nodes, "rels": rels}
 

@@ -15,7 +15,10 @@ RECENT_SLOTS = 4  # the last hour
 MIN_POSTS = 3
 LEARNING_MIN_POSTS = 6
 RATIO = 3.0
-HISTORY_DAYS = 7
+HISTORY_DAYS = 7  # the overall usual is learned from this many days
+KEEP_DAYS = 29  # counts are kept this long, so the same hour of the week can be compared over four weeks
+MAX_WEEKS = 4
+MIN_WEEKS = 2
 LEARNED_HOURS = 24
 
 
@@ -39,16 +42,37 @@ def recent(counts: dict[datetime, int], now: datetime) -> int:
     return sum(n for s, n in counts.items() if s >= cut)
 
 
+def week_samples(counts: dict[datetime, int], now: datetime) -> list[int]:
+    """The last hour's counterpart in each of the previous weeks (same weekday, same time), up to MAX_WEEKS, while history reaches back."""
+    if not counts:
+        return []
+    first = min(counts)
+    now_slots = [slot_of(now) - timedelta(minutes=SLOT_MIN * j) for j in range(RECENT_SLOTS)]
+    out: list[int] = []
+    for k in range(1, MAX_WEEKS + 1):
+        back = [s - timedelta(weeks=k) for s in now_slots]
+        if min(back) < first:
+            break
+        out.append(sum(counts.get(s, 0) for s in back))
+    return out
+
+
 def assess(counts: dict[datetime, int], now: datetime) -> dict[str, float | int | str | bool]:
-    """{recent, usual, hours_of_history, learning, flagged, level}: level is 'unusual' or 'normal'."""
+    """{recent, usual, hours_of_history, learning, flagged, level, basis}: level is 'unusual' or 'normal'. With two or more weeks
+    kept, "usual" is the same hour of the week in those weeks (a Friday night is compared with Friday nights); otherwise it is the
+    average hour of the last week."""
     r = recent(counts, now)
     usual, hours = usual_per_hour(counts, now)
-    learning = hours < LEARNED_HOURS
+    samples = week_samples(counts, now)
+    basis = "overall"
+    if len(samples) >= MIN_WEEKS:
+        usual, basis = sum(samples) / len(samples), "hour of the week"
+    learning = hours < LEARNED_HOURS and basis == "overall"
     need = LEARNING_MIN_POSTS if learning else MIN_POSTS
     chance = usual + 3.0 * math.sqrt(max(usual, 1.0))
     flagged = r >= need and r >= RATIO * usual and r > chance
     return {"recent": r, "usual": round(usual, 2), "hours_of_history": round(hours, 1), "learning": learning,
-            "flagged": flagged, "level": "unusual" if flagged else "normal"}  # fmt: skip
+            "flagged": flagged, "level": "unusual" if flagged else "normal", "basis": basis}  # fmt: skip
 
 
 def share(pos: int, neg: int, neutral: int, floor: int = 10) -> dict[str, float | int | None]:

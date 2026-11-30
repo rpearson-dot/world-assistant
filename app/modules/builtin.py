@@ -1224,13 +1224,13 @@ BUILTIN: tuple[Module, ...] = (
                 {"minute": {2, 17, 32, 47}, "timeout": 600, "max_tries": 1},
             ),
         ),
-        tools=("area_chatter",),
+        tools=("area_chatter", "watch_trip", "chatter_alerts"),
         provides={
             "assistant.tools": "app.modules.buzz.tools:TOOLS",
             "key.test": "app.modules.buzz.keytest:test_key",
             "here.parts": "app.modules.buzz.herepart:PARTS",
         },
-        uses=("boundary",),
+        uses=("boundary", "here"),
         sdk=4,
     ),
     Module(

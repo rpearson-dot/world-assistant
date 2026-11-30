@@ -111,6 +111,7 @@ function item(it) {  // one line of a section; with `more`, a button that fetche
   if (it.url) { const a = el('a', null, it.label || it.url); a.href = it.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; line.append(a); }
   else if (it.label) line.append(el('strong', null, it.label));
   if (it.text) line.append(el('span', 'dim', (it.label ? ' · ' : '') + it.text));
+  if (it.conf) { const c = el('span', 'dim', ' [' + it.conf.level + ' confidence]'); c.title = (it.conf.reasons || []).join('; '); line.append(c); }
   box.append(line);
   if (it.more) {
     const b = el('button', 'small', 'Look into it'), slot = el('div', 'more'); b.type = 'button';
@@ -123,7 +124,7 @@ function item(it) {  // one line of a section; with `more`, a button that fetche
 }
 function secs(into, list) {  // a part's sections as things to open: a title and a sentence, then its items
   for (const s of list || []) {
-    const d = el('details', 'sec'); d.append(el('summary', null, s.title));
+    const d = el('details', 'sec'), sm = el('summary', null, s.title + (s.conf ? ' [' + s.conf.level + ' confidence]' : '')); if (s.conf) sm.title = (s.conf.reasons || []).join('; '); d.append(sm);
     if (s.text) d.append(el('p', 'dim small', s.text));
     for (const it of s.items || []) d.append(item(it));
     into.append(d);

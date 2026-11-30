@@ -95,6 +95,7 @@ class Settings(BaseSettings):
     enrich_refresh_limit: int = 120  # companies re-read from Companies House each day (it allows 600 calls in 5 minutes)
     enrich_seed_limit: int = 12  # new businesses and venues near your places looked into each day
     buzz_area_limit: int = 12  # areas read on Bluesky each 15 minutes
+    buzz_backfill_pages: int = 8  # pages of an area's history read at each poll until it has four weeks
     graph_near_km: float = 3.0  # how close a station or location must be to a place to be "near" it
     graph_along_km: float = 2.0  # how close a station must be to a corridor to be "along" it
 

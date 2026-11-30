@@ -181,10 +181,16 @@ pages themselves hold no data: each one calls these endpoints.
 
 | Method | Path | What it does |
 |---|---|---|
+| GET | `/v1/buzz/alerts` | Get Alerts |
+| PUT | `/v1/buzz/area/{key}` | Put Area |
+| GET | `/v1/buzz/check` | Is something going on at a place you name? Reads the place's council area now, so the answer is current. |
 | GET | `/v1/buzz/flags` | Get Flags |
 | GET | `/v1/buzz/here` | Get Here |
 | POST | `/v1/buzz/refresh` | Post Refresh |
 | GET | `/v1/buzz/status` | Get Status |
+| POST | `/v1/buzz/trip` | Watch a place until you arrive: if it turns unusual before then, an alert is sent (at medium confidence or better), whether or not alerts are on for that area. Answers with the place's picture now. |
+| DELETE | `/v1/buzz/trip/{key}` | Delete Trip |
+| GET | `/v1/buzz/trips` | Get Trips |
 
 ## capabilities
 

@@ -30,13 +30,25 @@ def link(uri: str) -> str | None:
     return f"https://bsky.app/profile/{m.group(1)}/post/{m.group(2)}" if m else None
 
 
+def account_of(uri: str) -> str:
+    m = _URI.match(uri or "")
+    return m.group(1) if m else ""
+
+
+def parse_profiles(d: Any) -> list[dict[str, Any]]:
+    """[{created, avatar, bio, followers}]: only what says how established an account is. Names and handles are not read."""
+    return [{"created": when(p.get("createdAt")), "avatar": bool(p.get("avatar")), "bio": bool(str(p.get("description") or "").strip()),
+             "followers": int(p.get("followersCount") or 0)} for p in (d or {}).get("profiles") or []]  # fmt: skip
+
+
 def parse_posts(d: Any) -> list[dict[str, Any]]:
-    """[{at, text, uri}] newest first as sent. Posts without a time or text are dropped."""
+    """[{at, text, uri, by}] newest first as sent (by: an account id, used to count different accounts). Posts without a time or text are dropped."""
     out: list[dict[str, Any]] = []
     for p in (d or {}).get("posts") or []:
         rec = p.get("record") or {}
         at = when(rec.get("createdAt") or p.get("indexedAt"))
         text = str(rec.get("text") or "").strip()
         if at and text:
-            out.append({"at": at, "text": text, "uri": str(p.get("uri") or "")})
+            uri = str(p.get("uri") or "")
+            out.append({"at": at, "text": text, "uri": uri, "by": account_of(uri)})
     return out
