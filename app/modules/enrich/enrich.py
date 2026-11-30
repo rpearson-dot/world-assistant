@@ -7,6 +7,7 @@ Commission, planning.data.gov.uk, the Guardian and GDELT). Read-only: it looks t
     GET  /v1/enrich/changes?lat=&lon=&days=    recent changes in the organisations near a point (a possible change of ownership first)
     GET  /v1/enrich/status                     which sources are set up, and how much is kept
     PUT  /v1/enrich/titles/{ccod|ocod}         load a Land Registry FULL file (see docs/enrich.md)
+    POST /v1/enrich/titles/sync                fetch and load the monthly files with land_registry_api_key
     PUT  /v1/enrich/sales                      load a Land Registry Price Paid file (a year, or a monthly update; see docs/enrich.md)
     POST /v1/enrich/refresh                    read the stale companies again now (the worker does it each day)
 
@@ -162,7 +163,7 @@ async def get_status(request: Request) -> dict[str, Any]:
         }
     return {"sources": {"companies_house": bool(s.companies_house_api_key), "charity_commission": bool(s.charity_commission_api_key),
                         "guardian": bool(s.guardian_api_key), "planning_data": True, "gdelt": True,
-                        "land_registry": counts["enrich_title"] > 0, "price_paid": counts["enrich_sale"] > 0},
+                        "land_registry": counts["enrich_title"] > 0, "land_registry_key": bool(s.land_registry_api_key), "price_paid": counts["enrich_sale"] > 0},
             "kept": counts, "land_registry_files": await T.loaded(request.app.state.engine),
             "price_paid_files": await SL.loaded(request.app.state.engine), "attribution": ATTRIBUTION}
 
@@ -185,6 +186,20 @@ async def put_titles(request: Request, dataset: str) -> dict[str, Any]:
             return await T.import_file(request.app.state.engine, path, dataset)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/titles/sync")
+async def post_titles_sync(request: Request) -> dict[str, Any]:
+    """Fetch the company-ownership files from the Land Registry service now (with land_registry_api_key). A new month can take a
+    few minutes to load; the worker does it each morning anyway."""
+    from app.modules.enrich import landsync
+    from app.modules.enrich.sources.landregistry.client import LandRegistry
+
+    key = get_settings().land_registry_api_key
+    if not key:
+        raise HTTPException(422, "Add land_registry_api_key on the Setup page first.")
+    async with LandRegistry(key) as lr:
+        return await landsync.sync(request.app.state.engine, lr)
 
 
 @router.put("/sales", status_code=201)

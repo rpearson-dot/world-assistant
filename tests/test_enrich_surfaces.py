@@ -71,7 +71,7 @@ async def test_the_graph_merges_a_contribution_and_drops_what_does_not_join(monk
 def test_the_module_is_declared_with_everything_it_plugs_into() -> None:
     m = registry.get("enrich")
     assert m and m.sdk == 4 and m.category == "place" and m.any_key
-    assert set(m.keys) == {"companies_house_api_key", "charity_commission_api_key", "guardian_api_key"}
+    assert set(m.keys) == {"companies_house_api_key", "land_registry_api_key", "charity_commission_api_key", "guardian_api_key"}
     assert set(m.provides) == {"assistant.tools", "key.test", "graph.contribute", "here.parts"} and m.prefixes == ("/v1/enrich",)
     assert registry.import_string(m.provides["graph.contribute"]) is graphpart.contribute
     assert {t.name for t in tools.TOOLS} == set(m.tools)
@@ -82,14 +82,14 @@ def test_the_keys_can_be_saved_from_the_settings_page_and_are_read_as_secrets() 
     from app.config import Settings
     from app.secretstore import KNOWN, WEB_KEYS
 
-    for k in ("companies_house_api_key", "charity_commission_api_key", "guardian_api_key"):
+    for k in ("companies_house_api_key", "land_registry_api_key", "charity_commission_api_key", "guardian_api_key"):
         assert k in WEB_KEYS and k in {x.name for x in KNOWN} and isinstance(getattr(Settings, k), property)
 
 
 async def test_a_key_test_with_no_key_says_what_to_add() -> None:
     from app.modules.enrich.keytest import test_key
 
-    ok, said = await test_key(SimpleNamespace(companies_house_api_key="", charity_commission_api_key="", guardian_api_key=""))  # type: ignore[arg-type]
+    ok, said = await test_key(SimpleNamespace(companies_house_api_key="", land_registry_api_key="", charity_commission_api_key="", guardian_api_key=""))  # type: ignore[arg-type]
     assert not ok and "companies_house_api_key" in said
 
 
