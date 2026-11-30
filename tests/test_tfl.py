@@ -613,3 +613,19 @@ async def test_a_single_include_becomes_a_national_rail_filter(monkeypatch: pyte
     assert await tfl._calls_at(None, ["Thing One"]) is None  # type: ignore[arg-type]
     assert await tfl._calls_at(None, ["Worcester Park", "Epsom"]) is None  # type: ignore[arg-type]
     assert await tfl._calls_at(None, []) is None  # type: ignore[arg-type]
+
+
+def test_direct_check_says_whether_a_through_train_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("API_TOKEN", "tok")
+
+    class Rail(_FakeRail):
+        async def departures(self, crs: str, rows: int = 15, to_crs: str | None = None) -> dict[str, Any]:
+            return {"trainServices": []} if to_crs == "ABD" else await super().departures(crs, rows, to_crs)
+
+    monkeypatch.setattr(tfl, "_rail_client", lambda _request: Rail())
+    tfl._cache.clear()
+    c, h = TestClient(app), {"Authorization": "Bearer tok"}
+    ok = c.get("/v1/tfl/direct?from=SNL&to=WAT", headers=h).json()
+    assert ok["direct"] is True and ok["next"]
+    assert c.get("/v1/tfl/direct?from=WAT&to=ABD", headers=h).json()["direct"] is False
+    assert c.get("/v1/tfl/direct?from=WAT&to=Aberdeen", headers=h).status_code == 422
