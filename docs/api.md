@@ -273,6 +273,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/enrich/lookup` | Who is behind a named place, by name and postcode: a match says how sure it is. |
 | GET | `/v1/enrich/place` | A point's profile: what constrains it, company-owned land around it, recent changes, and the businesses nearby. |
 | POST | `/v1/enrich/refresh` | Read the companies not read for a day, now, a few at a time (the worker does the rest each morning). |
+| PUT | `/v1/enrich/sales` | Load a Price Paid file (the request body is the CSV): a year's file or a monthly update. Adds to what is held. |
 | GET | `/v1/enrich/status` | Which sources are set up, and what is kept. |
 | PUT | `/v1/enrich/titles/{dataset}` | Load a Land Registry FULL file (the request body is the CSV). Replaces that dataset's titles in one go. |
 

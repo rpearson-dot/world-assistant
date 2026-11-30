@@ -114,6 +114,9 @@ class FakeWd:
     async def summary(self, title: str) -> dict[str, str]:
         return {"text": "A politician. Born somewhere.", "url": "https://en.wikipedia.org/wiki/X"}
 
+    async def infobox(self, title: str) -> None:
+        return None
+
     async def search(self, q: str, limit: int = 5) -> list[dict[str, Any]]:
         return [{"id": "Q1", "label": "A. Politician", "description": "British politician"}]
 
@@ -189,3 +192,63 @@ async def test_the_assistant_asks_which_when_unsure_and_answers_when_it_is_clear
     assert "Which do you mean" in got["text"] and len(got["data"]["candidates"]) == 2
     done = await ST.tell_me_about_tool(req, {"what": "politician", "id": "wd:Q1"})
     assert done["data"]["kind"] == "person" and done["data"]["findings"]
+
+
+def test_a_kind_of_thing_on_the_end_of_a_name_is_dropped_when_nothing_matched() -> None:
+    assert R.loosen("The IVY restaurant") == "The IVY"
+    assert R.loosen("Red Lion pub") == "Red Lion"
+    assert R.loosen("restaurant") == "restaurant"  # never to nothing
+    assert R.loosen("The Ivy") == "The Ivy"
+
+
+async def test_nothing_found_is_tried_again_without_the_kind_of_thing(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from app.modules.subject import subject as SJ
+
+    asked: list[str] = []
+
+    async def fake_places(q: str, limit: int = 4) -> list[Any]:
+        asked.append(q)
+        return [SimpleNamespace(lat=51.5, lon=-0.1, label="The Ivy, Bloomsbury", kind="restaurant")] if q == "The IVY" else []
+
+    class Open:
+        async def __aenter__(self) -> Any:
+            return SimpleNamespace(ch=None, cc=None)
+
+        async def __aexit__(self, *a: object) -> None:
+            return None
+
+    class W:
+        async def __aenter__(self) -> Any:
+            return SimpleNamespace(search=lambda q, n: _empty())
+
+        async def __aexit__(self, *a: object) -> None:
+            return None
+
+    async def _empty() -> list[Any]:
+        return []
+
+    monkeypatch.setattr("app.geo.search_places", fake_places)
+    monkeypatch.setattr("app.modules.enrich.enrich.open_clients", lambda redis: Open())
+    monkeypatch.setattr(SJ, "open_wikidata", lambda redis: W())
+    got = await SJ.candidates(SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(redis=None))), "The IVY restaurant")  # type: ignore[arg-type]
+    assert asked == ["The IVY restaurant", "The IVY"] and [c["label"] for c in got] == ["The Ivy, Bloomsbury"]
+
+
+async def test_several_places_with_the_same_name_suggest_a_chain_and_each_opens_in_here(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    hits = [SimpleNamespace(lat=51.52, lon=-0.12, label="The Ivy, Bloomsbury", kind="restaurant"),
+            SimpleNamespace(lat=51.50, lon=-0.02, label="The Ivy, Canary Wharf", kind="restaurant"),
+            SimpleNamespace(lat=51.4, lon=-0.3, label="Ivy House, Kingston", kind="house")]  # not the same name
+
+    async def fake(q: str, near: Any = None, limit: int = 6) -> list[Any]:
+        return hits
+
+    monkeypatch.setattr("app.geo.search_places", fake)
+    found = await PL.branches("The Ivy")
+    assert found[0]["title"] == "OpenStreetMap shows 2 places called The Ivy" and "chain" in found[0]["text"]
+    assert [f["url"] for f in found[1:]] == ["/here?lat=51.52000&lon=-0.12000", "/here?lat=51.50000&lon=-0.02000"]
+    hits[:] = hits[:1]
+    assert await PL.branches("The Ivy") == []  # one place is not a chain

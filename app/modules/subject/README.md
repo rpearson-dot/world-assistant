@@ -18,6 +18,8 @@ Needs no key of its own. Companies and charities need the Companies House and Ch
 - `graph.py`: Findings about a subject as a small graph, in the shape the graph page draws.
 - `plan.py`: Gathering what is known about one subject, from the modules that hold it. Every source fails soft: a source that is down or not set up becomes a line in...
 - `resolve.py`: Turning words into a typed subject: the candidates to choose from.
+- `sources/site/client.py`: Reading a company's own website, carefully. The address comes from Wikidata (the company's official website), never from a user.
+- `sources/site/normalise.py`: A company's own web page as plain dicts. Pure: no network.
 - `sources/wikidata/client.py`: Wikidata and Wikipedia reads (no key; a descriptive User-Agent is asked for). Errors never carry more than the status.
 - `sources/wikidata/normalise.py`: Wikidata and Wikipedia answers, reduced to what the "Tell me about" tab shows.
 - `subject.py`: Tell me about: pick what you mean, then see what is known about it as a small graph.

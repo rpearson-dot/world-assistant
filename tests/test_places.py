@@ -123,6 +123,7 @@ def test_places_page_loads_without_token() -> None:
     r = client.get("/places")
     assert r.status_code == 200
     assert "Places and trips" in r.text
+    assert "'/here?lat=' + p.lat.toFixed(5)" in r.text  # a place's name opens Here for it
 
 
 def test_places_need_a_token(monkeypatch: pytest.MonkeyPatch) -> None:

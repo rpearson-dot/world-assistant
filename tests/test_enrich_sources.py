@@ -202,6 +202,47 @@ def test_the_dataset_comes_from_the_files_name() -> None:
     assert LN.dataset_of("CCOD_FULL_2026_11.csv") == "ccod" and LN.dataset_of("OCOD_COU_2026_11.csv") == "ocod"
 
 
+def test_a_price_paid_file_has_no_heading_and_each_row_is_a_sale_a_change_or_a_deletion() -> None:
+    from app.modules.enrich.sources.landregistry import pricepaid as PP
+
+    rows = (
+        '"{ABC-1}","350000","2025-03-14 00:00","KT17 4AA","D","N","F","12","","HIGH STREET","","EPSOM","E","S","A","A"\n'
+        '"{ABC-2}","180000","2024-06-01 00:00","kt17 4aa","F","Y","L","3","FLAT 2","HIGH STREET","","EPSOM","E","S","A","C"\n'
+        '"{ABC-3}","1","2020-01-01 00:00","KT17 4AA","O","N","F","","","","","","","","B","D"\n'
+        '"{ABC-4}","oops","2020-01-01 00:00","KT17 4AA","O","N","F","","","","","","","","B","A"\n'
+        "short,row\n"
+    ).splitlines()
+    got = list(PP.parse_csv(rows))
+    assert [(a, s["tx_id"]) for a, s in got] == [("A", "ABC-1"), ("A", "ABC-2"), ("D", "ABC-3")]  # an unreadable price and a short row are skipped
+    s = got[1][1]
+    assert s["pc"] == "KT174AA" and s["address"] == "Flat 2, 3 High Street, Epsom" and s["new_build"] is True
+    assert PP.sale_words(got[0][1]) == "£350,000, 14 Mar 2025, detached freehold"
+    assert PP.sale_words(s) == "£180,000, 1 Jun 2024, new build flat or maisonette leasehold"
+    assert next(PP.parse_csv(["Transaction unique identifier,Price", rows[0]]))[1]["tx_id"] == "ABC-1"  # a heading row someone added is skipped
+
+
+def test_the_query_tools_export_is_read_too() -> None:
+    from app.modules.enrich.sources.landregistry import pricepaid as PP
+
+    url = "http://landregistry.data.gov.uk/data/ppi/transaction/{}/current"
+    rows = [
+        "\t".join(["2DD2616C-1", "41000", "03/05/1996", "B76 1LF", "F", "N", "L", "", "25", "TRIDENT CLOSE", "SUTTON COLDFIELD", "SUTTON COLDFIELD", "BIRMINGHAM", "WEST MIDLANDS", "A", url.format("2DD2616C-1")]),
+        "\t".join(["99FD9C12-2", "105000", "12/09/1996", "B92 8BF", "D", "Y", "F", "FLAT 3", "10", "BURLISH AVENUE", "SOLIHULL", "SOLIHULL", "SOLIHULL", "WEST MIDLANDS", "A", url.format("99FD9C12-2")]),
+    ]
+    got = list(PP.parse_csv(rows))
+    assert [(a, s["tx_id"]) for a, s in got] == [("A", "2DD2616C-1"), ("A", "99FD9C12-2")]
+    a, b = got[0][1], got[1][1]
+    assert a["sold_on"] == "1996-05-03" and a["pc"] == "B761LF" and a["address"] == "25 Trident Close, Sutton Coldfield" and a["tenure"] == "L"
+    assert b["address"] == "Flat 3, 10 Burlish Avenue, Solihull" and b["new_build"] is True  # the flat comes first in this layout
+
+
+def test_the_sales_around_a_point_are_summed_up_in_words() -> None:
+    from app.modules.enrich.sources.landregistry import pricepaid as PP
+
+    assert PP.summary_words({"n": 0}, 150, 10) == "No sales recorded within 150 m in the last 10 years."
+    assert PP.summary_words({"n": 2, "median": 265000, "low": 180000, "high": 350000}, 150, 10) == "2 sales within 150 m in the last 10 years, median £265,000 (from £180,000 to £350,000)."
+
+
 # --- the press ------------------------------------------------------------------------------------------------------
 GUARDIAN = {"response": {"results": [
     {"webTitle": "Restaurant review: The Crown Inn, Epsom – a proper Sunday roast", "webUrl": "https://www.theguardian.com/food/2026/nov/22/crown-inn", "webPublicationDate": "2026-11-22T06:00:00Z", "sectionName": "Food"},

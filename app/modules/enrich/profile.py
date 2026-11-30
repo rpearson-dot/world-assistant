@@ -21,6 +21,7 @@ from app.modules.enrich import match as M
 from app.modules.enrich import store as S
 from app.modules.enrich.sources.charity import normalise as CN
 from app.modules.enrich.sources.companieshouse.normalise import TROUBLED
+from app.modules.enrich.sources.landregistry import pricepaid as PP
 from app.modules.enrich.sources.landregistry.normalise import title_words
 from app.modules.enrich.sources.planning import normalise as PN
 from app.modules.enrich.sources.press import normalise as RN
@@ -123,6 +124,8 @@ async def company_card(engine: Any, clients: Clients, number: str, *, force: boo
 REGISTER = rate([(4, "recorded on the public register")])
 PRESS = rate([(1, "newspaper reporting, not a register")])
 LAND = rate([(3, "a Land Registry record"), (-1, "matched to the premises by postcode, not by title")])
+SALE = rate([(3, "a Land Registry record of the sale"), (-1, "placed by its postcode, which can cover several properties")])
+SALES_M, SALES_YEARS = 150, 10
 
 
 def change_conf(ch: dict[str, Any]) -> dict[str, Any]:
@@ -307,7 +310,7 @@ async def place_profile(engine: Any, clients: Clients, lat: float, lon: float, p
     """A point's profile: what constrains it, who owns the company-owned land around it, what has changed nearby, and the
     businesses that can be looked into."""
     problems: list[str] = []
-    out: dict[str, Any] = {"lat": lat, "lon": lon, "problems": problems, "constraints": [], "titles": [], "changes": [], "businesses": []}
+    out: dict[str, Any] = {"lat": lat, "lon": lon, "problems": problems, "constraints": [], "titles": [], "changes": [], "businesses": [], "sales": [], "sales_summary": {"n": 0}}
     async def constraints() -> None:
         if clients.planning is None:
             return
@@ -322,6 +325,10 @@ async def place_profile(engine: Any, clients: Clients, lat: float, lon: float, p
             out["titles"] = await S.titles_near(conn, lat, lon, 0.12, 8)
             out["changes"] = await S.changes_near(conn, lat, lon, 0.6, 180, 8)
             out["titles_loaded"] = await S.title_count(conn)
+            days = SALES_YEARS * 366
+            out["sales"] = await S.sales_near(conn, lat, lon, SALES_M / 1000, days, 10)
+            out["sales_summary"] = await S.sales_summary(conn, lat, lon, SALES_M / 1000, days)
+            out["sales_loaded"] = await S.sale_count(conn)
 
     async def businesses() -> None:
         out["businesses"] = (await nearby_businesses(lat, lon))[:6]
@@ -340,6 +347,8 @@ def place_words(o: dict[str, Any]) -> str:
     if o["titles"]:
         t = o["titles"][0]
         bits.append(f"Company-owned land here: {title_words(t)}.")
+    if o.get("sales_summary", {}).get("n"):
+        bits.append(PP.summary_words(o["sales_summary"], SALES_M, SALES_YEARS))
     if o["changes"]:
         sig = next((c for c in o["changes"] if c["kind"] == "ownership_signal"), o["changes"][0])
         bits.append(f"Nearby: {sig.get('org_name')}: {sig['summary']}.")
@@ -360,6 +369,13 @@ def place_sections(o: dict[str, Any]) -> list[dict[str, Any]]:
                                 "more": ("/v1/enrich/company/" + t["company_no"]) if t.get("company_no") else None} for t in o["titles"]], "conf": LAND})  # fmt: skip
     elif o.get("titles_loaded") == 0:
         secs.append({"title": "Company-owned land nearby", "text": "No Land Registry file has been loaded yet (see docs/enrich.md).", "items": []})
+    if o.get("sales"):
+        secs.append({"title": "What properties here sold for (Land Registry)",
+                     "text": PP.summary_words(o["sales_summary"], SALES_M, SALES_YEARS) + " The newest are listed. The data records the property, not the people.",
+                     "items": [{"label": t.get("address") or t.get("postcode") or t["tx_id"], "text": PP.sale_words(t)} for t in o["sales"]],
+                     "conf": SALE})  # fmt: skip
+    elif o.get("sales_loaded") == 0:
+        secs.append({"title": "What properties here sold for", "text": "No Price Paid file has been loaded yet (see docs/enrich.md).", "items": []})
     if o["changes"]:
         secs.append({"title": "Recent changes in organisations here", "text": "From the public registers, as recorded: a filing can come weeks after the event.",
                      "items": [{"label": c["happened_on"] or "", "text": f"{c.get('org_name')}: {c['summary']}", "more": "/v1/enrich/company/" + c["org_id"].split(":", 1)[1], "conf": change_conf(c)} for c in o["changes"]]})  # fmt: skip

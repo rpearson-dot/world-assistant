@@ -7,6 +7,7 @@ Commission, planning.data.gov.uk, the Guardian and GDELT). Read-only: it looks t
     GET  /v1/enrich/changes?lat=&lon=&days=    recent changes in the organisations near a point (a possible change of ownership first)
     GET  /v1/enrich/status                     which sources are set up, and how much is kept
     PUT  /v1/enrich/titles/{ccod|ocod}         load a Land Registry FULL file (see docs/enrich.md)
+    PUT  /v1/enrich/sales                      load a Land Registry Price Paid file (a year, or a monthly update; see docs/enrich.md)
     POST /v1/enrich/refresh                    read the stale companies again now (the worker does it each day)
 
 It is its own module: Here, the graph and the Events page reach it only through the registry (herepart.py and graphpart.py)
@@ -30,6 +31,7 @@ from sqlalchemy import text
 from app.auth import require_token
 from app.config import get_settings
 from app.modules.enrich import profile as P
+from app.modules.enrich import sales as SL
 from app.modules.enrich import store as S
 from app.modules.enrich import titles as T
 from app.ratelimit import SlidingWindowLimiter
@@ -155,12 +157,14 @@ async def get_status(request: Request) -> dict[str, Any]:
             "enrich_link": int((await conn.execute(text("SELECT count(*) FROM enrich_link"))).scalar() or 0),
             "enrich_change": int((await conn.execute(text("SELECT count(*) FROM enrich_change"))).scalar() or 0),
             "enrich_title": int((await conn.execute(text("SELECT count(*) FROM enrich_title"))).scalar() or 0),
+            "enrich_sale": int((await conn.execute(text("SELECT count(*) FROM enrich_sale"))).scalar() or 0),
             "enrich_press": int((await conn.execute(text("SELECT count(*) FROM enrich_press"))).scalar() or 0),
         }
     return {"sources": {"companies_house": bool(s.companies_house_api_key), "charity_commission": bool(s.charity_commission_api_key),
                         "guardian": bool(s.guardian_api_key), "planning_data": True, "gdelt": True,
-                        "land_registry": counts["enrich_title"] > 0},
-            "kept": counts, "land_registry_files": await T.loaded(request.app.state.engine), "attribution": ATTRIBUTION}
+                        "land_registry": counts["enrich_title"] > 0, "price_paid": counts["enrich_sale"] > 0},
+            "kept": counts, "land_registry_files": await T.loaded(request.app.state.engine),
+            "price_paid_files": await SL.loaded(request.app.state.engine), "attribution": ATTRIBUTION}
 
 
 @router.put("/titles/{dataset}", status_code=201)
@@ -179,6 +183,24 @@ async def put_titles(request: Request, dataset: str) -> dict[str, Any]:
                 f.write(chunk)
         try:
             return await T.import_file(request.app.state.engine, path, dataset)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+
+@router.put("/sales", status_code=201)
+async def put_sales(request: Request) -> dict[str, Any]:
+    """Load a Price Paid file (the request body is the CSV): a year's file or a monthly update. Adds to what is held."""
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "pp_upload.csv"
+        size = 0
+        with path.open("wb") as f:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > 2_000_000_000:
+                    raise HTTPException(413, "that file is larger than 2 GB: load it from the command line (docs/enrich.md)")
+                f.write(chunk)
+        try:
+            return await SL.import_file(request.app.state.engine, path)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 

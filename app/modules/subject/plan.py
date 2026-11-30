@@ -198,8 +198,72 @@ async def about_charity(
     return name, {"url": d.get("url"), "status": d.get("status")}, found, []
 
 
+BRANCH = rate([(2, "an OpenStreetMap place with this name"), (-1, "matched by name, so it may be a different business")])
+
+
+async def branches(name: str, near: tuple[float, float] | None = None) -> list[dict[str, Any]]:
+    """Other places with the same name on OpenStreetMap: several of them suggest a chain. Each links to Here for that place.
+    Findings, or nothing when the map has fewer than two or cannot be asked."""
+    from app.geo import search_places
+
+    def core(x: str) -> str:
+        return " ".join(w for w in ("".join(c for c in y if c.isalnum()) for y in x.lower().split()) if w and w != "the")
+
+    want = core(name)
+    if not want:
+        return []
+    try:
+        hits = await search_places(name, near=near, limit=10)
+    except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+        log.info("subject: branches failed: %s", exc)
+        return []
+    same = [h for h in hits if core(h.label.split(",")[0]) == want]  # "The Ivy, Canary Wharf" is The Ivy; "Ivy House" is not
+    if len(same) < 2:
+        return []
+    shown = same[:10]
+    title = f"OpenStreetMap shows {len(shown)}{'+' if len(hits) >= 10 else ''} places called {name}"
+    found = [G.finding("openstreetmap", title, "It may be a chain. This is what the map holds, not a count of branches: the company's own list is better.", conf=BRANCH)]
+    for h in shown:
+        found.append(G.finding("openstreetmap", f"Location: {h.label}", h.kind or "place", conf=BRANCH, url=f"/here?lat={h.lat:.5f}&lon={h.lon:.5f}"))
+    return found
+
+
+WIKI_COUNT = rate([(3, "Wikipedia's infobox, written by its editors"), (-1, "can be out of date")])
+OWN_SITE = rate([(3, "the company's own website"), (-1, "read from the page's markup, which may list only some")])
+OWN_LINK = rate([(2, "a link on the company's own website")])
+
+
+def infobox_finding(box: dict[str, Any] | None, url: str | None) -> dict[str, Any] | None:
+    if not box:
+        return None
+    n = f"{box['count']:,}" + ("+" if box.get("plus") else "")
+    return G.finding("wikipedia", f"Locations (Wikipedia infobox): {n}" + (f" ({box['year']})" if box.get("year") else ""), "As written in the article's infobox.", conf=WIKI_COUNT, url=url)
+
+
+def site_findings(r: dict[str, Any]) -> list[dict[str, Any]]:
+    """What a company's own website lists: its branches (the count, then each), its page of locations, and any menu or services links."""
+    from urllib.parse import urlparse
+
+    host = urlparse(r["url"]).hostname or "its website"
+    out: list[dict[str, Any]] = []
+    br = r.get("branches") or []
+    if br:
+        out.append(G.finding("website", f"Locations listed on {host}: {len(br)}", "From the company's own pages (structured data), as it lists them.", conf=OWN_SITE, url=r.get("locations_page") or r["url"]))
+        for b in br[:15]:
+            where = ", ".join(x for x in (b.get("locality"), b.get("postcode")) if x)
+            link = f"/here?lat={b['lat']:.5f}&lon={b['lon']:.5f}" if b.get("lat") is not None else b.get("url")
+            out.append(G.finding("website", f"Location: {b['name']}" + (f", {where}" if where else ""), b.get("street") or "", conf=OWN_SITE, url=link))
+    elif r.get("locations_page"):
+        out.append(G.finding("website", f"Locations page on {host}", "The site has a page of locations but it does not list them in a form that can be read here: open it.", conf=OWN_LINK, url=r["locations_page"]))
+    else:
+        out.append(G.finding("website", f"No list of locations found on {host}", "Its pages have no structured list of branches and no locations page was found.", url=r["url"]))
+    for m in r.get("menus") or []:
+        out.append(G.finding("website", f"Menu or services: {m['text']}", "A link on the company's own website.", conf=OWN_LINK, url=m["url"]))
+    return out
+
+
 async def about_item(
-    wd: Any, qid: str
+    wd: Any, qid: str, site: Any = None
 ) -> tuple[str, str, dict[str, Any], list[dict[str, Any]], list[str]]:
     """A Wikidata item: (name, kind, props, findings, problems). A human with no English Wikipedia article gives kind 'private' and nothing."""
     ent = await wd.entity(qid)
@@ -207,7 +271,7 @@ async def about_item(
     name = ent["label"]
     if kind == "private":
         return name, kind, {}, [], ["Nothing is shown about private individuals."]
-    labels = await wd.labels(WN.qids_in(ent, kind))
+    labels = await wd.labels(WN.qids_in(ent, kind) + [q for q in ent["instance_of"][:5] if re.fullmatch(r"Q\d+", str(q))])
     base = [(3, "a statement on Wikidata")] + (
         [(1, "has an English Wikipedia article")] if ent.get("article") else []
     )
@@ -233,15 +297,33 @@ async def about_item(
         found.append(
             G.finding("wikidata", f"{f['what']}: {f['value']}", f["when"], conf=rate(base))
         )
+    types = [labels.get(q, q) for q in ent["instance_of"][:5]]
+    if kind == "organisation" and types:
+        found.insert(0, G.finding("wikidata", "Is a: " + ", ".join(types), "", conf=rate(base)))
     if ent["description"]:
         found.insert(0, G.finding("wikidata", ent["description"][:90], "", conf=rate(base)))
+    if kind == "organisation":
+        if ent.get("article"):
+            try:
+                if f := infobox_finding(await wd.infobox(ent["article"]), url):
+                    found.append(f)
+            except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+                log.info("subject: infobox failed: %s", exc)
+        web = next((c["value"] for c in ent["claims"].get("P856", []) if str(c["value"]).startswith(("http://", "https://"))), None)
+        if web and site is not None:
+            try:
+                found += site_findings(await site.read(web))
+            except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+                log.info("subject: website not read: %s", exc)
+                found.append(G.finding("website", "The company's website could not be read", str(exc)[:200], url=web))
+        found += await branches(name, ent.get("coords"))
     props: dict[str, Any] = {"url": url} if url else {}
     if ent.get("coords"):
         props["lat"], props["lon"] = ent["coords"]
     return name, kind, props, found, []
 
 
-async def build(request: Any, sid: str, *, clients: Any, wd: Any) -> dict[str, Any]:
+async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = None) -> dict[str, Any]:
     """The whole answer for one subject id: {id, kind, name, text, findings, nodes, edges, problems}."""
     parsed = R.parse(sid)
     if parsed is None:
@@ -261,7 +343,7 @@ async def build(request: Any, sid: str, *, clients: Any, wd: Any) -> dict[str, A
         kind = "organisation"
         name, props, found, problems = await about_charity(val, clients)
     else:
-        name, kind, props, found, problems = await about_item(wd, val)
+        name, kind, props, found, problems = await about_item(wd, val, site)
         if kind == "private":
             return {
                 "id": sid,

@@ -190,13 +190,24 @@ async function lookPostcode() {
   try { await streamLook((words ? 'words=' : 'postcode=') + encodeURIComponent(pc)); }
   catch (e) { $('hmsg').textContent = e.message; $('where').textContent = ''; }
 }
+async function lookPoint(la, lo) {  // a point given in the address (a saved place opened from Places): the same look as for here
+  last = () => lookPoint(la, lo);
+  $('hmsg').textContent = ''; $('where').textContent = 'Asking every source about ' + la + ', ' + lo + '...';
+  try { await streamLook('lat=' + la + '&lon=' + lo); } catch (e) { $('hmsg').textContent = e.message; $('where').textContent = ''; }
+}
 $('go').onclick = look; $('again').onclick = () => (last || look)();
 $('pc').onsubmit = e => { e.preventDefault(); lookPostcode(); };
-$('auth').onsubmit = e => { e.preventDefault(); try { sessionStorage.setItem('wa_token', tok.value); } catch (x) {} msg.textContent = ''; };
+$('auth').onsubmit = e => { e.preventDefault(); try { sessionStorage.setItem('wa_token', tok.value); } catch (x) {} msg.textContent = '';
+  const q = new URLSearchParams(location.search); if (q.get('lat') && q.get('lon')) lookPoint(Number(q.get('lat')), Number(q.get('lon'))); };
 $('save').onsubmit = e => { e.preventDefault(); if (!point) return;
   api('POST', '/v1/here/save', { ...point, name: $('pname').value.trim() })
     .then(r => { $('smsg').textContent = 'Saved as ' + (r.name || $('pname').value) + '.'; $('pname').value = ''; })
     .catch(x => { $('smsg').textContent = x.message; }); };
+// opened from a link with a position (/here?lat=&lon=): look there at once, once there is a token
+(function () {
+  const q = new URLSearchParams(location.search), la = Number(q.get('lat')), lo = Number(q.get('lon'));
+  if (q.get('lat') && q.get('lon') && Number.isFinite(la) && Number.isFinite(lo) && tok.value) lookPoint(Math.round(la * 1e5) / 1e5, Math.round(lo * 1e5) / 1e5);
+})();
 </script></main></body></html>"""
 
 page_router = APIRouter()

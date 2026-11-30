@@ -76,6 +76,24 @@ def parse_entity(d: Any, qid: str) -> dict[str, Any]:
             "description": str(((e.get("descriptions") or {}).get("en") or {}).get("value") or ""), "instance_of": inst, "article": en, "coords": coords, "claims": out}  # fmt: skip
 
 
+_LOC_KEYS = ("num_locations", "number_of_locations", "locations", "num_stores", "stores", "num_outlets", "outlets", "num_restaurants", "restaurants", "num_branches", "branches")
+_LOC_NUM = re.compile(r"(\d[\d,]*)\s*(\+)?\s*(?:\(\s*(?:as of\s*)?(?:\w+\s+)?(\d{4})\s*\))?", re.IGNORECASE)
+_WIKI_NOISE = re.compile(r"<ref[^>]*/>|<ref[^>]*>.*?</ref>|<!--.*?-->|\{\{\s*(?:increase|decrease|steady|nowrap|small)[^}]*\}\}|\[\[|\]\]|'{2,3}", re.IGNORECASE | re.DOTALL)
+
+
+def parse_locations(wikitext: str) -> dict[str, Any] | None:
+    """The number of locations in an article's infobox ("num_locations = 46 (2023)"): {count, plus, year, key} or None.
+    Only a value that starts with a number counts; what an editor wrote in words is not read."""
+    for line in _WIKI_NOISE.sub("", str(wikitext or "")).splitlines():  # comments and references can span lines: removed before the lines are read
+        m = re.match(r"\s*\|\s*([A-Za-z_ ]+?)\s*=\s*(.*)$", line)
+        if not m or m.group(1).strip().lower().replace(" ", "_") not in _LOC_KEYS:
+            continue
+        n = _LOC_NUM.match(m.group(2).strip())
+        if n and n.group(1).replace(",", "").isdigit():
+            return {"count": int(n.group(1).replace(",", "")), "plus": bool(n.group(2)), "year": n.group(3), "key": m.group(1).strip()}
+    return None
+
+
 def kind_of(ent: dict[str, Any]) -> str:
     """'person' (a human with an English Wikipedia article), 'private' (a human without one: not shown), 'place', 'organisation' or 'topic'."""
     if HUMAN in ent["instance_of"]:

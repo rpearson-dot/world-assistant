@@ -4,8 +4,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-11-30
+
 ### Added
 - **People (core), first step.** The household's people are recorded (Settings, People and access; `/v1/people`) and a request that comes through the Tailscale sidecar is matched to its person by the sign-in login. The audit log records who made each change. Nothing is refused because of who it is yet; the last admin cannot be demoted or disabled. Module SDK 5: `app.people` and `Module.people`: a module may ask who is acting or not care, and never keeps user details of its own (checked by the boundary test). See docs/people.md.
+- **Places open Here.** A saved place's name on the Places page opens the Here page for that place (`/here?lat=&lon=`), with every part Here shows for where you are.
+- **What properties sold for.** HM Land Registry Price Paid Data (a CSV for each year, the monthly update, or the complete file) is loaded with `PUT /v1/enrich/sales` or `python -m app.modules.enrich.sales FILE`. Here, "Who is behind this place" and the `place_profile` assistant tool then list the newest sales within 150 m (address, date, price, type) with the count and median over ten years. The data has no names and is joined to none. The complete file loads from the command line, in resumable batches. See docs/enrich.md.
+- **Tell me about, chains and a company's own pages.** An organisation says what kind of thing it is on Wikidata and compares three sources of how many locations it has, each as its own finding: Wikipedia's infobox, the company's own website (its structured list of branches, each opening in Here, read carefully: public addresses only, robots.txt obeyed, two pages at most, kept a week) and OpenStreetMap (now a fallback, not a count). Any menu or list-of-services link found on the company's site is kept as a finding. A search that finds nothing is retried without a trailing word like "restaurant", so "The IVY restaurant" finds "The Ivy". Web addresses in the graph's detail panel are clickable links.
 - A repository check (`scripts/check-private-names.py`) that fails the build if names from a private list, supplied by CI as a secret, appear anywhere in the repository.
 
 ## [0.85.2] - 2026-11-30

@@ -24,6 +24,16 @@ Load the monthly FULL file (CCOD for UK companies, OCOD for overseas) once a mon
 
 The data carries address-data licence conditions; keep it to your own use.
 
+## Land Registry Price Paid Data (what properties sold for)
+Download from gov.uk "Price paid data downloads" (Open Government Licence v3.0): a file for each year (115 to 230 MB), the monthly update (changes and deletions to earlier months) or the complete file since 1995. The files are CSV with no heading row.
+
+    curl -X PUT --data-binary @pp-2025.csv -H "Authorization: Bearer $TOKEN" https://HOST/v1/enrich/sales
+    docker compose exec api python -m app.modules.enrich.sales /path/in/the/container/pp-complete.csv
+
+The complete file is millions of rows and larger than the 2 GB the upload accepts: copy it onto the server and use the second command. Loading adds to what is held, so yearly files and monthly updates build up one table; a changed record replaces its sale and a deleted one is removed. Each batch of 5,000 is its own transaction (with its positions from the local Code-Point table), so a load that stops halfway keeps what it had and running it again carries on.
+
+Here and "Who is behind this place" then show the sales within 150 m in the last ten years: each one's address, date, price and type, with the count and median. A sale is placed at its postcode's position, so it can be a few doors away. The data is public and is shown as it is; it holds no names of buyers or sellers and World Assistant joins it to no source of names. The licence limits the address data to personal or non-commercial use, so it stays on your own server.
+
 ## Privacy
 Only public roles are read: directors, people with significant control and charity trustees, by name and role. Home addresses, birth dates and nationality are never read or stored. Do not use this to find where a private person lives or works.
 

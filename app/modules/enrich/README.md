@@ -25,11 +25,13 @@ Free keys: Companies House (who controls a company), the Charity Commission, the
 - `keytest.py`: Do the enrich module's keys work? One small live read each: nothing is changed and no key is returned.
 - `match.py`: Matching a business to a register entry, and nothing else: pure functions, no network, no database.
 - `profile.py`: Putting the sources together: a company's card, a business's "who is behind it", and a place's profile.
+- `sales.py`: Loading HM Land Registry's Price Paid Data (what each property sold for).
 - `sources/charity/client.py`: The Charity Commission's Register of Charities API (England and Wales): free, with a subscription key from api-portal.charitycommission.gov.uk, kept in the...
 - `sources/charity/normalise.py`: The Charity Commission's register as plain dicts. Pure.
 - `sources/companieshouse/client.py`: Companies House's public data API: free, with a key from developer.company-information.service.gov.uk (kept in the companies_house_api_key secret). The key...
 - `sources/companieshouse/normalise.py`: Companies House's answers as plain dicts. Pure: nothing here touches the network or the database.
 - `sources/landregistry/normalise.py`: HM Land Registry's company-ownership data as plain dicts. Pure.
+- `sources/landregistry/pricepaid.py`: HM Land Registry Price Paid Data as plain dicts. Pure.
 - `sources/planning/client.py`: planning.data.gov.uk: no key, Open Government Licence v3.0. Its guidance asks for polite rate-limiting between requests and has no batch endpoint, so every...
 - `sources/planning/normalise.py`: planning.data.gov.uk (the Planning Data platform, Open Government Licence v3.0) as plain dicts. Pure.
 - `sources/press/client.py`: Newspaper mentions: the Guardian's Open Platform (a free developer key for non-commercial use, kept in the guardian_api_key secret) and GDELT's DOC API (no...

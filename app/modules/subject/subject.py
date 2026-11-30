@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.auth import require_token
 from app.modules.subject import plan as PL
 from app.modules.subject import resolve as R
+from app.modules.subject.sources.site.client import Site
 from app.modules.subject.sources.wikidata.client import Wikidata, WikidataError
 from app.ratelimit import SlidingWindowLimiter
 
@@ -26,6 +27,12 @@ async def open_wikidata(redis: Any) -> AsyncIterator[Wikidata]:
         limiter=SlidingWindowLimiter(redis, "wikidata", 30, 60.0) if redis is not None else None
     ) as wd:
         yield wd
+
+
+@asynccontextmanager
+async def open_site(redis: Any) -> AsyncIterator[Site]:
+    async with Site(redis=redis, limiter=SlidingWindowLimiter(redis, "subject_site", 20, 60.0) if redis is not None else None) as site:
+        yield site
 
 
 async def candidates(request: Request, q: str) -> list[dict[str, str]]:
@@ -58,6 +65,8 @@ async def candidates(request: Request, q: str) -> list[dict[str, str]]:
             log.info("subject: a candidate source failed: %s", r)
         else:
             out += r
+    if not out and R.loosen(q) != q:  # "The IVY restaurant" found nothing: try "The IVY", which the registers and Wikidata know
+        return await candidates(request, R.loosen(q))
     return out
 
 
@@ -87,7 +96,8 @@ async def get_graph(
         async with (
             open_clients(request.app.state.redis) as clients,
             open_wikidata(request.app.state.redis) as wd,
+            open_site(request.app.state.redis) as site,
         ):
-            return await PL.build(request, id, clients=clients, wd=wd)
+            return await PL.build(request, id, clients=clients, wd=wd, site=site)
     except WikidataError as exc:
         raise HTTPException(502, str(exc)) from exc
