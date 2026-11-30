@@ -46,6 +46,7 @@ def test_wikipedia_infobox_locations_are_read_only_when_they_start_with_a_number
     assert WN.parse_locations("{{Infobox company\n| num_locations = 46 (2023)<ref>x</ref>\n}}") == {"count": 46, "plus": False, "year": "2023", "key": "num_locations"}
     assert WN.parse_locations("| num_locations = {{increase}} 1,200+")["count"] == 1200
     assert WN.parse_locations("| locations = [[London]], [[Leeds]]") is None
+    assert WN.parse_locations("<!-- a comment\nover two lines -->\n| num_locations = 7<ref>a\nb</ref>")["count"] == 7  # comments and references can span lines
 
 
 def routes(pages: dict[str, tuple[int, str]]) -> httpx.MockTransport:
