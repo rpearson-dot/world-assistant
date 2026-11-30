@@ -34,6 +34,7 @@ CORE: dict[str, str] = {
     "app.jobs": "recording a worker job's run (Settings shows when it last worked)",
     "app.secretstore": "reading a secret (keys)",
     "app.keys": "the Keys page's view of a secret",
+    "app.confidence": "rate, at_least, from_match: low/medium/high with the reasons, the same shape for every module",
     "app.notify": "phone notifications: send, sent, settings",
     "app.notify_jobs": "send_many and page_link, for several notifications in one message",
     "app.mqtt": "publish (and Message): send to the MQTT broker Home Assistant reads",

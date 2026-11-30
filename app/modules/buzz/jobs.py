@@ -35,7 +35,7 @@ async def _watch_saved_places(engine: Any) -> int:
     return n
 
 
-async def refresh(engine: Any, bsky: Any, limit: int = 12) -> dict[str, Any]:
+async def refresh(engine: Any, bsky: Any, limit: int = 12, news: Any = None, backfill_pages: int = 6) -> dict[str, Any]:
     n_saved = await _watch_saved_places(engine)
     async with engine.begin() as conn:
         await S.tidy(conn)
@@ -43,7 +43,7 @@ async def refresh(engine: Any, bsky: Any, limit: int = 12) -> dict[str, Any]:
         areas = await S.watched(conn, limit)
     done, flagged, problems = 0, [], []
     for a in areas:
-        r = await V.poll_area(engine, bsky, a)
+        r = await V.poll_area(engine, bsky, a, news=news, backfill_pages=backfill_pages)
         if r.get("problem"):
             problems.append(r["problem"])
             if "needs a login" in r["problem"] or "refused the handle" in r["problem"]:
@@ -58,13 +58,13 @@ async def refresh(engine: Any, bsky: Any, limit: int = 12) -> dict[str, Any]:
 async def buzz_poll(ctx: dict[str, Any]) -> Any:
     """arq job."""
     from app.jobs import tracked
-    from app.modules.buzz.buzz import open_bluesky
+    from app.modules.buzz.buzz import open_bluesky, open_news
 
     async def run() -> Any:
         s = get_settings()
         if not (s.bluesky_handle and s.bluesky_app_password):
             return {"skipped": "no Bluesky login set"}
-        async with open_bluesky(ctx.get("redis"), s) as b:
-            return await refresh(ctx["engine"], b, limit=s.buzz_area_limit)
+        async with open_bluesky(ctx.get("redis"), s) as b, open_news(ctx.get("redis"), s) as n:
+            return await refresh(ctx["engine"], b, limit=s.buzz_area_limit, news=n, backfill_pages=s.buzz_backfill_pages)
 
     return await tracked(ctx["engine"], "buzz_poll", run)

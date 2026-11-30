@@ -1,0 +1,191 @@
+"""Tell me about: resolving what is meant, the Wikidata rules for people, and the graph a subject becomes."""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+from typing import Any
+
+import httpx
+import pytest
+
+from app.assistant_base import ToolError
+from app.modules.subject import graph as G
+from app.modules.subject import plan as PL
+from app.modules.subject import resolve as R
+from app.modules.subject import tools as ST
+from app.modules.subject.sources.wikidata import normalise as WN
+
+
+def _claim(value: Any, **q: Any) -> dict[str, Any]:
+    snak = {
+        "snaktype": "value",
+        "datavalue": {"type": "wikibase-entityid", "value": {"id": value}}
+        if str(value).startswith("Q")
+        else {"type": "string", "value": value},
+    }
+    return {"mainsnak": snak, "qualifiers": {}}
+
+
+def _entity(
+    qid: str, label: str, desc: str, claims: dict[str, list[Any]], article: str | None = "Someone"
+) -> dict[str, Any]:
+    e: dict[str, Any] = {
+        "labels": {"en": {"value": label}},
+        "descriptions": {"en": {"value": desc}},
+        "claims": claims,
+        "sitelinks": {},
+    }
+    if article:
+        e["sitelinks"] = {"enwiki": {"title": article}}
+    return {"entities": {qid: e}}
+
+
+PERSON = _entity("Q1", "A. Politician", "British politician",
+                 {"P31": [_claim("Q5")], "P106": [_claim("Q82955")], "P102": [_claim("Q9")],
+                  "P21": [_claim("Q6581097")], "P140": [_claim("Q3333")], "P91": [_claim("Q1")], "P569": [_claim("1970-01-01")]})  # fmt: skip
+
+
+def test_a_person_has_only_the_allowlisted_public_facts_and_never_the_sensitive_ones() -> None:
+    ent = WN.parse_entity(PERSON, "Q1")
+    assert WN.kind_of(ent) == "person"
+    assert set(ent["claims"]) == {"P106", "P102"}  # not gender, religion, orientation or birth date
+    out = WN.facts(ent, "person", {"Q82955": "politician", "Q9": "a party"})
+    assert {f["what"] for f in out} == {"occupation", "political party"}
+
+
+def test_a_human_without_an_english_wikipedia_article_is_private_and_not_shown() -> None:
+    ent = WN.parse_entity(
+        _entity("Q2", "J. Bloggs", "man", {"P31": [_claim("Q5")]}, article=None), "Q2"
+    )
+    assert WN.kind_of(ent) == "private"
+
+
+def test_subject_ids_say_what_they_are_and_reject_the_rest() -> None:
+    assert R.parse("ch:01234567") == ("ch", "01234567")
+    assert R.parse("cc:123456") == ("cc", "123456")
+    assert R.parse("wd:Q42") == ("wd", "Q42")
+    assert R.parse(R.place_id(51.5, -0.08, "London Bridge")) == (
+        "place",
+        (51.5, -0.08, "London Bridge"),
+    )
+    for bad in ("ch:1", "place:91,0:x", "wd:42", "anything", "ch:0123456'; DROP"):
+        assert R.parse(bad) is None
+
+
+def test_a_subject_becomes_a_node_with_findings_whose_links_carry_the_confidence() -> None:
+    fs = [
+        G.finding(
+            "enrich", "Owned land", "text", conf={"level": "high", "reasons": ["register entry"]}
+        ),
+        G.finding("buzz", "Talk", "t", conf={"level": "low", "reasons": ["few accounts"]}),
+        G.finding("here:roads", "Roads", "r"),
+    ]
+    g = G.build(
+        "ch:01234567",
+        "organisation",
+        "Acme Ltd",
+        fs,
+        linked={
+            "nodes": [{"key": "4:x:1", "label": "Place", "id": "p", "name": "Epsom", "props": {}}],
+            "edges": [],
+            "same": ["4:x:1"],
+        },
+    )
+    assert g["nodes"][0]["label"] == "Subject" and len(g["nodes"]) == 5
+    levels = {e["props"]["source"]: e["props"]["level"] for e in g["edges"] if e["type"] == "ABOUT"}
+    assert levels == {"enrich": "high", "buzz": "low", "here:roads": "unrated"}
+    assert any(e["type"] == "IS" for e in g["edges"])
+    keys = {n["key"] for n in g["nodes"]}
+    assert all(e["from"] in keys and e["to"] in keys for e in g["edges"])
+    assert "low or unrated" in G.summary("Acme Ltd", "organisation", fs, [])
+
+
+class FakeWd:
+    def __init__(self, doc: dict[str, Any], qid: str) -> None:
+        self.ent, self.calls = WN.parse_entity(doc, qid), []
+
+    async def entity(self, qid: str) -> dict[str, Any]:
+        return self.ent
+
+    async def labels(self, ids: list[str]) -> dict[str, str]:
+        return {i: "label " + i for i in ids}
+
+    async def summary(self, title: str) -> dict[str, str]:
+        return {"text": "A politician. Born somewhere.", "url": "https://en.wikipedia.org/wiki/X"}
+
+    async def search(self, q: str, limit: int = 5) -> list[dict[str, Any]]:
+        return [{"id": "Q1", "label": "A. Politician", "description": "British politician"}]
+
+
+async def test_a_public_figure_gets_a_summary_and_facts_with_credit_and_no_chatter_lookup() -> None:
+    name, kind, props, found, problems = await PL.about_item(FakeWd(PERSON, "Q1"), "Q1")
+    assert (name, kind, problems) == ("A. Politician", "person", [])
+    assert {f["source"] for f in found} == {"wikipedia", "wikidata"}
+    assert any("(Wikipedia)" in f["text"] for f in found) and props["url"]
+
+
+async def test_a_private_individual_gives_nothing() -> None:
+    doc = _entity("Q2", "J. Bloggs", "man", {"P31": [_claim("Q5")]}, article=None)
+    _name, kind, _props, found, problems = await PL.about_item(FakeWd(doc, "Q2"), "Q2")
+    assert kind == "private" and found == [] and "private" in problems[0]
+
+
+@pytest.fixture
+def app_with_fakes(monkeypatch: pytest.MonkeyPatch) -> Any:
+    from fastapi import FastAPI
+
+    from app.auth import require_token
+    from app.modules.enrich import enrich as E
+    from app.modules.subject import subject as SJ
+
+    @asynccontextmanager
+    async def wd(redis: Any) -> Any:
+        yield FakeWd(PERSON, "Q1")
+
+    @asynccontextmanager
+    async def clients(redis: Any, settings: Any = None) -> Any:
+        yield SimpleNamespace(ch=None, cc=None)
+
+    async def cands(request: Any, q: str) -> list[dict[str, str]]:
+        return R.from_wikidata(await FakeWd(PERSON, "Q1").search(q)) + [
+            R.candidate(
+                "ch:01234567", "organisation", "Politician Ltd", "active", "Companies House"
+            )
+        ]
+
+    monkeypatch.setattr(SJ, "open_wikidata", wd)
+    monkeypatch.setattr(E, "open_clients", clients)
+    monkeypatch.setattr(SJ, "candidates", cands)
+    app = FastAPI()
+    app.state.engine, app.state.redis = None, None
+    app.include_router(SJ.router)
+    app.dependency_overrides[require_token] = lambda: None
+    return app
+
+
+async def test_resolve_lists_typed_candidates_and_graph_draws_the_chosen_one(
+    app_with_fakes: Any,
+) -> None:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app_with_fakes), base_url="http://t"
+    ) as c:
+        r = (await c.get("/v1/subject/resolve", params={"q": "politician"})).json()
+        assert [x["id"] for x in r["candidates"]] == ["wd:Q1", "ch:01234567"]
+        g = (await c.get("/v1/subject/graph", params={"id": "wd:Q1"})).json()
+        assert g["kind"] == "person" and g["nodes"][0]["label"] == "Subject" and len(g["nodes"]) > 2
+        assert all(e["props"]["level"] in ("high", "medium", "low") for e in g["edges"])
+        assert (await c.get("/v1/subject/graph", params={"id": "nonsense"})).status_code == 422
+        assert (await c.get("/v1/subject/resolve", params={"q": ""})).status_code == 422
+
+
+async def test_the_assistant_asks_which_when_unsure_and_answers_when_it_is_clear(
+    app_with_fakes: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    req = SimpleNamespace(app=app_with_fakes)
+    with pytest.raises(ToolError):
+        await ST.tell_me_about_tool(req, {"what": "x"})
+    got = await ST.tell_me_about_tool(req, {"what": "politician"})
+    assert "Which do you mean" in got["text"] and len(got["data"]["candidates"]) == 2
+    done = await ST.tell_me_about_tool(req, {"what": "politician", "id": "wd:Q1"})
+    assert done["data"]["kind"] == "person" and done["data"]["findings"]

@@ -16,7 +16,7 @@ from typing import Any, Self
 
 import httpx
 
-from app.modules.buzz.sources.bluesky.normalise import parse_posts
+from app.modules.buzz.sources.bluesky.normalise import parse_posts, parse_profiles
 
 AUTHED = "https://bsky.social"
 PUBLIC = "https://api.bsky.app"
@@ -84,9 +84,11 @@ class Bluesky:
             except Exception:  # noqa: BLE001 - a cache that is down must not stop the search
                 log.debug("session cache unavailable")
 
-    async def search(self, q: str, since: datetime, limit: int = 100) -> list[dict[str, Any]]:
+    async def search(self, q: str, since: datetime, limit: int = 100, until: datetime | None = None) -> list[dict[str, Any]]:
         """Newest posts matching q since a time: one page (Bluesky does not allow paging without signing in, and one is enough)."""
         params = {"q": q, "sort": "latest", "limit": min(max(limit, 1), 100), "since": since.strftime("%Y-%m-%dT%H:%M:%SZ")}
+        if until is not None:
+            params["until"] = until.strftime("%Y-%m-%dT%H:%M:%SZ")
         for attempt in (0, 1):
             headers: dict[str, str] = {}
             base = PUBLIC
@@ -116,3 +118,26 @@ class Bluesky:
             except ValueError as exc:
                 raise BlueskyError("Bluesky sent something that was not JSON") from exc
         raise BlueskyError("Bluesky search failed after signing in again")
+
+    async def profiles(self, dids: list[str]) -> list[dict[str, Any]]:
+        """How established up to 25 accounts are (age, whether anything is filled in). Nothing else is read or kept."""
+        if not dids:
+            return []
+        headers: dict[str, str] = {}
+        base = PUBLIC
+        if self.signed_in_by_config:
+            self._token = self._token or await self._login()
+            headers["Authorization"] = f"Bearer {self._token}"
+            base = AUTHED
+        if self._limiter:
+            await self._limiter.acquire()
+        try:
+            r = await self._c.get(f"{base}/xrpc/app.bsky.actor.getProfiles", params=[("actors", d) for d in dids[:25]], headers=headers)
+        except httpx.HTTPError as exc:
+            raise BlueskyError(f"Bluesky could not be reached ({type(exc).__name__})") from exc
+        if r.status_code >= 400:
+            raise BlueskyError(f"Bluesky account lookup answered HTTP {r.status_code}")
+        try:
+            return parse_profiles(r.json())
+        except ValueError as exc:
+            raise BlueskyError("Bluesky sent something that was not JSON") from exc

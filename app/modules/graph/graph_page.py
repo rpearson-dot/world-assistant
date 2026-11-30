@@ -59,6 +59,10 @@ PAGE = """<!doctype html>
   <button id="overview" type="button">Overview</button><button id="clear" type="button">Clear</button>
   <button id="paneOpen" type="button">Customise</button>
 </div>
+<div class="tools" id="aboutRow" hidden>
+  <input id="about" type="search" placeholder="Tell me about... a place, an organisation, a public figure" autocomplete="off">
+  <button id="aboutGo" type="button">Tell me about</button>
+</div>
 <div id="found" class="found"></div>
 <div class="stage" id="stage">
   <aside class="card" id="pane"><h2>Customise the view <button id="paneClose" class="link push" type="button" title="Hide this panel">Hide</button></h2>
@@ -99,7 +103,7 @@ async function api(path, opts) {
 // each kind of node's colour: a token of the theme (a colour chosen in View settings wins)
 const COLORS = { Place: 'series-4', Trip: 'series-1', Corridor: 'series-2', RoadEvent: 'bad', Station: 'series-5', Location: 'series-8',
   Vehicle: 'series-11', BusTracker: 'series-9', BusStop: 'series-6', FloodWarning: 'series-3',
-  Area: 'series-10', Disruption: 'series-7', LocalEvent: 'series-12', Venue: 'series-1', RailStation: 'series-9', Entrance: 'dim', Line: 'bad', StationClosure: 'bad', PowerCut: 'severe', StreetWork: 'warn', Substation: 'series-2', ChargeSite: 'good' };
+  Area: 'series-10', Disruption: 'series-7', LocalEvent: 'series-12', Venue: 'series-1', RailStation: 'series-9', Entrance: 'dim', Line: 'bad', StationClosure: 'bad', PowerCut: 'severe', StreetWork: 'warn', Substation: 'series-2', ChargeSite: 'good', Subject: 'accent', Finding: 'series-3', Person: 'series-6', Topic: 'dim' };
 const shade = n => getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim();
 const DEFAULT_VIEW = { hiddenLabels: [], hiddenTypes: [], colors: {}, size: 'fixed', names: 'zoom', edgeNames: true, scale: 1, spread: 1 };
 let V = Object.assign({}, DEFAULT_VIEW);
@@ -171,7 +175,7 @@ function draw() {
     const a = nodes.get(e.from), b = nodes.get(e.to); if (!a || !b || !shown(a) || !shown(b) || !linkShown(e)) continue;
     const [x1, y1] = toScreen(a.x, a.y), [x2, y2] = toScreen(b.x, b.y);
     const hot = sel && (sel.key === a.key || sel.key === b.key);
-    ctx.strokeStyle = hot ? dim : edge; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.strokeStyle = hot ? dim : edge; ctx.setLineDash(e.props && e.props.level && e.props.level !== 'high' ? [5 * dpr, 4 * dpr] : []); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]);
     if (V.edgeNames && (view.k > 0.9 || hot)) { ctx.fillStyle = dim; ctx.textAlign = 'center'; ctx.fillText(e.type, (x1 + x2) / 2, (y1 + y2) / 2 - 3 * dpr); }
   }
   for (const n of nodes.values()) {
@@ -273,7 +277,7 @@ function legend() {
     s.querySelector('i').style.background = color(l); s.append(l); return s; }));
 }
 // --- the view settings: what is shown, how it looks ---------------------------------------------------
-const TYPES_LIST = ['FROM', 'TO', 'USES', 'AFFECTS', 'ALONG', 'NEAR', 'DRIVES', 'CALLS_AT', 'COVERS', 'CROSSES', 'IN'];
+const TYPES_LIST = ['ABOUT', 'IS', 'FROM', 'TO', 'USES', 'AFFECTS', 'ALONG', 'NEAR', 'DRIVES', 'CALLS_AT', 'COVERS', 'CROSSES', 'IN'];
 function toggle(list, v, on) { const i = list.indexOf(v); if (on && i >= 0) list.splice(i, 1); else if (!on && i < 0) list.push(v); }
 function buildView(labels) {
   $('vLabels').replaceChildren(...labels.map(l => {
@@ -312,6 +316,34 @@ $('q').oninput = () => {
     } catch (e) { $('msg').textContent = e.message; }
   }, 250);
 };
+
+// --- tell me about: choose what is meant, then see what is known as a small graph -----------------------
+let aboutOn = true;
+async function aboutPick(c) {
+  $('found').replaceChildren(); $('msg').textContent = 'Looking up ' + c.label + '...';
+  try {
+    const g = await api('/v1/subject/graph?id=' + encodeURIComponent(c.id));
+    if (!g.nodes.length) { $('msg').textContent = g.text; return; }
+    nodes.clear(); edges.clear(); merge(g); $('msg').textContent = '';
+    const top = nodes.get('s:' + g.id); select(top);
+    const d = $('detail'), p = document.createElement('p'); p.textContent = g.text; d.append(p);
+    const note = document.createElement('p'); note.className = 'dim';
+    note.textContent = 'Dashed links are lower confidence. Tap a finding to see where it came from and why.'; d.append(note);
+  } catch (e) { $('msg').textContent = e.message; }
+}
+async function aboutAsk() {
+  const q = $('about').value.trim(); if (q.length < 2) return;
+  $('msg').textContent = 'Finding what that could be...';
+  try {
+    const r = await api('/v1/subject/resolve?q=' + encodeURIComponent(q));
+    $('msg').textContent = r.text;
+    $('found').replaceChildren(...r.candidates.map(c => { const b = document.createElement('button'); b.type = 'button';
+      b.textContent = c.label + ' (' + c.kind + (c.detail ? ', ' + c.detail : '') + ')'; b.title = c.source; b.onclick = () => aboutPick(c); return b; }));
+  } catch (e) { $('msg').textContent = e.message; }
+}
+$('aboutGo').onclick = aboutAsk;
+$('about').onkeydown = ev => { if (ev.key === 'Enter') aboutAsk(); };
+api('/v1/subject/resolve?q=').then(() => { $('aboutRow').hidden = false; }, e => { if (e.status !== 404) $('aboutRow').hidden = false; });
 $('preset').onchange = () => { const v = $('preset').value; if (v) show(api('/v1/graph/query', { method: 'POST', body: JSON.stringify({ preset: v }) })); };
 $('overview').onclick = () => show(api('/v1/graph/overview'));
 $('clear').onclick = () => { nodes.clear(); edges.clear(); select(null); legend(); draw(); };

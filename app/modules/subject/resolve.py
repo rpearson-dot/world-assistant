@@ -1,0 +1,72 @@
+"""Turning words into a typed subject: the candidates to choose from.
+
+A subject id says what it is, so the same words never silently become the wrong thing:
+  place:LAT,LON:Label   a place (a saved place or a Nominatim result)
+  ch:NUMBER             a company (Companies House)
+  cc:NUMBER             a charity (Charity Commission)
+  wd:Qn                 a Wikidata item (an organisation, a place or a public figure with an English Wikipedia article)"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+PLACE = re.compile(r"^place:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?):(.{1,120})$")
+CH = re.compile(r"^ch:([0-9A-Z]{8})$")
+CC = re.compile(r"^cc:(\d{1,9})$")
+WD = re.compile(r"^wd:(Q\d{1,12})$")
+
+
+def place_id(lat: float, lon: float, label: str) -> str:
+    return f"place:{lat:.5f},{lon:.5f}:{label[:120]}"
+
+
+def parse(sid: str) -> tuple[str, Any] | None:
+    """('place', (lat, lon, label)) | ('ch', number) | ('cc', number) | ('wd', qid), or None for anything else."""
+    if m := PLACE.match(sid):
+        lat, lon = float(m[1]), float(m[2])
+        return ("place", (lat, lon, m[3])) if -90 <= lat <= 90 and -180 <= lon <= 180 else None
+    if m := CH.match(sid):
+        return "ch", m[1]
+    if m := CC.match(sid):
+        return "cc", m[1]
+    if m := WD.match(sid):
+        return "wd", m[1]
+    return None
+
+
+def candidate(
+    sid: str, kind: str, label: str, detail: str = "", source: str = ""
+) -> dict[str, str]:
+    return {"id": sid, "kind": kind, "label": label, "detail": detail, "source": source}
+
+
+def from_places(hits: list[Any]) -> list[dict[str, str]]:
+    return [
+        candidate(
+            place_id(h.lat, h.lon, h.label), "place", h.label, h.kind or "place", "OpenStreetMap"
+        )
+        for h in hits
+    ]
+
+
+def from_companies(rows: list[dict[str, Any]]) -> list[dict[str, str]]:
+    return [candidate("ch:" + r["number"], "organisation", r["name"], " · ".join(x for x in (r.get("status"), r.get("postcode")) if x) or "company", "Companies House")
+            for r in rows if r.get("number") and CH.match("ch:" + str(r["number"]))]  # fmt: skip
+
+
+def from_charities(rows: list[dict[str, Any]]) -> list[dict[str, str]]:
+    return [
+        candidate("cc:" + r["number"], "organisation", r["name"], "charity", "Charity Commission")
+        for r in rows
+        if r.get("number") and r.get("name")
+    ]
+
+
+def from_wikidata(rows: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Wikidata hits as untyped candidates: whether one is a person, and so whether it may be shown, is decided when it is opened."""
+    return [
+        candidate("wd:" + r["id"], "item", r["label"], r["description"], "Wikidata")
+        for r in rows
+        if WD.match("wd:" + r["id"])
+    ]

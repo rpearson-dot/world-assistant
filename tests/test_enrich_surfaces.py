@@ -38,7 +38,7 @@ def test_the_graph_part_holds_only_organisations_it_knows_and_what_ties_them_to_
                     ("NEAR", ("Organisation", "ch:01234567"), ("Place", "home")),
                     ("AFFECTS", ("OrgChange", "c1"), ("Organisation", "ch:01234567"))}  # fmt: skip
     own = next(r for r in got["rels"] if r["type"] == "OWNS")
-    assert own["props"] == {"tenure": "Freehold", "since": "2021-03-04"}
+    assert own["props"] == {"tenure": "Freehold", "since": "2021-03-04", "level": "medium"}
     assert next(r for r in got["rels"] if r["type"] == "NEAR")["props"]["km"] == 0.12
 
 
@@ -188,3 +188,16 @@ def test_a_place_with_nothing_found_says_so_and_is_blank() -> None:
 def test_a_business_is_looked_into_by_a_path_the_page_fetches_when_asked() -> None:
     path = P.lookup_path({"id": "555", "name": "The Crown Inn", "postcode": "KT17 4AA", "lat": 51.33, "lon": -0.27})
     assert path.startswith("/v1/enrich/lookup?name=The+Crown+Inn&postcode=KT17+4AA&subject=business%3A555") and "lat=51.33" in path
+
+
+def test_what_the_registers_say_carries_how_far_to_trust_it() -> None:
+    assert P.change_conf({"kind": "officer_resigned"})["level"] == "high"
+    sig = P.change_conf({"kind": "ownership_signal"})
+    assert sig["level"] == "medium" and any("lag" in r for r in sig["reasons"])  # an inference from filings is never 'high'
+    assert P.PRESS["level"] == "medium" and P.LAND["level"] == "medium" and P.REGISTER["level"] == "high"
+    secs = P.lookup_sections({"card": {"name": "CROWN INN LTD", "number": "01234567", "changes": []}, "matches": [{"number": "01234567", "confidence": "possible"}], "honest": "x",
+                              "owners": [], "press": [], "problems": [], "charity": None})  # fmt: skip
+    assert secs[0]["conf"]["level"] == "low"  # a possible name match is low however good the register is
+    got = graphpart.shape([], [OPERATES[0]], [], ORGS, CHANGES)
+    assert next(r for r in got["rels"] if r["type"] == "OPERATES")["props"]["level"] == "medium"
+    assert next(n for n in got["nodes"] if n["label"] == "OrgChange")["props"]["level"] == "medium"

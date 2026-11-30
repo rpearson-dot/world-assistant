@@ -1,0 +1,315 @@
+"""Gathering what is known about one subject, from the modules that hold it. Every source fails soft: a source that is
+down or not set up becomes a line in `problems`, never an error, so the rest of the answer still arrives.
+
+Rules for people: a person is shown only if they have an English Wikipedia article, only from the allowlisted Wikidata
+properties and Wikipedia's own first sentences, with credit. No chatter lookup and no register lookup by a person's name."""
+
+from __future__ import annotations
+
+import logging
+import re
+from typing import Any
+
+from app.confidence import rate
+from app.modules.subject import graph as G
+from app.modules.subject import resolve as R
+from app.modules.subject.sources.wikidata import normalise as WN
+
+log = logging.getLogger(__name__)
+
+# Here parts that say something about what is going on around a place, and are official
+PARTS = {"bus_disruptions", "roads", "floods", "power", "events", "overflows", "air"}
+OFFICIAL = rate([(4, "an official or public-register source")])
+
+
+def conf_of(c: Any) -> dict[str, Any] | None:
+    if isinstance(c, dict):
+        return c
+    return {"level": str(c), "score": 0, "reasons": []} if c in ("low", "medium", "high") else None
+
+
+def from_sections(
+    source: str, sections: list[dict[str, Any]], *, per_section: int = 4
+) -> list[dict[str, Any]]:
+    """Enrich-style sections ({title, text, items, conf}) as findings: the section, then each of its items."""
+    out: list[dict[str, Any]] = []
+    for s in sections:
+        if s.get("title") == "Not available":
+            continue
+        out.append(G.finding(source, s["title"], s.get("text") or "", conf=conf_of(s.get("conf"))))
+        for it in (s.get("items") or [])[:per_section]:
+            out.append(G.finding(source, f"{it.get('label') or ''}".strip() or s["title"], it.get("text") or "",
+                                 conf=conf_of(it.get("conf")) or conf_of(s.get("conf")), url=it.get("url")))  # fmt: skip
+    return out
+
+
+async def about_point(
+    request: Any, lat: float, lon: float, clients: Any
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """What the place modules know about a point: who is behind it, chatter, and the official signals around it."""
+    from app.modules.buzz.buzz import here_answer
+    from app.modules.enrich import profile as P
+    from app.modules.here.here import gather
+
+    engine = request.app.state.engine
+    found: list[dict[str, Any]] = []
+    problems: list[str] = []
+    try:
+        o = await P.place_profile(engine, clients, lat, lon)
+        found += from_sections("enrich", P.place_sections(o))
+    except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+        log.warning("subject: place profile failed: %s", exc)
+        problems.append("Who is behind the place could not be read.")
+    try:
+        d = await here_answer(request, lat, lon, None)
+        found.append(
+            G.finding(
+                "buzz",
+                "Talk on Bluesky" + (": unusual" if d.get("unusual") else ""),
+                str(d.get("text") or "")[:400],
+                conf=conf_of(d.get("confidence")),
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+        log.warning("subject: chatter failed: %s", exc)
+        problems.append("Social chatter could not be read.")
+    try:
+        g = await gather(request, lat, lon, want=set(PARTS), deadline=8.0)
+        for p in g.get("parts", []):
+            if p.get("ok") and not p.get("blank") and p.get("text"):
+                found.append(
+                    G.finding(
+                        "here:" + p["part"],
+                        p.get("title") or p["part"],
+                        str(p["text"]),
+                        conf=OFFICIAL,
+                    )
+                )
+    except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+        log.warning("subject: here parts failed: %s", exc)
+        problems.append("The official signals around the place could not be read.")
+    return found, problems
+
+
+def _postcode_of(address: Any) -> str | None:
+    m = re.search(r"\b([A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2})\b", str(address or "").upper())
+    return m[1] if m else None
+
+
+async def about_company(
+    request: Any, number: str, clients: Any
+) -> tuple[str, dict[str, Any], list[dict[str, Any]], list[str]]:
+    from app.geo import local_postcode
+    from app.modules.enrich import profile as P
+
+    engine = request.app.state.engine
+    if not clients.ch:
+        return number, {}, [], ["Companies House is not set up."]
+    card = await P.company_card(engine, clients, number)
+    name = card.get("name") or number
+    card = {**card, "postcode": card.get("postcode") or _postcode_of(card.get("address"))}
+    found = from_sections("companies-house", P.card_sections(card))
+    pc = card.get("postcode")
+    if pc:
+        try:
+            at = await local_postcode(engine, pc)
+            if at:
+                more, problems = await about_point(request, at.lat, at.lon, clients)
+                found += [
+                    {**f, "title": "Near its registered office: " + f["title"]}
+                    for f in more
+                    if f["source"] in ("buzz",) or f["source"].startswith("here:")
+                ]
+                return (
+                    name,
+                    {
+                        "url": card.get("url"),
+                        "status": card.get("status"),
+                        "created": card.get("created"),
+                    },
+                    found,
+                    problems,
+                )
+        except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+            log.warning("subject: registered office lookup failed: %s", exc)
+    return (
+        name,
+        {"url": card.get("url"), "status": card.get("status"), "created": card.get("created")},
+        found,
+        [],
+    )
+
+
+async def about_charity(
+    number: str, clients: Any
+) -> tuple[str, dict[str, Any], list[dict[str, Any]], list[str]]:
+    if not clients.cc:
+        return number, {}, [], ["The Charity Commission is not set up."]
+    d = await clients.cc.details(number)
+    name = d.get("name") or number
+    reg = rate([(4, "the Charity Commission register")])
+    found = []
+    bits = [
+        x
+        for x in (
+            d.get("status"),
+            ("registered " + d["registered"]) if d.get("registered") else None,
+            d.get("type"),
+        )
+        if x
+    ]
+    found.append(
+        G.finding(
+            "charity-commission", "Registered charity", ", ".join(bits), conf=reg, url=d.get("url")
+        )
+    )
+    if d.get("income") is not None:
+        found.append(
+            G.finding(
+                "charity-commission",
+                "Latest accounts",
+                f"Income {d['income']}, spending {d.get('spending')}, year end {d.get('year_end')}.",
+                conf=reg,
+                url=d.get("url"),
+            )
+        )
+    if d.get("insolvent") or d.get("in_administration"):
+        found.append(
+            G.finding(
+                "charity-commission",
+                "Insolvency flag",
+                "The register marks it insolvent or in administration.",
+                conf=reg,
+                url=d.get("url"),
+            )
+        )
+    try:
+        for t in (await clients.cc.trustees(number))[:6]:
+            found.append(
+                G.finding(
+                    "charity-commission",
+                    "Trustee: " + t["name"],
+                    "A trustee is a public role on the register.",
+                    conf=reg,
+                )
+            )
+    except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+        log.info("subject: trustees failed: %s", exc)
+    return name, {"url": d.get("url"), "status": d.get("status")}, found, []
+
+
+async def about_item(
+    wd: Any, qid: str
+) -> tuple[str, str, dict[str, Any], list[dict[str, Any]], list[str]]:
+    """A Wikidata item: (name, kind, props, findings, problems). A human with no English Wikipedia article gives kind 'private' and nothing."""
+    ent = await wd.entity(qid)
+    kind = WN.kind_of(ent)
+    name = ent["label"]
+    if kind == "private":
+        return name, kind, {}, [], ["Nothing is shown about private individuals."]
+    labels = await wd.labels(WN.qids_in(ent, kind))
+    base = [(3, "a statement on Wikidata")] + (
+        [(1, "has an English Wikipedia article")] if ent.get("article") else []
+    )
+    found: list[dict[str, Any]] = []
+    url = None
+    if ent.get("article"):
+        try:
+            s = await wd.summary(ent["article"])
+            if s.get("text"):
+                url = s.get("url")
+                found.append(
+                    G.finding(
+                        "wikipedia",
+                        "Summary",
+                        s["text"] + " (Wikipedia)",
+                        conf=rate([(4, "Wikipedia article")]),
+                        url=url,
+                    )
+                )
+        except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+            log.info("subject: summary failed: %s", exc)
+    for f in WN.facts(ent, kind, labels):
+        found.append(
+            G.finding("wikidata", f"{f['what']}: {f['value']}", f["when"], conf=rate(base))
+        )
+    if ent["description"]:
+        found.insert(0, G.finding("wikidata", ent["description"][:90], "", conf=rate(base)))
+    props: dict[str, Any] = {"url": url} if url else {}
+    if ent.get("coords"):
+        props["lat"], props["lon"] = ent["coords"]
+    return name, kind, props, found, []
+
+
+async def build(request: Any, sid: str, *, clients: Any, wd: Any) -> dict[str, Any]:
+    """The whole answer for one subject id: {id, kind, name, text, findings, nodes, edges, problems}."""
+    parsed = R.parse(sid)
+    if parsed is None:
+        raise ValueError("That is not a subject id I know.")
+    typ, val = parsed
+    problems: list[str] = []
+    props: dict[str, Any] = {}
+    if typ == "place":
+        lat, lon, name = val
+        kind = "place"
+        found, problems = await about_point(request, lat, lon, clients)
+        props = {"lat": lat, "lon": lon}
+    elif typ == "ch":
+        kind = "organisation"
+        name, props, found, problems = await about_company(request, val, clients)
+    elif typ == "cc":
+        kind = "organisation"
+        name, props, found, problems = await about_charity(val, clients)
+    else:
+        name, kind, props, found, problems = await about_item(wd, val)
+        if kind == "private":
+            return {
+                "id": sid,
+                "kind": kind,
+                "name": name,
+                "text": problems[0],
+                "findings": [],
+                "nodes": [],
+                "edges": [],
+                "problems": problems,
+            }
+        if kind == "place" and props.get("lat") is not None:
+            more, p2 = await about_point(request, props["lat"], props["lon"], clients)
+            found += more
+            problems += p2
+    linked = await existing(sid, typ, val) if typ in ("ch", "cc") else None
+    g = G.build(sid, kind, name, found, subject_props=props, linked=linked)
+    return {
+        "id": sid,
+        "kind": kind,
+        "name": name,
+        "text": G.summary(name, kind, found, problems),
+        "findings": found,
+        **g,
+        "problems": problems,
+    }
+
+
+async def existing(sid: str, typ: str, val: str) -> dict[str, Any] | None:
+    """The part of the existing graph directly related to a company: it, and what is linked to it. None if the graph is off."""
+    from app.modules.graph import explore
+
+    try:
+        r = await explore.read(
+            "MATCH (o:Organisation {id: $id})-[r]-(n) RETURN o, r, n LIMIT 25",
+            id=("ch:" if typ == "ch" else "cc:") + val,
+        )
+    except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+        log.info("subject: graph not read: %s", exc)
+        return None
+    nodes = r.get("nodes") or []
+    org = next(
+        (
+            n
+            for n in nodes
+            if n.get("label") == "Organisation"
+            and n.get("id") == ("ch:" if typ == "ch" else "cc:") + val
+        ),
+        None,
+    )
+    return {"nodes": nodes, "edges": r.get("edges") or [], "same": [org["key"]] if org else []}

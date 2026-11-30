@@ -454,10 +454,10 @@ async function load() {
 /*WHERE*/
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function secs(box, list) {  // sections from /v1/enrich: a title that opens to its lines
-  for (const s of list || []) { const d = el('details'); d.append(el('summary', null, s.title)); if (s.text) d.append(el('p', 'dim', s.text));
+  for (const s of list || []) { const d = el('details'), sm = el('summary', null, s.title + (s.conf ? ' [' + s.conf.level + ' confidence]' : '')); if (s.conf) sm.title = (s.conf.reasons || []).join('; '); d.append(sm); if (s.text) d.append(el('p', 'dim', s.text));
     for (const it of s.items || []) { const p = el('p', 'small');
       if (it.url) { const a = el('a', null, it.label || it.url); a.href = it.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; p.append(a); } else if (it.label) p.append(el('strong', null, it.label));
-      if (it.text) p.append((it.label ? ' · ' : '') + it.text); d.append(p); }
+      if (it.text) p.append((it.label ? ' · ' : '') + it.text); if (it.conf) p.append(' [' + it.conf.level + ' confidence]'); d.append(p); }
     box.append(d); }
 }
 async function behind(e, slot, btn) {  // who owns or runs the venue: its register entry, the premises' owner, the press

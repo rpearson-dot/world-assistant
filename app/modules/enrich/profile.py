@@ -15,6 +15,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 from urllib.parse import urlencode
 
+from app.confidence import from_match, rate
 from app.modules.enrich import changes as C
 from app.modules.enrich import match as M
 from app.modules.enrich import store as S
@@ -119,6 +120,18 @@ async def company_card(engine: Any, clients: Clients, number: str, *, force: boo
     return card
 
 
+REGISTER = rate([(4, "recorded on the public register")])
+PRESS = rate([(1, "newspaper reporting, not a register")])
+LAND = rate([(3, "a Land Registry record"), (-1, "matched to the premises by postcode, not by title")])
+
+
+def change_conf(ch: dict[str, Any]) -> dict[str, Any]:
+    """A change the registers record is as sure as the register; the ownership signal is an inference from two of them."""
+    if ch.get("kind") == "ownership_signal":
+        return rate([(2, "a different party began and ceased control close together in the register"), (1, "read from filed entries, which can lag the event")], cap="medium")
+    return REGISTER
+
+
 def card_sections(c: dict[str, Any]) -> list[dict[str, Any]]:
     secs: list[dict[str, Any]] = []
     if c.get("in_control") or c.get("no_longer_in_control"):
@@ -126,13 +139,13 @@ def card_sections(c: dict[str, Any]) -> list[dict[str, Any]]:
                  for p in c.get("in_control") or []]
         items += [{"label": p["name"], "text": "no longer in control" + (f", ceased {p['ceased_on']}" if p.get("ceased_on") else "")}
                   for p in c.get("no_longer_in_control") or []]  # fmt: skip
-        secs.append({"title": "Who controls it (Companies House)", "text": "", "items": items})
+        secs.append({"title": "Who controls it (Companies House)", "text": "", "items": items, "conf": REGISTER})
     if c.get("officers"):
         secs.append({"title": "Directors and officers", "text": "",
                      "items": [{"label": o["name"], "text": f"{o.get('role') or 'officer'}" + (f", since {o['appointed']}" if o.get("appointed") else "")} for o in c["officers"]]})  # fmt: skip
     if c.get("changes"):
         secs.append({"title": "What changed lately", "text": "",
-                     "items": [{"label": ch.get("happened_on") or "", "text": ch["summary"], "url": ch.get("url")} for ch in c["changes"][:8]]})  # fmt: skip
+                     "items": [{"label": ch.get("happened_on") or "", "text": ch["summary"], "url": ch.get("url"), "conf": change_conf(ch)} for ch in c["changes"][:8]]})  # fmt: skip
     if c.get("url"):
         secs.append({"title": "The register entry", "text": f"{c.get('open_charges') or 0} loan(s) secured on its property not yet paid off.",
                      "items": [{"label": "Companies House", "text": "", "url": c["url"]}]})  # fmt: skip
@@ -219,7 +232,8 @@ def lookup_sections(o: dict[str, Any]) -> list[dict[str, Any]]:
     secs: list[dict[str, Any]] = []
     c = o.get("card")
     if c and c.get("name"):
-        secs.append({"title": f"Register entry: {c['name']}", "text": o["honest"] + " " + card_words(c), "items": []})
+        mc = next((m["confidence"] for m in o["matches"] if m["number"] == c.get("number")), "possible")
+        secs.append({"title": f"Register entry: {c['name']}", "text": o["honest"] + " " + card_words(c), "items": [], "conf": from_match(mc)})
         secs += card_sections(c)
     ch = o.get("charity")
     if ch:
@@ -228,10 +242,11 @@ def lookup_sections(o: dict[str, Any]) -> list[dict[str, Any]]:
                      "items": [{"label": t["name"], "text": "trustee"} for t in ch.get("trustees") or []] + ([{"label": "Register entry", "text": "", "url": ch["url"]}] if ch.get("url") else [])})  # fmt: skip
     if o.get("owners"):
         secs.append({"title": "Who owns the premises (Land Registry)", "text": "Company-owned land only; land owned by people is not in the data.",
-                     "items": [{"label": t.get("address") or t["title_no"], "text": title_words(t)} for t in o["owners"][:5]]})  # fmt: skip
+                     "items": [{"label": t.get("address") or t["title_no"], "text": title_words(t)} for t in o["owners"][:5]], "conf": LAND})  # fmt: skip
     if o.get("press"):
         secs.append({"title": "In the press", "text": RN.words(o["press"]),
-                     "items": [{"label": p.get("outlet") or "press", "text": f"{p['title']}" + (f" ({p['published']})" if p.get("published") else ""), "url": p["url"]} for p in o["press"][:6]]})  # fmt: skip
+                     "items": [{"label": p.get("outlet") or "press", "text": f"{p['title']}" + (f" ({p['published']})" if p.get("published") else ""), "url": p["url"]} for p in o["press"][:6]],
+                     "conf": PRESS})  # fmt: skip
     for pr in o.get("problems") or []:
         secs.append({"title": "Not available", "text": pr, "items": []})
     return secs
@@ -337,16 +352,17 @@ def place_sections(o: dict[str, Any]) -> list[dict[str, Any]]:
     secs: list[dict[str, Any]] = []
     if o["constraints"]:
         secs.append({"title": "Planning constraints", "text": PN.constraint_words(o["constraints"]),
-                     "items": [{"label": c["kind"], "text": (c.get("name") or "") + (f" (since {c['since']})" if c.get("since") else ""), "url": c.get("url")} for c in o["constraints"][:8]]})  # fmt: skip
+                     "items": [{"label": c["kind"], "text": (c.get("name") or "") + (f" (since {c['since']})" if c.get("since") else ""), "url": c.get("url")} for c in o["constraints"][:8]],
+                     "conf": REGISTER})  # fmt: skip
     if o["titles"]:
         secs.append({"title": "Company-owned land nearby (Land Registry)", "text": "Land owned by people is not in this data.",
                      "items": [{"label": t.get("address") or t["title_no"], "text": title_words(t),
-                                "more": ("/v1/enrich/company/" + t["company_no"]) if t.get("company_no") else None} for t in o["titles"]]})  # fmt: skip
+                                "more": ("/v1/enrich/company/" + t["company_no"]) if t.get("company_no") else None} for t in o["titles"]], "conf": LAND})  # fmt: skip
     elif o.get("titles_loaded") == 0:
         secs.append({"title": "Company-owned land nearby", "text": "No Land Registry file has been loaded yet (see docs/enrich.md).", "items": []})
     if o["changes"]:
         secs.append({"title": "Recent changes in organisations here", "text": "From the public registers, as recorded: a filing can come weeks after the event.",
-                     "items": [{"label": c["happened_on"] or "", "text": f"{c.get('org_name')}: {c['summary']}", "more": "/v1/enrich/company/" + c["org_id"].split(":", 1)[1]} for c in o["changes"]]})  # fmt: skip
+                     "items": [{"label": c["happened_on"] or "", "text": f"{c.get('org_name')}: {c['summary']}", "more": "/v1/enrich/company/" + c["org_id"].split(":", 1)[1], "conf": change_conf(c)} for c in o["changes"]]})  # fmt: skip
     if o["businesses"]:
         secs.append({"title": "Who is behind the businesses nearby", "text": "Tap one to look it up in the registers and the press.",
                      "items": [{"label": b.get("name") or "(unnamed)", "text": " · ".join(x for x in (b.get("type"), b.get("address")) if x), "more": lookup_path(b)} for b in o["businesses"]]})  # fmt: skip
