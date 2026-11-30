@@ -14,7 +14,7 @@ How to use it: [docs/trains.md](../../../docs/trains.md).
 | Keys | `tfl_app_key` (optional) |
 | Uses when there | [nr](../nr/) |
 | Endpoints | `/v1/tfl`, `/trains` |
-| Assistant tools | `trains` |
+| Assistant tools | `trains`, `train_stops` |
 | Plugs into | `assistant.tools`, `key.test` |
 
 ## Files

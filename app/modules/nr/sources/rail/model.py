@@ -17,6 +17,8 @@ class Departure:
     expected: datetime | None
     status: str | None  # e.g. OnTime, Delayed, Cancelled
     cause: str | None
+    service: str | None = None  # an id to ask for this service's later stops: a rail service id, or a TfL vehicle id
+    calling: tuple[dict[str, Any], ...] = ()  # later stops already known: {name, crs, scheduled, expected, status}
 
     @property
     def when(self) -> datetime | None:

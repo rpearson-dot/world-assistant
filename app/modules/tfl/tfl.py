@@ -22,6 +22,7 @@ from app.modules.tfl.sources.tfl.client import TflClient, TflError
 from app.modules.tfl.sources.tfl.normalise import (
     parse_arrivals,
     parse_departures,
+    parse_vehicle_stops,
     select,
     summarise_status,
 )
@@ -119,7 +120,7 @@ async def find_stations(
         rail = await _find_rail(request, q, quiet=True)
         try:
             async with _client(request) as c:
-                stops = await c.search_stops(q, _TFL_SEARCH_MODES)
+                stops = await c.search_stops(q, _TFL_SEARCH_MODES + ",bus")
         except TflError:
             stops = []  # National Rail may still answer
         tfl_hits = [{"id": m.get("id"), "name": m.get("name"), "modes": m.get("modes"), "source": "tfl"}
@@ -368,17 +369,32 @@ def _board_from_hit(hit: dict[str, Any]) -> dict[str, Any]:
     return _adhoc_tfl_board(hit["station"], hit["name"])
 
 
+async def _calls_at(request: Request, include: list[str]) -> str | None:
+    """When a National Rail board is narrowed to one place, its three-letter code, so National Rail itself picks the
+    trains that call there (a busy station's next ten departures may hold none). A code is used as typed; a name is
+    looked up and used only when it matches one station exactly."""
+    terms = [t.strip() for t in include if t.strip()]
+    if len(terms) != 1:
+        return None
+    if re.fullmatch(r"[A-Za-z]{3}", terms[0]):
+        return terms[0].upper()
+    found = await rail_stations_named(request, terms[0], await default_ref(request))
+    same = [f for f in found if _same_name(f["name"], terms[0])]
+    return same[0]["crs"] if len({f["crs"] for f in same}) == 1 else None
+
+
 async def board_departures(request: Request, board: dict[str, Any]) -> dict[str, Any]:
     settings = get_settings()
     now = datetime.now(UTC)
     notes: dict[str, Any] = {"notices": [], "services_available": True}
     try:
         if board.get("source") == "nationalrail":
+            to = await _calls_at(request, board["include"])
             async with _rail_client(request) as rc:
                 data, age = await _cached_aged(
-                    f"nr:{board['station']}",
+                    f"nr:{board['station']}:{to or ''}",
                     CACHE_SECONDS,
-                    lambda: rc.departures(board["station"], 10),
+                    lambda: rc.departures(board["station"], 10, to),
                 )
             parsed = parse_services(data, now - timedelta(seconds=age), settings.tfl_naive_tz)
             notes = parse_notices(data)
@@ -407,6 +423,46 @@ async def board_departures(request: Request, board: dict[str, Any]) -> dict[str,
     return {"board": board["name"], "source": board.get("source", "tfl"), "station": board["station"],
             "as_of": now.isoformat(), "data_age_seconds": round(age), "stale": age > 2 * CACHE_SECONDS,
             "departures": [d.as_dict(now) for d in deps], **notes}  # fmt: skip
+
+
+@router.get("/direct")
+async def direct_check(
+    request: Request,
+    frm: str = Query(alias="from", pattern=r"^[A-Za-z]{3}$"),
+    to: str = Query(pattern=r"^[A-Za-z]{3}$"),
+) -> dict[str, Any]:
+    """Is there a through train between two National Rail stations (three-letter codes) in the next couple of hours?
+    A "no" is not proof of an impossible journey (it may be a quiet hour, or need a change), so it is a hint only."""
+    try:
+        async with _rail_client(request) as rc:
+            data = await _cached(f"direct:{frm.upper()}:{to.upper()}", 300.0,
+                                 lambda: rc.departures(frm, 1, to))  # fmt: skip
+    except RailError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    now = datetime.now(UTC)
+    deps = parse_services(data, now, get_settings().tfl_naive_tz)
+    return {"from": frm.upper(), "to": to.upper(), "direct": bool(deps),
+            "next": deps[0].when.isoformat() if deps and deps[0].when else None}  # fmt: skip
+
+
+@router.get("/vehicles/{vehicle}/stops")
+async def vehicle_stops(
+    vehicle: str, request: Request, station: str | None = Query(None, pattern=_ID.pattern)
+) -> dict[str, Any]:
+    """The stops a TfL vehicle (a bus, mostly) has still to make, with predicted times. Give `station` (the stop the
+    board is for) and the list starts there. For National Rail the stops come with the board itself."""
+    if not _ID.match(vehicle):
+        raise HTTPException(422, "unexpected characters in the vehicle id")
+    try:
+        async with _client(request) as c:
+            records = await _cached(f"veh:{vehicle}", CACHE_SECONDS, lambda: c.vehicle_arrivals(vehicle))
+    except TflError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    now = datetime.now(UTC)
+    stops = parse_vehicle_stops(records, station, get_settings().tfl_naive_tz)
+    for st in stops:
+        st["minutes"] = round((datetime.fromisoformat(st["expected"]) - now).total_seconds() / 60)
+    return {"vehicle": vehicle, "as_of": now.isoformat(), "stops": stops}
 
 
 @router.get("/boards/{board_id}/departures")
@@ -438,6 +494,13 @@ PAGE = """<!doctype html>
   .closure { margin: 6px 0 8px; padding: 8px 10px; border-radius: 10px; font-size: 14px; }
   .closure.lift { background: var(--bad-bg); color: var(--bad); }
   .closure.other { background: var(--chip); color: var(--dim); }
+  tr.svc { cursor: pointer; }
+  tr.svc td:first-child::before { content: '\\25B8\\00a0'; color: var(--dim); }
+  tr.svc.open td:first-child::before { content: '\\25BE\\00a0'; }
+  tr.stops td { padding: 2px 8px 8px 22px; font-size: 14px; }
+  tr.stops .stop { display: flex; gap: 10px; }
+  tr.stops .stop b { min-width: 3.2em; font-weight: 600; }
+  tr.stops .here { font-weight: 600; }
 </style></head><body><main>
 <!--NAV-->
 <h1>Trains</h1>
@@ -456,8 +519,10 @@ PAGE = """<!doctype html>
     <label>Pick<select id="hits"></select></label></div>
   <div class="row"><label>Name<input id="bname" placeholder="e.g. To Waterloo"></label>
     <label>TfL line ids (optional)<input id="blines" placeholder="leave empty unless you need to narrow it"></label>
-    <label>Only destinations containing<input id="binc" placeholder="comma separated"></label>
-    <label>Never destinations containing<input id="bexc"></label>
+    <label>Only destinations or stops containing<input id="binc" placeholder="comma separated"></label>
+    <label>Find<span class="row"><input id="qinc" placeholder="place" size="12"><button id="findinc" type="button">Find</button></span><select id="hinc"></select></label>
+    <label>Never destinations or stops containing<input id="bexc"></label>
+    <label>Find<span class="row"><input id="qexc" placeholder="place" size="12"><button id="findexc" type="button">Find</button></span><select id="hexc"></select></label>
     <button id="add" class="primary" type="button" style="align-self:end">Add board</button></div>
 </div>
 <script>const $ = id => document.getElementById(id), tok = $('t'), msg = $('msg');
@@ -472,6 +537,39 @@ async function api(method, path, body) {
     body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) { let d = r.status; try { d = (await r.json()).detail; } catch (e) {} throw new Error(typeof d === 'string' ? d : JSON.stringify(d)); }
   return r.status === 204 ? null : r.json();
+}
+const openSvc = new Set();  // services the person has expanded; kept across the 30-second refresh
+function stopLines(td, stops, here) {
+  td.replaceChildren();
+  if (!stops.length) { td.className = 'dim'; td.textContent = 'No later stops are known for this service yet.'; return; }
+  td.className = '';
+  for (const s of stops) {
+    const d = document.createElement('div'); d.className = 'stop' + (here && s.id === here ? ' here' : '');
+    const t = document.createElement('b'); t.textContent = hhmm(s.expected || s.scheduled);
+    const n = document.createElement('span'); n.textContent = s.name + (s.part ? ' (other portion)' : '');
+    d.append(t, n);
+    const note = s.status === 'Cancelled' ? 'Cancelled' : s.status === 'Delayed' ? 'Late' : '';
+    if (note) { const m = document.createElement('span'); m.className = 'late'; m.textContent = note; d.appendChild(m); }
+    td.appendChild(d);
+  }
+}
+async function showStops(b, x, td) {
+  if (b.source === 'nationalrail') { stopLines(td, x.calling || []); return; }
+  if (!x.service) { td.className = 'dim'; td.textContent = 'This service does not report its later stops.'; return; }
+  td.className = 'dim'; td.textContent = 'Loading...';
+  try { const r = await api('GET', '/v1/tfl/vehicles/' + encodeURIComponent(x.service) + '/stops?station=' + encodeURIComponent(b.station)); stopLines(td, r.stops, b.station); }
+  catch (e) { td.className = 'err'; td.textContent = e.message; }
+}
+function expandable(b, x, tr) {
+  const key = b.id + ':' + (x.service || (x.scheduled || x.expected) + (x.destination || ''));
+  if (b.source === 'nationalrail' ? !(x.calling || []).length : !x.service) return;
+  tr.className = 'svc'; let box = null;
+  const toggle = open => {
+    if (open && !box) { box = tr.parentNode.insertRow(tr.sectionRowIndex + 1); box.className = 'stops'; const td = box.insertCell(); td.colSpan = 5; showStops(b, x, td); tr.classList.add('open'); openSvc.add(key); }
+    else if (!open && box) { box.remove(); box = null; tr.classList.remove('open'); openSvc.delete(key); }
+  };
+  tr.onclick = () => toggle(!box);
+  if (openSvc.has(key)) toggle(true);
 }
 const hhmm = iso => iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
 function cell(tr, text, cls) { const td = tr.insertCell(); td.textContent = text; if (cls) td.className = cls; }
@@ -546,6 +644,7 @@ async function load() {
             cell(tr, hhmm(x.expected || x.scheduled)); cell(tr, x.destination || ''); cell(tr, g.title ? '' : (x.platform ? 'Plat ' + x.platform : ''));
             cell(tr, x.status || (x.delay_minutes > 0 ? 'Late' : ''), late ? 'late' : '');
             cell(tr, x.minutes == null ? '' : x.minutes + ' min', 'dim');
+            expandable(b, x, tr);
           }
         }
         noticeLines(b, card, d.notices || []);
@@ -568,6 +667,27 @@ $('find').onclick = async () => {
     $('hits').replaceChildren(...r.map(m => Object.assign(new Option(m.name + ' (' + (m.modes || []).join(', ') + ') ' + m.id, m.id), { title: m.source }))); }
   catch (e) { msg.textContent = e.message; }
 };
+// A place for the Only / Never boxes: search by name, pick one, and it is added (its name, so the board reads plainly).
+// For a National Rail board the journey is checked too, so an impossible one (Waterloo to Aberdeen) is flagged.
+function placeFinder(btn, q, hits, box) {
+  $(btn).onclick = async () => {
+    try { const r = await api('GET', '/v1/tfl/stations?source=any&q=' + encodeURIComponent($(q).value));
+      $(hits).replaceChildren(new Option('Pick a place...', ''), ...r.map(m => Object.assign(new Option(m.name.replace(/ \\([A-Z]{3}\\)$/, ''), m.name.replace(/ \\([A-Z]{3}\\)$/, '')), { title: m.source + ':' + m.id }))); }
+    catch (e) { msg.textContent = e.message; }
+  };
+  $(hits).onchange = async () => {
+    const o = $(hits).selectedOptions[0]; if (!o || !o.value) return;
+    const cur = csv($(box).value); if (!cur.includes(o.value)) cur.push(o.value); $(box).value = cur.join(', ');
+    msg.textContent = '';
+    const from = $('hits').selectedOptions[0], [src, id] = (o.title || ':').split(':');
+    if (box === 'binc' && from && from.title === 'nationalrail' && src === 'nationalrail' && id !== $('hits').value) {
+      try { const c = await api('GET', '/v1/tfl/direct?from=' + encodeURIComponent($('hits').value) + '&to=' + encodeURIComponent(id));
+        msg.textContent = c.direct ? '' : 'No through train from ' + from.textContent.replace(/ \\(.*$/, '') + ' to ' + o.value + ' in the next two hours. It may need a change, or be a quiet hour; check the places are right.'; }
+      catch (e) { /* the check is a hint only */ }
+    }
+  };
+}
+placeFinder('findinc', 'qinc', 'hinc', 'binc'); placeFinder('findexc', 'qexc', 'hexc', 'bexc');
 $('add').onclick = async () => {
   try {
     const sel = $('hits').selectedOptions[0];

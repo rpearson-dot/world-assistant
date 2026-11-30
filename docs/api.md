@@ -685,8 +685,10 @@ pages themselves hold no data: each one calls these endpoints.
 | DELETE | `/v1/tfl/boards/{board_id}` | Delete Board |
 | PUT | `/v1/tfl/boards/{board_id}` | Put Board |
 | GET | `/v1/tfl/boards/{board_id}/departures` | Departures |
+| GET | `/v1/tfl/direct` | Is there a through train between two National Rail stations (three-letter codes) in the next couple of hours? A "no" is not proof of an impossible journey (it may be a quiet hour, or need a change), so it is a hint only. |
 | GET | `/v1/tfl/lines/status` | Lines Status |
 | GET | `/v1/tfl/stations` | Find a station or stop by name. `source` tfl gives TfL stop ids, nationalrail gives three-letter station codes, any searches both and says which source each result belongs to (a station on both is listed once, as National Rail). Every result has "source" so a board can be saved without choosing it by hand. |
+| GET | `/v1/tfl/vehicles/{vehicle}/stops` | The stops a TfL vehicle (a bus, mostly) has still to make, with predicted times. Give `station` (the stop the board is for) and the list starts there. For National Rail the stops come with the board itself. |
 
 ## trips
 

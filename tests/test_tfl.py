@@ -534,3 +534,98 @@ async def test_find_any_lists_both_sources_each_tagged(monkeypatch: pytest.Monke
     hits = await tfl.find_stations(None, q="stoneleigh", modes="x", source="any")  # type: ignore[arg-type]
     assert hits[0]["source"] == "nationalrail" and hits[0]["id"] == "SNL"
     assert all(h["source"] == "tfl" for h in hits[1:])
+
+
+def test_vehicle_stops_start_at_the_boarding_stop() -> None:
+    from app.modules.tfl.sources.tfl.normalise import parse_vehicle_stops
+
+    recs = [
+        {"naptanId": "C", "stationName": "Carshalton", "expectedArrival": "2026-11-30T08:20:00Z"},
+        {"naptanId": "A", "stationName": "Ahead", "expectedArrival": "2026-11-30T08:05:00Z"},
+        {"naptanId": "B", "stationName": "Boarding", "platformName": "K", "expectedArrival": "2026-11-30T08:10:00Z"},
+        {"naptanId": "Z", "stationName": "No time"},
+    ]  # fmt: skip
+    assert [s["name"] for s in parse_vehicle_stops(recs)] == ["Ahead", "Boarding", "Carshalton"]
+    got = parse_vehicle_stops(recs, "B")
+    assert [s["name"] for s in got] == ["Boarding", "Carshalton"] and got[0]["platform"] == "K"
+    assert parse_vehicle_stops(recs, "unknown")[0]["name"] == "Ahead"
+
+
+def test_arrivals_carry_the_vehicle_id() -> None:
+    from app.modules.tfl.sources.tfl.normalise import parse_arrivals
+
+    (d,) = parse_arrivals([{"vehicleId": "LJ63ABC", "lineName": "213", "destinationName": "Sutton",
+                            "expectedArrival": "2026-11-30T08:05:00Z"}])  # fmt: skip
+    assert d.service == "LJ63ABC"
+
+
+@pytest.mark.asyncio
+async def test_train_stops_tool_reads_calling_points(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.modules.tfl import tools
+
+    board = {"name": "Stoneleigh", "source": "nationalrail", "station": "SNL"}
+    deps = [{"scheduled": "2026-11-30T07:58:00+00:00", "expected": "2026-11-30T07:58:00+00:00", "destination": "London Waterloo",
+             "calling": [{"name": "Worcester Park", "scheduled": "2026-11-30T08:01:00+00:00", "expected": "2026-11-30T08:01:00+00:00", "status": "OnTime"},
+                         {"name": "Raynes Park", "scheduled": "2026-11-30T08:06:00+00:00", "expected": "2026-11-30T08:09:00+00:00", "status": "Delayed"}]},
+            {"scheduled": "2026-11-30T08:05:00+00:00", "expected": "2026-11-30T08:05:00+00:00", "destination": "Epsom", "calling": []}]  # fmt: skip
+
+    async def fake_resolve(request: Any, token: str, ref: Any = None) -> dict[str, Any]:
+        return board
+
+    async def fake_board(request: Any, b: dict[str, Any]) -> dict[str, Any]:
+        return {"board": "Stoneleigh", "departures": deps}
+
+    monkeypatch.setattr(tools, "resolve_board", fake_resolve)
+    monkeypatch.setattr(tools, "board_departures", fake_board)
+    r = await tools.train_stops(SimpleNamespace(), {"board": "SNL"})  # type: ignore[arg-type]
+    assert "07:58 to London Waterloo calls at Worcester Park 08:01; Raynes Park 08:09, late" in r["text"]
+    assert "no later stops" in (await tools.train_stops(SimpleNamespace(), {"board": "SNL", "destination": "epsom"}))["text"]  # type: ignore[arg-type]
+    assert "No matching" in (await tools.train_stops(SimpleNamespace(), {"board": "SNL", "time": "09:00"}))["text"]  # type: ignore[arg-type]
+def test_include_matches_a_stop_the_service_calls_at() -> None:
+    from app.modules.nr.sources.rail.model import Departure
+    from app.modules.tfl.sources.tfl.normalise import select
+
+    now = datetime(2026, 11, 30, 8, 0, tzinfo=UTC)
+    when = now + timedelta(minutes=5)
+    calls = ({"name": "Worcester Park", "crs": "WCP"},)
+    a = Departure("Waterloo", "SWR", "Hampton Court", "2", when, when, "OnTime", None, calling=calls)
+    b = Departure("Waterloo", "SWR", "Guildford", "3", when, when, "OnTime", None, calling=({"name": "Surbiton", "crs": "SUR"},))
+    assert select([a, b], include=["Worcester Park"], exclude=[], now=now, limit=5) == [a]
+    assert select([a, b], include=["wcp"], exclude=[], now=now, limit=5) == [a]
+    assert select([a, b], include=["Hampton"], exclude=[], now=now, limit=5) == [a]
+    assert select([a, b], include=["Worcester Park"], exclude=["Hampton"], now=now, limit=5) == []
+    assert select([a, b], include=[], exclude=["Worcester Park"], now=now, limit=5) == [b]  # a stop it calls at
+    assert select([a, b], include=[], exclude=["wcp"], now=now, limit=5) == [b]
+
+
+async def test_a_single_include_becomes_a_national_rail_filter(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def named(_r: Any, q: str, _ref: Any = None) -> list[dict[str, Any]]:
+        return [{"crs": "WCP", "name": "Worcester Park"}] if "worcester" in q.lower() else [
+            {"crs": "AAA", "name": "Thing One"}, {"crs": "BBB", "name": "Thing One"}]
+
+    async def no_ref(_r: Any) -> None:
+        return None
+
+    monkeypatch.setattr(tfl, "rail_stations_named", named)
+    monkeypatch.setattr(tfl, "default_ref", no_ref)
+    assert await tfl._calls_at(None, ["Worcester Park"]) == "WCP"  # type: ignore[arg-type]
+    assert await tfl._calls_at(None, ["wcp"]) == "WCP"  # type: ignore[arg-type]
+    assert await tfl._calls_at(None, ["Thing One"]) is None  # type: ignore[arg-type]
+    assert await tfl._calls_at(None, ["Worcester Park", "Epsom"]) is None  # type: ignore[arg-type]
+    assert await tfl._calls_at(None, []) is None  # type: ignore[arg-type]
+
+
+def test_direct_check_says_whether_a_through_train_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("API_TOKEN", "tok")
+
+    class Rail(_FakeRail):
+        async def departures(self, crs: str, rows: int = 15, to_crs: str | None = None) -> dict[str, Any]:
+            return {"trainServices": []} if to_crs == "ABD" else await super().departures(crs, rows, to_crs)
+
+    monkeypatch.setattr(tfl, "_rail_client", lambda _request: Rail())
+    tfl._cache.clear()
+    c, h = TestClient(app), {"Authorization": "Bearer tok"}
+    ok = c.get("/v1/tfl/direct?from=SNL&to=WAT", headers=h).json()
+    assert ok["direct"] is True and ok["next"]
+    assert c.get("/v1/tfl/direct?from=WAT&to=ABD", headers=h).json()["direct"] is False
+    assert c.get("/v1/tfl/direct?from=WAT&to=Aberdeen", headers=h).status_code == 422
