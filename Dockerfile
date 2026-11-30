@@ -52,6 +52,8 @@ COPY app ./app
 COPY alembic.ini ./
 # Tells scripts/auto-deploy.sh whether the server's compose files are new enough for this image
 COPY COMPOSE_REVISION ./
+# What changed in each release, read by scripts/auto-deploy.sh for "Check for updates"
+COPY CHANGELOG.md ./
 COPY migrations ./migrations
 # Home Assistant packages and dashboards, served by the /ha page so they always match this version
 COPY homeassistant ./homeassistant

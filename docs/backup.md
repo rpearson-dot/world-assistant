@@ -25,6 +25,15 @@ The first time you run the deploy script on a version that predates this feature
 
 ## Restoring
 
+**From the Settings page** (Backups and updates): press **Restore** beside a backup and type RESTORE. The updater
+container does it within a minute: it saves a copy of the data as it is now, stops the worker, puts the backup back
+(one transaction, all or nothing), starts the api and worker again and checks the api answers, ticking a checklist on
+the page as it goes. Only a backup with this database's schema version can be restored this way; the button says
+why when one cannot. If the restore fails nothing is changed and the worker is started again. **Delete** removes a
+backup from the server. The same restore, by hand: `bash scripts/auto-deploy.sh --restore <file>`.
+
+By command line:
+
 Restoring replaces the contents of the backed-up tables with the backup, in one transaction: if anything
 goes wrong nothing is changed. Use the same release the backup came from, so the database schema matches
 (the restore refuses otherwise; `--force` overrides it if you know the tables are compatible).

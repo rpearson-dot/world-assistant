@@ -25,7 +25,9 @@ case "$*" in
   "run --rm "*) [ -z "${FAKE_COSIGN_FAIL:-}" ] ;;
   *"psql"*) n=$(cat "$T/psql_n" 2>/dev/null || echo 0); echo $((n+1)) > "$T/psql_n"
             if [ "$n" = 0 ]; then echo "${SCHEMA_BEFORE:-0013}"; else echo "${SCHEMA_AFTER:-0013}"; fi ;;
-  *"app.backup create"*) echo "wrote wa-20261021-040000.tar.gz (12 KB)" ;;
+  *"app.backup create"*) [ -z "${FAKE_BACKUP_FAIL:-}" ] || exit 1; echo "wrote wa-20261021-040000.tar.gz (12 KB)" ;;
+  *"app.backup restore"*) [ -z "${FAKE_RESTORE_FAIL:-}" ] || { echo "error: schema version differs"; exit 1; } ;;
+  "compose stop worker"*) [ -z "${FAKE_STOP_FAIL:-}" ] ;;
   *"alembic downgrade"*) [ -z "${FAKE_DOWNGRADE_FAIL:-}" ] ;;
 esac
 """
@@ -39,8 +41,10 @@ while [ $# -gt 0 ]; do
 done
 [ -z "${FAKE_API_DOWN:-}" ] || exit 7
 case "$url" in *"/request/claim") echo claimed >> "$T/claims"; [ -z "${FAKE_CLAIM_FAIL:-}" ]; exit ;; esac
+case "$url" in *"/progress"|*"/available") echo "$body" >> "$T/progress"; exit 0 ;; esac
 if [ "$method" = POST ]; then echo "$body" >> "$T/reports"; exit 0; fi
-printf '{"enabled":%s,"hold":{"held":%s,"why":"the car is charging"},"running":{"version":"%s","commit":"x"},"last_run":null,"request":null,"pending":%s}' "$SWITCH" "${HELD:-false}" "$RUNNING" "${PENDING:-false}"
+[ -z "${FAKE_API_SLOW:-}" ] || { n=$(cat "$T/get_n" 2>/dev/null || echo 0); echo $((n+1)) > "$T/get_n"; [ "$n" -ne 1 ] || exit 7; }
+printf '{"enabled":%s,"hold":{"held":%s,"why":"the car is charging"},"running":{"version":"%s","commit":"x"},"last_run":null,"request":%s,"pending":%s}' "$SWITCH" "${HELD:-false}" "$RUNNING" "${REQUEST:-null}" "${PENDING:-false}"
 """
 
 FAKE_DEPLOY = r"""#!/usr/bin/env bash
@@ -112,6 +116,11 @@ class Box:
     def calls(self) -> list[str]:
         f = self.t / "calls"
         return f.read_text().splitlines() if f.exists() else []
+
+    @property
+    def progress(self) -> list[dict[str, str]]:
+        f = self.t / "progress"
+        return [json.loads(x) for x in f.read_text().splitlines()] if f.exists() else []
 
     @property
     def reports(self) -> list[dict[str, str]]:
@@ -191,11 +200,7 @@ def test_a_release_needing_newer_compose_files_is_refused(box: Box) -> None:
 
 
 def test_a_failed_backup_changes_nothing(box: Box) -> None:
-    broken = box.t.parent / "bin" / "docker"
-    broken.write_text(
-        FAKE_DOCKER.replace('*"app.backup create"*) echo', '*"app.backup create"*) exit 1; echo')
-    )
-    r = box.run()
+    r = box.run(FAKE_BACKUP_FAIL="1")
     assert r.returncode == 1 and box.reports[-1]["result"] == "failed"
     assert not any(c.startswith("deploy") for c in box.calls)
 
@@ -399,3 +404,72 @@ def test_the_nightly_update_waits_while_the_car_charges(box: Box) -> None:
     )
     box.run("--now", HELD="true")  # Update now is not held: you asked for it
     assert box.reports[-1]["result"] != "held"
+
+
+def _steps(box: Box) -> list[str]:
+    return [f"{p.get('step') or p.get('kind') or p['state']}:{p['state']}" for p in box.progress if "version" not in p]
+
+
+def test_the_update_ticks_its_checklist_in_order(box: Box) -> None:
+    r = box.run("--now")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _steps(box) == [
+        "update:start", "pull:running", "pull:done", "verify:running", "verify:done", "backup:running",
+        "backup:done", "files:skipped", "deploy:running", "deploy:done",
+    ]  # fmt: skip
+
+
+def test_a_bad_signature_stops_the_checklist_at_that_step(box: Box) -> None:
+    box.run("--now", FAKE_COSIGN_FAIL="1")
+    assert _steps(box)[-2:] == ["verify:running", "verify:failed"]
+
+
+def test_check_for_updates_installs_nothing_and_posts_what_is_newer(box: Box) -> None:
+    r = box.run("--check")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not any(c.startswith("deploy") or "app.backup" in c for c in box.calls)
+    assert _steps(box) == ["check:start", "pull:running", "pull:done", "notes:running", "notes:done", "finish:finish"]
+    found = next(p for p in box.progress if "version" in p)
+    assert found["version"] == "0.6.0" and found["newer"] is True and found["notes_missing"]
+    assert box.reports == []  # a check is not an update: it leaves the last-update record alone
+
+
+def test_check_when_up_to_date_says_nothing_is_newer(box: Box) -> None:
+    box.run("--check", RUNNING="0.6.0")
+    assert next(p for p in box.progress if "version" in p)["newer"] is False
+
+
+def test_a_check_asked_on_the_page_is_run_every_minute_job_style(box: Box) -> None:
+    req = '{"asked":"2026-11-30T10:00:00+00:00","claimed":null,"kind":"check","backup":null}'
+    box.run("--if-requested", PENDING="true", REQUEST=req)
+    assert "check:start" in _steps(box) and not any("app.backup" in c for c in box.calls)
+
+
+def test_restore_takes_a_safety_copy_stops_the_worker_restores_and_restarts(box: Box) -> None:
+    r = box.run("--restore", "wa-20261020-040000-v0.5.0.tar.gz", FAKE_API_SLOW="1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = [c for c in box.calls if c.startswith("docker compose")]
+    order = [next(i for i, c in enumerate(calls) if k in c) for k in ("backup create", "stop worker", "backup restore", "restart api worker")]
+    assert order == sorted(order)
+    assert box.reports[-1]["result"] == "restored" and "wa-20261021-040000.tar.gz" in box.reports[-1]["message"]
+    assert "check:done" in _steps(box)
+
+
+def test_a_failed_restore_starts_the_worker_again_and_says_nothing_changed(box: Box) -> None:
+    box.run("--restore", "wa-20261020-040000-v0.5.0.tar.gz", FAKE_RESTORE_FAIL="1")
+    assert any("compose start worker" in c for c in box.calls)
+    last = box.reports[-1]
+    assert last["result"] == "failed" and "nothing was changed" in last["message"]
+    assert not any("restart api worker" in c for c in box.calls)
+
+
+def test_restore_stops_before_touching_anything_if_the_safety_backup_fails(box: Box) -> None:
+    box.run("--restore", "wa-20261020-040000-v0.5.0.tar.gz", FAKE_BACKUP_FAIL="1")
+    assert not any("stop worker" in c or "backup restore" in c for c in box.calls)
+    assert box.reports[-1]["result"] == "failed"
+
+
+def test_a_restore_asked_on_the_page_names_its_backup(box: Box) -> None:
+    req = '{"asked":"x","claimed":null,"kind":"restore","backup":"wa-20261020-040000-v0.5.0.tar.gz"}'
+    box.run("--if-requested", PENDING="true", REQUEST=req)
+    assert any("backup restore wa-20261020-040000-v0.5.0.tar.gz" in c for c in box.calls)

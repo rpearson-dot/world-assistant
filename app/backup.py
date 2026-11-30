@@ -211,6 +211,50 @@ def list_backups(directory: Path | None = None) -> list[dict[str, Any]]:
     return [describe(p) for p in sorted(files, key=lambda p: p.name, reverse=True)]
 
 
+def read_manifest(path: Path) -> dict[str, Any] | None:
+    """The manifest of a backup (None when the file is not a readable backup). It is the first thing in the archive,
+    so this does not unpack the data."""
+    try:
+        with tarfile.open(path, "r:gz") as tar:
+            member = tar.extractfile("manifest.json")
+            return json.loads(member.read()) if member else None
+    except (OSError, tarfile.TarError, ValueError, KeyError):
+        return None
+
+
+def current_head(schema: str = "public", conninfo: str | None = None) -> str | None:
+    """The database's schema version now, to tell whether a backup can be put back into it."""
+    try:
+        with psycopg.connect(conninfo or _conninfo()) as conn, conn.cursor() as cur:
+            return _head(cur, schema)
+    except psycopg.Error:
+        return None
+
+
+def annotate(
+    items: list[dict[str, Any]], head: str | None, directory: Path | None = None
+) -> list[dict[str, Any]]:
+    """Each backup with what the page needs to offer Restore: the app version it came from, and whether its schema
+    version is the database's (restoring across schema versions is refused, so the page says why instead)."""
+    d = directory or backup_dir()
+    out = []
+    for b in items:
+        m = read_manifest(d / b["name"])
+        out.append({
+            **b,
+            "app_version": (m or {}).get("app_version"),
+            "tables": len((m or {}).get("tables") or {}) if m else None,
+            "readable": m is not None,
+            "compatible": bool(m) and head is not None and m.get("alembic_head") == head,
+        })  # fmt: skip
+    return out
+
+
+def delete(name: str, directory: Path | None = None) -> None:
+    """Remove one backup. Raises FileNotFoundError for a name that is not one of this folder's backups."""
+    path_for(name, directory).unlink()
+
+
 def _prune(directory: Path) -> None:
     files = sorted((p for p in directory.iterdir() if NAME_RE.match(p.name)), key=lambda p: p.name)
     for old in files[: max(0, len(files) - keep_count())]:

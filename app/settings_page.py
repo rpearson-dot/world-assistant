@@ -55,6 +55,14 @@ PAGE = """<!doctype html>
   .theme.on { border: 2px solid var(--accent); padding: 11px; }
   .theme .sw { display: flex; gap: 4px; } .theme .sw i { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); }
   .theme .about { font-size: 13px; color: var(--dim); font-weight: 400; }
+  ol.steps { list-style: none; padding: 0; margin: 0; }
+  ol.steps li { padding: 3px 0; }
+  ol.steps .mark { display: inline-block; width: 1.4em; text-align: center; }
+  ol.steps li.done .mark { color: var(--good); }
+  ol.steps li.failed { color: var(--bad); font-weight: 600; }
+  ol.steps li.running { font-weight: 600; }
+  ol.steps li.pending, ol.steps li.skipped { opacity: .6; }
+  pre.notes { white-space: pre-wrap; margin: 0 0 10px; font: inherit; }
 </style></head><body><main>
 <!--NAV-->
 <h1>Settings</h1>
@@ -120,11 +128,16 @@ PAGE = """<!doctype html>
 </section>
 
 <section data-pane="backup" hidden>
+  <div class="card" id="upcard" hidden><h2 id="uptitle"></h2>
+    <ol id="upsteps" class="steps"></ol></div>
   <div class="card"><h2>Backups</h2>
     <p class="dim">Your places, trips, vehicles, boards and bus history. Fuel prices and road events refill by themselves
     and are not included. Download a copy and keep it somewhere other than this server.</p>
     <div class="row"><button id="bk" class="primary" type="button">Back up now</button>
     <span id="bkmsg" class="dim"></span></div>
+    <p class="dim">Restore puts a backup's data back: it first saves a copy of the data as it is now, stops the worker,
+    replaces the backed-up tables, and starts everything again. Only backups made by this version's database layout can be
+    restored here. Delete removes a backup from the server for good.</p>
     <div class="scroll"><table id="bklist"></table></div></div>
   <div class="card"><h2>Update now</h2>
     <p class="dim">Installs the newest signed release straight away, the same way as the nightly update: a backup first,
@@ -132,8 +145,10 @@ PAGE = """<!doctype html>
     with the old one ready to take them back. Everything keeps answering throughout. It starts within a minute and
     takes about a quarter of an hour.</p>
     <div class="row"><button id="up" class="primary" type="button">Update now</button>
+    <button id="upcheck" type="button">Check for updates</button>
     <button id="upcancel" type="button" hidden>Cancel</button></div>
-    <p id="upmsg" class="dim" aria-live="polite"></p></div>
+    <p id="upmsg" class="dim" aria-live="polite"></p>
+    <div id="upavail"></div></div>
   <div class="card"><h2>Automatic updates</h2>
     <p class="dim">When on, the updater checks every night at the time below for a newer signed release and puts it in
     place the same way as Update now, then brings the database, cache and other containers to their newest images
@@ -429,7 +444,7 @@ function tab(name) {
 document.querySelectorAll('.seg button[data-tab]').forEach(b => b.onclick = () => tab(b.dataset.tab));
 const AU_WORDS = { updated: 'Updated', unchanged: 'Already up to date', refused: 'Not applied',
   rolled_back: 'Update failed its checks; the previous version is running again', failed: 'Needs attention',
-  held: 'Waiting' };
+  held: 'Waiting', restored: 'Restored' };
 async function auLoad() {
   try {
     const d = await api('/v1/auto-deploy'), l = d.last_run; $('au').checked = d.enabled;
@@ -448,21 +463,56 @@ $('au').onchange = async ev => {
   catch (e) { ev.target.checked = !ev.target.checked; $('aumsg').textContent = 'Could not save: ' + e.message; }
 };
 // Update now: ask, then follow it (asked, picked up, the restart, the outcome) until the server reports
-let UP = { watching: false, from: null, timer: null };
+let UP = { watching: false, from: null, timer: null, kind: 'update' };
 const hm = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const KIND_RUNNING = { update: 'Updating since ', check: 'Checking since ', restore: 'Restoring since ' };
+const KIND_TITLE = { update: 'Updating', check: 'Checking for updates', restore: 'Restoring a backup' };
+const STEP_MARK = { pending: '\u25CB', running: '\u25B6', done: '\u2713', failed: '\u2717', skipped: '\u2013' };
+// The checklist of the job in progress (or finished in the last hour), ticked by the updater as it goes.
+function stepsShow(d) {
+  const p = d.progress, card = $('upcard');
+  const recent = p && (!p.finished || Date.now() - new Date(p.finished) < 3600e3);
+  card.hidden = !recent;
+  if (!recent) return;
+  $('uptitle').textContent = (KIND_TITLE[p.kind] || 'Working') + (p.finished ? ': ' + (AU_WORDS[p.result] || p.result || 'finished') : '...');
+  $('upsteps').replaceChildren(...p.steps.map(x => {
+    const li = el('li', 'step ' + x.state); li.append(el('span', 'mark', STEP_MARK[x.state] || ''), document.createTextNode(' ' + x.label));
+    if (x.note) li.append(el('span', 'dim', ' \u2014 ' + x.note));
+    return li;
+  }));
+}
+// What a check found: whether a newer release exists, and what changed in it, to read before updating.
+function availShow(d) {
+  const a = d.available, box = $('upavail'); box.replaceChildren();
+  if (!a) return;
+  const newer = a.newer && a.version !== d.running.version;
+  box.append(el('p', newer ? 'good' : 'dim', (newer ? 'Version ' + a.version + ' is available; this server runs ' + d.running.version + '.'
+    : 'This server is up to date (' + d.running.version + ').') + ' Checked ' + new Date(a.at).toLocaleString('en-GB') + '.'));
+  if (!newer) return;
+  if (!a.notes.length) box.append(el('p', 'dim', 'No change log to show: ' + (a.notes_missing || 'none was found') + '.'));
+  const det = el('details'); det.open = true; det.append(el('summary', null, 'What changed'));
+  for (const n of a.notes) { det.append(el('h3', null, 'Version ' + n.version)); const pre = el('pre', 'notes'); pre.textContent = n.text; det.append(pre); }
+  if (a.notes.length) box.append(det);
+}
 function upShow(d) {
   const r = d.request, l = d.last_run, m = $('upmsg');
-  $('up').disabled = !!r; $('upcancel').hidden = !(r && !r.claimed);
+  if (r) UP.kind = r.kind;
+  $('up').disabled = $('upcheck').disabled = !!r; $('upcancel').hidden = !(r && !r.claimed);
+  document.querySelectorAll('#bklist button').forEach(b => { if (b.dataset.act !== 'download') b.disabled = !!r || b.dataset.off === '1'; });
+  availShow(d); stepsShow(d);
   if (r && !r.claimed) {
     const mins = (Date.now() - new Date(r.asked)) / 60000;
     m.textContent = mins < 3 ? 'Asked at ' + hm(r.asked) + '. Waiting for the server to start it (it looks every minute)...'
       : 'Asked at ' + hm(r.asked) + ' and not picked up yet. The updater container may not be running on the server: see "The updater container" in the runbook.';
-  } else if (r) m.textContent = 'Updating since ' + hm(r.claimed) + ': backing up, then starting, checking and trying the new version beside this one (about 15 minutes)...';
-  else if (UP.watching && l) {
-    m.replaceChildren(document.createTextNode((AU_WORDS[l.result] || l.result) + (l.message ? ': ' + l.message : '') + '. '));
-    if (d.running.version !== UP.from) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Reload the page';
-      b.onclick = () => location.reload(); m.append(b); }
-    UP.watching = false;
+  } else if (r) m.textContent = (KIND_RUNNING[r.kind] || 'Working since ') + hm(r.claimed) + (r.kind === 'update' ? ' (about 15 minutes)...' : '...');
+  else if (UP.watching) {
+    if (UP.kind === 'check') m.textContent = 'Checked.';
+    else if (l) {
+      m.replaceChildren(document.createTextNode((AU_WORDS[l.result] || l.result) + (l.message ? ': ' + l.message : '') + '. '));
+      if (d.running.version !== UP.from || UP.kind === 'restore') { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Reload the page';
+        b.onclick = () => location.reload(); m.append(b); }
+    }
+    UP.watching = false; bkLoad();
   }
 }
 async function upPoll() {
@@ -474,11 +524,17 @@ async function upPoll() {
   upShow(d); auLoad();
   if (d.request || UP.watching) UP.timer = setTimeout(upPoll, 5000);
 }
-$('up').onclick = async () => {
+async function upAsk(kind, backup) {
+  try {
+    const d = await api('/v1/auto-deploy/request', { method: 'POST', body: JSON.stringify({ kind, backup: backup || null }) });
+    UP.watching = true; UP.from = d.running.version; UP.kind = kind; upShow(d); UP.timer = setTimeout(upPoll, 5000);
+  } catch (e) { $('upmsg').textContent = 'Could not ask: ' + e.message; }
+}
+$('up').onclick = () => {
   if (!confirm('Update this server to the newest release now? It takes a backup first and puts the old version back if the checks fail.')) return;
-  try { const d = await api('/v1/auto-deploy/request', { method: 'POST' }); UP.watching = true; UP.from = d.running.version; upShow(d); UP.timer = setTimeout(upPoll, 5000); }
-  catch (e) { $('upmsg').textContent = 'Could not ask: ' + e.message; }
+  upAsk('update');
 };
+$('upcheck').onclick = () => upAsk('check');
 $('upcancel').onclick = async () => {
   try { const d = await api('/v1/auto-deploy/request', { method: 'DELETE' }); UP.watching = false; upShow(d); $('upmsg').textContent = 'Cancelled.'; }
   catch (e) { $('upmsg').textContent = e.message; }
@@ -488,12 +544,27 @@ async function bkLoad() {
     const d = await api('/v1/backups');
     $('bklist').replaceChildren(...d.backups.map(b => {
       const tr = document.createElement('tr');
-      tr.insertCell().textContent = b.name; tr.insertCell().textContent = Math.max(1, Math.round(b.size_bytes / 1024)) + ' KB';
-      const btn = el('button', null, 'Download'); btn.type = 'button'; btn.onclick = () => bkDownload(b.name); tr.insertCell().append(btn);
+      tr.insertCell().textContent = b.name; tr.insertCell().textContent = (b.app_version ? 'v' + b.app_version + ', ' : '') + Math.max(1, Math.round(b.size_bytes / 1024)) + ' KB';
+      const cell = tr.insertCell(), act = (label, key, fn, cls) => { const x = el('button', cls, label); x.type = 'button'; x.dataset.act = key; x.onclick = fn; cell.append(x, ' '); return x; };
+      act('Download', 'download', () => bkDownload(b.name));
+      const rs = act('Restore', 'restore', () => bkRestore(b));
+      if (!b.compatible) { rs.dataset.off = '1'; rs.disabled = true; rs.title = b.readable ? 'Its database layout differs from the current one (it came from ' + (b.app_version ? 'v' + b.app_version : 'another version') + '), so it cannot be put back here.' : 'This file cannot be read as a backup.'; }
+      act('Delete', 'delete', () => bkDelete(b));
       return tr;
     }));
     $('bkmsg').textContent = d.backups.length ? 'Keeping the latest ' + d.keep + '.' : 'No backups yet.';
   } catch (e) { $('bkmsg').textContent = e.message; }
+}
+async function bkDelete(b) {
+  if (!confirm('Delete ' + b.name + '? It is removed from the server for good.')) return;
+  try { await api('/v1/backups/' + encodeURIComponent(b.name), { method: 'DELETE' }); await bkLoad(); $('bkmsg').textContent = 'Deleted ' + b.name + '.'; }
+  catch (e) { $('bkmsg').textContent = 'Could not delete: ' + e.message; }
+}
+function bkRestore(b) {
+  const word = prompt('Restore ' + b.name + '?\\n\\nEverything backed up is replaced by what was in this backup' + (b.app_version ? ' (made on v' + b.app_version + ')' : '') + '. A copy of the data as it is now is saved first, the worker stops for a short while, and the page may not answer for a moment.\\n\\nType RESTORE to go ahead.');
+  if (word === null) return;
+  if (word.trim().toUpperCase() !== 'RESTORE') { $('bkmsg').textContent = 'Not restored: the word was not typed.'; return; }
+  upAsk('restore', b.name);
 }
 async function bkDownload(name) {
   const r = await fetch('/v1/backups/' + encodeURIComponent(name), { headers: hdr() });

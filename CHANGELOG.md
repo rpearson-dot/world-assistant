@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+- Settings, Backups and updates: **Restore** beside each backup (type RESTORE to confirm). The updater saves a copy of the current data, stops the worker, puts the backup back in one transaction, restarts and checks, and the page shows each step. A backup from another database layout is not offered for restore, with the reason. **Delete** removes an old backup.
+- **Check for updates**: looks for the newest release without installing it, and shows what changed in every release since the one running, to read before pressing Update now. Releases from 0.82 on carry their change log in the image; before that it is read from the release tag when the server's folder is a git checkout, otherwise the page says none was found.
+- A checklist on the page for an update, a check or a restore: each step shows waiting, running, done, failed or skipped, with notes (the backup's name, the version found).
+
 ## [0.81.4] - 2026-11-30
 
 ### Fixed

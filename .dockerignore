@@ -15,3 +15,5 @@ tests
 .venv
 *.md
 !README.md
+# the change log rides in the image, so "Check for updates" can show what a release changes
+!CHANGELOG.md

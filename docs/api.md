@@ -48,9 +48,11 @@ pages themselves hold no data: each one calls these endpoints.
 |---|---|---|
 | GET | `/v1/auto-deploy` | Get State |
 | PUT | `/v1/auto-deploy` | Set Switch |
+| POST | `/v1/auto-deploy/available` | The updater's finding from a check: the newest release, and what changed since the one running. |
+| POST | `/v1/auto-deploy/progress` | The updater ticks the checklist: "start" with a kind begins a fresh one; then each step goes running, then done, failed or skipped, by id; "finish" closes it (and the open ask) for a job that reports no outcome. |
 | POST | `/v1/auto-deploy/report` | Report |
 | DELETE | `/v1/auto-deploy/request` | Take back an "Update now" the server has not picked up yet. |
-| POST | `/v1/auto-deploy/request` | Update now: the server's every-minute job picks it up. Asking again while one is open changes nothing. |
+| POST | `/v1/auto-deploy/request` | Update now, Check for updates or Restore: the server's every-minute job picks it up. Asking again for the same thing while one is open changes nothing; asking for something else while one is open is refused. |
 | POST | `/v1/auto-deploy/request/claim` | The server's job takes the open request (409 when there is none to take, or another job has it). |
 
 ## backups
@@ -59,6 +61,7 @@ pages themselves hold no data: each one calls these endpoints.
 |---|---|---|
 | GET | `/v1/backups` | List All |
 | POST | `/v1/backups` | Create One |
+| DELETE | `/v1/backups/{name}` | Delete One |
 | GET | `/v1/backups/{name}` | Download |
 
 ## bank-holidays
