@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.85.2] - 2026-11-30
+
+### Fixed
+- Social chatter: the latest flag shown for an area is now looked up against the time the answer is for, not the database's own clock (only visible in tests, which fail after 20:05 UTC on the day they were written).
+
 ## [0.85.1] - 2026-11-30
 
 ### Changed

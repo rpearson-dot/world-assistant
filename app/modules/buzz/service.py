@@ -260,7 +260,7 @@ async def read(engine: Any, key: str, now: datetime | None = None) -> dict[str, 
     async with engine.connect() as conn:
         a = await S.area(conn, key)
         kept = await S.slots(conn, key, now)
-        flag = await S.recent_flag(conn, key, 6)
+        flag = await S.recent_flag(conn, key, 6, now)
     verdict = SP.assess(spike_counts(kept), now)
     day = [c for s, c in kept.items() if s > now - timedelta(hours=24)]
     pos, neg = sum(c["positive"] for c in day), sum(c["negative"] for c in day)
