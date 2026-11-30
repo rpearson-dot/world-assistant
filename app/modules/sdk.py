@@ -91,5 +91,6 @@ POINTS: dict[str, str] = {
     "heating.controller": "async (engine) -> dict or None: the thermostat that controls the whole house ({device, name, ambient_c, setpoint_c, mode, eco, hvac, online}), as flagged on the Heating page",
     "house.temps": "async (engine) -> list of Sample: room temperature readings a module offers toward the whole-house temperature",
     "rail.stations": "async (engine, name, ref) -> stations: National Rail stations by name, nearest to ref first",
+    "rail.stations_near": "async (engine, lat, lon, limit, max_km) -> stations: the National Rail stations nearest a point, nearest first, each with km",
     "events.search": "async (request, name, lat, lon, ...) -> events: what is on near a point",
 }

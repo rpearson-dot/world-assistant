@@ -629,3 +629,80 @@ def test_direct_check_says_whether_a_through_train_runs(monkeypatch: pytest.Monk
     assert ok["direct"] is True and ok["next"]
     assert c.get("/v1/tfl/direct?from=WAT&to=ABD", headers=h).json()["direct"] is False
     assert c.get("/v1/tfl/direct?from=WAT&to=Aberdeen", headers=h).status_code == 422
+
+
+async def _trains_home_setup(monkeypatch: pytest.MonkeyPatch, board_deps: dict[str, list[dict[str, Any]]]) -> Any:
+    from app.modules.tfl import tools
+
+    stations = {"home": [{"crs": "SNL", "name": "Stoneleigh", "km": 0.4}],
+                "here": [{"crs": "EPS", "name": "Epsom", "km": 0.8}, {"crs": "EWE", "name": "Ewell West", "km": 2.1},
+                         {"crs": "SNL", "name": "Stoneleigh", "km": 3.0}]}  # fmt: skip
+
+    async def near(_r: Any, lat: float, lon: float, limit: int = 4) -> list[dict[str, Any]]:
+        return stations["home" if lat == 51.0 else "here"][:limit]
+
+    async def home(_r: Any) -> tuple[float, float]:
+        return 51.0, -0.2
+
+    async def named(_r: Any, q: str, _ref: Any = None) -> list[dict[str, Any]]:
+        return [{"crs": "WAT", "name": "London Waterloo"}] if "waterloo" in q.lower() else []
+
+    asked: list[dict[str, Any]] = []
+
+    async def board(_r: Any, b: dict[str, Any]) -> dict[str, Any]:
+        asked.append(b)
+        return {"board": b["name"], "departures": board_deps.get(b["station"], [])}
+
+    async def locate(_r: Any, args: dict[str, Any], ask: str = "") -> tuple[str, float, float]:
+        return "that point", float(args["lat"]), float(args["lon"])
+
+    import app.assistant_base as ab
+
+    monkeypatch.setattr(tools, "rail_stations_near", near)
+    monkeypatch.setattr(tools, "default_ref", home)
+    monkeypatch.setattr(tools, "rail_stations_named", named)
+    monkeypatch.setattr(tools, "board_departures", board)
+    monkeypatch.setattr(ab, "_locate", locate)
+    return tools, asked
+
+
+def _dep(sched: str, dest: str, calls: list[dict[str, Any]], minutes: int = 6) -> dict[str, Any]:
+    t = f"2026-11-30T{sched}:00+00:00"
+    return {"scheduled": t, "expected": t, "destination": dest, "platform": "2", "minutes": minutes, "calling": calls}
+
+
+async def test_trains_home_reads_the_nearest_station_towards_the_one_nearest_home(monkeypatch: pytest.MonkeyPatch) -> None:
+    deps = {"EPS": [_dep("12:05", "London Waterloo", [{"name": "Stoneleigh", "crs": "SNL", "expected": "2026-11-30T12:09:00+00:00"}])]}
+    tools, asked = await _trains_home_setup(monkeypatch, deps)
+    r = await tools.trains_home(SimpleNamespace(), {"lat": 51.3, "lon": -0.27})  # type: ignore[arg-type]
+    assert r["text"] == "From Epsom (0.8 km away) towards Stoneleigh: the 12:05 to London Waterloo in 6 minutes, platform 2, arriving 12:09."
+    assert asked[0]["include"] == ["SNL"] and asked[0]["station"] == "EPS"
+
+
+async def test_trains_home_tries_the_next_nearest_station_when_the_nearest_has_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    deps = {"EWE": [_dep("12:10", "Epsom", [{"name": "Stoneleigh", "crs": "SNL"}], minutes=11)]}
+    tools, asked = await _trains_home_setup(monkeypatch, deps)
+    r = await tools.trains_home(SimpleNamespace(), {"lat": 51.3, "lon": -0.27})  # type: ignore[arg-type]
+    assert r["text"].startswith("From Ewell West (2.1 km away) towards Stoneleigh") and [a["station"] for a in asked] == ["EPS", "EWE"]
+
+
+async def test_trains_home_says_when_nothing_runs_or_it_does_not_know_where_you_are(monkeypatch: pytest.MonkeyPatch) -> None:
+    tools, _ = await _trains_home_setup(monkeypatch, {})
+    r = await tools.trains_home(SimpleNamespace(), {"lat": 51.3, "lon": -0.27})  # type: ignore[arg-type]
+    assert "No trains from Epsom or Ewell West to Stoneleigh" in r["text"]
+    r = await tools.trains_home(SimpleNamespace(), {})  # type: ignore[arg-type]
+    assert r["data"]["needs"] == "location" and "where you are" in r["text"]
+    r = await tools.trains_home(SimpleNamespace(), {"to": "Waterloo", "lat": 51.3, "lon": -0.27})  # type: ignore[arg-type]
+    assert "towards London Waterloo" not in r["text"] and "to London Waterloo" in r["text"]  # no trains: names the target
+    assert "can't find a station called Mars" in (await tools.trains_home(SimpleNamespace(), {"to": "Mars"}))["text"]  # type: ignore[arg-type]
+
+
+async def test_trains_home_when_you_are_already_home(monkeypatch: pytest.MonkeyPatch) -> None:
+    tools, _ = await _trains_home_setup(monkeypatch, {})
+
+    async def only_home(_r: Any, lat: float, lon: float, limit: int = 4) -> list[dict[str, Any]]:
+        return [{"crs": "SNL", "name": "Stoneleigh", "km": 0.2}]
+
+    monkeypatch.setattr(tools, "rail_stations_near", only_home)
+    r = await tools.trains_home(SimpleNamespace(), {"lat": 51.0, "lon": -0.2})  # type: ignore[arg-type]
+    assert r["text"] == "You're nearest Stoneleigh already."

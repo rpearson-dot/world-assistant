@@ -266,6 +266,21 @@ async def rail_stations_named(
         return []
 
 
+async def rail_stations_near(request: Request, lat: float, lon: float, limit: int = 4) -> list[dict[str, Any]]:
+    """The National Rail stations nearest a point, nearest first: [{"crs", "name", "km"}]. Empty until the station
+    list has loaded, or when nothing is near."""
+    from app.modules import registry
+
+    near = registry.provider("rail.stations_near")  # the naptan module, when it is on
+    if near is None:
+        return []
+    try:
+        return await near(request.app.state.engine, lat, lon, limit)
+    except Exception:
+        log.warning("nearest rail station lookup failed", exc_info=True)
+        return []
+
+
 NR_NEEDS_CODE = (
     "National Rail can only be read by its three-letter station code here, not by name "
     "(for example SNL for Stoneleigh). Give the code, or save the station as a board."

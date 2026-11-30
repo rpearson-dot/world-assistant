@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.geoquery import haversine_km
 from app.nearest import describe_where, norm, rank
 
 log = logging.getLogger("wa.railcodes")
@@ -30,6 +31,24 @@ async def find(
         for r in found:
             r["where"] = await where(conn, r["name"], r["lat"], r["lon"])
     return found
+
+
+async def near(
+    engine: AsyncEngine, lat: float, lon: float, limit: int = 4, max_km: float = 15.0
+) -> list[dict[str, Any]]:
+    """The National Rail stations nearest a point, nearest first: [{"crs", "name", "lat", "lon", "km"}]. Reads
+    `rail_station`; empty if it has not been loaded, or nothing is within `max_km`."""
+    out: list[dict[str, Any]] = []
+    for box in (0.15, 0.6):  # degrees: about 17 km, then 66 km; widen only when the first finds nothing
+        async with engine.connect() as conn:
+            rows = (await conn.execute(
+                text("SELECT crs, name, lat, lon FROM rail_station WHERE lat BETWEEN :a AND :b AND lon BETWEEN :c AND :d"),
+                {"a": lat - box, "b": lat + box, "c": lon - box * 1.7, "d": lon + box * 1.7},
+            )).mappings().all()  # fmt: skip
+        out = sorted(({**r, "km": round(haversine_km((lat, lon), (r["lat"], r["lon"])), 2)} for r in rows), key=lambda r: r["km"])
+        if out and out[0]["km"] <= max_km:
+            break
+    return [r for r in out if r["km"] <= max_km][:limit]
 
 
 LOCALITY_SQL = text(
