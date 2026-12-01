@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Fixed
 - **Air quality never had a reading.** Defra's UK-AIR now names each series' pollutant by a European vocabulary address (`…/pollutant/8`) in place of a name, so no series was recognised and the note said the nearest station had no recent reading. The address is now understood (NO2, ozone, PM10, PM2.5) and, failing that, the series' and station's own wording is used. Defra's -99 missing-value flag is no longer taken as a reading.
-- **GDELT "too many requests".** The buzz module's news check and the enrich module's press check each had their own rate limit for GDELT, so together they went over what it allows, and a look-up that failed was never remembered, so the next run asked again. Now both draw on one budget (one request every 8 seconds), a refusal pauses every caller for 15 minutes, and a press look-up that failed is not repeated for 6 hours.
+- **GDELT "too many requests".** The buzz module's news check and the enrich module's press check each had their own rate limit for GDELT, so together they went over what it allows, and a look-up that failed was never remembered, so the next run asked again. Now both draw on one budget (one request every 8 seconds), a refusal pauses every caller for 15 minutes, and a press look-up that failed is not repeated for 6 hours. Newspaper mentions are now kept 14 days (was 7) before they are asked for again.
 
 ## [0.87.0] - 2026-11-30
 
