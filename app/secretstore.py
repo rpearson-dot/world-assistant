@@ -69,6 +69,8 @@ KNOWN: tuple[Known, ...] = (
     Known("charity_commission_api_key", False, "Charity Commission Register of Charities API key (free)"),
     Known("bluesky_handle", False, "Bluesky handle for post search (for example you.bsky.social)"),
     Known("bluesky_app_password", False, "Bluesky app password (created at bsky.app/settings/app-passwords; not your main password)"),
+    Known("tariffcompare_url", False, "Tariff Compare's address, for example http://tower:8000 (the tariffs it keeps are read when a comparison is run)"),
+    Known("tariffcompare_token", False, "Tariff Compare's access token (its TC_API_TOKEN)"),
     Known("guardian_api_key", False, "The Guardian Open Platform developer key (free, non-commercial: press mentions)"),
     Known(
         "datathistle_token",
@@ -380,7 +382,7 @@ WEB_KEYS = frozenset({
     "melcloud_email", "melcloud_password", "sunsynk_email", "sunsynk_password", "sunsynk_serial",
     "gridserve_api_key", "dvla_api_key", "dvsa_mot_api_key", "dvsa_mot_client_id", "dvsa_mot_client_secret", "dvsa_mot_scope_url",
     "dvsa_mot_token_url", "kitchenowl_token", "sainsburys_email", "sainsburys_password", "ocado_email", "ocado_password",
-    "pihole_app_password",
+    "pihole_app_password", "tariffcompare_url", "tariffcompare_token",
 })  # fmt: skip
 
 

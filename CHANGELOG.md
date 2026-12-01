@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.91.0] - 2026-12-01
+
+### Added
+- **Tariffs kept in Tariff Compare are priced on your real readings.** Tariff Compare is the new family tool (https://github.com/rpearson-dot/tariffCompare) that keeps every supplier's tariffs, several options each, read from screenshots, PDFs or the supplier's pages. Put its address and token on the Tariffs module's keys (Settings → Modules, `tariffcompare_url` and `tariffcompare_token`) and *Work it out again* on Energy → Tariffs also reads its electricity tariffs for your region and ranks them with Octopus's and the ones you typed. They are read only at that moment, never on a timer, and Octopus's own are not taken twice. Left out, with the reason shown under the skipped list: Economy 7 tariffs, weekday and weekend rates, tariffs not sold by direct debit, ones no longer on sale. Prices published without VAT have 5% added. Each carries the date its figures were gathered. If Tariff Compare is down or on a newer data format, the comparison still runs and says so.
+
 ### Fixed
 - **The graph's "Finding" nodes made no sense.** A finding from Tell me about said "Tap one to look it up" with nothing to tap, and pressing Expand on it showed "no label 'Finding'". Findings and subjects are the answer to Tell me about, not records in the graph database, so they no longer offer Expand and say so if you double-tap them, and the nearby-businesses finding now tells you to type a name into Tell me about.
 

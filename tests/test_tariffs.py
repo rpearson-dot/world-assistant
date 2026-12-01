@@ -315,3 +315,94 @@ def test_work_out_from_readings_and_octopus(db: str) -> None:
     assert (
         r["suggestion"]["import_name"] == "Octopus Go"
     )  # with a 32 kWh battery, Go's 8.5p beats 25p all day
+
+
+# ---- tariffs kept in Tariff Compare -------------------------------------------------------------------------------
+
+TC_REC = {
+    "id": 7, "supplier": "EDF", "name": "Fixed 12m", "fuel": "electricity", "kind": "fixed", "meter": "single",
+    "payment": "direct_debit", "region": "H", "rates": [{"pence_per_kwh": 20.0, "bands": []}],
+    "standing_charge_p_day": 40.0, "includes_vat": False, "exit_fee_gbp": 50, "eligibility": "", "notes": "",
+    "source": {"kind": "screenshot", "read_at": "2026-11-20T10:00:00Z"},
+}  # fmt: skip
+
+
+def test_tariff_compare_record_becomes_a_priced_tariff() -> None:
+    from datetime import date
+
+    from app.modules.tariffs import tariffcompare as tc
+
+    t, why = tc.convert(TC_REC, date(2026, 12, 1))
+    assert why is None and t is not None
+    assert t["code"] == "tc:7" and t["supplier"] == "EDF" and t["direction"] == "import" and t["exit_fee_p"] == 5000
+    assert t["pattern"] == [21.0] * 48  # published without VAT: 5% added
+    assert t["standing_p"] == pytest.approx(42.0)
+    assert any("gathered 2026-11-20" in c for c in t["conditions"])
+
+
+def test_tariff_compare_bands_follow_the_wall_clock() -> None:
+    from datetime import date
+
+    from app.modules.tariffs import tariffcompare as tc
+
+    rec = {**TC_REC, "includes_vat": True, "meter": "multi", "kind": "time_of_use", "rates": [
+        {"pence_per_kwh": 30.0}, {"label": "cheap", "pence_per_kwh": 10.0, "bands": [{"start": "23:30", "end": "05:30", "days": "all"}]}]}  # fmt: skip
+    t, _ = tc.convert(rec, date(2026, 12, 1))
+    assert t is not None
+    assert t["pattern"][47] == 10.0 and t["pattern"][0] == 10.0 and t["pattern"][10] == 10.0 and t["pattern"][11] == 30.0
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"meter": "economy7", "rates": [{"pence_per_kwh": 1}, {"pence_per_kwh": 2, "bands": [{"start": "00:30", "end": "07:30"}]}]}, "Economy 7"),
+        ({"payment": "standard_credit"}, "direct debit"),
+        ({"valid_to": "2026-01-01"}, "no longer on sale"),
+        ({"rates": [{"pence_per_kwh": 9, "bands": []}, {"pence_per_kwh": 5, "bands": [{"start": "00:00", "end": "07:00", "days": "weekends"}]}]}, "weekday and weekend"),
+    ],
+)  # fmt: skip
+def test_tariff_compare_leaves_out_what_it_cannot_price(change: dict[str, Any], reason: str) -> None:
+    from datetime import date
+
+    from app.modules.tariffs import tariffcompare as tc
+
+    t, why = tc.convert({**TC_REC, **change}, date(2026, 12, 1))
+    assert t is None and why and reason in why
+
+
+def test_tariff_compare_skips_gas_and_octopus_and_reads_through_the_api() -> None:
+    from datetime import date
+
+    from app.modules.tariffs import tariffcompare as tc
+
+    seen: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(200, json={"schema_version": 1, "tariffs": [
+            TC_REC, {**TC_REC, "id": 8, "fuel": "gas"}, {**TC_REC, "id": 9, "source": {"kind": "octopus_api"}},
+            {**TC_REC, "id": 10, "payment": "prepayment"}, {"id": 11}]})  # fmt: skip
+
+    async def go() -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            return await tc.fetch(c, "http://tc:8000", "tok", "H", date(2026, 12, 1))
+
+    kept, skipped = asyncio.run(go())
+    assert [t["code"] for t in kept] == ["tc:7"]
+    assert [s["why"] for s in skipped] == ["not sold by direct debit"]  # gas and Octopus's are quietly not wanted
+    assert seen[0].headers["authorization"] == "Bearer tok" and seen[0].url.params["region"] == "H"
+
+
+def test_tariff_compare_down_or_newer_format_never_breaks_the_comparison() -> None:
+    from datetime import date
+
+    from app.modules.tariffs import tariffcompare as tc
+
+    async def run(handler: Any) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            return await tc.fetch(c, "http://tc:8000", "tok", "H", date(2026, 12, 1))
+
+    kept, skipped = asyncio.run(run(lambda r: httpx.Response(401)))
+    assert kept == [] and "could not be read" in skipped[0]["why"]
+    kept, skipped = asyncio.run(run(lambda r: httpx.Response(200, json={"schema_version": 9, "tariffs": [TC_REC]})))
+    assert kept == [] and "newer format" in skipped[0]["why"]

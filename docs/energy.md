@@ -157,3 +157,8 @@ dashboard from scratch, open its raw configuration editor, and paste the file in
 * The rates and bands are not verified against a live account by the developers; the first scheduled run is the test.
 * Times are stored in UTC and published as ISO 8601 timestamps.
 * Prices include VAT.
+
+
+## Tariffs kept in Tariff Compare
+
+The Tariffs module can also price the tariffs you keep in [Tariff Compare](https://github.com/rpearson-dot/tariffCompare) (gas and electricity, every supplier, several options each). In Settings → Modules → Tariff comparison set `tariffcompare_url` (for example `http://tower:8000`) and `tariffcompare_token` (its `TC_API_TOKEN`). Pressing *Work it out again* then makes one request to `/api/v1/tariffs?fuel=electricity&region=X`; nothing is fetched on a schedule. Electricity only (this comparison is of your electricity readings; gas is compared in Tariff Compare itself). The format is Tariff Compare's `docs/tariff-api.md`.

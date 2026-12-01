@@ -10,6 +10,7 @@ never more than a year back.
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -23,7 +24,7 @@ from app import clock
 from app.auth import require_token
 from app.config import get_settings
 from app.jobs import tracked
-from app.modules.tariffs import catalogue, price
+from app.modules.tariffs import catalogue, price, tariffcompare
 
 router = APIRouter(prefix="/v1/tariffs", tags=["tariffs"], dependencies=[Depends(require_token)])
 SETTINGS, RESULT = "tariffs.settings", "tariffs.result"
@@ -141,6 +142,14 @@ async def work_out(engine: Any, client: httpx.AsyncClient | None = None) -> dict
             {**t, "code": t["tariff"], "pattern": pat, "averaged": averaged}
         )  # yours matches by its code
     tariffs += manual_tariffs(st.get("manual") or [])
+    s = get_settings()
+    if s.tariffcompare_url and s.tariffcompare_token:  # only now, when a comparison is run: never on a timer
+        async with (
+            httpx.AsyncClient(headers={"User-Agent": "world-assistant (self-hosted)"}) if own else nullcontext(client)
+        ) as tc:
+            kept, left = await tariffcompare.fetch(tc, s.tariffcompare_url, s.tariffcompare_token, region, now.date())
+        tariffs += kept
+        skipped += left
     battery = (
         {"capacity_kwh": st["capacity_kwh"], "charge_kw": st["charge_kw"]}
         if st.get("capacity_kwh") and st.get("charge_kw")
