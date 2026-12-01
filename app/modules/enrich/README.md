@@ -23,9 +23,10 @@ Free keys: Companies House (who controls a company), the Charity Commission, the
 - `herepart.py`: What the enrich module adds to Here (the extension point "here.parts"): one more part, which Here asks for the point like any other and shows as expandable...
 - `jobs.py`: The worker job: read the companies World Assistant has met again, and look into new ones near your places.
 - `keytest.py`: Do the enrich module's keys work? One small live read each: nothing is changed and no key is returned.
-- `landsync.py`: Fetching the monthly company-ownership files (CCOD and OCOD) from the Land Registry service, with your key, and loading them.
+- `landsync.py`: Fetching the monthly Land Registry files (company ownership CCOD and OCOD, registered leases, restrictive covenants) with your key, and loading them.
 - `match.py`: Matching a business to a register entry, and nothing else: pure functions, no network, no database.
 - `profile.py`: Putting the sources together: a company's card, a business's "who is behind it", and a place's profile.
+- `records.py`: Loading HM Land Registry's Registered Leases and Restrictive Covenants files (datasets `leases` and `res_cov`).
 - `sales.py`: Loading HM Land Registry's Price Paid Data (what each property sold for).
 - `sources/charity/client.py`: The Charity Commission's Register of Charities API (England and Wales): free, with a subscription key from api-portal.charitycommission.gov.uk, kept in the...
 - `sources/charity/normalise.py`: The Charity Commission's register as plain dicts. Pure.
@@ -34,6 +35,7 @@ Free keys: Companies House (who controls a company), the Charity Commission, the
 - `sources/landregistry/client.py`: HM Land Registry's "Use land and property data" API: the monthly company-ownership files without downloading them by hand.
 - `sources/landregistry/normalise.py`: HM Land Registry's company-ownership data as plain dicts. Pure.
 - `sources/landregistry/pricepaid.py`: HM Land Registry Price Paid Data as plain dicts. Pure.
+- `sources/landregistry/records.py`: HM Land Registry's Registered Leases and Restrictive Covenants as plain dicts. Pure.
 - `sources/planning/client.py`: planning.data.gov.uk: no key, Open Government Licence v3.0. Its guidance asks for polite rate-limiting between requests and has no batch endpoint, so every...
 - `sources/planning/normalise.py`: planning.data.gov.uk (the Planning Data platform, Open Government Licence v3.0) as plain dicts. Pure.
 - `sources/press/client.py`: Newspaper mentions: the Guardian's Open Platform (a free developer key for non-commercial use, kept in the guardian_api_key secret) and GDELT's DOC API (no...

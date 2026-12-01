@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.89.1] - 2026-12-01
+
+### Added
+- **Registered leases and restrictive covenants.** With the Land Registry key and the two extra licences agreed, the morning fetch also loads the Registered Leases and Restrictive Covenants files (placed by postcode). A place profile lists the registered leases near it (date, term, whether selling or subletting is limited) and says how many nearby titles have a restrictive covenant recorded; it does not claim what a covenant restricts. Hand loading: `PUT /v1/enrich/titles/leases` or `/res_cov`.
+
 ## [0.89.0] - 2026-12-01
 
 ### Changed

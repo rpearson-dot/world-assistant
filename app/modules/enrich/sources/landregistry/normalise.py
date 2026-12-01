@@ -84,8 +84,13 @@ def parse_csv(lines: Iterable[str], dataset: str) -> Iterator[dict[str, Any]]:
 
 
 def dataset_of(filename: str) -> str:
-    """'ccod' or 'ocod' from the file's name (CCOD_FULL_2026_11.csv, OCOD_COU_2026_11.csv)."""
-    return "ocod" if "ocod" in filename.lower() else "ccod"
+    """'ccod', 'ocod', 'leases' or 'res_cov' from the file's name (CCOD_FULL_2026_11.csv, LEASES_FULL_2026_11.csv, RES_COV_FULL_...)."""
+    low = filename.lower()
+    if "res_cov" in low:
+        return "res_cov"
+    if "lease" in low:
+        return "leases"
+    return "ocod" if "ocod" in low else "ccod"
 
 
 def title_words(t: dict[str, Any]) -> str:

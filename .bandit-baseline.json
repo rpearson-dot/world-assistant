@@ -6906,6 +6906,148 @@
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_calls.html#b310-urllib-urlopen",
       "test_id": "B310",
       "test_name": "blacklist"
+    },
+    {
+      "code": "53         async with conn.begin_nested():\n54             r = await conn.execute(text(f\"UPDATE {table} t SET lat = p.lat, lon = p.lon FROM postcode p WHERE t.pc = p.pc AND t.lat IS NULL\"))\n55     except DBAPIError:\n",
+      "col_offset": 42,
+      "end_col_offset": 49,
+      "filename": "app/modules/enrich/records.py",
+      "issue_confidence": "LOW",
+      "issue_cwe": {
+        "id": 89,
+        "link": "https://cwe.mitre.org/data/definitions/89.html"
+      },
+      "issue_severity": "MEDIUM",
+      "issue_text": "Possible SQL injection vector through string-based query construction.",
+      "line_number": 54,
+      "line_range": [
+        54
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
+      "test_id": "B608",
+      "test_name": "hardcoded_sql_expressions"
+    },
+    {
+      "code": "69     async with engine.begin() as conn:\n70         await conn.execute(text(f\"DELETE FROM {TABLE[ds]}\"))\n71         batch: list[dict[str, Any]] = []\n",
+      "col_offset": 34,
+      "end_col_offset": 46,
+      "filename": "app/modules/enrich/records.py",
+      "issue_confidence": "LOW",
+      "issue_cwe": {
+        "id": 89,
+        "link": "https://cwe.mitre.org/data/definitions/89.html"
+      },
+      "issue_severity": "MEDIUM",
+      "issue_text": "Possible SQL injection vector through string-based query construction.",
+      "line_number": 70,
+      "line_range": [
+        70
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
+      "test_id": "B608",
+      "test_name": "hardcoded_sql_expressions"
+    },
+    {
+      "code": "100     args = {\"lat\": lat, \"lon\": lon, \"m\": m, \"n\": limit}\n101     n = int((await conn.execute(text(f\"SELECT count(*) FROM enrich_lease WHERE geog IS NOT NULL AND ST_DWithin(geog, {_pt()}, :m)\"), args)).scalar() or 0)\n102     rows = await conn.execute(text(f\"\"\"SELECT title_no, reg_order, address, pc, tenure, dated, term, alienation, price FROM enrich_lease\n",
+      "col_offset": 39,
+      "end_col_offset": 117,
+      "filename": "app/modules/enrich/records.py",
+      "issue_confidence": "LOW",
+      "issue_cwe": {
+        "id": 89,
+        "link": "https://cwe.mitre.org/data/definitions/89.html"
+      },
+      "issue_severity": "MEDIUM",
+      "issue_text": "Possible SQL injection vector through string-based query construction.",
+      "line_number": 101,
+      "line_range": [
+        101
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
+      "test_id": "B608",
+      "test_name": "hardcoded_sql_expressions"
+    },
+    {
+      "code": "101     n = int((await conn.execute(text(f\"SELECT count(*) FROM enrich_lease WHERE geog IS NOT NULL AND ST_DWithin(geog, {_pt()}, :m)\"), args)).scalar() or 0)\n102     rows = await conn.execute(text(f\"\"\"SELECT title_no, reg_order, address, pc, tenure, dated, term, alienation, price FROM enrich_lease\n103                                        WHERE geog IS NOT NULL AND ST_DWithin(geog, {_pt()}, :m) ORDER BY dated DESC NULLS LAST LIMIT :n\"\"\"), args)\n104     out = []\n",
+      "col_offset": 39,
+      "end_col_offset": 83,
+      "filename": "app/modules/enrich/records.py",
+      "issue_confidence": "LOW",
+      "issue_cwe": {
+        "id": 89,
+        "link": "https://cwe.mitre.org/data/definitions/89.html"
+      },
+      "issue_severity": "MEDIUM",
+      "issue_text": "Possible SQL injection vector through string-based query construction.",
+      "line_number": 102,
+      "line_range": [
+        102,
+        103
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
+      "test_id": "B608",
+      "test_name": "hardcoded_sql_expressions"
+    },
+    {
+      "code": "114     args = {\"lat\": lat, \"lon\": lon, \"m\": m, \"n\": limit}\n115     n = int((await conn.execute(text(f\"SELECT count(DISTINCT title_no) FROM enrich_covenant WHERE geog IS NOT NULL AND ST_DWithin(geog, {_pt()}, :m)\"), args)).scalar() or 0)\n116     rows = await conn.execute(text(f\"\"\"SELECT DISTINCT ON (title_no) title_no, address, pc, tenure FROM enrich_covenant\n",
+      "col_offset": 39,
+      "end_col_offset": 136,
+      "filename": "app/modules/enrich/records.py",
+      "issue_confidence": "LOW",
+      "issue_cwe": {
+        "id": 89,
+        "link": "https://cwe.mitre.org/data/definitions/89.html"
+      },
+      "issue_severity": "MEDIUM",
+      "issue_text": "Possible SQL injection vector through string-based query construction.",
+      "line_number": 115,
+      "line_range": [
+        115
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
+      "test_id": "B608",
+      "test_name": "hardcoded_sql_expressions"
+    },
+    {
+      "code": "115     n = int((await conn.execute(text(f\"SELECT count(DISTINCT title_no) FROM enrich_covenant WHERE geog IS NOT NULL AND ST_DWithin(geog, {_pt()}, :m)\"), args)).scalar() or 0)\n116     rows = await conn.execute(text(f\"\"\"SELECT DISTINCT ON (title_no) title_no, address, pc, tenure FROM enrich_covenant\n117                                        WHERE geog IS NOT NULL AND ST_DWithin(geog, {_pt()}, :m) ORDER BY title_no LIMIT :n\"\"\"), args)\n118     return n, [dict(r._mapping) for r in rows]\n",
+      "col_offset": 39,
+      "end_col_offset": 83,
+      "filename": "app/modules/enrich/records.py",
+      "issue_confidence": "LOW",
+      "issue_cwe": {
+        "id": 89,
+        "link": "https://cwe.mitre.org/data/definitions/89.html"
+      },
+      "issue_severity": "MEDIUM",
+      "issue_text": "Possible SQL injection vector through string-based query construction.",
+      "line_number": 116,
+      "line_range": [
+        116,
+        117
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
+      "test_id": "B608",
+      "test_name": "hardcoded_sql_expressions"
+    },
+    {
+      "code": "121 async def counts(conn: Any) -> dict[str, int]:\n122     return {t: int((await conn.execute(text(f\"SELECT count(*) FROM {t}\"))).scalar() or 0) for t in TABLE.values()}\n123 \n",
+      "col_offset": 46,
+      "end_col_offset": 67,
+      "filename": "app/modules/enrich/records.py",
+      "issue_confidence": "LOW",
+      "issue_cwe": {
+        "id": 89,
+        "link": "https://cwe.mitre.org/data/definitions/89.html"
+      },
+      "issue_severity": "MEDIUM",
+      "issue_text": "Possible SQL injection vector through string-based query construction.",
+      "line_number": 122,
+      "line_range": [
+        122
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
+      "test_id": "B608",
+      "test_name": "hardcoded_sql_expressions"
     }
   ]
 }

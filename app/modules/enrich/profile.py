@@ -18,10 +18,12 @@ from urllib.parse import urlencode
 from app.confidence import from_match, rate
 from app.modules.enrich import changes as C
 from app.modules.enrich import match as M
+from app.modules.enrich import records as RC
 from app.modules.enrich import store as S
 from app.modules.enrich.sources.charity import normalise as CN
 from app.modules.enrich.sources.companieshouse.normalise import TROUBLED
 from app.modules.enrich.sources.landregistry import pricepaid as PP
+from app.modules.enrich.sources.landregistry import records as RR
 from app.modules.enrich.sources.landregistry.normalise import title_words
 from app.modules.enrich.sources.planning import normalise as PN
 from app.modules.enrich.sources.press import normalise as RN
@@ -126,7 +128,10 @@ REGISTER = rate([(4, "recorded on the public register")])
 PRESS = rate([(1, "newspaper reporting, not a register")])
 LAND = rate([(3, "a Land Registry record"), (-1, "matched to the premises by postcode, not by title")])
 SALE = rate([(3, "a Land Registry record of the sale"), (-1, "placed by its postcode, which can cover several properties")])
+LEASE = rate([(3, "a Land Registry record of the lease"), (-1, "placed by its postcode, which can cover several properties")])
+COVENANT = rate([(3, "a Land Registry record that a covenant exists"), (-1, "placed by its postcode, which can cover several properties")])
 SALES_M, SALES_YEARS = 150, 10
+RECORDS_M = 120
 
 
 def change_conf(ch: dict[str, Any]) -> dict[str, Any]:
@@ -315,7 +320,7 @@ async def place_profile(engine: Any, clients: Clients, lat: float, lon: float, p
     """A point's profile: what constrains it, who owns the company-owned land around it, what has changed nearby, and the
     businesses that can be looked into."""
     problems: list[str] = []
-    out: dict[str, Any] = {"lat": lat, "lon": lon, "problems": problems, "constraints": [], "titles": [], "changes": [], "businesses": [], "sales": [], "sales_summary": {"n": 0}}
+    out: dict[str, Any] = {"lat": lat, "lon": lon, "problems": problems, "constraints": [], "titles": [], "changes": [], "businesses": [], "sales": [], "sales_summary": {"n": 0}, "leases": [], "lease_n": 0, "covenants": [], "covenant_n": 0}
     async def constraints() -> None:
         if clients.planning is None:
             return
@@ -334,6 +339,10 @@ async def place_profile(engine: Any, clients: Clients, lat: float, lon: float, p
             out["sales"] = await S.sales_near(conn, lat, lon, SALES_M / 1000, days, 10)
             out["sales_summary"] = await S.sales_summary(conn, lat, lon, SALES_M / 1000, days)
             out["sales_loaded"] = await S.sale_count(conn)
+            out["lease_n"], out["leases"] = await RC.leases_near(conn, lat, lon, RECORDS_M, 8)
+            out["covenant_n"], out["covenants"] = await RC.covenants_near(conn, lat, lon, RECORDS_M, 8)
+            held = await RC.counts(conn)
+            out["leases_loaded"], out["covenants_loaded"] = held["enrich_lease"], held["enrich_covenant"]
 
     async def businesses() -> None:
         out["businesses"] = (await nearby_businesses(lat, lon))[:6]
@@ -354,6 +363,10 @@ def place_words(o: dict[str, Any]) -> str:
         bits.append(f"Company-owned land here: {title_words(t)}.")
     if o.get("sales_summary", {}).get("n"):
         bits.append(PP.summary_words(o["sales_summary"], SALES_M, SALES_YEARS))
+    if o.get("lease_n"):
+        bits.append(RR.lease_summary(o["lease_n"], RECORDS_M))
+    if o.get("covenant_n"):
+        bits.append(RR.covenant_summary(o["covenant_n"], RECORDS_M))
     if o["changes"]:
         sig = next((c for c in o["changes"] if c["kind"] == "ownership_signal"), o["changes"][0])
         bits.append(f"Nearby: {sig.get('org_name')}: {sig['summary']}.")
@@ -381,6 +394,16 @@ def place_sections(o: dict[str, Any]) -> list[dict[str, Any]]:
                      "conf": SALE})  # fmt: skip
     elif o.get("sales_loaded") == 0:
         secs.append({"title": "What properties here sold for", "text": "No Price Paid file has been loaded yet (see docs/enrich.md).", "items": []})
+    if o.get("leases"):
+        secs.append({"title": "Registered leases here (Land Registry)", "text": RR.lease_summary(o["lease_n"], RECORDS_M) + " The newest are listed. The data holds no names.",
+                     "items": [{"label": t.get("address") or t["title_no"], "text": RR.lease_words(t)} for t in o["leases"]], "conf": LEASE})  # fmt: skip
+    elif o.get("leases_loaded") == 0:
+        secs.append({"title": "Registered leases here", "text": "No Registered Leases file has been loaded yet (see docs/enrich.md).", "items": []})
+    if o.get("covenants"):
+        secs.append({"title": "Restrictive covenants recorded here (Land Registry)", "text": RR.covenant_summary(o["covenant_n"], RECORDS_M),
+                     "items": [{"label": t.get("address") or t["title_no"], "text": "a restrictive covenant is recorded on this title"} for t in o["covenants"]], "conf": COVENANT})  # fmt: skip
+    elif o.get("covenants_loaded") == 0:
+        secs.append({"title": "Restrictive covenants recorded here", "text": "No Restrictive Covenants file has been loaded yet (see docs/enrich.md).", "items": []})
     if o["changes"]:
         secs.append({"title": "Recent changes in organisations here", "text": "From the public registers, as recorded: a filing can come weeks after the event.",
                      "items": [{"label": c["happened_on"] or "", "text": f"{c.get('org_name')}: {c['summary']}", "more": "/v1/enrich/company/" + c["org_id"].split(":", 1)[1], "conf": change_conf(c)} for c in o["changes"]]})  # fmt: skip
