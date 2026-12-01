@@ -4,6 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Fixed
+- **Air quality never had a reading.** Defra's UK-AIR now names each series' pollutant by a European vocabulary address (`…/pollutant/8`) in place of a name, so no series was recognised and the note said the nearest station had no recent reading. The address is now understood (NO2, ozone, PM10, PM2.5) and, failing that, the series' and station's own wording is used. Defra's -99 missing-value flag is no longer taken as a reading.
+
 ## [0.87.0] - 2026-11-30
 
 ### Added

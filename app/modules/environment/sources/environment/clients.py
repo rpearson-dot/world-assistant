@@ -130,10 +130,15 @@ def daqi_band(index: int) -> str:
     )
 
 
+EEA_POLLUTANT = {"8": "no2", "7": "o3", "5": "pm10", "6001": "pm25"}  # the European Environment Agency's pollutant vocabulary
+
+
 def pollutant_of(label: str) -> str | None:
     """Which of the four a series measures, from its phenomenon label ("Nitrogen dioxide (air)", "Particulate
     matter < 2.5 µm (aerosol)", "PM10 particulate matter (Hourly measured)" and the like)."""
     s = (label or "").lower()
+    if m := re.search(r"/pollutant/(\d+)\b", s):  # UK-AIR now sends the EEA vocabulary address ("…/pollutant/8"), not a name
+        return EEA_POLLUTANT.get(m.group(1))
     if "nitrogen dioxide" in s or re.search(r"\bno2\b", s):
         return "no2"
     if "ozone" in s or re.search(r"\bo3\b", s):
@@ -223,12 +228,15 @@ async def air_near(client: httpx.AsyncClient, lat: float, lon: float, km: float 
             break
         series = await _json(client, f"{UKAIR}/timeseries", {"station": sid, "expanded": "true"})
         for ts in series if isinstance(series, list) else []:
-            label_ = (
-                ((ts.get("parameters") or {}).get("phenomenon") or {}).get("label")
-                or ts.get("label")
-                or ""
-            )
-            p = pollutant_of(label_)
+            p = None
+            for name in (  # the phenomenon's label, then the series' own and its station's, which name the pollutant in words
+                ((ts.get("parameters") or {}).get("phenomenon") or {}).get("label"),
+                ts.get("label"),
+                ((ts.get("station") or {}).get("properties") or {}).get("label"),
+            ):
+                p = pollutant_of(name or "")
+                if p:
+                    break
             last = ts.get("lastValue") or {}
             when, value = _when(last.get("timestamp")), _num(last.get("value"))
             if (
@@ -236,6 +244,7 @@ async def air_near(client: httpx.AsyncClient, lat: float, lon: float, km: float 
                 or p in readings
                 or when is None
                 or value is None
+                or value < 0  # Defra marks a missing reading -99
                 or now - when > timedelta(hours=6)
             ):
                 continue

@@ -57,6 +57,46 @@ def test_station_positions_in_either_order() -> None:
 asked: list[str] = []
 
 
+@pytest.mark.parametrize(("label", "want"), [
+    ("http://dd.eionet.europa.eu/vocabulary/aq/pollutant/8", "no2"), ("http://dd.eionet.europa.eu/vocabulary/aq/pollutant/7", "o3"),
+    ("http://dd.eionet.europa.eu/vocabulary/aq/pollutant/5", "pm10"), ("http://dd.eionet.europa.eu/vocabulary/aq/pollutant/6001", "pm25"),
+    ("http://dd.eionet.europa.eu/vocabulary/aq/pollutant/9", None), ("http://dd.eionet.europa.eu/vocabulary/aq/pollutant/24", None),
+])  # fmt: skip
+def test_the_european_vocabulary_addresses_are_known_too(label: str, want: str | None) -> None:
+    assert C.pollutant_of(label) == want
+
+
+async def test_air_is_read_when_ukair_names_the_pollutant_by_address_and_skips_missing_readings() -> None:
+    """UK-AIR's phenomenon label is now an address ("…/pollutant/8"); the series' own label still says it in words. A
+    reading of -99 is Defra's missing-value flag."""
+    C.forget()
+    fresh = MS(NOW - timedelta(minutes=50))
+
+    def answer(req: httpx.Request) -> httpx.Response:
+        if req.url.path.endswith("/stations"):
+            return httpx.Response(200, json=[
+                {"properties": {"id": 3, "label": "Camden Kerbside"}, "geometry": {"coordinates": [51.54, -0.17, "NaN"]}}])  # fmt: skip
+        if req.url.path.endswith("/timeseries"):
+            st = {"properties": {"id": 3, "label": "Camden Kerbside-Nitrogen dioxide (air)"}}
+            return httpx.Response(200, json=[
+                {"id": "a", "label": "http://dd.eionet.europa.eu/vocabulary/aq/pollutant/8 3 - Camden Kerbside-Nitrogen dioxide (air), Hourly", "uom": "ug.m-3",
+                 "station": st, "lastValue": {"timestamp": fresh, "value": 45.0},
+                 "parameters": {"phenomenon": {"id": "8", "label": "http://dd.eionet.europa.eu/vocabulary/aq/pollutant/8"}}},
+                {"id": "b", "label": "x", "uom": "ug.m-3", "station": {"properties": {"label": "Camden Kerbside-PM10 particulate matter (Hourly measured)"}},
+                 "lastValue": {"timestamp": fresh, "value": -99.0}, "parameters": {"phenomenon": {"label": "http://dd.eionet.europa.eu/vocabulary/aq/pollutant/5"}}},
+                {"id": "c", "label": "x", "uom": "ug.m-3", "station": {"properties": {"label": "Camden Kerbside-Ozone (air)"}},
+                 "lastValue": {"timestamp": fresh, "value": 40.0}, "parameters": {"phenomenon": {"label": "http://dd.eionet.europa.eu/vocabulary/aq/pollutant/9999"}}}])  # fmt: skip
+        if "/getData" in req.url.path:
+            return httpx.Response(200, json={"values": []})  # too few hours for a mean: the latest reading is used
+        return httpx.Response(404)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as c:
+        r = await C.air_near(c, 51.54, -0.17, now=NOW)
+    assert r["readings"]["no2"]["value"] == 45.0 and r["readings"]["no2"]["station"] == "Camden Kerbside"
+    assert "pm10" not in r["readings"]  # -99 is no reading
+    assert r["readings"]["o3"]["value"] == 40.0  # an address it does not know falls back to the station's words
+
+
 def ukair() -> httpx.MockTransport:
     def answer(req: httpx.Request) -> httpx.Response:
         path, q = req.url.path, parse_qs(urlparse(str(req.url)).query)
