@@ -13,6 +13,7 @@ from app.modules.enrich.sources.press import normalise as N
 
 GUARDIAN = "https://content.guardianapis.com"
 GDELT = "https://api.gdeltproject.org"
+GDELT_PAUSE_S = 900  # after a 429, nothing asks GDELT again for this long
 
 
 class PressError(Exception):
@@ -20,10 +21,10 @@ class PressError(Exception):
 
 
 class Press:
-    def __init__(self, guardian_key: str = "", *, guardian_limiter: Any = None, gdelt_limiter: Any = None,
+    def __init__(self, guardian_key: str = "", *, guardian_limiter: Any = None, gdelt_limiter: Any = None, gdelt_cooldown: Any = None,
                  transport: httpx.AsyncBaseTransport | None = None) -> None:  # fmt: skip
         self._key = guardian_key
-        self._gl, self._dl = guardian_limiter, gdelt_limiter
+        self._gl, self._dl, self._cool = guardian_limiter, gdelt_limiter, gdelt_cooldown
         self._c = httpx.AsyncClient(timeout=20.0, transport=transport, headers={"Accept": "application/json"})
 
     async def __aenter__(self) -> Self:
@@ -40,7 +41,9 @@ class Press:
         if r.status_code in (401, 403):
             raise PressError(f"{who} refused the request (HTTP {r.status_code})")
         if r.status_code == 429:
-            raise PressError(f"{who} says too many requests (HTTP 429)")
+            if who == "GDELT" and self._cool is not None:
+                await self._cool.start(GDELT_PAUSE_S)  # every caller stops asking for a while, not just this one
+            raise PressError(f"{who} says too many requests (HTTP 429): GDELT is paused for {GDELT_PAUSE_S // 60} minutes and will be asked again after that")
         if r.status_code >= 400:
             raise PressError(f"{who} answered HTTP {r.status_code}")
         try:
@@ -58,6 +61,8 @@ class Press:
         return N.parse_guardian(d, subject)
 
     async def gdelt(self, name: str, town: str | None, subject: str, limit: int = 8, timespan: str = "12months") -> list[dict[str, Any]]:
+        if self._cool is not None and (wait := await self._cool.remaining()) > 0:
+            raise PressError(f"GDELT asked for a pause: it will be asked again in {int(wait // 60) + 1} minutes")
         if self._dl:
             await self._dl.acquire(max_wait=20.0)
         d = await self._get(f"{GDELT}/api/v2/doc/doc", {"query": N.query_for(name, town) + " sourcecountry:UK", "mode": "ArtList",

@@ -30,7 +30,8 @@ log = logging.getLogger("wa.enrich")
 
 CARD_TTL_S = 6 * 3600
 PLANNING_TTL_S = 7 * 86400
-PRESS_TTL_S = 7 * 86400
+PRESS_TTL_S = 14 * 86400
+PRESS_RETRY_S = 6 * 3600  # a press look-up that failed is not tried again for this long (GDELT allows few requests: retrying every run kept it refusing)
 CHARITY_WORDS = ("trust", "church", "society", "foundation", "hospice", "association", "community", "charity", "fund", "scouts", "guides")
 HONEST = "A match from names and postcodes: it can be wrong."
 
@@ -257,13 +258,14 @@ def lookup_sections(o: dict[str, Any]) -> list[dict[str, Any]]:
 
 # --- the press ------------------------------------------------------------------------------------------------------
 async def press_for(engine: Any, clients: Clients, name: str, where: str | None) -> tuple[list[dict[str, Any]], list[str]]:
-    """Newspaper mentions of a place: kept for a week, then asked again (so a withdrawn article goes)."""
+    """Newspaper mentions of a place: kept for 14 days, then asked again (so a withdrawn article goes)."""
     subject = M.subject_key(name, where)
     problems: list[str] = []
     async with engine.connect() as conn:
         fresh = await S.cache_get(conn, f"press:{subject}", PRESS_TTL_S)
+        failed = await S.cache_get(conn, f"press-failed:{subject}", PRESS_RETRY_S)
         kept = await S.press_for(conn, subject)
-    if fresh is not None:
+    if fresh is not None or failed is not None:
         return kept, problems
     found: list[dict[str, Any]] = []
     town = None if M.compact_pc(where) else where
@@ -284,6 +286,9 @@ async def press_for(engine: Any, clients: Clients, name: str, where: str | None)
             await S.press_replace(conn, subject, keep)
             await S.cache_put(conn, f"press:{subject}", {"n": len(keep)})
         kept = keep
+    else:
+        async with engine.begin() as conn:
+            await S.cache_put(conn, f"press-failed:{subject}", {"problems": len(problems)})
     return kept, problems
 
 
