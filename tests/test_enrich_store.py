@@ -17,7 +17,7 @@ from alembic.operations import Operations
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-from app.modules.enrich import graphpart, sales, titles
+from app.modules.enrich import graphpart, records, sales, titles
 from app.modules.enrich import profile as P
 from app.modules.enrich import store as S
 from app.modules.enrich.sources.companieshouse import normalise as N
@@ -27,7 +27,7 @@ from tests.test_enrich_sources import CSV, GUARDIAN, OFFICERS, PROFILE, PSCS
 URL = os.environ.get("WA_TEST_DATABASE_URL")
 VERSIONS = Path(__file__).parent.parent / "migrations" / "versions"
 needs_db = pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
-TABLES = ("enrich_cache", "enrich_press", "enrich_sale", "enrich_title", "enrich_change", "enrich_link", "enrich_org")
+TABLES = ("enrich_cache", "enrich_press", "enrich_sale", "enrich_lease", "enrich_covenant", "enrich_title", "enrich_change", "enrich_link", "enrich_org")
 SIDE = {"postcode": "(pc text PRIMARY KEY, lat double precision, lon double precision)",
         "app_setting": "(key text PRIMARY KEY, value jsonb, updated_at timestamptz)"}  # fmt: skip
 TODAY = date(2026, 11, 30)
@@ -74,7 +74,7 @@ def schema(postgis: bool) -> Iterator[None]:
                 conn.execute(text(f"CREATE TABLE {t} {cols}"))
                 made.append(t)
         with Operations.context(MigrationContext.configure(conn)):
-            for name, file in (("m0077", "0077_enrich.py"), ("m0081", "0081_enrich_sale.py")):
+            for name, file in (("m0077", "0077_enrich.py"), ("m0081", "0081_enrich_sale.py"), ("m0082", "0082_enrich_property_records.py")):
                 spec = importlib.util.spec_from_file_location(name, VERSIONS / file)
                 assert spec and spec.loader
                 module = importlib.util.module_from_spec(spec)
@@ -353,3 +353,31 @@ async def test_the_graph_part_joins_owners_and_operators_to_places_and_venues(en
     assert ("OPERATES", ("Organisation", "ch:01234567"), ("Venue", "v1")) in rels
     assert ("NEAR", ("Organisation", "ch:01234567"), ("Place", "home")) in rels and ("AFFECTS", ("OrgChange", "c1"), ("Organisation", "ch:01234567")) in rels
     assert {n["label"] for n in got["nodes"]} == {"Organisation", "OrgChange"}
+
+
+@needs_db
+async def test_leases_and_covenants_files_replace_their_dataset_are_placed_and_are_found_near_a_point(engine: AsyncEngine, tmp_path: Path, postgis: bool) -> None:
+    from tests.test_land_registry_records import COVENANTS, LEASES
+
+    lf, cf = tmp_path / "LEASES_FULL_2026_11.csv", tmp_path / "RES_COV_FULL_2026_11.csv"
+    lf.write_text(LEASES)
+    cf.write_text(COVENANTS)
+    got = await records.import_file(engine, lf, source="LEASES_FULL_2026_11.zip")
+    assert got["dataset"] == "leases" and got["titles"] == 2 and got["positioned"] == 2  # both rows are on KT17 4AA, which the postcode table knows
+    assert (await records.import_file(engine, cf))["titles"] == 2
+    again = await records.import_file(engine, lf)  # a second FULL file replaces, never doubles
+    assert again["titles"] == 2
+    async with engine.connect() as conn:
+        assert await records.counts(conn) == {"enrich_lease": 2, "enrich_covenant": 2}
+        assert (await conn.execute(text("SELECT lat FROM enrich_lease WHERE reg_order = 1"))).scalar_one() == pytest.approx(51.334)
+    bad = tmp_path / "LEASES_BAD.csv"
+    bad.write_text("not,a,leases file\n1,2,3\n")
+    with pytest.raises(ValueError, match="no records"):
+        await records.import_file(engine, bad, "leases")
+    assert (await titles.loaded(engine))["leases"]["titles"] == 2
+    if postgis:
+        async with engine.connect() as conn:
+            n, rows = await records.leases_near(conn, 51.334, -0.269, 120)
+            assert n == 2 and rows[0]["dated"] == "2016-01-01"
+            cn, cov = await records.covenants_near(conn, 51.334, -0.269, 120)
+            assert cn == 0 and cov == []  # KT18 5BB is not in the test postcode table

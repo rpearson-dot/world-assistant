@@ -27,6 +27,14 @@ Planning (planning.data.gov.uk) and GDELT need no key. GDELT is paced to about o
 
 The data carries address-data licence conditions; keep it to your own use.
 
+
+## Registered leases and restrictive covenants
+Two more datasets from the same service, fetched by the same morning job with the same key once you have agreed their licences on your account:
+
+- **Registered Leases** (`leases`): one row per registered lease and address: the date and term of the lease and whether the register limits selling or subletting it. The place profile lists the newest within 120 m ("Registered leases here"). The data holds no names.
+- **Restrictive Covenants** (`res_cov`): one row per registered title (and address) that has a covenant recorded against it. The profile says how many titles within 120 m have one and lists a few; the data says a covenant exists, never what it restricts.
+
+Neither file has coordinates, so each record is placed at its postcode (the local Code-Point table, as for the ownership files): a neighbouring property can appear, and the profile says so. The files are large (millions of rows) and are replaced whole each month in one transaction, so a failed file changes nothing. A dataset whose licence is not agreed is reported on the Modules page as that run's problem and does not stop the others. By hand: `PUT /v1/enrich/titles/leases` or `/res_cov` with the FULL file as the body, or `python -m app.modules.enrich.records FILE.csv`.
 ## Land Registry Price Paid Data (what properties sold for)
 Download from gov.uk "Price paid data downloads" (Open Government Licence v3.0): a file for each year (115 to 230 MB), the monthly update (changes and deletions to earlier months) or the complete file since 1995. The files are CSV with no heading row.
 

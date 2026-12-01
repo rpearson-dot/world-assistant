@@ -1274,7 +1274,7 @@ BUILTIN: tuple[Module, ...] = (
             ),
             Job(
                 "app.modules.enrich.jobs:land_registry_sync",
-                {"hour": {6}, "minute": {25}, "timeout": 3600, "max_tries": 1},
+                {"hour": {6}, "minute": {25}, "timeout": 14400, "max_tries": 1},
             ),
         ),
         tools=("who_is_behind", "ownership_changes", "place_profile"),

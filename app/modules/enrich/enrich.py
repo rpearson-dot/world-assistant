@@ -6,8 +6,8 @@ Commission, planning.data.gov.uk, the Guardian and GDELT). Read-only: it looks t
     GET  /v1/enrich/company/{number}           a company's card: who controls it, its officers, what changed
     GET  /v1/enrich/changes?lat=&lon=&days=    recent changes in the organisations near a point (a possible change of ownership first)
     GET  /v1/enrich/status                     which sources are set up, and how much is kept
-    PUT  /v1/enrich/titles/{ccod|ocod}         load a Land Registry FULL file (see docs/enrich.md)
-    POST /v1/enrich/titles/sync                fetch and load the monthly files with land_registry_api_key
+    PUT  /v1/enrich/titles/{ccod|ocod|leases|res_cov}  load a Land Registry FULL file (see docs/enrich.md)
+    POST /v1/enrich/titles/sync                fetch and load the monthly files (ownership, leases, covenants) with land_registry_api_key
     PUT  /v1/enrich/sales                      load a Land Registry Price Paid file (a year, or a monthly update; see docs/enrich.md)
     POST /v1/enrich/refresh                    read the stale companies again now (the worker does it each day)
 
@@ -33,6 +33,7 @@ from app.auth import require_token
 from app.config import get_settings
 from app.feeds import Pause
 from app.modules.enrich import profile as P
+from app.modules.enrich import records as RC
 from app.modules.enrich import sales as SL
 from app.modules.enrich import store as S
 from app.modules.enrich import titles as T
@@ -161,11 +162,13 @@ async def get_status(request: Request) -> dict[str, Any]:
             "enrich_change": int((await conn.execute(text("SELECT count(*) FROM enrich_change"))).scalar() or 0),
             "enrich_title": int((await conn.execute(text("SELECT count(*) FROM enrich_title"))).scalar() or 0),
             "enrich_sale": int((await conn.execute(text("SELECT count(*) FROM enrich_sale"))).scalar() or 0),
+            **(await RC.counts(conn)),
             "enrich_press": int((await conn.execute(text("SELECT count(*) FROM enrich_press"))).scalar() or 0),
         }
     return {"sources": {"companies_house": bool(s.companies_house_api_key), "charity_commission": bool(s.charity_commission_api_key),
                         "guardian": bool(s.guardian_api_key), "planning_data": True, "gdelt": True,
-                        "land_registry": counts["enrich_title"] > 0, "land_registry_key": bool(s.land_registry_api_key), "price_paid": counts["enrich_sale"] > 0},
+                        "land_registry": counts["enrich_title"] > 0, "land_registry_key": bool(s.land_registry_api_key), "price_paid": counts["enrich_sale"] > 0,
+                        "registered_leases": counts["enrich_lease"] > 0, "restrictive_covenants": counts["enrich_covenant"] > 0},
             "kept": counts, "land_registry_files": await T.loaded(request.app.state.engine),
             "price_paid_files": await SL.loaded(request.app.state.engine), "attribution": ATTRIBUTION}
 
@@ -173,8 +176,8 @@ async def get_status(request: Request) -> dict[str, Any]:
 @router.put("/titles/{dataset}", status_code=201)
 async def put_titles(request: Request, dataset: str) -> dict[str, Any]:
     """Load a Land Registry FULL file (the request body is the CSV). Replaces that dataset's titles in one go."""
-    if dataset not in ("ccod", "ocod"):
-        raise HTTPException(404, "the dataset is ccod or ocod")
+    if dataset not in ("ccod", "ocod", "leases", "res_cov"):
+        raise HTTPException(404, "the dataset is ccod, ocod, leases or res_cov")
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / f"{dataset.upper()}_upload.csv"
         size = 0
@@ -185,7 +188,7 @@ async def put_titles(request: Request, dataset: str) -> dict[str, Any]:
                     raise HTTPException(413, "that file is larger than 2 GB")
                 f.write(chunk)
         try:
-            return await T.import_file(request.app.state.engine, path, dataset)
+            return await (RC.import_file if dataset in RC.DATASETS else T.import_file)(request.app.state.engine, path, dataset)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
