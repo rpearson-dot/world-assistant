@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Fixed
 - **Update card said an older version was available.** A check made before an update still said "0.88.0 is available" once the server ran 0.89.1. The card now compares the checked version with the one running now, and the wait note reads "it usually takes about a quarter of an hour" so it is not mistaken for time elapsed.
+### Changed
+- **What is switched off is not talked about.** A module can now tie its note, and an assistant tool its description and arguments, to a key or feed switch (`Module.note_feed`; `Tool.feed`, `plain`, `drop`). While the switch is off they read as if the feature did not exist. Here uses it for what3words: its note, the three-words box on the Here page and the tool's `words` argument disappear while the what3words key is switched off, and return when it is switched on. The what3words code is unchanged.
 
 ## [0.89.1] - 2026-12-01
 

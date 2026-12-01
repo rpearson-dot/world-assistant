@@ -69,6 +69,8 @@ class Module:
     switch: str = ""  # settings attribute that turns the poll on
     link: str = ""
     note: str = ""
+    # a key (or feed) whose switch shows the note: while it is switched off the note is not shown
+    note_feed: str = ""
     listed: bool = True  # shown on the Setup list as a data source
     # what it adds
     routers: tuple[str, ...] = ()  # import strings of APIRouters
