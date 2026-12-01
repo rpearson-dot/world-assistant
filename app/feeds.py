@@ -34,12 +34,24 @@ _mem: dict[str, dict[str, Any]] = {}
 _seen: dict[str, tuple[float, dict[str, Any] | None]] = {}
 
 
+def _names() -> set[str]:
+    """Every switch there can be: the keys the app knows, and the keys and keyless sources the modules declare."""
+    from app.modules import registry
+
+    out = set(secretstore.WEB_KEYS) | set(FEEDS) | {k.name for k in secretstore.KNOWN}
+    for m in registry.modules():
+        out.update((*m.keys, *m.more_keys, *m.feeds))
+    return {n for n in out if NAME.match(n)}
+
+
 def _path(name: str) -> str | None:
-    if not NAME.match(name):
+    """The marker file for a switch, only for a name that is one of the known ones (the file name comes from that list, never from the caller)."""
+    known = next((k for k in _names() if k == name), None)
+    if known is None:
         return None
     base = os.path.realpath(secretstore.keys_dir())
-    target = os.path.normpath(os.path.join(base, name + ".off"))
-    return target if os.path.dirname(target) == base else None
+    target = os.path.realpath(os.path.join(base, known + ".off"))
+    return target if target.startswith(base + os.sep) else None
 
 
 def forget_cache() -> None:
@@ -155,8 +167,8 @@ def switch(name: str, on: bool) -> dict[str, Any]:
 
 def rate_limited(name: str, seconds: float, reason: str) -> None:
     """The source refused us for asking too often: pause it for `seconds`, with the reason shown. Changes nothing if you have switched it off."""
-    if not NAME.match(name):
-        return
+    if _path(name) is None:
+        return  # not a switch the app knows
     cur = _load(name)
     if cur and cur.get("by") == "user":
         return  # your switch wins: never turned into a pause that would then switch itself on
