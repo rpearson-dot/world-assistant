@@ -28,7 +28,7 @@ from app.config import get_settings
 from app.modules.buzz import service as V
 from app.modules.buzz import store as S
 from app.modules.buzz import trust
-from app.ratelimit import SlidingWindowLimiter
+from app.ratelimit import Cooldown, SlidingWindowLimiter
 
 log = logging.getLogger("wa.buzz")
 router = APIRouter(prefix="/v1/buzz", tags=["buzz"], dependencies=[Depends(require_token)])
@@ -62,9 +62,10 @@ async def open_news(redis: Any, settings: Any = None) -> Any:
     from app.modules.buzz.sources.news.client import News
 
     s = settings or get_settings()
-    gl = SlidingWindowLimiter(redis, "buzz-gdelt", 1, 6.0) if redis is not None else None
+    gl = SlidingWindowLimiter(redis, "gdelt", 1, 8.0) if redis is not None else None  # one budget with the enrich module's press check
+    cool = Cooldown(redis, "gdelt") if redis is not None else None
     ul = SlidingWindowLimiter(redis, "buzz-guardian", 40, 60.0) if redis is not None else None
-    async with News(s.guardian_api_key, gdelt_limiter=gl, guardian_limiter=ul) as n:
+    async with News(s.guardian_api_key, gdelt_limiter=gl, guardian_limiter=ul, gdelt_cooldown=cool) as n:
         yield n
 
 

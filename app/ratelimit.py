@@ -62,3 +62,26 @@ class SlidingWindowLimiter:
             if wait > remaining:
                 raise RateLimitExceeded(f"no slot for {self.key} within {max_wait}s")
             await asyncio.sleep(wait + 0.05)
+
+
+class Cooldown:
+    """A pause an upstream asked for (an HTTP 429), shared by every caller: after one is refused, the rest stop asking until
+    it ends, instead of each trying and being refused again. Kept in Redis so the web server and the worker agree."""
+
+    def __init__(self, redis: Redis, name: str) -> None:
+        self._r = redis
+        self.key = f"wa:cooldown:{name}"
+
+    async def remaining(self) -> float:
+        """Seconds still to wait (0.0 when not paused). Never raises: if Redis cannot be asked, there is no pause."""
+        try:
+            ms = await self._r.pttl(self.key)
+        except Exception:  # noqa: BLE001 - no pause is safer than a broken lookup
+            return 0.0
+        return max(0.0, int(ms) / 1000) if isinstance(ms, int) else 0.0
+
+    async def start(self, seconds: float) -> None:
+        try:
+            await self._r.set(self.key, "1", px=int(seconds * 1000))
+        except Exception:  # noqa: BLE001 - the pause is a courtesy; failing to record it changes nothing else
+            return
