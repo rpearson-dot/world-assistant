@@ -232,7 +232,7 @@ async def test_a_poll_keeps_counts_not_posts_and_raises_one_flag_with_links(engi
     again = await V.poll_area(engine, FakeBluesky(_posts(9)), a, NOW + timedelta(minutes=15))
     assert not again["flagged"]  # one flag per quiet period, not one per poll
     async with engine.connect() as conn:
-        fl = await S.flags(conn, 1)
+        fl = await S.flags(conn, 36500)
         cols = {r[0] for r in (await conn.execute(text("SELECT column_name FROM information_schema.columns WHERE table_name IN ('buzz_slot','buzz_flag','buzz_area')"))).all()}
     assert len(fl) == 1 and fl[0]["links"][0].startswith("https://bsky.app/profile/did:plc:a") and fl[0]["area"] == "Epsom"
     assert not cols & {"text", "body", "author", "handle", "content", "did", "account"}
@@ -473,7 +473,7 @@ async def test_an_alert_is_logged_but_not_sent_until_the_area_is_switched_on(eng
     first = await V.poll_area(engine, FakeBluesky(_posts(12)), await _area(engine), NOW, backfill_pages=0)
     assert first["flagged"] and not [n for n in notes if n["key"].startswith("chatter:")]
     async with engine.connect() as conn:
-        log_ = await S.alerts(conn, 1)
+        log_ = await S.alerts(conn, 36500)
     assert len(log_) == 1 and log_[0]["would_notify"] and not log_[0]["sent"] and "shadow" in log_[0]["why"] and log_[0]["level"] in ("medium", "high")
     async with engine.begin() as conn:
         assert await S.set_notify(conn, "epsom", True)
@@ -499,7 +499,7 @@ async def test_the_same_words_from_many_new_accounts_are_labelled_and_lower_the_
     got = await V.poll_area(engine, FakeBluesky(_posts(12, same=True)), await _area(engine), NOW, backfill_pages=0)
     assert got["flagged"]
     async with engine.connect() as conn:
-        fl = (await S.flags(conn, 1))[0]
+        fl = (await S.flags(conn, 36500))[0]
     assert fl["signals"]["label"]["level"] == "automation" and fl["signals"]["label"]["accounts"] == 12 and fl["signals"]["repeated_share"] == 1.0
     assert fl["confidence"]["level"] == "low" and any("automated" in r for r in fl["confidence"]["reasons"])
     d = await V.read(engine, "epsom", NOW)
