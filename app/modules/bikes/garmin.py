@@ -258,9 +258,7 @@ def _started(a: dict[str, Any]) -> datetime | None:
             except ValueError:
                 continue
             if d.tzinfo is None:
-                from app.modules.bikes.api import TZ
-
-                d = d.replace(tzinfo=tz or TZ)
+                d = d.replace(tzinfo=tz or clock.zone())
             return d.astimezone(UTC)
     return None
 
