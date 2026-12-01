@@ -4,6 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Changed
+- **A simpler menu.** The top bar is now five groups: Outside (Here, Map, Events, Environment, Places), Inside (In the home, Energy, Shopping), Transport (Buses, Trains, Fuel, Vehicles, Bikes), Graph and Settings (Settings, Home Assistant, Logs). The pages of the group you are in open in a row below it, above a section's own tabs. On phones the menu lists the same groups under headings.
+
 ## [0.89.1] - 2026-12-01
 
 ### Added
