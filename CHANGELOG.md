@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 - **Update card said an older version was available.** A check made before an update still said "0.88.0 is available" once the server ran 0.89.1. The card now compares the checked version with the one running now, and the wait note reads "it usually takes about a quarter of an hour" so it is not mistaken for time elapsed.
 ### Changed
 - **What is switched off is not talked about.** A module can now tie its note, and an assistant tool its description and arguments, to a key or feed switch (`Module.note_feed`; `Tool.feed`, `plain`, `drop`). While the switch is off they read as if the feature did not exist. Here uses it for what3words: its note, the three-words box on the Here page and the tool's `words` argument disappear while the what3words key is switched off, and return when it is switched on. The what3words code is unchanged.
+- **GDELT always said "too many requests".** GDELT often refuses a first request and accepts the same one seconds later, but one refusal paused GDELT for 15 minutes and the next try was refused again. A refusal is now retried after a short wait (twice, waiting as long as GDELT asks), and only three refusals in a row pause it, for 5 minutes. Shared by the news check and the press check (`app.gdelt`).
 
 ## [0.89.1] - 2026-12-01
 
