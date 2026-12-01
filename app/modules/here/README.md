@@ -2,14 +2,11 @@
 
 Everything World Assistant knows about where you are now, without saving a place.
 
-Works without a key; with what3words' (free plan) it shows the three words for a place and takes three words instead of a postcode.
-
 How to use it: [docs/here.md](../../../docs/here.md).
 
 | | |
 |---|---|
 | Role | Output: gets things to you |
-| Keys | `what3words_api_key` (optional) |
 | Uses when there | [codepoint](../codepoint/) |
 | Endpoints | `/v1/here`, `/here` |
 | Assistant tools | `here` |

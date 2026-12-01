@@ -46,7 +46,7 @@ form.pc input { width: 14em; }
 <div class="card">
 <div class="row"><button id="go" type="button" class="primary">Use my location</button>
 <button id="again" type="button" hidden>Look again</button></div>
-<form id="pc" class="pc"><label>or a postcode or ///three.words <input id="pcode" maxlength="80" placeholder="KT17 1AA" autocomplete="postal-code"></label>
+<form id="pc" class="pc"><label>or a postcode <input id="pcode" maxlength="80" placeholder="KT17 1AA" autocomplete="postal-code"></label>
 <button>Look up</button></form>
 <p id="where" class="dim">Everything World Assistant knows about where you are now, without saving it as a place.</p>
 <p id="area" class="area"></p>

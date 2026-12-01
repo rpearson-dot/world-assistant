@@ -48,9 +48,6 @@ async def here_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     )
     if d.get("place"):
         head = f"At {d['place']['name']} (a saved place). " + head
-    w3 = d.get("what3words") or {}
-    if w3.get("words"):
-        head += f" (what3words ///{w3['words']})"
     want = {w.strip().lower() for w in str(args.get("about") or "").split(",") if w.strip()}
     for alias, parts_ in (
         ("stops", ("buses", "stations")),
@@ -71,15 +68,13 @@ TOOLS: list[Tool] = [
         "here",
         "Everything about a point that is not a saved place, e.g. where the phone is now: the area, bus stops "
         "and buses, stations, fuel and EV chargers, flood warnings, air quality, rivers, rain, tides, storm overflows, "
-        "pollen, events, roads, power cuts and crime, and its what3words address. Give lat and lon, a postcode, or what3words "
-        "three words.",
+        "pollen, events, roads, power cuts and crime. Give lat and lon or a postcode.",
         {
             "type": "object",
             "properties": _props(
                 lat=("number", "latitude"),
                 lon=("number", "longitude"),
                 postcode=("string", "a UK postcode instead of lat and lon"),
-                words=("string", "what3words three words (///filled.count.soap) instead"),
                 about=(
                     "string",
                     (

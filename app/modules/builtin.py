@@ -1180,11 +1180,6 @@ BUILTIN: tuple[Module, ...] = (
         "Here",
         "Everything World Assistant knows about where you are now, without saving a place",
         category="place",
-        keys=("what3words_api_key",),
-        key_optional=True,
-        link="https://accounts.what3words.com/select-plan",
-        note="Works without a key; with what3words' (free plan) it shows the three words for a place and takes "
-        "three words instead of a postcode.",
         routers=("app.modules.here.here:router", "app.modules.here.here_page:page_router"),
         prefixes=("/v1/here", "/here"),
         tools=("here",),

@@ -227,7 +227,7 @@ const STATE = { ready: ['good', 'Working'], limited: ['warn', 'Works, better wit
   off: ['', 'Off'], missing: ['warn', 'Not set up'], failing: ['bad', 'Failing'] };
 const LABELS = { nh_subscription_key: 'Primary key', nh_subscription_key_secondary: 'Secondary key (optional)',
   fuel_finder_client_id: 'Client ID', fuel_finder_client_secret: 'Client secret', skiddle_api_key: 'Skiddle API key',
-  ticketmaster_api_key: 'Ticketmaster consumer key', datathistle_token: 'Data Thistle access token', datathistle_refresh_token: 'Data Thistle refresh token', what3words_api_key: 'what3words API key', tfl_app_key: 'App key', nr_access_token: 'Consumer key',
+  ticketmaster_api_key: 'Ticketmaster consumer key', datathistle_token: 'Data Thistle access token', datathistle_refresh_token: 'Data Thistle refresh token', tfl_app_key: 'App key', nr_access_token: 'Consumer key',
   bods_api_key: 'API key', pollen_api_key: 'API key', octopus_api_key: 'API key', pihole_app_password: 'Pi-hole app password',
   // as DVSA's MOT History email names them
   dvsa_mot_client_id: 'Client ID', dvsa_mot_client_secret: 'Client Secret', dvsa_mot_api_key: 'API Key',

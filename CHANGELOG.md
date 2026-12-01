@@ -4,6 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Changed
+- **Here no longer mentions what3words.** It is switched off and the free plan cannot do the look-ups, so the Here page, its key row, its note and the assistant tool no longer refer to it.
+
 ## [0.89.1] - 2026-12-01
 
 ### Added
