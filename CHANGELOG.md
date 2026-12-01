@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.88.0] - 2026-12-01
+
 ### Changed
 - **Times are UTC; one setting for the household's zone.** Stored and passed-around times are UTC. "Today", "this month" and what is shown use one setting, `WA_LOCAL_TZ` (default `Europe/London`), through the new `app.clock`. The places that had London written in (events, wishlist, bank holidays, bikes, the bus log, bus departures, the graph's events query, what3words' monthly count) now follow it, and the places that used the server's own clock (`date.today()`) no longer depend on how the server is set. The lint rules for times without a zone now pass.
 
