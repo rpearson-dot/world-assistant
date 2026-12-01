@@ -16,7 +16,7 @@ from __future__ import annotations
 # 3: app.ha_stats, app.ha_smb.read_config_file (0.54.0).
 # 4: the graph.contribute and here.parts extension points (0.83.0).
 # 5: app.people and Module.people (a module says whether it asks who is acting).
-# 6 (and app.gdelt, added in 0.89.2): app.clock (UTC now, the household's today and zone), app.feeds and Module.feeds (switch a key or a keyless source off; pause it when it says we ask too often).
+# 6 (and app.gdelt, added in 0.90.0): app.clock (UTC now, the household's today and zone), app.feeds and Module.feeds (switch a key or a keyless source off; pause it when it says we ask too often).
 SDK_VERSION = 6
 
 # The core's published interface, by module. Anything not listed is the core's own business and may change.
