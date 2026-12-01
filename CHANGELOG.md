@@ -4,6 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Fixed
+- **Car alerts name the charge figure they add.** The line added to a car alert says "dashboard" when it is the car's dashboard figure and "car's own estimate" when the car is not sending that one, and is left out when the reading is more than ten minutes old.
+
 ## [0.88.0] - 2026-12-01
 
 ### Changed

@@ -98,6 +98,19 @@ def display_soc(v: dict[str, str | None]) -> float | None:
     return inst if inst is not None else num(v.get("v.b.soc"))
 
 
+def alert_soc(
+    m: dict[str, tuple[str | None, datetime]], now: datetime, max_age_s: float = 600
+) -> tuple[float, str] | None:
+    """The figure and its name to add to a car alert: the dashboard value when the car sends it, otherwise the car's own
+    estimate, and nothing when the reading is older than max_age_s (a figure from before the alert would mislead)."""
+    for key, label in (("xnl.v.b.soc.instrument", "dashboard"), ("v.b.soc", "car's own estimate")):
+        got = m.get(key)
+        value = num(got[0]) if got else None
+        if got is not None and value is not None and (now - got[1]).total_seconds() <= max_age_s:
+            return value, label
+    return None
+
+
 def warnings(
     m: dict[str, tuple[str | None, datetime]], now: datetime, *, quiet_h: float = 6
 ) -> list[dict[str, Any]]:
