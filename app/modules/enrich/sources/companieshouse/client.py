@@ -54,7 +54,10 @@ class CompaniesHouse:
         if r.status_code in (401, 403):
             raise CompaniesHouseError(f"Companies House refused the key (HTTP {r.status_code}): check companies_house_api_key")
         if r.status_code == 429:
-            raise CompaniesHouseError("Companies House says too many requests (HTTP 429): try again in a few minutes")
+            from app import feeds
+
+            feeds.rate_limited("companies_house_api_key", 300, "Companies House said we ask too often (HTTP 429)")
+            raise CompaniesHouseError("Companies House says too many requests (HTTP 429): paused for 5 minutes, then asked again")
         if r.status_code >= 400:
             raise CompaniesHouseError(f"Companies House answered HTTP {r.status_code}")
         try:

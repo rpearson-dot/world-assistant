@@ -25,10 +25,11 @@ from pydantic import BaseModel, Field
 
 from app.auth import require_token
 from app.config import get_settings
+from app.feeds import Pause
 from app.modules.buzz import service as V
 from app.modules.buzz import store as S
 from app.modules.buzz import trust
-from app.ratelimit import Cooldown, SlidingWindowLimiter
+from app.ratelimit import SlidingWindowLimiter
 
 log = logging.getLogger("wa.buzz")
 router = APIRouter(prefix="/v1/buzz", tags=["buzz"], dependencies=[Depends(require_token)])
@@ -63,7 +64,7 @@ async def open_news(redis: Any, settings: Any = None) -> Any:
 
     s = settings or get_settings()
     gl = SlidingWindowLimiter(redis, "gdelt", 1, 8.0) if redis is not None else None  # one budget with the enrich module's press check
-    cool = Cooldown(redis, "gdelt") if redis is not None else None
+    cool = Pause("gdelt", "GDELT said we ask too often (HTTP 429)")
     ul = SlidingWindowLimiter(redis, "buzz-guardian", 40, 60.0) if redis is not None else None
     async with News(s.guardian_api_key, gdelt_limiter=gl, guardian_limiter=ul, gdelt_cooldown=cool) as n:
         yield n

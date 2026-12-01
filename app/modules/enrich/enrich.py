@@ -31,11 +31,12 @@ from sqlalchemy import text
 
 from app.auth import require_token
 from app.config import get_settings
+from app.feeds import Pause
 from app.modules.enrich import profile as P
 from app.modules.enrich import sales as SL
 from app.modules.enrich import store as S
 from app.modules.enrich import titles as T
-from app.ratelimit import Cooldown, SlidingWindowLimiter
+from app.ratelimit import SlidingWindowLimiter
 
 log = logging.getLogger("wa.enrich")
 router = APIRouter(prefix="/v1/enrich", tags=["enrich"], dependencies=[Depends(require_token)])
@@ -65,7 +66,7 @@ async def open_clients(redis: Any, settings: Any = None) -> AsyncIterator[P.Clie
         c.planning = await stack.enter_async_context(Planning(limiter=lim("planning", 30)))
         c.press = await stack.enter_async_context(Press(s.guardian_api_key, guardian_limiter=lim("guardian", 30),
                                                         gdelt_limiter=SlidingWindowLimiter(redis, "gdelt", 1, 8.0) if redis is not None else None,
-                                                        gdelt_cooldown=Cooldown(redis, "gdelt") if redis is not None else None))  # fmt: skip  # one budget with the buzz module's news check
+                                                        gdelt_cooldown=Pause("gdelt", "GDELT said we ask too often (HTTP 429)")))  # fmt: skip  # one budget with the buzz module's news check
         yield c
 
 

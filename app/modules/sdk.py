@@ -16,7 +16,8 @@ from __future__ import annotations
 # 3: app.ha_stats, app.ha_smb.read_config_file (0.54.0).
 # 4: the graph.contribute and here.parts extension points (0.83.0).
 # 5: app.people and Module.people (a module says whether it asks who is acting).
-SDK_VERSION = 5
+# 6: app.feeds and Module.feeds (switch a key or a keyless source off; pause it when it says we ask too often).
+SDK_VERSION = 6
 
 # The core's published interface, by module. Anything not listed is the core's own business and may change.
 CORE: dict[str, str] = {
@@ -32,6 +33,7 @@ CORE: dict[str, str] = {
     "app.housetemp": "the whole-house temperature: Sample, combine (many room sensors weighted into one reading)",
     "app.corridor": "a route's corridor (centreline and buffer)",
     "app.ratelimit": "the shared rate limiter for outside services",
+    "app.feeds": "Pause, rate_limited, blocked: switch a key or keyless source off, and pause it for a while when it refuses us for asking too often",
     "app.jobs": "recording a worker job's run (Settings shows when it last worked)",
     "app.secretstore": "reading a secret (keys)",
     "app.keys": "the Keys page's view of a secret",

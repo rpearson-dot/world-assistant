@@ -426,6 +426,8 @@ pages themselves hold no data: each one calls these endpoints.
 | DELETE | `/v1/modules` | Back to the default: every module on. |
 | GET | `/v1/modules` | List Modules |
 | PUT | `/v1/modules` | Save the choice: everything except `off`, or only `on` (plus what those need, plus the core). |
+| POST | `/v1/modules/feeds/{name}/disable` | Switch a key or a keyless source off. It stays off until you switch it on: nothing turns it on by itself. |
+| POST | `/v1/modules/feeds/{name}/enable` | Switch a key or a keyless source on (this also ends any pause for asking too often). |
 | POST | `/v1/modules/{module_id}/disable` | Disable |
 | POST | `/v1/modules/{module_id}/enable` | Enable |
 | POST | `/v1/modules/{module_id}/test` | Try the module's key with one small live call. Never returns the key. |

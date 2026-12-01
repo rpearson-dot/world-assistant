@@ -424,6 +424,10 @@ def resolve(name: str, directory: Path, default: str = "") -> tuple[str, str]:
 
 
 def read_secret(name: str, directory: Path, default: str = "") -> str:
+    from app import feeds
+
+    if feeds.is_off(name):  # switched off, or paused for a rate limit: it reads as not set (the key itself is kept)
+        return default
     return resolve(name, directory, default)[0]
 
 

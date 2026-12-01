@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Changed
+- **Modules and keys on one page.** Each module on the Modules page is now a folded row showing only its name and a slider; open it for what it is for, what it needs, uses and is needed by, whether it asks who is acting, what it reads, gives and controls, and its keys. Each key has Save, Forget, Test and its own slider (keyless sources such as GDELT have a slider too). Spacing on the page is tighter.
+- **Pauses for asking too often.** When an outside service says we ask too often (GDELT, Companies House, the Guardian), its slider moves to off with the reason and the time it comes back, and it switches itself on again then. A slider you switched off is never switched on by the app. A key that is off reads as not set; the key itself is kept. New module SDK version 6 (`app.feeds`, `Module.feeds`).
+
 ### Fixed
 - **Air quality never had a reading.** Defra's UK-AIR now names each series' pollutant by a European vocabulary address (`…/pollutant/8`) in place of a name, so no series was recognised and the note said the nearest station had no recent reading. The address is now understood (NO2, ozone, PM10, PM2.5) and, failing that, the series' and station's own wording is used. Defra's -99 missing-value flag is no longer taken as a reading.
 - **GDELT "too many requests".** The buzz module's news check and the enrich module's press check each had their own rate limit for GDELT, so together they went over what it allows, and a look-up that failed was never remembered, so the next run asked again. Now both draw on one budget (one request every 8 seconds), a refusal pauses every caller for 15 minutes, and a press look-up that failed is not repeated for 6 hours. Newspaper mentions are now kept 14 days (was 7) before they are asked for again.

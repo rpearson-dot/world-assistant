@@ -43,6 +43,10 @@ class Press:
         if r.status_code == 429:
             if who == "GDELT" and self._cool is not None:
                 await self._cool.start(GDELT_PAUSE_S)  # every caller stops asking for a while, not just this one
+            if who != "GDELT":
+                from app import feeds
+
+                feeds.rate_limited("guardian_api_key", 900, "The Guardian said we ask too often (HTTP 429)")
             raise PressError(f"{who} says too many requests (HTTP 429): GDELT is paused for {GDELT_PAUSE_S // 60} minutes and will be asked again after that")
         if r.status_code >= 400:
             raise PressError(f"{who} answered HTTP {r.status_code}")
@@ -61,8 +65,8 @@ class Press:
         return N.parse_guardian(d, subject)
 
     async def gdelt(self, name: str, town: str | None, subject: str, limit: int = 8, timespan: str = "12months") -> list[dict[str, Any]]:
-        if self._cool is not None and (wait := await self._cool.remaining()) > 0:
-            raise PressError(f"GDELT asked for a pause: it will be asked again in {int(wait // 60) + 1} minutes")
+        if self._cool is not None and (why := await self._cool.blocked()):
+            raise PressError(f"GDELT is not being asked: {why}")
         if self._dl:
             await self._dl.acquire(max_wait=20.0)
         d = await self._get(f"{GDELT}/api/v2/doc/doc", {"query": N.query_for(name, town) + " sourcecountry:UK", "mode": "ArtList",
