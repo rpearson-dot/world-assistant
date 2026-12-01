@@ -8,10 +8,11 @@ from typing import Any, Self
 
 import httpx
 
+from app import gdelt as G
 from app.modules.buzz.sources.news.normalise import parse_gdelt, parse_guardian
 
 GDELT = "https://api.gdeltproject.org/api/v2/doc/doc"
-GDELT_PAUSE_S = 900  # after a 429, nothing asks GDELT again for this long
+GDELT_PAUSE_S = G.PAUSE_S  # still refused after the retries: nothing asks GDELT again for this long
 GUARDIAN = "https://content.guardianapis.com/search"
 
 
@@ -38,7 +39,7 @@ class News:
             await self._gl.acquire()
         params = {"query": f'"{name}" sourcecountry:UK', "mode": "artlist", "maxrecords": 75, "timespan": f"{hours}h", "format": "json", "sort": "datedesc"}
         try:
-            r = await self._c.get(GDELT, params=params)
+            r = await G.get(self._c, GDELT, params)
         except httpx.HTTPError as exc:
             raise NewsError(f"GDELT could not be reached ({type(exc).__name__})") from exc
         if r.status_code == 429 and self._cool is not None:

@@ -4,6 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Fixed
+- **GDELT always said "too many requests".** GDELT often refuses a first request and accepts the same one seconds later, but one refusal paused GDELT for 15 minutes and the next try was refused again. A refusal is now retried after a short wait (twice, waiting as long as GDELT asks), and only three refusals in a row pause it, for 5 minutes. Shared by the news check and the press check (`app.gdelt`).
+
 ## [0.89.1] - 2026-12-01
 
 ### Added
