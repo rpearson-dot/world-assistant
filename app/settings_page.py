@@ -473,10 +473,13 @@ function stepsShow(d) {
   }));
 }
 // What a check found: whether a newer release exists, and what changed in it, to read before updating.
+const vnum = v => String(v || '').split(/[.-]/).map(x => parseInt(x, 10) || 0);
+function vnewer(a, b) { const x = vnum(a), y = vnum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; }
 function availShow(d) {
   const a = d.available, box = $('upavail'); box.replaceChildren();
   if (!a) return;
-  const newer = a.newer && a.version !== d.running.version;
+  // the check is a snapshot: judge it against the version running now, not the one running when it was made
+  const newer = a.newer && vnewer(a.version, d.running.version);
   box.append(el('p', newer ? 'good' : 'dim', (newer ? 'Version ' + a.version + ' is available; this server runs ' + d.running.version + '.'
     : 'This server is up to date (' + d.running.version + ').') + ' Checked ' + new Date(a.at).toLocaleString('en-GB') + '.'));
   if (!newer) return;
@@ -495,7 +498,7 @@ function upShow(d) {
     const mins = (Date.now() - new Date(r.asked)) / 60000;
     m.textContent = mins < 3 ? 'Asked at ' + hm(r.asked) + '. Waiting for the server to start it (it looks every minute)...'
       : 'Asked at ' + hm(r.asked) + ' and not picked up yet. The updater container may not be running on the server: see "The updater container" in the runbook.';
-  } else if (r) m.textContent = (KIND_RUNNING[r.kind] || 'Working since ') + hm(r.claimed) + (r.kind === 'update' ? ' (about 15 minutes)...' : '...');
+  } else if (r) m.textContent = (KIND_RUNNING[r.kind] || 'Working since ') + hm(r.claimed) + (r.kind === 'update' ? ' (it usually takes about a quarter of an hour)...' : '...');
   else if (UP.watching) {
     if (UP.kind === 'check') m.textContent = 'Checked.';
     else if (l) {
