@@ -21,7 +21,7 @@ from app.version import VERSION
 log = logging.getLogger("wa.assistant")
 router = APIRouter(dependencies=[Depends(require_token)])
 
-from app.assistant_base import Tool, ToolError, _ids
+from app.assistant_base import Tool, ToolError, _ids, tool_view
 
 
 async def list_options(request: Request, args: dict[str, Any]) -> dict[str, Any]:
@@ -95,7 +95,7 @@ async def run_tool(request: Request, name: str, args: dict[str, Any]) -> dict[st
 @router.get("/v1/ask")
 async def ask_index(request: Request) -> list[dict[str, Any]]:
     on = await _available(request)
-    return [{"tool": t.name, "description": t.description, "arguments": t.schema.get("properties", {})}
+    return [{"tool": t.name, "description": tool_view(t)[0], "arguments": tool_view(t)[1].get("properties", {})}
             for t in TOOLS.values() if t.name in on]  # fmt: skip
 
 
@@ -161,7 +161,7 @@ async def handle_rpc(request: Request, msg: Any) -> dict[str, Any] | None:
         return {"jsonrpc": "2.0", "id": rid, "result": {}}
     if method == "tools/list":
         return {"jsonrpc": "2.0", "id": rid, "result": {"tools": [
-            {"name": t.name, "description": t.description, "inputSchema": t.schema, "annotations": tool_hints(t)}
+            {"name": t.name, "description": tool_view(t)[0], "inputSchema": tool_view(t)[1], "annotations": tool_hints(t)}
             for t in TOOLS.values() if t.name in await _available(request)]}}  # fmt: skip
     if method == "tools/call":
         name, args = params.get("name"), params.get("arguments") or {}

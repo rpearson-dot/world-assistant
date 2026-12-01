@@ -216,4 +216,7 @@ page_router = APIRouter()
 @page_router.get("/here", response_class=HTMLResponse, include_in_schema=False)
 async def here_page(request: Request) -> str:
     """The page holds no data itself; it asks the browser for a location and calls /v1/here."""
-    return themed(PAGE, "here", request)
+    from app import feeds
+
+    page = PAGE if not feeds.is_off("what3words_api_key") else PAGE.replace("or a postcode or ///three.words <input", "or a postcode <input")
+    return themed(page, "here", request)

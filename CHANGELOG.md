@@ -4,6 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Changed
+- **What is switched off is not talked about.** A module can now tie its note, and an assistant tool its description and arguments, to a key or feed switch (`Module.note_feed`; `Tool.feed`, `plain`, `drop`). While the switch is off they read as if the feature did not exist. Here uses it for what3words: its note, the three-words box on the Here page and the tool's `words` argument disappear while the what3words key is switched off, and return when it is switched on. The what3words code is unchanged.
+
 ## [0.89.1] - 2026-12-01
 
 ### Added
