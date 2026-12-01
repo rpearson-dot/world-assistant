@@ -1258,6 +1258,7 @@ BUILTIN: tuple[Module, ...] = (
         keys=("companies_house_api_key", "land_registry_api_key", "charity_commission_api_key", "guardian_api_key"),
         any_key=True,
         feeds=("gdelt",),
+        actions=(("Fetch the Land Registry files now", "/v1/enrich/titles/sync"),),
         jobs=("enrich_refresh", "land_registry_sync"),
         link="https://developer.company-information.service.gov.uk/",
         note="Free keys: Companies House (who controls a company), the Charity Commission, the Guardian (non-commercial). "

@@ -4,6 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+- **Fetch the Land Registry files now, and see what happened.** The Modules page has a button on the enrichment module that starts the Land Registry fetch at once (in the background), and every module now shows the last run of each of its jobs with what it did, or the error. Before, the fetch ran only at 06:25 and its result was visible nowhere.
+
 ### Fixed
 - **Car alerts name the charge figure they add.** The line added to a car alert says "dashboard" when it is the car's dashboard figure and "car's own estimate" when the car is not sending that one, and is left out when the reading is more than ten minutes old.
 

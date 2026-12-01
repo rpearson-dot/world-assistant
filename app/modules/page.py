@@ -126,6 +126,15 @@ function moduleRow(m) {
     else if (m.key_optional) body.append(el('p', 'dim', 'Works without a key, better with one.'));
     for (const k of m.key_rows) body.append(keyRow(m, k));
   }
+  for (const r of m.runs || []) {
+    const bad = r.status === 'error' || r.error;
+    body.append(el('p', bad ? 'err' : 'dim', 'Last run of ' + r.job + ': ' + r.status + ' at ' + new Date(r.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + (r.error ? ' (' + r.error + ')' : '') + (r.said ? ' \u2014 ' + r.said : '')));
+  }
+  for (const a of m.actions || []) {
+    const row = el('div', 'krow'), b = el('button', null, a.label); b.type = 'button';
+    b.onclick = async () => { b.disabled = true; try { const r = await api(a.path, { method: 'POST' }); results[a.path] = r.message || 'Done.'; } catch (e) { results[a.path] = 'Failed: ' + e.message; } await load(); };
+    row.append(b); if (results[a.path]) row.append(el('div', 'res', results[a.path])); body.append(row);
+  }
   if (m.note) body.append(el('p', 'dim', m.note));
   if (m.link) { const a = el('a', null, 'Where to get a key'); a.href = m.link; a.target = '_blank'; a.rel = 'noopener'; body.append(a); }
   if (m.error) body.append(el('p', 'err', m.error));

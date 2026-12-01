@@ -190,18 +190,41 @@ async def put_titles(request: Request, dataset: str) -> dict[str, Any]:
             raise HTTPException(422, str(exc)) from exc
 
 
-@router.post("/titles/sync")
+_sync_tasks: set[Any] = set()
+
+
+@router.post("/titles/sync", status_code=202)
 async def post_titles_sync(request: Request) -> dict[str, Any]:
-    """Fetch the company-ownership files from the Land Registry service now (with land_registry_api_key). A new month can take a
-    few minutes to load; the worker does it each morning anyway."""
+    """Fetch the company-ownership files from the Land Registry service now (with land_registry_api_key). It runs in the background
+    (a new month takes a few minutes); its result is the job's last run, shown on the Modules page. The worker does it each morning."""
+    import asyncio
+
+    from app.jobs import tracked
     from app.modules.enrich import landsync
     from app.modules.enrich.sources.landregistry.client import LandRegistry
 
     key = get_settings().land_registry_api_key
     if not key:
-        raise HTTPException(422, "Add land_registry_api_key on the Setup page first.")
-    async with LandRegistry(key) as lr:
-        return await landsync.sync(request.app.state.engine, lr)
+        raise HTTPException(422, "Add land_registry_api_key on the Modules page first.")
+    if any(not t.done() for t in _sync_tasks):
+        return {"started": False, "message": "A fetch is already running; its result will show as the last run."}
+    engine = request.app.state.engine
+
+    async def run() -> Any:
+        async def work() -> Any:
+            async with LandRegistry(key) as lr:
+                return await landsync.sync(engine, lr)
+
+        try:
+            return await tracked(engine, "land_registry_sync", work)
+        except Exception:  # tracked has written the error; nothing is waiting for it
+            log.exception("land registry fetch")
+            return None
+
+    task = asyncio.create_task(run())
+    _sync_tasks.add(task)
+    task.add_done_callback(_sync_tasks.discard)
+    return {"started": True, "message": "Started. It can take a few minutes; the result shows under this module as the last run."}
 
 
 @router.put("/sales", status_code=201)
