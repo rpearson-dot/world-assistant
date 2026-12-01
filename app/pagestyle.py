@@ -64,6 +64,12 @@ BASE_CSS = (
   nav.tabs svg { width: 18px; height: 18px; }
   nav.tabs a:hover { background: var(--bar-here); } nav.tabs a.here { background: var(--bar-here); color: var(--bar-ink); }
   nav.tabs .more { display: none; }
+  nav.grouprow { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  nav.grouprow a { display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: var(--pill); color: var(--dim);
+    text-decoration: none; font-size: 14px; font-weight: 600; }
+  nav.grouprow svg { width: 16px; height: 16px; }
+  nav.grouprow a:hover { background: var(--chip); } nav.grouprow a.here { background: var(--chip); color: var(--ink); }
+  .sheet-head { grid-column: 1 / -1; margin: 8px 6px 0; font-size: 12px; text-transform: var(--h2-case); letter-spacing: var(--h2-track); color: var(--dim); font-weight: 600; }
   nav.subtabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0 12px; }
   nav.subtabs a { padding: 6px 14px; border-radius: var(--pill); color: var(--dim); text-decoration: none; background: var(--card);
     border: 1px solid var(--chip); font-size: 14px; }
@@ -85,7 +91,7 @@ BASE_CSS = (
     .appbar { justify-content: center; position: sticky; z-index: 2000; backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bar-solid); }
     .burger { display: flex; position: absolute; left: 8px; top: calc(50% + env(safe-area-inset-top) / 2); transform: translateY(-50%); }
     .brand span { font-size: 16px; }
-    nav.tabs { display: none; }
+    nav.tabs, nav.grouprow { display: none; }
     h1 { font-size: 20px; }
     .card { padding: 14px; }
     input, select, button, textarea { font-size: 16px; }  /* no zoom-on-focus on iPhone */
@@ -154,6 +160,17 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
     ("logs", "/logs", "Logs", "logs", False),
     ("settings", "/settings", "Settings", "settings", False),
 )
+
+
+# The menu: five groups along the top; the pages of the group you are in open in a row below. Pages in no group get no row.
+GROUPS = (  # (id, label, icon, page ids)
+    ("outside", "Outside", "map", ("here", "map", "events", "environment", "places")),
+    ("inside", "Inside", "ha", ("home", "energy", "shopping")),
+    ("transport", "Transport", "bus", ("bus", "trains", "fuel", "vehicles", "bikes")),
+    ("graph", "Graph", "graph", ("graph",)),
+    ("settings", "Settings", "settings", ("settings", "ha", "logs")),
+)
+GROUP_OF = {pid: g[0] for g in GROUPS for pid in g[3]}
 
 
 # Pages that are parts of another: not in the menu themselves, but tabs along the top of their section, which the menu
@@ -249,17 +266,31 @@ def _link(page: tuple[str, str, str, str, bool]) -> str:
     return f'<a href="{path}" data-p="{pid}"{" data-main" if main else ""}>{_icon(icon)}<span>{label}</span></a>'
 
 
+def _page(pid: str) -> tuple[str, str, str, str, bool]:
+    return next(p for p in PAGES if p[0] == pid)
+
+
+def _groups() -> tuple[str, str, str]:
+    """The top row of groups, the row of pages under each (shown for the current group only), and the phone's menu."""
+    top, rows, sheet = [], [], []
+    for gid, label, icon, pids in GROUPS:
+        first = _page(pids[0])
+        top.append(f'<a href="{first[1]}" data-g="{gid}">{_icon(icon)}<span>{label}</span></a>')
+        if len(pids) > 1:
+            rows.append(f'<nav class="grouprow" data-g="{gid}" aria-label="{label}" hidden>' + "".join(_link(_page(p)) for p in pids) + "</nav>")
+        sheet.append(f'<p class="sheet-head">{label}</p>' + "".join(_link(_page(p)) for p in pids))
+    return "".join(top), "".join(rows), "".join(sheet)
+
+
+_TOP, _ROWS, _SHEET = _groups()
 NAV = (
     '<header class="appbar"><button type="button" class="burger" aria-label="Menu" aria-expanded="false" aria-controls="sheet">'
     + _icon("burger")
     + '</button><a class="brand" href="/" aria-label="World Assistant">'
     '<img src="/static/app/icon-192.png" alt="" width="28" height="28"><span>World Assistant</span></a>'
-    '<nav class="tabs" aria-label="Pages">'
-    + "".join(_link(p) for p in PAGES)
-    + "</nav></header>"
-    '<div id="sheet" class="sheet" hidden><div class="sheet-grid">'
-    + "".join(_link(p) for p in PAGES)
-    + "</div></div>"
+    '<nav class="tabs" aria-label="Sections">' + _TOP + "</nav></header>"
+    + _ROWS
+    + '<div id="sheet" class="sheet" hidden><div class="sheet-grid">' + _SHEET + "</div></div>"
     "<script>(()=>{const b=document.querySelector('.burger'),s=document.getElementById('sheet');"
     "const c=()=>{s.hidden=true;b.setAttribute('aria-expanded','false')};"
     "b.onclick=()=>{const o=s.hidden;s.hidden=!o;b.setAttribute('aria-expanded',o)};"
@@ -292,9 +323,13 @@ def themed(page: str, here: str, request: HTTPConnection | None = None) -> str:
     """Fill the style, head and nav placeholders of a page. From the local network, the token box goes away."""
     sec = SECTION_OF.get(here, here)
     top = sec
-    nav = NAV.replace(
-        f'data-p="{top}"', f'class="here" aria-current="page" data-p="{top}"'
-    ) + _subnav(here)
+    nav = NAV.replace(f'data-p="{top}"', f'class="here" aria-current="page" data-p="{top}"')
+    group = GROUP_OF.get(top)
+    if group:  # the group's own button is lit, and its row of pages opens below
+        label = next(g[1] for g in GROUPS if g[0] == group)
+        nav = nav.replace(f'data-g="{group}"><svg', f'class="here" aria-current="true" data-g="{group}"><svg', 1)
+        nav = nav.replace(f'data-g="{group}" aria-label="{label}" hidden>', f'data-g="{group}" aria-label="{label}">', 1)
+    nav += _subnav(here)
     if request is not None and page_without_token(request):
         nav += PAGE_SNIPPET
     if request is not None and request.query_params.get("embed") == "1":
