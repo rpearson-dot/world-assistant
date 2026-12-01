@@ -24,6 +24,7 @@ from typing import Any, Self
 
 import httpx
 
+from app import clock
 from app.geoquery import haversine_km
 
 BASE = "https://api.datathistle.com"
@@ -230,9 +231,8 @@ async def _main(argv: list[str]) -> int:
             raw = await c.raw(lat, lon, 5)
             print("-- raw, first 3000 characters:")
             print(json.dumps(raw, indent=1, default=str)[:3000])
-            from zoneinfo import ZoneInfo
 
-            today = datetime.now(ZoneInfo("Europe/London")).date()
+            today = clock.today()
             got = await c.search(lat, lon, radius_km=5, first=today, last=today + timedelta(days=6))
             print(f"\n-- read here: {got['total']} event-days")
             print(json.dumps(got["events"][:5], indent=2, default=str))

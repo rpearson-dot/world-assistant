@@ -7,7 +7,7 @@ import asyncio
 import importlib
 import json
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -54,7 +54,7 @@ def test_the_answer_read_into_periods_days_and_hours() -> None:
     )
     total = sum(answer()["result"]["watt_hours_period"].values()) / 1000
     assert fsolar.days(rows, LON) == {"2026-11-14": round(total, 2)}
-    h = fsolar.hours(rows, LON, datetime(2026, 11, 14).date())
+    h = fsolar.hours(rows, LON, date(2026, 11, 14))
     assert round(sum(h), 3) == round(total, 3) and h[7] == 0 and h[12] > h[9]
     plain = {
         "result": {

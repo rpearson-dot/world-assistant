@@ -16,7 +16,8 @@ log says to update World Assistant. Additions raise the version; nothing is take
 | 1 | 0.52.0 | the first: the rules, the published interface and the extension points below |
 | 2 | 0.53.0 | the `startup` extension point; `Module.tabs` (its pages as tabs of a menu section); `Module.occasional` (jobs that run only at times); `app.localnet`, `app.mqtt`, `app.mqtt_config`, `app.ha_discover` and `app.modules.gate` in the published interface |
 | 3 | 0.54.0 | `Module.role`, `reads`, `gives` and `controls` (what a module does with data, shown on the Setup page and in its README); `app.ha_stats` (Home Assistant's states and long-term statistics) and `app.ha_smb.read_config_file` (a file from Home Assistant's config folder) in the published interface |
-| 5 | next | `app.people` (`Person`, `current_person`) in the published interface and `Module.people` (`"ignore"` or `"aware"`): who is acting, from the core, never kept by a module |
+| 5 | 0.86.0 | `app.people` (`Person`, `current_person`) in the published interface and `Module.people` (`"ignore"` or `"aware"`): who is acting, from the core, never kept by a module |
+| 6 | next | `app.clock` (now in UTC; today and zone from the one WA_LOCAL_TZ setting), `app.feeds` (`Pause`, `rate_limited`, `blocked`) in the published interface and `Module.feeds` (keyless outside sources that can be switched off or paused): a key or source switched off reads as not set; one that refuses us for asking too often is paused with the reason shown and comes back by itself, unless you switched it off |
 | 4 | 0.83.0 | Two new extension points: `graph.contribute` (a module adds nodes and relationships to the knowledge graph) and `here.parts` (a module adds a part to the Here page); parts may carry expandable `sections` |
 
 ## What a module does with data

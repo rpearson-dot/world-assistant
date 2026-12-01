@@ -7,7 +7,7 @@ import asyncio
 import importlib
 import os
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -227,9 +227,9 @@ def test_the_month_with_the_planner_in_charge() -> None:
     ]  # 1 h holds 4.6 of 9.2 kWh
     f = R.judge(few, rates)
     assert f["short_kwh"] == 4.6 and f["planner_pounds"] == round((4.6 * 7 + 4.6 * 25) / 100, 2)
-    assert R.last_month(datetime(2026, 11, 1).date()) == (
-        datetime(2026, 10, 1).date(),
-        datetime(2026, 11, 1).date(),
+    assert R.last_month(date(2026, 11, 1)) == (
+        date(2026, 10, 1),
+        date(2026, 11, 1),
     )
     assert "would have been about £0.64, which saved £1.66" in R.summary({"month": "2026-10", **r})
 

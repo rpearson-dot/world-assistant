@@ -19,8 +19,8 @@ import time
 from collections import Counter
 from datetime import datetime
 from typing import Any
-from zoneinfo import ZoneInfo
 
+from app import clock
 from app.bankholidays import ensure as ensure_bank_holidays
 from app.bankholidays import is_bank_holiday
 from app.modules.bods.sources.bods.client import BodsError, box_around, fetch_vehicles
@@ -29,7 +29,6 @@ from app.modules.bus.sources.bus import bods_source as B
 from app.modules.bus.sources.bus import store
 
 log = logging.getLogger(__name__)
-LONDON = ZoneInfo("Europe/London")
 KEEP_S = 12 * 3600  # a timetable is kept this long
 FAILED_S = 3600  # a line whose timetable could not be found is not tried again for this long
 WAIT_S = 6.0  # the longest an answer waits for timetables still loading
@@ -100,7 +99,7 @@ async def departures(engine: Any, api_key: str, lat: float, lon: float, stops: l
     wanted = {s["id"] for s in stops}
     by_stop: dict[str, list[dict[str, Any]]] = {s["id"]: [] for s in stops}
     loading, missing = [], []
-    now = datetime.fromtimestamp(now_ts, LONDON)
+    now = datetime.fromtimestamp(now_ts, clock.zone())
     for noc, line in lines:
         got = _routes.get((noc, line))
         if got is None:

@@ -24,6 +24,7 @@ import httpx
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import text
 
+from app import clock
 from app.auth import require_token
 from app.config import get_settings
 
@@ -120,10 +121,9 @@ def forget() -> None:
 @router.get("")
 async def upcoming(request: Request) -> dict[str, Any]:
     """The next bank holidays (in the division set by WA_BANK_HOLIDAY_DIVISION), and whether today is one."""
-    from zoneinfo import ZoneInfo
 
     days = await ensure(request.app.state.engine)
-    today = datetime.now(ZoneInfo("Europe/London")).date()
+    today = clock.today()
     nxt = [{"date": d, "title": t} for d, t in sorted(days.items()) if d >= today.isoformat()][:8]
     return {"division": get_settings().bank_holiday_division, "today": name_of(today), "next": nxt,
             "source": "GOV.UK (Open Government Licence)"}  # fmt: skip

@@ -32,8 +32,8 @@ class News:
         await self._c.aclose()
 
     async def gdelt(self, name: str, hours: int = 6) -> list[dict[str, Any]]:
-        if self._cool is not None and (wait := await self._cool.remaining()) > 0:
-            raise NewsError(f"GDELT asked for a pause: it will be asked again in {int(wait // 60) + 1} minutes")
+        if self._cool is not None and (why := await self._cool.blocked()):
+            raise NewsError(f"GDELT is not being asked: {why}")
         if self._gl:
             await self._gl.acquire()
         params = {"query": f'"{name}" sourcecountry:UK', "mode": "artlist", "maxrecords": 75, "timespan": f"{hours}h", "format": "json", "sort": "datedesc"}

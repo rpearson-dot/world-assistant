@@ -18,6 +18,8 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 
+from app import clock
+
 STEP_H = 5 / 60  # a decision covers five minutes
 CHARGER_KW = 4.6
 KEY = "planner.review."
@@ -91,7 +93,7 @@ async def review(engine: Any, month_start: date, month_end: date, tz: Any) -> di
 
 
 def summary(r: dict[str, Any]) -> str:
-    name = datetime.strptime(r["month"], "%Y-%m").strftime("%B")
+    name = clock.month_name(r["month"])
     if not r["checks"]:
         return f"{name}: the planner made no decisions, so there is nothing to compare."
     if not r["car_kwh"]:

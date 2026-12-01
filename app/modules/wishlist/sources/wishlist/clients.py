@@ -11,12 +11,12 @@ names, since either can change without notice. `python -m app.modules.wishlist.w
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import date
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import httpx
 
+from app import clock
 from app.version import VERSION
 
 ALDI = "https://api.aldi.co.uk/v3/product-search"
@@ -38,7 +38,7 @@ SAME = {"bbq": ("bbq", "barbecue", "barbeque", "grill"), "barbecue": ("bbq", "ba
 
 
 def uk_today() -> date:
-    return datetime.now(ZoneInfo("Europe/London")).date()
+    return clock.today()
 
 
 class ShopError(Exception):

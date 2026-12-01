@@ -198,9 +198,9 @@ def test_the_sync_brings_rides_in_keeps_what_was_said_about_imported_ones_and_fo
 
 
 def G_TZ() -> Any:
-    from app.modules.bikes.api import TZ
+    from app import clock
 
-    return TZ
+    return clock.zone()
 
 
 def _fit(messages: list[bytes]) -> bytes:

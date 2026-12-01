@@ -26,6 +26,7 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
+from app import clock
 from app.auth import require_token
 
 log = logging.getLogger("wa.crime")
@@ -271,7 +272,7 @@ async def look_up(
 
 def words(d: dict[str, Any]) -> str:
     """The summary in a sentence or three."""
-    month = datetime.strptime(d["month"], "%Y-%m").strftime("%B %Y")
+    month = clock.month_name(d["month"], "%B %Y")
     cats = d.get("by_category") or []
     if d.get("months", 1) > 1:
         s = (

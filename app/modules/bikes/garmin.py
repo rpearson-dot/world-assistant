@@ -37,7 +37,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app import secretstore
+from app import clock, secretstore
 from app.auth import require_token
 from app.modules.bikes import fit
 
@@ -177,7 +177,7 @@ class Garmin:
             if since:
                 params |= {
                     "startDate": since.isoformat(),
-                    "endDate": (date.today() + timedelta(days=1)).isoformat(),
+                    "endDate": (clock.today() + timedelta(days=1)).isoformat(),
                 }
             got = await self.json(SEARCH, params)
             batch = got.get("activityList", []) if isinstance(got, dict) else (got or [])
@@ -200,7 +200,7 @@ class Garmin:
 
     async def weight(self, days: int = 120) -> float | None:
         """The latest weight in kg over the last `days`, if any is logged."""
-        end = date.today()
+        end = clock.today()
         got = await self.json(f"/weight-service/weight/range/{(end - timedelta(days=days)).isoformat()}/{end.isoformat()}",
                               {"includeAll": "true"})  # fmt: skip
         return latest_weight(got)
@@ -258,9 +258,7 @@ def _started(a: dict[str, Any]) -> datetime | None:
             except ValueError:
                 continue
             if d.tzinfo is None:
-                from app.modules.bikes.api import TZ
-
-                d = d.replace(tzinfo=tz or TZ)
+                d = d.replace(tzinfo=tz or clock.zone())
             return d.astimezone(UTC)
     return None
 
@@ -597,7 +595,7 @@ async def garmin_sync(ctx: dict[str, Any]) -> Any:
 # --- the routes ------------------------------------------------------------------------------------------------------
 def status(rider_row: dict[str, Any], today: date | None = None) -> dict[str, Any]:
     g = _settings(rider_row)
-    today = today or date.today()
+    today = today or clock.today()
     exp = g.get("key_expires")
     days = (date.fromisoformat(exp) - today).days if exp else None
     warn = None

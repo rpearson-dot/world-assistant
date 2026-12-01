@@ -12,10 +12,11 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from app import secretstore
+from app import feeds, secretstore
 from app.auth import require_token
 from app.config import SECRETS_DIR, get_settings
 from app.modules import keytest, registry, selection
+from app.modules.flows import flow
 from app.modules.model import CATEGORIES, Module
 from app.pagestyle import themed
 from app.setup_checklist import judge
@@ -68,15 +69,43 @@ def suggest(modules: list[Module], point: tuple[float, float, list[str]] | None)
     return out
 
 
+def key_rows(m: Module) -> list[dict[str, Any]]:
+    """One row per key (and per keyless source) the module reads: whether it is set, where from, and its switch."""
+    used = {k.name: k.used_for for k in secretstore.KNOWN}
+    rows: list[dict[str, Any]] = []
+    for name in (*m.keys, *m.more_keys):
+        try:
+            _, source = secretstore.resolve(name, SECRETS_DIR)
+        except Exception:  # noqa: BLE001 - a vault that cannot be reached
+            source = "unknown"
+        rows.append({"name": name, "label": used.get(name, ""), "kind": "key", "set": source not in ("missing", "default", "unknown"),
+                     "source": source, "settable": name in secretstore.WEB_KEYS, **_switch(name)})  # fmt: skip
+    for name in m.feeds:
+        rows.append({"name": name, "label": feeds.FEEDS.get(name, name), "kind": "feed", "set": True, "source": "no key",
+                     "settable": False, **_switch(name)})  # fmt: skip
+    return rows
+
+
+def _switch(name: str) -> dict[str, Any]:
+    st = feeds.state(name)
+    return {"enabled": st["on"], "by": st["by"], "reason": st["reason"], "until": st["until"]}
+
+
 def describe(
     m: Module, s: Any, runs: dict[str, dict[str, Any]], on: set[str], why: dict[str, str]
 ) -> dict[str, Any]:
     row = judge(m, s, runs)
+    all_mods = list(registry.modules())
+    fl = flow(m)
     return {
         "id": m.id, "name": m.name, "unlocks": m.unlocks, "category": m.category, "core": m.core, "listed": m.listed,
         "enabled": m.id in on, "state": row["state"], "keys": list(m.keys), "missing_keys": row["missing_keys"],
         "any_key": m.any_key, "key_optional": m.key_optional, "link": m.link, "note": m.note,
-        "services": list(m.services), "needs": list(m.needs), "coverage": list(m.coverage),
+        "services": list(m.services), "needs": list(m.needs), "uses": list(m.uses), "coverage": list(m.coverage),
+        "needed_by": sorted(x.id for x in all_mods if m.id in x.needs),
+        "used_by": sorted(x.id for x in all_mods if m.id in x.uses),
+        "people": m.people, "role": fl["role"], "reads": [i for i in fl["inputs"] if not i.startswith("module: ")],
+        "gives": fl["outputs"], "controls": fl["controls"], "key_rows": key_rows(m),
         "suggested": why.get(m.id), "source": m.source, "last_ok": row.get("last_ok"), "error": row.get("error"),
         "testable": "key.test" in m.provides,
     }  # fmt: skip
@@ -196,6 +225,26 @@ async def enable(module_id: str, request: Request) -> dict[str, Any]:
 @router.post("/{module_id}/disable")
 async def disable(module_id: str, request: Request) -> dict[str, Any]:
     return await _flip(module_id, request, False)
+
+
+@router.post("/feeds/{name}/enable")
+async def feed_enable(name: str) -> dict[str, Any]:
+    """Switch a key or a keyless source on (this also ends any pause for asking too often)."""
+    return _feed(name, True)
+
+
+@router.post("/feeds/{name}/disable")
+async def feed_disable(name: str) -> dict[str, Any]:
+    """Switch a key or a keyless source off. It stays off until you switch it on: nothing turns it on by itself."""
+    return _feed(name, False)
+
+
+def _feed(name: str, on: bool) -> dict[str, Any]:
+    known = {k for m in registry.modules() for k in (*m.keys, *m.more_keys, *m.feeds)}
+    if name not in known:
+        raise HTTPException(404, "no such key or source")
+    feeds.switch(name, on)
+    return {"name": name, **_switch(name)}
 
 
 @router.post("/{module_id}/test")

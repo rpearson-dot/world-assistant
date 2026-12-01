@@ -1212,6 +1212,7 @@ BUILTIN: tuple[Module, ...] = (
         "people sound about it: a rough, unverified flag on Here, kept as counts only",
         category="place",
         keys=("bluesky_handle", "bluesky_app_password"),
+        feeds=("gdelt",),
         jobs=("buzz_poll",),
         link="https://bsky.app/settings/app-passwords",
         note="Needs a Bluesky account and an app password (Settings > Privacy and security > App passwords). Only counts are kept: no post "
@@ -1256,6 +1257,7 @@ BUILTIN: tuple[Module, ...] = (
         category="place",
         keys=("companies_house_api_key", "land_registry_api_key", "charity_commission_api_key", "guardian_api_key"),
         any_key=True,
+        feeds=("gdelt",),
         jobs=("enrich_refresh", "land_registry_sync"),
         link="https://developer.company-information.service.gov.uk/",
         note="Free keys: Companies House (who controls a company), the Charity Commission, the Guardian (non-commercial). "
