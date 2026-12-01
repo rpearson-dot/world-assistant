@@ -40,6 +40,21 @@ class Tool:
     ] = ()  # sample things to say, {slots} matching the schema, e.g. "air quality at {place}"
     kind: str = "query"  # "query" reads/answers; "action" changes something in the real world
     siri_safe: bool = True  # a read, or a safe action; False = a change that should confirm first
+    # While the key/feed named in `feed` is switched off, show `plain` as the description and leave out the `drop`
+    # arguments, so the tool does not talk about what is off.
+    feed: str = ""
+    plain: str = ""
+    drop: tuple[str, ...] = ()
+
+
+def tool_view(t: Tool) -> tuple[str, dict[str, Any]]:
+    """The description and schema to show for a tool now: the plain ones while its feed is switched off."""
+    from app import feeds
+
+    if not (t.feed and feeds.is_off(t.feed)):
+        return t.description, t.schema
+    props = {k: v for k, v in t.schema.get("properties", {}).items() if k not in t.drop}
+    return t.plain or t.description, {**t.schema, "properties": props}
 
 
 def _props(**fields: tuple[str, str]) -> dict[str, Any]:
