@@ -20,6 +20,16 @@ def keys(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     feeds.forget_cache()
 
 
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.gdelt as G
+
+    async def nap(s: float) -> None:
+        return None
+
+    monkeypatch.setattr(G.asyncio, "sleep", nap)  # the waits between tries are not slept in tests
+
+
 async def test_a_pause_is_shared_and_lifts_itself() -> None:
     a, b = Pause("gdelt"), Pause("gdelt")
     assert await b.blocked() is None
@@ -61,14 +71,14 @@ def refused(seen: list[str]) -> httpx.MockTransport:
 async def test_one_refusal_from_the_press_check_pauses_the_news_check_too_and_nothing_asks_during_the_pause() -> None:
     seen: list[str] = []
     async with Press("", gdelt_cooldown=Pause("gdelt"), transport=refused(seen)) as p:
-        with pytest.raises(PressError, match="paused for 15 minutes"):
+        with pytest.raises(PressError, match="paused for 5 minutes"):
             await p.gdelt("The Crown Inn", None, "s")
         with pytest.raises(PressError, match="not being asked"):
             await p.gdelt("The Crown Inn", None, "s")
     async with News("", gdelt_cooldown=Pause("gdelt"), transport=refused(seen)) as n:
         with pytest.raises(NewsError, match="not being asked"):
             await n.gdelt("Southwark")
-    assert seen == ["api.gdeltproject.org"]  # one request in all: the rest did not ask
+    assert seen == ["api.gdeltproject.org"] * 3  # three tries, then nothing: the rest did not ask
 
 
 async def test_a_refusal_seen_by_the_news_check_pauses_the_press_check() -> None:
@@ -79,7 +89,7 @@ async def test_a_refusal_seen_by_the_news_check_pauses_the_press_check() -> None
     async with Press("", gdelt_cooldown=Pause("gdelt"), transport=refused(seen)) as p:
         with pytest.raises(PressError, match="not being asked"):
             await p.gdelt("Southwark", None, "s")
-    assert len(seen) == 1
+    assert len(seen) == 3  # the three tries of the first refusal; nothing asked after
 
 
 def test_both_modules_draw_on_the_same_gdelt_budget() -> None:
@@ -153,3 +163,45 @@ async def test_the_modules_api_lists_each_key_with_its_switch_and_dependants(tmp
     assert {r["name"]: r for r in key_rows(m)}["gdelt"]["by"] == "user"
     d = describe(m, SimpleNamespace(), {}, {"enrich"}, {})
     assert "needed_by" in d and "used_by" in d and d["people"] in ("ignore", "aware")
+
+
+async def test_one_refusal_is_retried_before_anything_is_paused(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.gdelt as G
+
+    waits: list[float] = []
+
+    async def nap(s: float) -> None:
+        waits.append(s)
+
+    monkeypatch.setattr(G.asyncio, "sleep", nap)
+    seen = {"n": 0}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen["n"] += 1
+        return httpx.Response(429, text="Please limit requests to one every 5 seconds") if seen["n"] == 1 else httpx.Response(200, json={"articles": []})
+
+    cool = Pause("gdelt")
+    async with News(gdelt_cooldown=cool, transport=httpx.MockTransport(handler)) as n:
+        assert await n.gdelt("The Ivy") == []
+    assert seen["n"] == 2 and waits == [6.0]
+    assert await cool.blocked() is None  # a refusal that cleared on the retry paused nobody
+
+
+async def test_a_refusal_that_keeps_coming_pauses_gdelt_after_three_tries(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.gdelt as G
+
+    async def nap(s: float) -> None:
+        return None
+
+    monkeypatch.setattr(G.asyncio, "sleep", nap)
+    seen = {"n": 0}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen["n"] += 1
+        return httpx.Response(429)
+
+    cool = Pause("gdelt")
+    async with News(gdelt_cooldown=cool, transport=httpx.MockTransport(handler)) as n:
+        with pytest.raises(NewsError):
+            await n.gdelt("The Ivy")
+    assert seen["n"] == 3 and "paused until" in (await cool.blocked() or "")

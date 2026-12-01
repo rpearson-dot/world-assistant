@@ -91,6 +91,11 @@ TOOLS: list[Tool] = [
             ),
         },
         here_tool,
+        feed="what3words_api_key",
+        plain="Everything about a point that is not a saved place, e.g. where the phone is now: the area, bus stops "
+        "and buses, stations, fuel and EV chargers, flood warnings, air quality, rivers, rain, tides, storm overflows, "
+        "pollen, events, roads, power cuts and crime. Give lat and lon or a postcode.",
+        drop=("words",),
         title="What's here",
         summary="Everything about a point that isn't a saved place — stops, chargers, air, floods, events and more.",
         phrases=("what's around here", "what's near {postcode}"),

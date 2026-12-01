@@ -99,7 +99,7 @@ def describe(
     return {
         "id": m.id, "name": m.name, "unlocks": m.unlocks, "category": m.category, "core": m.core, "listed": m.listed,
         "enabled": m.id in on, "state": row["state"], "keys": list(m.keys), "missing_keys": row["missing_keys"],
-        "any_key": m.any_key, "key_optional": m.key_optional, "link": m.link, "note": m.note,
+        "any_key": m.any_key, "key_optional": m.key_optional, "link": m.link, "note": "" if m.note_feed and feeds.is_off(m.note_feed) else m.note,
         "services": list(m.services), "needs": list(m.needs), "uses": list(m.uses), "coverage": list(m.coverage),
         "needed_by": sorted(x.id for x in all_mods if m.id in x.needs),
         "used_by": sorted(x.id for x in all_mods if m.id in x.uses),

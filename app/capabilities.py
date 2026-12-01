@@ -27,6 +27,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 
+from app.assistant_base import tool_view
 from app.auth import require_token
 
 router = APIRouter(
@@ -67,7 +68,7 @@ def _tool_capability(tool: Any) -> dict[str, Any]:
         "intent": {
             "title": tool.title,
             "summary": tool.summary,
-            "parameters": _parameters(tool.schema),
+            "parameters": _parameters(tool_view(tool)[1]),
             "result": "spoken",
             "phrases": list(tool.phrases),
             "siri_safe": bool(tool.siri_safe),

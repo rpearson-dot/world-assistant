@@ -9,11 +9,12 @@ from typing import Any, Self
 
 import httpx
 
+from app import gdelt as G
 from app.modules.enrich.sources.press import normalise as N
 
 GUARDIAN = "https://content.guardianapis.com"
 GDELT = "https://api.gdeltproject.org"
-GDELT_PAUSE_S = 900  # after a 429, nothing asks GDELT again for this long
+GDELT_PAUSE_S = G.PAUSE_S  # still refused after the retries: nothing asks GDELT again for this long
 
 
 class PressError(Exception):
@@ -35,7 +36,7 @@ class Press:
 
     async def _get(self, url: str, params: dict[str, Any], who: str) -> Any:
         try:
-            r = await self._c.get(url, params=params)
+            r = await (G.get(self._c, url, params) if who == "GDELT" else self._c.get(url, params=params))
         except httpx.HTTPError as exc:
             raise PressError(f"{who} could not be reached ({type(exc).__name__})") from exc
         if r.status_code in (401, 403):
@@ -47,7 +48,7 @@ class Press:
                 from app import feeds
 
                 feeds.rate_limited("guardian_api_key", 900, "The Guardian said we ask too often (HTTP 429)")
-            raise PressError(f"{who} says too many requests (HTTP 429): GDELT is paused for {GDELT_PAUSE_S // 60} minutes and will be asked again after that")
+            raise PressError(f"{who} says too many requests (HTTP 429): GDELT is paused for {GDELT_PAUSE_S // 60} minutes after three tries and will be asked again after that")
         if r.status_code >= 400:
             raise PressError(f"{who} answered HTTP {r.status_code}")
         try:
