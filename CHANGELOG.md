@@ -4,6 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Fixed
+- **Update card said an older version was available.** A check made before an update still said "0.88.0 is available" once the server ran 0.89.1. The card now compares the checked version with the one running now, and the wait note reads "it usually takes about a quarter of an hour" so it is not mistaken for time elapsed.
+
 ## [0.89.1] - 2026-12-01
 
 ### Added
