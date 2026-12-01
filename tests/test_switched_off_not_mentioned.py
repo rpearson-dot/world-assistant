@@ -57,7 +57,7 @@ def test_the_module_note_goes_while_its_switch_is_off() -> None:
 async def test_the_here_page_label() -> None:
     from types import SimpleNamespace
 
-    R = lambda: SimpleNamespace(cookies={}, headers={}, query_params={}, client=None)  # noqa: E731 - the page needs only its theme
+    R = lambda: SimpleNamespace(cookies={}, headers={}, query_params={}, client=None)
 
     assert "///three.words" in here_page.PAGE
     feeds.switch(KEY, False)
