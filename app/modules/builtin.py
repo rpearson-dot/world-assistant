@@ -100,7 +100,7 @@ CORE = Module(
             "app.clients:audit_housekeep",
             {"hour": {4}, "minute": {13}, "timeout": 300, "max_tries": 1},
         ),
-        # outside modules: new releases checked (and installed unless held) each day; usage and limits each hour
+        # 3rd party modules: new releases checked (and installed unless held) each day; usage and limits each hour
         Job(
             "app.outside.api:outside_daily",
             {"hour": {5}, "minute": {23}, "timeout": 900, "max_tries": 1},
@@ -772,7 +772,7 @@ BUILTIN: tuple[Module, ...] = (
         jobs=("nest_sync",),
         sdk=3,
         link="https://developers.google.com/nest/device-access",
-        note="A one-time Google Device Access setup ($5) mints the four keys for the Keys page. Changes go straight to the thermostat",
+        note="A one-time Google Device Access setup ($5) mints the four keys for the Modules page. Changes go straight to the thermostat",
         routers=("app.modules.nest.api:router", "app.modules.nest.page:page_router"),
         prefixes=("/v1/nest", "/nest"),
         worker=(

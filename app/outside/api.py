@@ -1,4 +1,4 @@
-"""Outside modules (/v1/outside, Settings → Outside modules): add one from its GitHub repository, agree what it may
+"""3rd party modules (/v1/outside, Settings → 3rd party modules): add one from its GitHub repository, agree what it may
 have, keep it up to date, and remove every trace of it.
 
 The steps of an install:
@@ -33,7 +33,7 @@ from app.outside import manifest as M
 from app.version import VERSION
 
 router = APIRouter(
-    prefix="/v1/outside", tags=["outside modules"], dependencies=[Depends(require_token)]
+    prefix="/v1/outside", tags=["3rd party modules"], dependencies=[Depends(require_token)]
 )
 SDK = 3
 GATE = "http://wa-modgate:8090"
@@ -376,7 +376,7 @@ async def put_key(request: Request, mid: str, name: str, body: KeyIn) -> dict[st
 
 @router.get("/keys/all")
 async def all_keys(request: Request) -> dict[str, Any]:
-    """Every key the outside modules declare and whether each is set (for the Keys page)."""
+    """Every key the 3rd party modules declare and whether each is set (for the Modules page)."""
     from app import secretstore
     from app.config import SECRETS_DIR
 
@@ -611,7 +611,7 @@ async def refresh_warnings(conn: Any, mid: str) -> None:
 
 
 async def attention(conn: Any, mid: str, name: str, body: str, key: str) -> None:
-    """A "needs your attention" notification (Settings → Notifications: outside modules)."""
+    """A "needs your attention" notification (Settings → Notifications: 3rd party modules)."""
     from app import notify
 
     engine = conn.engine
@@ -622,7 +622,7 @@ async def attention(conn: Any, mid: str, name: str, body: str, key: str) -> None
             f"x:{mid}:{key}",
             f"{name} needs your attention",
             body,
-            click="/settings#outside",
+            click="/settings#modules",
         )
     except Exception:  # noqa: BLE001, S110 - the badge on its row still shows it
         pass
@@ -643,7 +643,7 @@ async def outside_daily(ctx: dict[str, Any]) -> Any:
             rows = [dict(r) for r in (await conn.execute(text(
                 "SELECT * FROM xmod WHERE state IN ('running', 'stopped_limit')"))).mappings().all()]  # fmt: skip
         if not rows:
-            return {"not_set_up": "No outside modules installed"}
+            return {"not_set_up": "No 3rd party modules installed"}
         out: dict[str, Any] = {"checked": 0, "newer": [], "errors": []}
         async with httpx.AsyncClient(headers={"User-Agent": "WorldAssistant"}) as client:
             for r in rows:
@@ -699,7 +699,7 @@ async def outside_usage(ctx: dict[str, Any]) -> Any:
             )
             for mid in ids:
                 await enqueue(conn, mid, "usage", {"module": mid}, "hourly")
-        return {"modules": len(ids)} if ids else {"not_set_up": "No outside modules running"}
+        return {"modules": len(ids)} if ids else {"not_set_up": "No 3rd party modules running"}
 
     return await tracked(engine, "outside_usage", work)
 

@@ -51,7 +51,7 @@ class Module:
     keys: tuple[str, ...] = ()  # secret names; empty = needs no key
     more_keys: tuple[
         str, ...
-    ] = ()  # shown with the keys on the Keys page, but not needed to count as set up
+    ] = ()  # shown with the keys on the Modules page, but not needed to count as set up
     # Outside sources that need no key but can still be switched off, or paused when they refuse us for asking too often
     # (app/feeds.py FEEDS names them): shown beside the keys on the Modules page.
     feeds: tuple[str, ...] = ()

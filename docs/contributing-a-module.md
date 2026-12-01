@@ -6,15 +6,15 @@ someone who wants to add one.
 
 There are three ways:
 
-| | **A built-in module** (a pull request here) | **An outside module** (your own GitHub repository, 0.55.0) | **An outside package** (your own image) |
+| | **A built-in module** (a pull request here) | **a 3rd party module** (your own GitHub repository, 0.55.0) | **An outside package** (your own image) |
 |---|---|---|---|
-| How people add it | It ships in the signed release | Settings → Outside modules, by its address | You build your own World Assistant image |
+| How people add it | It ships in the signed release | Settings → 3rd party modules, by its address | You build your own World Assistant image |
 | Where it runs | Inside World Assistant | Its own sealed container, reaching only the module gate | Inside World Assistant |
 | What it can have | Everything the [module SDK](module-sdk.md) offers | What its owner ticks: location, places, chosen Home Assistant entities, keys, notifications ([guide](outside-modules.md)) | Everything the SDK offers |
 | Updates | With World Assistant | By themselves, unless one asks for more or fails a check | Yours to build |
 | Who maintains it | Reviewed and kept working with the rest | You | You |
 
-**For most new ideas, an outside module is the way**: [outside modules: a guide for developers](outside-modules.md).
+**For most new ideas, a 3rd party module is the way**: [3rd party modules: a guide for developers](outside-modules.md).
 A pull request suits something many people will want, built in. An outside package suits trying an idea on your own
 server.
 
@@ -184,7 +184,7 @@ Run `ruff check .` and `pytest` first. CI must pass: lint, tests, image build, s
 the whole-stack check and the staged update. A maintainer reviews it, and it ships with the next release. Every
 module can be switched off, so a new one never changes anything for someone who does not want it.
 
-## An outside module
+## a 3rd party module
 
 Your own Python package can declare modules, and World Assistant finds them when it starts:
 
@@ -222,14 +222,14 @@ RUN pip install --no-deps /opt/wa_tides
 Then set `WA_IMAGE` to your image. Your image is not signed by this repository, so **automatic updates and Update
 now will not install releases over it**: you rebuild it on each new release yourself.
 
-### What an outside module can and cannot do yet
+### What a 3rd party module can and cannot do yet
 
-An outside module uses the same [module SDK](module-sdk.md) as a built-in one, so its pages, endpoints, scheduled
+a 3rd party module uses the same [module SDK](module-sdk.md) as a built-in one, so its pages, endpoints, scheduled
 jobs and assistant tools (`provides={"assistant.tools": ...}`) work as theirs do. What it still cannot add:
 
 - **keys**, which are listed in `app/secretstore.py` and the compose files;
 - **database tables** through the core's migrations (it can keep its own schema);
 - **menu tabs** and Home Assistant sensors, which are listed in the core.
 
-Those gaps, and a trusted way to install signed outside modules, are on the [roadmap](roadmap.md). Until then,
+Those gaps, and a trusted way to install signed 3rd party modules, are on the [roadmap](roadmap.md). Until then,
 contribute through a pull request.

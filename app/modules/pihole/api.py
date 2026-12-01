@@ -66,7 +66,7 @@ class PiholeIn(BaseModel):
 
 @router.get("/settings")
 async def get_settings_(request: Request) -> dict[str, Any]:
-    """Pi-hole's address and whether its app password is on the Keys page."""
+    """Pi-hole's address and whether its app password is on the Modules page."""
     async with request.app.state.engine.connect() as conn:
         st = await store.settings(conn)
     return {
@@ -274,7 +274,7 @@ async def network_pihole(ctx: dict[str, Any]) -> Any:
         pw = get_settings().pihole_app_password
         if not st["pihole_url"] or not pw:
             return {
-                "not_set_up": "Pi-hole's address (Network page) and app password (Keys page) are not set"
+                "not_set_up": "Pi-hole's address (Network page) and app password (Modules page) are not set"
             }
         now = datetime.now(UTC)
         raw = await redis.get("wa:network:pihole:last")

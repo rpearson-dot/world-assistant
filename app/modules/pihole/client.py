@@ -3,7 +3,7 @@ domains for one device.
 
 Signing in: POST /api/auth {"password": <app password>} gives a session id, sent as X-FTL-SID; the session is kept
 while it is valid and given back afterwards. The app password is made in Pi-hole (Settings → Web interface / API →
-Configure app password) and saved on World Assistant's Keys page.
+Configure app password) and saved on World Assistant's Modules page.
 
 Your groups (Kids, Adults, IoT, ...) are read and shown, never changed. A block goes either to one of your groups
 (every device in it) or to one device: then the device also joins a small group of its own (wa-<name>), beside the

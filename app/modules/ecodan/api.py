@@ -2,7 +2,7 @@
 state, flow/return and outdoor temperatures, the heating zone, power and daily energy, read from MELCloud every ten
 minutes and kept. Tracking only — no control (that comes in a later phase, shadow-first). See claude/ecodan-design.md.
 
-MELCloud throttles hard, so the poll is every 10 minutes; the email and password come from the Keys page
+MELCloud throttles hard, so the poll is every 10 minutes; the email and password come from the Modules page
 (melcloud_email, melcloud_password).
 """
 
@@ -335,7 +335,7 @@ async def state(request: Request) -> dict[str, Any]:
     out: dict[str, Any] = {"units": cur, "configured": configured}
     if not configured:
         out["not_set_up"] = (
-            "Add the MELCloud login on the Keys page: melcloud_email and melcloud_password"
+            "Add the MELCloud login on the Modules page: melcloud_email and melcloud_password"
         )
     return out
 
@@ -364,7 +364,7 @@ async def sync(engine: Any, client: httpx.AsyncClient | None = None) -> dict[str
     creds = _creds()
     if not all(creds.values()):
         return {
-            "not_set_up": "MELCloud login not set (Keys page: melcloud_email, melcloud_password)"
+            "not_set_up": "MELCloud login not set (Modules page: melcloud_email, melcloud_password)"
         }
     own = client is None
     client = client or httpx.AsyncClient(headers={"User-Agent": "WorldAssistant"})

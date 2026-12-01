@@ -1,4 +1,4 @@
-"""Removing an outside module, every trace of it, and a report that proves it.
+"""Removing a 3rd party module, every trace of it, and a report that proves it.
 
 In order: the runner deletes its container, storage volume and images on the server; then here its token and keys,
 its Home Assistant entities and retained MQTT topics (an empty message to each one it published), its settings,
@@ -105,13 +105,13 @@ async def finish(conn: Any, mid: str, runner: dict[str, Any]) -> None:
     try:
         await notify.send(conn.engine, "modules", f"removed:{mid}:{datetime.now(UTC):%Y%m%d%H%M}", f"{mid} removed",
                           "Nothing of it is left." if report["clean"] else "Something of it was left: see its removal report.",
-                          click="/settings#outside")  # fmt: skip
+                          click="/settings#modules")  # fmt: skip
     except Exception:  # noqa: BLE001, S110 - the report is the record
         pass
 
 
 async def search(conn: Any, mid: str, runner: dict[str, Any]) -> dict[str, Any]:
-    """Every place an outside module can leave something, searched for its id, each with what was found."""
+    """Every place a 3rd party module can leave something, searched for its id, each with what was found."""
     checked = runner.get("checked") or {}
     places: list[dict[str, Any]] = [
         {"place": "containers on the server", "found": checked.get("containers") or []},
@@ -144,6 +144,6 @@ async def search(conn: Any, mid: str, runner: dict[str, Any]) -> dict[str, Any]:
     return {
         "module": mid, "at": datetime.now(UTC).isoformat(), "places": places,
         "clean": not any(p["found"] for p in places),
-        "kept": ["backups taken while it was installed (they age out, or delete them in Settings → Backups and updates)",
+        "kept": ["backups taken while it was installed (they age out, or delete them in Settings → Backups)",
                  "the record that it was installed and removed (no data of its own)"],
     }  # fmt: skip

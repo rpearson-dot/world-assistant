@@ -37,7 +37,7 @@ CORE: dict[str, str] = {
     "app.feeds": "Pause, rate_limited, blocked: switch a key or keyless source off, and pause it for a while when it refuses us for asking too often",
     "app.jobs": "recording a worker job's run (Settings shows when it last worked)",
     "app.secretstore": "reading a secret (keys)",
-    "app.keys": "the Keys page's view of a secret",
+    "app.keys": "the Modules page's view of a secret",
     "app.people": "Person and current_person: who is acting (an opaque id, a name, admin or user). A module may ask or not care, and never keeps its own user details",
     "app.confidence": "rate, at_least, from_match: low/medium/high with the reasons, the same shape for every module",
     "app.notify": "phone notifications: send, sent, settings",

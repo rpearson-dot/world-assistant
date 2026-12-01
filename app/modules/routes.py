@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
@@ -18,7 +18,6 @@ from app.config import SECRETS_DIR, get_settings
 from app.modules import keytest, registry, selection
 from app.modules.flows import flow
 from app.modules.model import CATEGORIES, Module
-from app.pagestyle import themed
 from app.setup_checklist import judge
 
 router = APIRouter(prefix="/v1/modules", tags=["modules"], dependencies=[Depends(require_token)])
@@ -269,8 +268,7 @@ async def test_key(module_id: str) -> dict[str, Any]:
     return await keytest.run(module_id, get_settings())
 
 
-@page_router.get("/modules", response_class=HTMLResponse)
-async def modules_page(request: Request) -> str:
-    from app.modules.page import PAGE
-
-    return themed(PAGE, "settings", request)
+@page_router.get("/modules", include_in_schema=False)
+async def modules_page() -> RedirectResponse:
+    """The modules are a tab of Settings now (they were a page of their own)."""
+    return RedirectResponse("/settings#modules", status_code=308)

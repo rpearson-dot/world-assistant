@@ -394,7 +394,7 @@ def keys_dir() -> Path:
 SETTINGS_SECRETS = WEB_KEYS | {"mqtt_password", "ha_smb_password", "ha_token"}
 
 
-# Outside modules' keys and tokens (app/outside): x_<module>_<key>, and x_<module>__token
+# 3rd party modules' keys and tokens (app/outside): x_<module>_<key>, and x_<module>__token
 OUTSIDE_KEY = re.compile(r"^x_[a-z][a-z0-9_]{1,23}_[a-z0-9_]{1,41}$")
 
 

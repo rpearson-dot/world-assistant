@@ -29,8 +29,8 @@ only" and add what they want. A module's dependencies are switched on with it.
 
 **Modules from outside the image are possible, and nothing here prevents them.** Declarations are found through
 the Python entry-point group `worldassistant.modules` and `WA_EXTRA_MODULES` (import strings). Everything that
-runs is named by an import string and imported only when used, so an outside module costs nothing while off.
-An outside module cannot take a built-in's id and is never core, so it can always be switched off. One that fails
+runs is named by an import string and imported only when used, so a 3rd party module costs nothing while off.
+a 3rd party module cannot take a built-in's id and is never core, so it can always be switched off. One that fails
 to load is logged and skipped. What is deliberately *not* done yet: fetching or installing code at run time. That
 needs a trust decision (who signs a third-party module, what it may touch) and should be its own ADR; the registry
 is the place it would plug in.

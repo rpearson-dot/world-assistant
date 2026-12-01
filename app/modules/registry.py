@@ -1,6 +1,6 @@
 """All the modules, and the questions the core asks of them.
 
-Built-in modules come from `builtin.BUILTIN`. Outside modules (the way a third party adds one later) are found
+Built-in modules come from `builtin.BUILTIN`. 3rd party modules (the way a third party adds one later) are found
 two ways, both read once at start:
 
 * Python packages that declare an entry point in the group ``worldassistant.modules``, naming a `Module`, or a
@@ -8,7 +8,7 @@ two ways, both read once at start:
 * ``WA_EXTRA_MODULES``: comma-separated import strings (``package.module:NAME``) for a package you put on the
   Python path yourself.
 
-An outside module that fails to load is logged and skipped; it can never stop the core starting. It cannot
+a 3rd party module that fails to load is logged and skipped; it can never stop the core starting. It cannot
 replace a built-in (the first declaration of an id wins).
 """
 
@@ -72,7 +72,7 @@ def _tagged(m: Module, source: str) -> Module:
 
     return replace(
         m, source=source, core=False
-    )  # an outside module is never core: it can be switched off
+    )  # a 3rd party module is never core: it can be switched off
 
 
 @lru_cache(maxsize=1)

@@ -67,7 +67,7 @@ def _read(r: httpx.Response) -> dict[str, Any]:
         why = str((err or {}).get("message") or f"HTTP {r.status_code}")
         said = f" (it said HTTP {r.status_code}" + (f", {code}" if code else "") + f": {why})"
         if r.status_code == 401 or code in ("InvalidKey", "MissingKey"):
-            raise What3WordsError("what3words refused the key (check what3words_api_key on the Keys page)" + said,
+            raise What3WordsError("what3words refused the key (check what3words_api_key on the Modules page)" + said,
                                   "the key was refused", refused=True)  # fmt: skip
         if r.status_code == 429:
             raise What3WordsError("what3words says this key's allowance is used" + said, "this key's allowance is used",
@@ -128,7 +128,7 @@ async def to_place(words: str, redis: Any = None, key: str = "", limit: int | No
     key = key or get_settings().what3words_api_key
     if not key:
         raise What3WordsError(
-            "no what3words_api_key saved: add it on the Keys page to look up three words"
+            "no what3words_api_key saved: add it on the Modules page to look up three words"
         )
     limit = get_settings().what3words_monthly_limit if limit is None else limit
     if redis is not None:

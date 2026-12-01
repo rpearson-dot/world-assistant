@@ -80,7 +80,7 @@ in plain words, on Settings → Setup: its role (a source, a processor or an out
 and what it controls in the real world. Each can be turned off on its own.
 
 **Developers can write their own** in their own GitHub repository, and anyone can add one from Settings → Outside
-modules by its address. An outside module runs in its own sealed container:
+modules by its address. a 3rd party module runs in its own sealed container:
 
 - it reaches only World Assistant's module gate, so it has what its owner ticked (their home's location at the
   precision they choose, their places, chosen Home Assistant entities) and nothing more;
@@ -104,7 +104,7 @@ flowchart LR
   worker --> ha["Home Assistant<br/>(MQTT): the screen"]
   worker --> ntfy["Your phone<br/>(ntfy)"]
   home["In the home: charger (OCPP),<br/>car (OVMS), air conditioning"] <--> worker
-  outside["Outside modules<br/>(their own sealed containers)"] --> gate["Module gate<br/>(only what you agreed)"]
+  outside["3rd party modules<br/>(their own sealed containers)"] --> gate["Module gate<br/>(only what you agreed)"]
   gate --> db
 ```
 
@@ -114,7 +114,7 @@ Things that are only useful live (train boards, events) are asked for when neede
 request comes through a small **front door**, so an update can start the new version beside the old one and switch
 over with no gap.
 
-An **outside module** reaches only the **module gate**, never the API, the database or your keys.
+An **3rd party module** reaches only the **module gate**, never the API, the database or your keys.
 
 More: [architecture](docs/architecture.md).
 
@@ -147,7 +147,7 @@ not rely on it where a wrong or late answer could hurt anyone.
 - **Updates have no gap.** The new version starts beside the running one and is checked. It is then tried on one
   request in five, and takes over while the old one stands by. If anything fails, the old one carries on as if
   nothing happened.
-- **Update now, or every night.** Settings → Backups and updates has an **Update now** button and an **Update
+- **Update now, or every night.** Settings → Updates has an **Update now** button and an **Update
   this server automatically** box (04:00). The updater container does the work. It installs only releases signed
   by this repository's release workflow, and takes a backup first.
 - **By hand:** `bash scripts/deploy.sh`.

@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Changed
+- **Modules, keys and 3rd party modules are one Settings tab.** The Keys tab and the separate Modules page are gone: Settings has a Modules tab (folded rows with a slider, purpose, dependencies, keys, last runs) with the 3rd party modules below the built-in ones (what was "Outside modules") and where your keys are kept at the bottom. `/modules` and the old `#keys` and `#outside` links go there. "Outside modules" is now called 3rd party modules everywhere you read it.
+- **Updates and Backups are separate Settings tabs.** `#backup` goes to Updates.
+
 ### Added
 - **Fetch the Land Registry files now, and see what happened.** The Modules page has a button on the enrichment module that starts the Land Registry fetch at once (in the background), and every module now shows the last run of each of its jobs with what it did, or the error. Before, the fetch ran only at 06:25 and its result was visible nowhere.
 

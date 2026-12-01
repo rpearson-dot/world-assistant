@@ -43,7 +43,7 @@ async def context_key(client: httpx.AsyncClient, email: str, password: str) -> s
     data = r.json()
     if data.get("ErrorId"):
         raise MelcloudError(
-            "MELCloud rejected the login — check the email and password on the Keys page"
+            "MELCloud rejected the login — check the email and password on the Modules page"
         )
     key = (data.get("LoginData") or {}).get("ContextKey")
     if not key:

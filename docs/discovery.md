@@ -28,7 +28,7 @@ it away.
 | Off | Turn on *module* for it (Settings → Setup) |
 | On, but this device is not set up in it | Set it up in *module*, with the device's address |
 | Already looking after it | *module* looks after it |
-| None yet | A note (for example, a Tigo CCA could be read by an outside module) |
+| None yet | A note (for example, a Tigo CCA could be read by a 3rd party module) |
 
 The kinds it knows today: Fujitsu Airstage air conditioners, EV chargers (World Assistant can be their OCPP server),
 OVMS, solar inverter dongles, a Tigo CCA, Home Assistant, Garmin devices, LG and Samsung TVs, Roku, Sonos, Amazon

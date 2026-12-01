@@ -1,7 +1,7 @@
 """The Nest thermostat (/v1/nest, the In the home → Heating tab): room temperature, humidity, the target, the mode and
 whether it is calling for heat, read from Google's Smart Device Management API every few minutes and kept. Controls: the
 mode, the heat target and Eco, sent straight to the thermostat (logged), and shown to Home Assistant as a climate. The one-time Google Device Access setup (the $5 registration and OAuth client) mints the four keys this
-reads from the Keys page: nest_project_id, nest_client_id, nest_client_secret, nest_refresh_token.
+reads from the Modules page: nest_project_id, nest_client_id, nest_client_secret, nest_refresh_token.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ async def state(request: Request) -> dict[str, Any]:
                            "commands": await commands(request.app.state.engine)}  # fmt: skip
     if not configured:
         out["not_set_up"] = (
-            "Add the Google SDM keys on the Keys page: nest_project_id, nest_client_id, "
+            "Add the Google SDM keys on the Modules page: nest_project_id, nest_client_id, "
             "nest_client_secret, nest_refresh_token"
         )
     return out
@@ -300,7 +300,7 @@ async def sync(engine: Any, client: httpx.AsyncClient | None = None) -> dict[str
     creds = _creds()
     if not all(creds.values()):
         return {
-            "not_set_up": "Nest keys not set (Keys page: nest_project_id, nest_client_id, nest_client_secret, nest_refresh_token)"
+            "not_set_up": "Nest keys not set (Modules page: nest_project_id, nest_client_id, nest_client_secret, nest_refresh_token)"
         }
     own = client is None
     client = client or httpx.AsyncClient(headers={"User-Agent": "WorldAssistant"})

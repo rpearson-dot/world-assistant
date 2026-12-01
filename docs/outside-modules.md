@@ -1,10 +1,10 @@
-# Outside modules: a guide for developers
+# 3rd party modules: a guide for developers
 
 From 0.55.0, anyone can write a module for World Assistant in their own GitHub repository, and anyone running
-World Assistant can add it from **Settings → Outside modules** by pasting the repository's address. This page is
+World Assistant can add it from **Settings → 3rd party modules** by pasting the repository's address. This page is
 the model to follow.
 
-An outside module is a container you build. World Assistant runs it beside itself, sealed off: it can reach only the
+a 3rd party module is a container you build. World Assistant runs it beside itself, sealed off: it can reach only the
 **module gate**, which gives it what its owner agreed to and nothing else. Everything it is and asks for is declared
 in one file, `wa-module.toml`. The owner sees that declaration in plain words before anything runs.
 
@@ -163,7 +163,7 @@ known flaws.
 
 ## Adoption
 
-Every outside module must be open source. If a module many people use stops being maintained (no release or
+Every 3rd party module must be open source. If a module many people use stops being maintained (no release or
 reply for a long time, or known vulnerabilities left unfixed), the World Assistant project may fork it, under the
 module's own licence, to keep it working. A fork keeps the licence and the original author's credit, uses a new repository
 and image, and is offered to owners as a new module. They choose to move to it, and it never replaces yours
@@ -172,7 +172,7 @@ here so nobody is surprised. If you would rather hand a module over yourself, sa
 
 ## Checklist
 
-- [ ] `wa-module.toml` passes (read it in Settings → Outside modules before your first tag)
+- [ ] `wa-module.toml` passes (read it in Settings → 3rd party modules before your first tag)
 - [ ] Works with nothing personal ticked
 - [ ] Asks only for what it uses, with a purpose for each outside host when it asks for personal data
 - [ ] Runs as uid 10001, writes only to `/data` and `/tmp`, serves pages on 8080 (make `/data` in the image, owned

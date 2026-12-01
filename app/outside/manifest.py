@@ -1,7 +1,7 @@
-"""An outside module's manifest (`wa-module.toml` at the top of its repository): who it is, what it does with data,
+"""a 3rd party module's manifest (`wa-module.toml` at the top of its repository): who it is, what it does with data,
 what it asks for, and its limits. Read and checked here, before anything is fetched or run. Pure.
 
-The design is docs/outside-modules.md. In short: an outside module runs in its own container and reaches World
+The design is docs/outside-modules.md. In short: a 3rd party module runs in its own container and reaches World
 Assistant only through the module API, so everything it may have is what this file declares and you agree to.
 """
 
@@ -20,7 +20,7 @@ ENTITY = re.compile(r"^[a-z_]+\.[a-z0-9_*]+$")
 IMAGE = re.compile(r"^ghcr\.io/[a-z0-9_.-]+/[a-z0-9_.-]+$")
 ROLES = ("source", "processor", "output")
 PRECISION = ("none", "postcode district", "exact")
-# Open-source licences (SPDX ids) an outside module may use
+# Open-source licences (SPDX ids) a 3rd party module may use
 LICENCES = frozenset({"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MPL-2.0", "GPL-2.0-only", "GPL-2.0-or-later",
                       "GPL-3.0-only", "GPL-3.0-or-later", "LGPL-2.1-only", "LGPL-2.1-or-later", "LGPL-3.0-only",
                       "LGPL-3.0-or-later", "AGPL-3.0-only", "AGPL-3.0-or-later", "Unlicense", "0BSD", "EUPL-1.2"})  # fmt: skip
@@ -150,7 +150,7 @@ def parse(text: str, wa_version: str, sdk_version: int) -> Manifest:
         raise ManifestError("version: like 1.2.0")
     sdk = get("sdk")
     if not isinstance(sdk, int) or sdk < 3:
-        raise ManifestError("sdk: 3 or later (outside modules came with SDK 3)")
+        raise ManifestError("sdk: 3 or later (3rd party modules came with SDK 3)")
     if sdk > sdk_version:
         raise ManifestError(
             f"it needs module SDK {sdk}; this World Assistant offers {sdk_version}: update World Assistant"

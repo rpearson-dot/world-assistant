@@ -30,7 +30,7 @@ PAGE = """<!doctype html>
 <button id="go" class="primary" type="button">Load</button></div>
 <p id="msg" class="err"></p>
 <div class="card" id="none" hidden><div class="say">The inverter isn't connected yet.</div>
-  <p class="dim small">Put the Sunsynk (or Inteless, for a Deye) account email and password on the Keys page
+  <p class="dim small">Put the Sunsynk (or Inteless, for a Deye) account email and password on the Modules page
   (<code>sunsynk_email</code>, <code>sunsynk_password</code>) along with the inverter's serial number (<code>sunsynk_serial</code>, from the Sunsynk app or the inverter's label).</p></div>
 <section id="view" hidden>
 <div class="card"><div id="say" class="say"></div><div id="tiles" class="tiles"></div>

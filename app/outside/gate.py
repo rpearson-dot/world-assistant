@@ -1,4 +1,4 @@
-"""The module gate: the only part of World Assistant an outside module can reach (the wa-modgate service, on the
+"""The module gate: the only part of World Assistant a 3rd party module can reach (the wa-modgate service, on the
 wa-modules network, which has no other way out).
 
 Two doors, each needing the module's own token:
@@ -87,7 +87,7 @@ async def me(request: Request) -> dict[str, Any]:
 
 
 async def shared(mid: str, what: str, detail: Any = None) -> None:
-    """Personal data given to a module, written to its history (Settings → Outside modules shows it)."""
+    """Personal data given to a module, written to its history (Settings → 3rd party modules shows it)."""
     async with engine().begin() as conn:
         await conn.execute(text("INSERT INTO xmod_event (module, kind, text, data) VALUES (:m, 'shared', :t, CAST(:d AS jsonb))"),
                            {"m": mid, "t": f"given {what}", "d": json.dumps(detail, default=str) if detail is not None else None})  # fmt: skip
@@ -240,7 +240,7 @@ async def api_ha_entity(body: EntityIn, m: Me) -> dict[str, Any]:
     )
     cfg_t = f"{s.mqtt_discovery_prefix}/{body.component}/{uid}/config"
     cfg = {"name": body.name, "unique_id": uid, "default_entity_id": entity, "state_topic": state_t, "json_attributes_topic": attr_t,
-           "device": {"identifiers": [f"wa_x_{mid}"], "name": f"{m['manifest'].get('name')} (outside module)", "manufacturer": "World Assistant outside module"},
+           "device": {"identifiers": [f"wa_x_{mid}"], "name": f"{m['manifest'].get('name')} (3rd party module)", "manufacturer": "World Assistant 3rd party module"},
            **({"unit_of_measurement": body.unit} if body.unit else {}), **({"device_class": body.device_class} if body.device_class else {})}  # fmt: skip
     msgs = [(cfg_t, json.dumps(cfg), True), (state_t, "" if body.state is None else str(body.state), True),
             (attr_t, json.dumps(body.attributes)[:8000], True)]  # fmt: skip

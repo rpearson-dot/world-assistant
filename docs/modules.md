@@ -7,7 +7,7 @@ off. Why it is built this way: [ADR 0009](adr/0009-modular-core.md).
 
 ## Choosing what is on
 
-Open **Modules** (`/modules`, also linked from Settings).
+Open **Settings > Modules** (`/settings#modules`; `/modules` goes there). Each module is a folded row with a slider; open it for what it is for, what it needs and its keys. Keys have Save, Forget, Test and a slider each, and 3rd party modules are listed below the built-in ones.
 
 - **A new install starts from the essentials** (only the always-on core), and the setup wizard's second step asks
   which areas to add. An install from before modules existed has nothing chosen, so everything stays on. Press
@@ -15,7 +15,7 @@ Open **Modules** (`/modules`, also linked from Settings).
   back.
 - A switch takes effect within seconds, with no restart. A switched-off module's pages answer "switched off", its
   scheduled jobs do nothing and its assistant tools disappear. Its data stays, so switching it back on loses nothing.
-- A module that needs a key says which. Put keys under **Settings > Keys**, then **Test key** where offered (BODS,
+- A module that needs a key says which. Put keys under **Settings > Modules**, then **Test key** where offered (BODS,
   TfL and TfWM have a live test; for the others the Setup list shows whether they are working).
 - Modules that cover only part of Britain are marked **suggested** when they cover your home place (London for
   TfL, the West Midlands for TfWM). Boundary-Line regions are used when loaded, otherwise a rough box.

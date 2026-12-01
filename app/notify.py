@@ -38,7 +38,7 @@ KINDS = {"bikes": "Bike batteries and parts due", "firmware": "Firmware changes"
          "environment": "Environment warnings", "home": "Car, charger and home (charger faults and restarts, car warnings)",
          "health": "World Assistant itself (a stopped worker or job, a full disk, backups)",
          "system": "System (sync failures, keys running out, recalls)",
-         "modules": "Outside modules that need your attention (an update held, falling behind, a limit reached)",
+         "modules": "3rd party modules that need your attention (an update held, falling behind, a limit reached)",
          "network": "A new device on your network",
          "buses": "Bus log news (when BODS starts saying how full the buses are)",
          "chatter": "Social chatter (an area has read its history; an alert for areas and trips you switch on)"}  # fmt: skip

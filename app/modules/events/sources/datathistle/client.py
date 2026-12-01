@@ -248,7 +248,7 @@ if __name__ == "__main__":
 # --- Keeping the token alive -------------------------------------------------------------------------------------
 # An access token lasts 30 days; the refresh token renews it for up to a month after that, and each renewal returns a
 # new pair (GET https://auth.datathistle.com/v1/refresh with the refresh token as the Bearer token, answering
-# {"status": 200, "accessToken": ..., "refreshToken": ...}). Both are saved to the keys folder (as the Keys page
+# {"status": 200, "accessToken": ..., "refreshToken": ...}). Both are saved to the keys folder (as the Modules page
 # saves them), which comes before any other copy. Renewed 25 days after the token was first seen or last renewed, and
 # at once (at most hourly) when Data Thistle refuses it.
 AUTH = "https://auth.datathistle.com/v1/refresh"

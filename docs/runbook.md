@@ -60,7 +60,7 @@ new folder, checks every row and page, and goes back by itself if anything fails
 
 ## Back up and restore
 
-Backups are built into the app: Settings (Backups and updates), `scripts/deploy.sh` and `python -m app.backup`.
+Backups are built into the app: Settings (the Updates and Backups tabs), `scripts/deploy.sh` and `python -m app.backup`.
 See [backup.md](backup.md). A full-database dump is still possible:
 
 ```bash
@@ -212,7 +212,7 @@ Merged updates go to `main` without a human reading them, so a bad update shows 
 ## Automatic updates on this server (optional, off by default)
 
 The section above keeps GitHub up to date. This one updates the server itself, from the **Automatic
-updates** switch and the **Update now** button on the Settings page (`/settings`, Backups and updates). The api
+updates** switch and the **Update now** button on the Settings page (`/settings`, Updates tab). The api
 cannot restart containers, so both are only stored requests. The **updater** container (`wa-updater`) acts on
 them: every night at 04:00 when the switch is on, and within a minute of Update now (whether the switch is on or
 off). Both run `scripts/auto-deploy.sh`.
