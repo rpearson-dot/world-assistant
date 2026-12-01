@@ -408,7 +408,7 @@ def place_sections(o: dict[str, Any]) -> list[dict[str, Any]]:
         secs.append({"title": "Recent changes in organisations here", "text": "From the public registers, as recorded: a filing can come weeks after the event.",
                      "items": [{"label": c["happened_on"] or "", "text": f"{c.get('org_name')}: {c['summary']}", "more": "/v1/enrich/company/" + c["org_id"].split(":", 1)[1], "conf": change_conf(c)} for c in o["changes"]]})  # fmt: skip
     if o["businesses"]:
-        secs.append({"title": "Who is behind the businesses nearby", "text": "Tap one to look it up in the registers and the press.",
+        secs.append({"title": "Who is behind the businesses nearby", "text": "Tap one to look it up in the registers and the press.", "graph_text": "Businesses the map shows nearby. Type one into Tell me about to see who is behind it, in the registers and the press.",
                      "items": [{"label": b.get("name") or "(unnamed)", "text": " · ".join(x for x in (b.get("type"), b.get("address")) if x), "more": lookup_path(b)} for b in o["businesses"]]})  # fmt: skip
     for p in o["problems"]:
         secs.append({"title": "Not available", "text": p, "items": []})

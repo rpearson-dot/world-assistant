@@ -262,7 +262,7 @@ function select(n) {
   const links = [...edges.values()].filter(e => e.from === n.key || e.to === n.key).length;
   const p = document.createElement('p'); p.className = 'dim'; p.textContent = links + ' connection(s) shown.';
   const row = document.createElement('div'); row.className = 'row';
-  const ex = document.createElement('button'); ex.className = 'primary'; ex.type = 'button'; ex.textContent = 'Expand'; ex.onclick = () => expand(n);
+  const ex = document.createElement('button'); ex.className = 'primary'; ex.type = 'button'; ex.textContent = 'Expand'; ex.onclick = () => expand(n); ex.hidden = ANSWER.includes(n.label);
   const hide = document.createElement('button'); hide.type = 'button'; hide.textContent = 'Hide'; hide.onclick = () => remove(n);
   row.append(ex, hide); d.append(tbl, p, row);
 }
@@ -278,7 +278,10 @@ async function show(promise, around) {
     else $('msg').textContent = e.message;
   }
 }
+// What "Tell me about" builds on the page is not in the graph database, so there is nothing more to open on it
+const ANSWER = ['Subject', 'Finding'];
 async function expand(n) {
+  if (ANSWER.includes(n.label)) { $('msg').textContent = 'This is part of the answer to "Tell me about": there is nothing more joined to it.'; return; }
   await show(api('/v1/graph/expand?' + new URLSearchParams({ id: n.id, label: n.label })), n);
   select(nodes.get(n.key));
 }

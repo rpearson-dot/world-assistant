@@ -36,7 +36,7 @@ def from_sections(
     for s in sections:
         if s.get("title") == "Not available":
             continue
-        out.append(G.finding(source, s["title"], s.get("text") or "", conf=conf_of(s.get("conf"))))
+        out.append(G.finding(source, s["title"], s.get("graph_text") or s.get("text") or "", conf=conf_of(s.get("conf"))))  # a section can word itself differently here: its own text may point at a card the graph does not have
         for it in (s.get("items") or [])[:per_section]:
             out.append(G.finding(source, f"{it.get('label') or ''}".strip() or s["title"], it.get("text") or "",
                                  conf=conf_of(it.get("conf")) or conf_of(s.get("conf")), url=it.get("url")))  # fmt: skip

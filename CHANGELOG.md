@@ -4,6 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Fixed
+- **The graph's "Finding" nodes made no sense.** A finding from Tell me about said "Tap one to look it up" with nothing to tap, and pressing Expand on it showed "no label 'Finding'". Findings and subjects are the answer to Tell me about, not records in the graph database, so they no longer offer Expand and say so if you double-tap them, and the nearby-businesses finding now tells you to type a name into Tell me about.
+
 ## [0.90.0] - 2026-12-01
 
 ### Changed
