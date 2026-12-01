@@ -1073,7 +1073,11 @@ BUILTIN: tuple[Module, ...] = (
         sdk=2,
         note="Worked out only when you press Work it out again on Energy → Tariffs. Needs the Octopus module's meter "
         "readings (the account number and API key). Tariffs come from every provider with a public API (today Octopus "
-        "Energy); other suppliers' are typed in by hand",
+        "Energy); other suppliers' are typed in by hand, or kept in Tariff Compare (give its address and token here "
+        "and they are read each time a comparison is run, never on a timer)",
+        keys=("tariffcompare_url", "tariffcompare_token"),
+        link="https://github.com/rpearson-dot/tariffCompare",
+        key_optional=True,
         tabs=(("energy", "tariffs", "/tariffs", "Tariffs"),),
         routers=("app.modules.tariffs.api:router", "app.modules.tariffs.page:page_router"),
         prefixes=("/v1/tariffs", "/tariffs"),

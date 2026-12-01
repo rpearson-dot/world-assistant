@@ -252,3 +252,11 @@ async def test_several_places_with_the_same_name_suggest_a_chain_and_each_opens_
     assert [f["url"] for f in found[1:]] == ["/here?lat=51.52000&lon=-0.12000", "/here?lat=51.50000&lon=-0.02000"]
     hits[:] = hits[:1]
     assert await PL.branches("The Ivy") == []  # one place is not a chain
+
+
+def test_a_section_can_word_itself_for_the_graph() -> None:
+    secs = [{"title": "Who is behind the businesses nearby", "text": "Tap one to look it up.", "graph_text": "Type one into Tell me about.",
+             "items": [{"label": "A Cafe", "text": "cafe"}]}]
+    out = PL.from_sections("enrich", secs)
+    assert out[0]["text"] == "Type one into Tell me about." and "Tap one" not in out[0]["text"]
+    assert PL.from_sections("enrich", [{"title": "T", "text": "plain", "items": []}])[0]["text"] == "plain"

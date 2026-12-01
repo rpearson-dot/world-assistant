@@ -295,6 +295,14 @@ class Settings(BaseSettings):
         return read_secret("land_registry_api_key")
 
     @property
+    def tariffcompare_url(self) -> str:
+        return read_secret("tariffcompare_url").rstrip("/")
+
+    @property
+    def tariffcompare_token(self) -> str:
+        return read_secret("tariffcompare_token")
+
+    @property
     def guardian_api_key(self) -> str:
         return read_secret("guardian_api_key")
 
