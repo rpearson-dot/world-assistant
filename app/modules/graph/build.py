@@ -81,12 +81,12 @@ DISRUPTIONS = (
     "SELECT id, category, severity, scope, status, location, has_closures FROM tfl_road_disruption "
     "WHERE geom IS NOT NULL AND (ends_at IS NULL OR ends_at > now())"
 )
-# An event is in the graph only while it is on: today (London), from its start time (all day without one) until it
+# An event is in the graph only while it is on: today (in the household's zone, WA_LOCAL_TZ), from its start time (all day without one) until it
 # ends (the end of the day without an end). The graph is rebuilt every half hour, so it comes and goes within that.
 LIVE_EVENT = """
-e.day = (now() AT TIME ZONE 'Europe/London')::date
+e.day = (now() AT TIME ZONE :tz)::date
 AND (e.starts IS NULL OR e.starts !~ '^[0-9]{1,2}:[0-9]{2}'
-     OR e.day + e.starts::time <= (now() AT TIME ZONE 'Europe/London'))
+     OR e.day + e.starts::time <= (now() AT TIME ZONE :tz))
 AND (e.ends IS NULL OR e.ends > now())
 """
 LOCAL_EVENTS = (
@@ -280,7 +280,7 @@ async def read(
         out["flood_covers"] = [tuple(r) for r in await conn.execute(text(FLOOD_COVERS))]
         out["flood_crosses"] = [tuple(r) for r in await conn.execute(text(FLOOD_CROSSES))]
         out["disruption_rows"] = [dict(r._mapping) for r in await conn.execute(text(DISRUPTIONS))]
-        out["local_event_rows"] = [dict(r._mapping) for r in await conn.execute(text(LOCAL_EVENTS))]
+        out["local_event_rows"] = [dict(r._mapping) for r in await conn.execute(text(LOCAL_EVENTS), {"tz": get_settings().local_tz})]
         try:  # muted events (by name or word, set on the Events page) are left out here too
             from app.modules.events.events import is_muted
 

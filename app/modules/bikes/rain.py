@@ -12,6 +12,7 @@ from typing import Any
 
 import httpx
 
+from app import clock
 from app.modules.environment.sources.environment import clients as E
 
 WET_MM = 1.0  # this much rain in the window: suggested wet
@@ -138,9 +139,8 @@ def home_point(places: list[dict[str, Any]]) -> tuple[float, float] | None:
 
 async def _probe(lat: float, lon: float) -> int:
     """For the live check: what the nearest gauge says for a two-hour ride yesterday morning."""
-    from zoneinfo import ZoneInfo
 
-    now = datetime.now(ZoneInfo("Europe/London"))
+    now = clock.local_now()
     started = (now - timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)
     async with httpx.AsyncClient(timeout=15) as client:
         wet, why = await suggest(client, lat, lon, started, 2.0, now)

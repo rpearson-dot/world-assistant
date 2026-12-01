@@ -11,6 +11,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
+from app import clock
+
 ON_TIME_S = 60
 FURTHEST_S = 45 * 60  # a journey more than this from every prediction is not the one being run
 
@@ -91,7 +93,7 @@ def bus_run(
             rows.append({"seq": s.get("seq"), "stop": s["stop"], "name": s.get("name"), "scheduled_at": t, "expected_at": e,
                          "diff_s": round(d) if d is not None else None, "verdict": verdict(d), "words": words(d)})  # fmt: skip
     else:  # stops the route does not list (a diversion): the predictions alone, in time order
-        for p in sorted(preds, key=lambda p: p["expected_at"] or datetime.max):
+        for p in sorted(preds, key=lambda p: p["expected_at"] or clock.AWARE_MAX):
             t = times.get(p["stop"])
             d = (p["expected_at"] - t).total_seconds() if p.get("expected_at") and t else None
             rows.append({"seq": None, "stop": p["stop"], "name": p.get("stop_name"), "scheduled_at": t,

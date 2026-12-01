@@ -18,12 +18,11 @@ import json
 import re
 import sys
 import time
-from datetime import datetime
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import httpx
 
+from app import clock
 from app.config import get_settings
 
 API = "https://api.what3words.com/v3"
@@ -54,7 +53,7 @@ def words_in(text: str) -> str | None:
 
 
 def month_key() -> str:
-    return f"wa:what3words:used:{datetime.now(ZoneInfo('Europe/London')).strftime('%Y-%m')}"
+    return f"wa:what3words:used:{clock.local_now().strftime('%Y-%m')}"
 
 
 def _read(r: httpx.Response) -> dict[str, Any]:

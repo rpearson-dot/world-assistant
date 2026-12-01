@@ -1,6 +1,6 @@
 """Rooms copied from Home Assistant, quiet hours per room, and the air conditioner using its room's quiet hours."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 
@@ -42,8 +42,8 @@ def test_parse_quiet():
 
 def test_room_quiet_holds_a_unit():
     spec = rooms.parse_quiet("22:00", "07:00")
-    assert L.quiet_now(spec, datetime(2026, 11, 30, 23, 0)) and not L.quiet_now(
-        spec, datetime(2026, 11, 30, 12, 0)
+    assert L.quiet_now(spec, datetime(2026, 11, 30, 23, 0, tzinfo=UTC)) and not L.quiet_now(
+        spec, datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
     )
     eff = {**AL.DEFAULTS, "quiet": spec}
     ld = AL.unit_load(
@@ -52,7 +52,7 @@ def test_room_quiet_holds_a_unit():
         {"indoor_c": 30.0, "mode": "cool", "power": True},
         eff,
         20,
-        datetime(2026, 11, 30, 23, 0),
+        datetime(2026, 11, 30, 23, 0, tzinfo=UTC),
         False,
         False,
         False,

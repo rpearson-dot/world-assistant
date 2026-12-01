@@ -14,9 +14,9 @@ import json
 import xml.etree.ElementTree as ET
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
-from zoneinfo import ZoneInfo
 
-LONDON = ZoneInfo("Europe/London")
+from app import clock
+
 MOVE_S = 15  # a prediction that shifts by less than this is the same prediction
 MAX_XML = 20 * 1024 * 1024
 
@@ -268,7 +268,7 @@ def timetable(body: dict[str, Any], day: date) -> tuple[str | None, list[dict[st
         if not best or _covers(best.get("name") or "", day.weekday()) == 0:
             continue
         chosen = best.get("name")
-        start = datetime(day.year, day.month, day.day, tzinfo=LONDON)
+        start = datetime(day.year, day.month, day.day, tzinfo=clock.zone())
         first = tt.get("departureStopId") or body.get("departureStopId")
         for j, kj in enumerate(best.get("knownJourneys") or []):
             h, m = _int(kj.get("hour")), _int(kj.get("minute"))

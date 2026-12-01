@@ -58,7 +58,10 @@ def _load(name: str) -> dict[str, Any] | None:
                 got = json.load(f)
             data = got if isinstance(got, dict) else {"by": "user", "reason": "switched off"}
         except (OSError, ValueError):
-            data = {"by": "user", "reason": "switched off"}  # an unreadable marker is treated as the safe side: off
+            data = {
+                "by": "user",
+                "reason": "switched off",
+            }  # an unreadable marker is treated as the safe side: off
     _seen[name] = (time.monotonic(), data)
     return data
 
@@ -100,12 +103,20 @@ def state(name: str, now: datetime | None = None) -> dict[str, Any]:
             until = datetime.fromisoformat(str(data.get("until")))
         except ValueError:
             until = now
-        if until <= now:  # the pause is over: back on by itself (only a pause, never a switch the user set)
+        if (
+            until <= now
+        ):  # the pause is over: back on by itself (only a pause, never a switch the user set)
             _store(name, None)
             data = None
     if not data:
         return {"on": True, "by": None, "reason": "", "until": None, "since": None}
-    return {"on": False, "by": data.get("by") or "user", "reason": str(data.get("reason") or ""), "until": data.get("until"), "since": data.get("since")}
+    return {
+        "on": False,
+        "by": data.get("by") or "user",
+        "reason": str(data.get("reason") or ""),
+        "until": data.get("until"),
+        "since": data.get("since"),
+    }
 
 
 def is_off(name: str) -> bool:
@@ -129,7 +140,16 @@ def blocked(name: str) -> str | None:
 
 def switch(name: str, on: bool) -> dict[str, Any]:
     """You switch it. On removes any pause too; off is a manual switch-off that is never lifted automatically."""
-    _store(name, None if on else {"by": "user", "reason": "switched off", "since": _now().isoformat(timespec="seconds")})
+    _store(
+        name,
+        None
+        if on
+        else {
+            "by": "user",
+            "reason": "switched off",
+            "since": _now().isoformat(timespec="seconds"),
+        },
+    )
     return state(name)
 
 
@@ -156,7 +176,9 @@ class Pause:
         return blocked(self.name)
 
     async def start(self, seconds: float) -> None:
-        rate_limited(self.name, seconds, self.reason or "the source said we ask too often (HTTP 429)")
+        rate_limited(
+            self.name, seconds, self.reason or "the source said we ask too often (HTTP 429)"
+        )
 
 
 __all__ = ["FEEDS", "Pause", "blocked", "forget_cache", "is_off", "rate_limited", "state", "switch"]

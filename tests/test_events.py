@@ -1,9 +1,9 @@
 def test_todays_events_that_have_started_are_not_shown() -> None:
-    from datetime import datetime
+    from datetime import UTC, datetime
 
     from app.modules.events.events import upcoming
 
-    now = datetime(2026, 11, 14, 19, 30)
+    now = datetime(2026, 11, 14, 19, 30, tzinfo=UTC)
     out = {
         "events": [
             {"id": "a", "date": "2026-11-14", "doors_open": "19:00"},  # started

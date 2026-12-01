@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app import notify
+from app import clock, notify
 from app.notify_jobs import page_link as _page
 from app.notify_jobs import send_many as _send_many
 
@@ -143,7 +143,7 @@ async def garmin_system(
     from app.modules.bikes.api import _rider
     from app.modules.bikes.garmin import status
 
-    today = today or date.today()
+    today = today or clock.today()
     r = await _rider(engine, rider)
     if error:
         await notify.send(

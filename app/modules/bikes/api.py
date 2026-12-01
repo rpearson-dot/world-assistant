@@ -33,7 +33,6 @@ import re
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal
-from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -42,6 +41,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app import clock
 from app.auth import require_token
 from app.modules.bikes import defaults as D
 from app.modules.bikes import garage as GR
@@ -51,7 +51,6 @@ from app.modules.bikes.rain import home_point, suggest, suggest_route
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/bikes", tags=["bikes"], dependencies=[Depends(require_token)])
-TZ = ZoneInfo("Europe/London")
 BIKE_KG = 10.0  # a bike's weight when none is given (for tyre pressures)
 SETTINGS = {
     "to_outdoors": "auto",
@@ -448,7 +447,7 @@ async def add_bike(request: Request, body: BikeIn) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     _check(cfg)
-    at = datetime.combine(body.fitted_at, datetime.min.time(), TZ) if body.fitted_at else _now()
+    at = datetime.combine(body.fitted_at, datetime.min.time(), clock.zone()) if body.fitted_at else _now()
     async with engine.begin() as c:
         if (
             await c.execute(
@@ -711,7 +710,7 @@ async def add_set(request: Request, body: SetIn) -> dict[str, Any]:
     if body.kind == "wheel" and not body.position:
         raise HTTPException(422, "Say whether the wheel is a front or a rear one")
     await _rider(request.app.state.engine, body.rider)
-    at = datetime.combine(body.fitted_at, datetime.min.time(), TZ) if body.fitted_at else _now()
+    at = datetime.combine(body.fitted_at, datetime.min.time(), clock.zone()) if body.fitted_at else _now()
     made: list[str] = []
     off: list[str] = []
     async with request.app.state.engine.begin() as c:
@@ -800,7 +799,7 @@ async def add_part(request: Request, body: PartIn) -> dict[str, Any]:
     if body.kind not in D.KINDS:
         raise HTTPException(422, f"No kind of part {body.kind!r}")
     await _rider(request.app.state.engine, body.rider)
-    at = datetime.combine(body.fitted_at, datetime.min.time(), TZ) if body.fitted_at else _now()
+    at = datetime.combine(body.fitted_at, datetime.min.time(), clock.zone()) if body.fitted_at else _now()
     async with request.app.state.engine.begin() as c:
         if body.status != "shelf":
             await _check_place(
@@ -849,7 +848,7 @@ async def change_part(request: Request, part_id: int, body: PartPatch) -> dict[s
                                 {"v": json.dumps(v) if v else None if k == "life" else "{}", "p": part_id})  # fmt: skip
             elif k == "fitted_at":
                 await c.execute(text("UPDATE bike_part SET fitted_at = :v WHERE id = :p"),
-                                {"v": datetime.combine(v, datetime.min.time(), TZ) if v else None, "p": part_id})  # fmt: skip
+                                {"v": datetime.combine(v, datetime.min.time(), clock.zone()) if v else None, "p": part_id})  # fmt: skip
             else:
                 await c.execute(
                     text(f"UPDATE bike_part SET {k} = :v WHERE id = :p"), {"v": v, "p": part_id}
@@ -1158,7 +1157,7 @@ async def fit(request: Request, body: FitIn) -> dict[str, Any]:
     a bike takes the wheels it replaces off that bike. A past `at` re-counts the rides since then (until the next move)."""
     at = body.at or _now()
     if at.tzinfo is None:
-        at = at.replace(tzinfo=TZ)
+        at = at.replace(tzinfo=clock.zone())
     moved: list[str] = []
     async with request.app.state.engine.begin() as c:
         if body.item == "group":
@@ -1525,7 +1524,7 @@ async def insert_rides(c: Any, rides: list[dict[str, Any]]) -> int:
 async def add_ride(request: Request, body: RideIn) -> dict[str, Any]:
     """A ride by hand. Outdoors, it is given a wet suggestion from the rain at the time, to confirm."""
     await _rider(request.app.state.engine, body.rider)
-    started = body.started if body.started.tzinfo else body.started.replace(tzinfo=TZ)
+    started = body.started if body.started.tzinfo else body.started.replace(tzinfo=clock.zone())
     r = {**body.model_dump(exclude={"rider", "started"}), "rider": body.rider, "started": started,
          "id": f"manual:{body.rider}:{started.isoformat()}:{body.km}", "source": "manual", "activity": None,
          "bike_checked": body.bike_id is not None}  # chosen by hand: no need to ask  # fmt: skip
@@ -1662,7 +1661,7 @@ def read_csv(text_: str, rider: str, miles: bool = False) -> list[dict[str, Any]
             continue
         when = low.get("date") or low.get("start time") or ""
         try:
-            started = datetime.fromisoformat(when.replace("/", "-")).replace(tzinfo=TZ)
+            started = datetime.fromisoformat(when.replace("/", "-")).replace(tzinfo=clock.zone())
         except ValueError:
             continue
         dist = _number(low.get("distance", ""))

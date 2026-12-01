@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 
+from app import clock
 from app.auth import require_token
 from app.config import get_settings
 from app.jobs import tracked
@@ -268,7 +269,7 @@ class SettingsIn(BaseModel):
     @field_validator("count_from")
     @classmethod
     def _not_future(cls, v: date | None) -> date | None:
-        if v and v > date.today():
+        if v and v > clock.today():
             raise ValueError("the date is in the future")
         return v
 

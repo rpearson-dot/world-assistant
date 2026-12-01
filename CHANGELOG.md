@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 ## [Unreleased]
 
 ### Changed
+- **Times are UTC; one setting for the household's zone.** Stored and passed-around times are UTC. "Today", "this month" and what is shown use one setting, `WA_LOCAL_TZ` (default `Europe/London`), through the new `app.clock`. The places that had London written in (events, wishlist, bank holidays, bikes, the bus log, bus departures, the graph's events query, what3words' monthly count) now follow it, and the places that used the server's own clock (`date.today()`) no longer depend on how the server is set. The lint rules for times without a zone now pass.
+
+### Changed
 - **Modules and keys on one page.** Each module on the Modules page is now a folded row showing only its name and a slider; open it for what it is for, what it needs, uses and is needed by, whether it asks who is acting, what it reads, gives and controls, and its keys. Each key has Save, Forget, Test and its own slider (keyless sources such as GDELT have a slider too). Spacing on the page is tighter.
 - **Pauses for asking too often.** When an outside service says we ask too often (GDELT, Companies House, the Guardian), its slider moves to off with the reason and the time it comes back, and it switches itself on again then. A slider you switched off is never switched on by the app. A key that is off reads as not set; the key itself is kept. New module SDK version 6 (`app.feeds`, `Module.feeds`).
 

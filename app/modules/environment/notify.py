@@ -13,7 +13,7 @@ import httpx
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app import notify
+from app import clock, notify
 from app.geoquery import POINT
 from app.notify_jobs import page_link as _page
 
@@ -40,7 +40,7 @@ async def environment_check(
     st = await notify.settings(engine)
     if not st["enabled"] or not st["kinds"].get("environment"):
         return {"skipped": 1}
-    today = today or date.today()
+    today = today or clock.today()
     async with engine.connect() as c:
         places = (
             await c.execute(

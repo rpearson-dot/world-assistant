@@ -392,7 +392,7 @@ def test_the_api_shows_the_switches_and_the_record(
     cal = c.get("/v1/buslog/calendar", headers=h).json()
     assert cal["school"] == "Coombe Girls School"
     future = (
-        date.today() + timedelta(days=30)
+        datetime.now(UTC).date() + timedelta(days=30)
     ).isoformat()  # a future INSET day: past ones are dropped on save
     assert c.put("/v1/buslog/calendar", json={**cal, "inset": [future]}, headers=h).json()[
         "inset"
