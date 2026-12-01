@@ -12,7 +12,7 @@ your places, so treat them as private, and copy them somewhere other than this s
 
 ## Taking one
 
-- **In Settings (Backups and updates):** press **Back up now**. Each backup has a **Download** button.
+- **In Settings (Backups tab):** press **Back up now**. Each backup has a **Download** button.
 - **When you deploy:** `bash scripts/deploy.sh` backs up first, then builds or pulls, starts and checks. If
   the backup fails it stops without changing anything. Use `--skip-backup` only for a first install.
 - **By hand:** `docker compose exec api python -m app.backup create` (and `list`).
@@ -25,7 +25,7 @@ The first time you run the deploy script on a version that predates this feature
 
 ## Restoring
 
-**From the Settings page** (Backups and updates): press **Restore** beside a backup and type RESTORE. The updater
+**From the Settings page** (Backups tab): press **Restore** beside a backup and type RESTORE. The updater
 container does it within a minute: it saves a copy of the data as it is now, stops the worker, puts the backup back
 (one transaction, all or nothing), starts the api and worker again and checks the api answers, ticking a checklist on
 the page as it goes. Only a backup with this database's schema version can be restored this way; the button says

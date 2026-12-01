@@ -2,7 +2,7 @@
 
 Your Nest's room temperature, humidity, target and whether it is calling for heat, read through Google's Smart Device Management API and kept; and its mode, heat target and Eco, which you can change here and from Home Assistant.
 
-A one-time Google Device Access setup ($5) mints the four keys for the Keys page. Changes go straight to the thermostat
+A one-time Google Device Access setup ($5) mints the four keys for the Modules page. Changes go straight to the thermostat
 
 | | |
 |---|---|

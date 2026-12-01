@@ -102,7 +102,7 @@ async def mot_token(client: httpx.AsyncClient) -> str:
     )
     if not (cid and secret and url):
         raise CheckError("the DVSA MOT login is not set (Client ID, Client Secret and TokenURL from DVSA's email, on the "
-                         "Keys page)")  # fmt: skip
+                         "Modules page)")  # fmt: skip
     scope = (
         read_secret("dvsa_mot_scope_url") or MOT_SCOPE
     ).strip()  # the email's "ScopeURL"; the usual one if not set

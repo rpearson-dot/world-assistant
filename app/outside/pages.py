@@ -1,4 +1,4 @@
-"""An outside module's own pages, shown inside World Assistant: /x/<id> is World Assistant's page with the module's
+"""a 3rd party module's own pages, shown inside World Assistant: /x/<id> is World Assistant's page with the module's
 page in a sandboxed frame (scripts and forms only: it cannot reach World Assistant's pages, storage or keys), and
 /x/<id>/frame/... fetches the module's page through the module gate. Only from the home network or the tailnet."""
 
@@ -18,15 +18,15 @@ CSP = ("sandbox allow-scripts allow-forms; default-src 'self' 'unsafe-inline' da
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>World Assistant outside module</title>
+<title>World Assistant 3rd party module</title>
 <style>
 /*BASE_CSS*/
 iframe { width: 100%; height: 75vh; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 </style></head><body><main>
 <!--NAV-->
 <h1 id="h"></h1>
-<p class="dim small">An outside module's own page, shown in a sealed frame: it cannot read World Assistant's pages or keys.
-<a href="/settings#outside">Manage it in Settings</a>.</p>
+<p class="dim small">a 3rd party module's own page, shown in a sealed frame: it cannot read World Assistant's pages or keys.
+<a href="/settings#modules">Manage it in Settings</a>.</p>
 <iframe id="f" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>
 <script>
 const parts = location.pathname.split('/'), id = parts[2];
@@ -37,7 +37,7 @@ document.getElementById('f').src = '/x/' + encodeURIComponent(id) + '/frame/';
 
 async def _running(request: Request, mid: str) -> None:
     if not private_peer(request):
-        raise HTTPException(403, "outside modules' pages open from the home network or the tailnet")
+        raise HTTPException(403, "3rd party modules' pages open from the home network or the tailnet")
     async with request.app.state.engine.connect() as conn:
         ok = (
             await conn.execute(
@@ -45,7 +45,7 @@ async def _running(request: Request, mid: str) -> None:
             )
         ).first()
     if not ok:
-        raise HTTPException(404, "no such running outside module")
+        raise HTTPException(404, "no such running 3rd party module")
 
 
 @page_router.get("/x/{mid}", response_class=HTMLResponse, include_in_schema=False)

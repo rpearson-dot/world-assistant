@@ -135,3 +135,19 @@ async def test_one_dataset_failing_does_not_stop_the_other(monkeypatch: pytest.M
     async with LC.LandRegistry("k", transport=service([])) as lr:  # ocod is not known to this fake: 404
         got = await landsync.sync(FakeEngine(), lr, ("ocod", "ccod"))
     assert "did not know" in got["ocod"]["problem"] and got["ccod"]["loaded"] == "CCOD_FULL_2026_11.zip"
+
+
+def test_the_enrich_module_offers_a_fetch_now_button_and_shows_the_last_run() -> None:
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from app.modules import registry
+    from app.modules.routes import describe
+
+    m = registry.get("enrich")
+    assert m is not None and ("Fetch the Land Registry files now", "/v1/enrich/titles/sync") in m.actions
+    at = datetime(2026, 12, 1, 6, 25, tzinfo=UTC)
+    run = {"started_at": at, "finished_at": at, "status": "ok", "error": None, "result": {"ccod": {"current": "x.zip"}}}
+    d = describe(m, SimpleNamespace(), {"land_registry_sync": run}, {"enrich"}, {})
+    assert d["actions"][0]["path"] == "/v1/enrich/titles/sync"
+    assert d["runs"][0]["job"] == "land_registry_sync" and "current" in d["runs"][0]["said"]

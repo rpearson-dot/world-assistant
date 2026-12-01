@@ -18,7 +18,7 @@ Planning (planning.data.gov.uk) and GDELT need no key. GDELT is paced to about o
 - A nightly job (05:40) re-reads stale companies and seeds new ones near saved places, unlinked venues and food businesses.
 
 ## Land Registry company-owned land
-**With the key (nothing to download).** Put `land_registry_api_key` on the Setup page. Each morning (06:25) the worker asks the service which full file CCOD and OCOD now have, skips a month already loaded and otherwise downloads, unzips and loads it. `POST /v1/enrich/titles/sync` does the same at once (a new month takes a few minutes). The key goes only in the Authorization header of the service's own API; the file is fetched from the temporary signed link the service gives, with no key. One dataset failing (for example its licence is not agreed on your account) does not stop the other.
+**With the key (nothing to download).** Put `land_registry_api_key` on the Setup page. Each morning (06:25) the worker asks the service which full file CCOD and OCOD now have, skips a month already loaded and otherwise downloads, unzips and loads it. `POST /v1/enrich/titles/sync` (the "Fetch the Land Registry files now" button on the Modules page) does the same at once, in the background (a new month takes a few minutes); the Modules page then shows its result as the last run. The key goes only in the Authorization header of the service's own API; the file is fetched from the temporary signed link the service gives, with no key. One dataset failing (for example its licence is not agreed on your account) does not stop the other.
 
 **By hand.** Load the monthly FULL file (CCOD for UK companies, OCOD for overseas) once a month:
 

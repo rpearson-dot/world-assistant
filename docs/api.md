@@ -275,7 +275,7 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/enrich/refresh` | Read the companies not read for a day, now, a few at a time (the worker does the rest each morning). |
 | PUT | `/v1/enrich/sales` | Load a Price Paid file (the request body is the CSV): a year's file or a monthly update. Adds to what is held. |
 | GET | `/v1/enrich/status` | Which sources are set up, and what is kept. |
-| POST | `/v1/enrich/titles/sync` | Fetch the company-ownership files from the Land Registry service now (with land_registry_api_key). A new month can take a few minutes to load; the worker does it each morning anyway. |
+| POST | `/v1/enrich/titles/sync` | Fetch the company-ownership files from the Land Registry service now (with land_registry_api_key). It runs in the background (a new month takes a few minutes); its result is the job's last run, shown on the Modules page. The worker does it each morning. |
 | PUT | `/v1/enrich/titles/{dataset}` | Load a Land Registry FULL file (the request body is the CSV). Replaces that dataset's titles in one go. |
 
 ## environment
@@ -501,7 +501,7 @@ pages themselves hold no data: each one calls these endpoints.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/v1/outside` | List Outside |
-| GET | `/v1/outside/keys/all` | Every key the outside modules declare and whether each is set (for the Keys page). |
+| GET | `/v1/outside/keys/all` | Every key the 3rd party modules declare and whether each is set (for the Modules page). |
 | POST | `/v1/outside/preview` | Read a repository's newest release and its manifest, and start the image checks. Nothing runs yet. |
 | GET | `/v1/outside/removed/{mid}` | Removed |
 | GET | `/v1/outside/runner/next` | The oldest waiting job for the runner (it marks it taken). |
@@ -546,7 +546,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/pihole/devices/{mac}/suggestions` | Suggested blocks for this device: what got past your Pi-hole lists over the last days that does not serve you, each with why, and what blocking it may break. Things it needs are shown as "keep". |
 | POST | `/v1/pihole/devices/{mac}/unblock` | Undo: the domains World Assistant added for this device taken out of Pi-hole (all of them by default, and then its own group too). |
 | GET | `/v1/pihole/groups` | Your Pi-hole groups (Kids, Adults, IoT...), each with its devices, and what gets past your lists for them this week. |
-| GET | `/v1/pihole/settings` | Pi-hole's address and whether its app password is on the Keys page. |
+| GET | `/v1/pihole/settings` | Pi-hole's address and whether its app password is on the Modules page. |
 | PUT | `/v1/pihole/settings` | Pi-hole's address on your network (such as http://10.0.2.49:8080). |
 | POST | `/v1/pihole/test` | Sign in to Pi-hole and read its groups: says whether the address and app password work. |
 
@@ -714,7 +714,7 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/sunsynk/config/refresh` | Refresh Config |
 | GET | `/v1/sunsynk/history` | History |
 | POST | `/v1/sunsynk/refresh` | Refresh |
-| PUT | `/v1/sunsynk/settings` | Which cloud (Sunsynk, or Inteless for a Deye), the mode and the power limit. The login and the inverter's serial number (the key sunsynk_serial) are on the Keys page. |
+| PUT | `/v1/sunsynk/settings` | Which cloud (Sunsynk, or Inteless for a Deye), the mode and the power limit. The login and the inverter's serial number (the key sunsynk_serial) are on the Modules page. |
 | PUT | `/v1/sunsynk/slots` | Check a change to the charge/discharge slots. In shadow mode (the default) it is checked and recorded as what would be sent, and never sent. In act mode with `send` true it is sent: a fresh read, the change, the whole timer group written back, then a read to confirm it applied. Every attempt is kept (`sunsynk_write`). Never more than one write every ten minutes. |
 | GET | `/v1/sunsynk/writes` | Every change attempted: what, by whom, and the outcome. |
 

@@ -13,4 +13,4 @@
 - Comfort and safety floors, quiet hours and the device's own limits always win over cost.
 
 ## Consequences
-Control logic moves into WA, where it is shared, tested and logged; Home Assistant packages that duplicate it (the energy plan) are retired one at a time. Credentials for controlled devices are held by WA (Keys page), so they are handled like the other keys. Home Assistant stays optional for WA's own pages.
+Control logic moves into WA, where it is shared, tested and logged; Home Assistant packages that duplicate it (the energy plan) are retired one at a time. Credentials for controlled devices are held by WA (Modules page), so they are handled like the other keys. Home Assistant stays optional for WA's own pages.

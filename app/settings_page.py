@@ -1,4 +1,4 @@
-"""The Settings page: a setup wizard, what is working, keys, backups, updates and the system's own status.
+"""The Settings page: a setup wizard, what is working, the modules and their keys (including 3rd party modules), updates, backups and the system's own status.
 
 It replaces the old Status page (/status now redirects here). The page holds no data; everything comes from
 /v1/setup, /v1/settings/keys, /v1/places, /v1/backups, /v1/auto-deploy and /v1/status.
@@ -12,6 +12,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app import themes
+from app.modules.page import MODULES_CSS, MODULES_HTML, MODULES_JS
 from app.pagestyle import themed
 
 page_router = APIRouter(include_in_schema=False)
@@ -63,6 +64,7 @@ PAGE = """<!doctype html>
   ol.steps li.running { font-weight: 600; }
   ol.steps li.pending, ol.steps li.skipped { opacity: .6; }
   pre.notes { white-space: pre-wrap; margin: 0 0 10px; font: inherit; }
+/*MODULES_CSS*/
 </style></head><body><main>
 <!--NAV-->
 <h1>Settings</h1>
@@ -73,8 +75,8 @@ PAGE = """<!doctype html>
 <section id="wizard" class="card wiz" hidden></section>
 
 <div class="seg" role="tablist">
-  <button data-tab="setup" class="on" role="tab">Setup</button><button data-tab="keys" role="tab">Keys</button>
-  <button data-tab="mqtt" role="tab">MQTT</button><button data-tab="backup" role="tab">Backups and updates</button><button data-tab="system" role="tab">System</button><button data-tab="look" role="tab">Look</button><button data-tab="notify" role="tab">Notifications</button><button data-tab="outside" role="tab">Outside modules</button><button data-tab="people" role="tab">People and access</button>
+  <button data-tab="setup" class="on" role="tab">Setup</button><button data-tab="modules" role="tab">Modules</button>
+  <button data-tab="mqtt" role="tab">MQTT</button><button data-tab="updates" role="tab">Updates</button><button data-tab="backups" role="tab">Backups</button><button data-tab="system" role="tab">System</button><button data-tab="look" role="tab">Look</button><button data-tab="notify" role="tab">Notifications</button><button data-tab="people" role="tab">People and access</button>
 </div>
 
 <section data-pane="setup">
@@ -85,22 +87,7 @@ PAGE = """<!doctype html>
   <div class="card" id="checklist"></div>
 </section>
 
-<section data-pane="keys" hidden>
-  <div class="card"><h2>Modules</h2>
-  <p class="dim">Choose what World Assistant does and see what each part needs. <a href="/modules">Open Modules</a>.</p></div>
-  <div class="card"><h2>Keys</h2>
-  <p class="dim">Every key is free and optional; a feature without its key says so. Keys saved here are kept on the
-  server in its own keys folder and work straight away. They are never shown again, only whether one is set.</p>
-  <p id="kwarn" class="note" hidden></p>
-  <div id="tovault" class="keycard" hidden><div class="name">Move the keys into the vault</div>
-    <p class="dim" id="tvtext"></p>
-    <label>Vault token that can write (root or admin; used once, not kept)
-      <div class="field"><input id="tvtoken" type="password" autocomplete="off" placeholder="Paste the token">
-      <button id="tvgo" class="primary" type="button">Copy to the vault</button></div></label>
-    <span class="dim" id="tvmsg"></span></div>
-  <div id="keylist"></div>
-  <div id="xkeys"></div></div>
-</section>
+<!--MODULES_PANE-->
 
 <section data-pane="mqtt" hidden>
   <div class="card"><h2>MQTT broker</h2>
@@ -127,7 +114,7 @@ PAGE = """<!doctype html>
     <span id="mqmsg" class="dim"></span></div></div>
 </section>
 
-<section data-pane="backup" hidden>
+<section data-pane="updates" hidden>
   <div class="card"><h2>Update now</h2>
     <p class="dim">Installs the newest signed release straight away, the same way as the nightly update: a backup first,
     then the new version starts beside the running one, is checked, tried on a share of requests, and takes over,
@@ -152,6 +139,9 @@ PAGE = """<!doctype html>
     <p id="aumsg" class="dim"></p></div>
   <div class="card" id="upcard"><h2 id="uptitle"></h2>
     <ol id="upsteps" class="steps"></ol></div>
+</section>
+
+<section data-pane="backups" hidden>
   <div class="card"><h2>Backups</h2>
     <p class="dim">Your places, trips, vehicles, boards and bus history. Fuel prices and road events refill by themselves
     and are not included. Download a copy and keep it somewhere other than this server.</p>
@@ -201,18 +191,6 @@ PAGE = """<!doctype html>
     <select id="pplrole"><option value="user">User</option><option value="admin">Admin</option></select>
     <button id="ppladd" class="primary" type="button">Add person</button></div>
     <p id="pplmsg" class="dim" aria-live="polite"></p></div>
-</section>
-
-<section data-pane="outside" hidden>
-  <div class="card"><h2>Outside modules</h2>
-    <p class="dim">Modules other people publish on GitHub. Each runs in its own sealed container and can reach only what it
-    declares and you agree to. Its image must be signed by its own repository, carry proof of where it was built and a
-    software bill of materials, and pass a vulnerability scan. Updates install by themselves unless one asks for more,
-    or fails a check: then it waits for you.</p>
-    <div class="field"><input id="xrepo" placeholder="github.com/owner/name" autocomplete="off">
-      <button id="xread" class="primary" type="button">Read it</button></div>
-    <p id="xmsg" class="dim"></p></div>
-  <div id="xlist"></div>
 </section>
 
 <section data-pane="system" hidden>
@@ -277,7 +255,7 @@ function item(x) {
     const a = el('a', null, ' Get a key'); a.href = x.link; a.target = '_blank'; a.rel = 'noopener'; more.append(a);
   }
   if (x.keys && x.keys.length && x.state !== 'ready') {
-    const b = el('button', 'link', 'Add the key here'); b.type = 'button'; b.onclick = () => tab('keys'); more.append(' ', b);
+    const b = el('button', 'link', 'Add the key here'); b.type = 'button'; b.onclick = () => tab('modules'); more.append(' ', b);
   }
   d.append(more);
   if (x.flow && (x.flow.inputs.length || x.flow.outputs.length || x.flow.controls.length)) {
@@ -292,7 +270,7 @@ function item(x) {
   if (x.module) {
     const acts = el('div', 'acts');
     if (x.enabled && x.page) { const a = el('a', 'btn', 'Set up'); a.href = x.page; acts.append(a); }
-    else if (x.enabled && x.keys && x.keys.length) { const k = el('button', null, 'Set up'); k.type = 'button'; k.onclick = () => tab('keys'); acts.append(k); }
+    else if (x.enabled && x.keys && x.keys.length) { const k = el('button', null, 'Set up'); k.type = 'button'; k.onclick = () => tab('modules'); acts.append(k); }
     const b = el('button', x.enabled ? '' : 'primary', x.enabled ? 'Turn off' : 'Turn on'); b.type = 'button';
     if (x.enabled && x.needed_by && x.needed_by.length) { b.disabled = true; b.title = 'Needed by ' + x.needed_by.join(', '); }
     b.onclick = async () => {
@@ -353,12 +331,11 @@ async function refreshKeys() {
   [keys, setup] = await Promise.all([api('/v1/settings/keys'), api('/v1/setup')]);
   $('kwarn').hidden = keys.writable; $('kwarn').textContent = keys.writable ? '' :
     'Keys cannot be saved from here yet: ' + keys.reason + '. You can still put them in the secrets folder on the server (scripts/setup.sh).';
-  $('keylist').replaceChildren(...setup.keys.map(s => keyCard(s, renderAll)));
   const outside = keys.keys.filter(k => ['settings', 'file', 'env'].includes(k.source));
   $('tovault').hidden = keys.backend !== 'vault' || !outside.length;
   $('tvtext').textContent = outside.length + ' key(s) are kept outside the vault (' + outside.map(k => k.name).join(', ')
     + '). This copies them into it and forgets the copies saved on this page; secret files on the server are left for you to delete.';
-  renderSetup();
+  renderSetup(); modLoad();
 }
 $('tvgo').onclick = async () => {
   const t = $('tvtoken').value.trim(); if (!t) return;
@@ -447,6 +424,7 @@ function wizard(step) {
 function wizDone() { $('wizard').hidden = true; try { localStorage.setItem('wa_wizard', 'done'); } catch (e) {} }
 $('wizgo').onclick = () => wizard(0);
 
+/*MODULES_JS*/
 // --- tabs, backups, updates, system ------------------------------------------------------------------
 function tab(name) {
   document.querySelectorAll('.seg button[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
@@ -703,13 +681,15 @@ async function load() {
   $('msg').textContent = '';
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   try { await refreshKeys(); } catch (e) { $('msg').textContent = 'Could not load: ' + e.message; return; }
-  bkLoad(); auLoad(); upPoll(); mqLoad(); nfLoad(); pplLoad(); sysLoad().catch(e => $('sys').textContent = e.message);
+  xload(); bkLoad(); auLoad(); upPoll(); mqLoad(); nfLoad(); pplLoad(); sysLoad().catch(e => $('sys').textContent = e.message);
   healthLoad().catch(e => $('hlist').textContent = e.message); clientsLoad().catch(e => $('cmsg').textContent = e.message); auditLoad().catch(() => {});
   let done = false; try { done = localStorage.getItem('wa_wizard') === 'done'; } catch (e) {}
   if (!done && setup.you.find(x => x.id === 'home').state !== 'ready') wizard(0);
 }
 $('go').onclick = load;
-const TABS = ['setup', 'keys', 'mqtt', 'backup', 'system', 'look', 'notify', 'outside', 'people'];
+const TABS = ['setup', 'modules', 'mqtt', 'updates', 'backups', 'system', 'look', 'notify', 'people'];
+// links and bookmarks from before the tabs were reorganised
+const OLD_TABS = { keys: 'modules', outside: 'modules', backup: 'updates' };
 // --- people: who uses this server (core, app/people) -----------------------------------------------------
 async function pplLoad() {
   try {
@@ -794,7 +774,7 @@ $('lookdefault').onclick = async () => { $('lookmsg').textContent = ''; try {
   window.waServer = got; window.waTheme(); $('lookmsg').textContent = 'Saved: devices that have not chosen their own now show this.'; } catch (e) { $('lookmsg').textContent = e.message; } };
 $('lookfollow').onclick = () => { window.waTheme(); look(); };
 addEventListener('wa-theme', () => { look(); lookWho(); }); look(); lookWho();
-// --- outside modules ---------------------------------------------------------------------------------------------
+// --- 3rd party modules ---------------------------------------------------------------------------------------------
 const XSTATE = { checking: 'Checking its image…', previewed: 'Ready for you to decide', refused: 'Cannot be installed', installing: 'Installing…',
   running: 'Running', updating: 'Updating…', starting: 'Starting…', failed: 'Did not start', stopped_limit: 'Stopped: over a limit', removing: 'Removing…' };
 let xpoll = null;
@@ -833,7 +813,7 @@ function xasks(a, d, editable) {
   return [box, consent];
 }
 function xcard(x) {
-  const c = el('div', 'card'), top = el('div', 'item');
+  const c = el('div', 'xin'), top = el('div', 'item');
   top.append(el('div', 'name', (x.name || x.id) + (x.version ? ' ' + x.version : '')), el('span', 'badge ' + (x.needs_attention ? 'warn' : x.state === 'running' ? 'good' : ''),
     x.needs_attention ? 'Needs your attention' : (XSTATE[x.state] || x.state)));
   top.append(el('div', 'what', x.repository + (x.message ? ' · ' + x.message : '')));
@@ -894,6 +874,17 @@ function xcard(x) {
   }
   return c;
 }
+// A 3rd party module in the same folded row as the built-in ones: the slider shows whether it is running (it is installed, updated
+// and removed below, not switched).
+function xrow(x) {
+  const key = 'x:' + x.id, running = x.state === 'running';
+  const d = el('details', 'mod' + (running ? '' : ' dis')); d.open = mOpened.has(key);
+  d.ontoggle = () => { if (d.open) mOpened.add(key); else mOpened.delete(key); };
+  const sm = el('summary'), tg = mToggle(running, null, true); tg.title = 'Shows whether it is running';
+  sm.append(tg, el('span', 'nm', x.name || x.id)); d.append(sm);
+  const body = el('div', 'mbody'); body.append(xcard(x));
+  d.append(body); return d;
+}
 async function xwatchRemoval(id) {
   for (let i = 0; i < 60; i++) {
     await new Promise(r => setTimeout(r, 3000));
@@ -908,12 +899,12 @@ async function xwatchRemoval(id) {
 }
 async function xload() {
   try {
-    const d = await api('/v1/outside'); $('xlist').replaceChildren(...d.modules.map(xcard));
-    if (!d.modules.length) $('xlist').append(el('div', 'card dim', 'No outside modules yet.'));
+    const d = await api('/v1/outside'); $('xlist').replaceChildren(...d.modules.map(xrow));
+    if (!d.modules.length) $('xlist').append(el('p', 'dim small', 'No 3rd party modules yet.'));
     clearTimeout(xpoll); if (d.modules.some(m => ['checking', 'installing', 'updating', 'starting', 'removing'].includes(m.state))) xpoll = setTimeout(xload, 4000);
     const k = await api('/v1/outside/keys/all'), kb = $('xkeys'); kb.replaceChildren();
     if (k.keys.length) {
-      kb.append(el('h2', null, "Outside modules' keys"));
+      kb.append(el('h3', null, "3rd party modules' keys"));
       for (const x of k.keys) {
         const card = el('div', 'keycard'), f = el('div', 'field'), i = el('input'); i.type = 'password'; i.autocomplete = 'off';
         i.placeholder = x.set ? 'Paste a new key to replace it' : 'Paste the key';
@@ -930,8 +921,9 @@ $('xread').onclick = async () => {
   catch (e) { $('xmsg').textContent = e.message; }
 };
 xload();
-const want = location.hash.slice(1); if (TABS.includes(want)) tab(want);
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (TABS.includes(h)) tab(h); });
+const wantTab = h => OLD_TABS[h] || h;
+const want = wantTab(location.hash.slice(1)); if (TABS.includes(want)) tab(want);
+window.addEventListener('hashchange', () => { const h = wantTab(location.hash.slice(1)); if (TABS.includes(h)) tab(h); });
 if (tok.value) load();
 </script></main></body></html>"""
 
@@ -939,8 +931,12 @@ if (tok.value) load();
 @page_router.get("/settings", response_class=HTMLResponse)
 async def settings_page(request: Request) -> str:
     """The page holds no data; it calls /v1/setup, /v1/settings/keys and friends."""
-    page = PAGE.replace("/*THEMES*/", json.dumps(themes.catalogue())).replace(
-        "/*MODES*/", json.dumps(themes.MODES)
+    page = (
+        PAGE.replace("<!--MODULES_PANE-->", MODULES_HTML)
+        .replace("/*MODULES_CSS*/", MODULES_CSS)
+        .replace("/*MODULES_JS*/", MODULES_JS)
+        .replace("/*THEMES*/", json.dumps(themes.catalogue()))
+        .replace("/*MODES*/", json.dumps(themes.MODES))
     )
     return themed(page, "settings", request)
 

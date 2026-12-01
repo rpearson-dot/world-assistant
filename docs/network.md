@@ -61,7 +61,7 @@ fetched each week. They're used only to recognise a domain, never added to Pi-ho
    - Settings → Control Plane → Integrations → the same, for system events;
    - in the Policy Engine, turn on **Syslog Logging** for the firewall rules you want to see. Start with block rules
      and the default deny, not "allow all", which is very chatty.
-2. **Pi-hole v6:** Settings → Web interface / API → **Configure app password**. Put it on World Assistant's Keys page
+2. **Pi-hole v6:** Settings → Web interface / API → **Configure app password**. Put it on World Assistant's Modules page
    (Pi-hole app password, or straight into Settings on the Network page), and Pi-hole's address (such as
    `http://10.0.2.49:8080`) in Settings on the Network page.
    **Test Pi-hole** checks both.

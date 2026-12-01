@@ -102,7 +102,7 @@ The worker checks every minute; recording starts within a minute of switching it
 
 ## Keys and limits
 
-- **BODS** key (Keys page, `bods_api_key`) is needed for positions. BODS asks consumers not to request more often
+- **BODS** key (Modules page, `bods_api_key`) is needed for positions. BODS asks consumers not to request more often
   than every 5 seconds; this asks every 10.
 - **TfL** works without a key, faster with one (`tfl_app_key`). TfL allows 500 requests a minute per key; this uses
   about 5, through the same limiter as the rest of World Assistant.

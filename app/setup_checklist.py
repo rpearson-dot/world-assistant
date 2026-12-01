@@ -44,7 +44,7 @@ def sources() -> tuple[Module, ...]:
     return tuple(m for m in registry.modules() if m.listed)
 
 
-SOURCES = sources()  # the built-ins; outside modules appear in sources()
+SOURCES = sources()  # the built-ins; 3rd party modules appear in sources()
 
 
 def _has(s: Settings, name: str) -> bool:

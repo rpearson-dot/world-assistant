@@ -16,7 +16,7 @@ async def solar_battery(request: Request, args: dict[str, Any]) -> dict[str, Any
         cur = await latest(conn)
     if not cur:
         return {
-            "text": "There's no inverter reading yet: the Sunsynk login and serial number may still need setting up (Keys page, then Energy → Inverter).",
+            "text": "There's no inverter reading yet: the Sunsynk login and serial number may still need setting up (Modules page, then Energy → Inverter).",
             "data": {"units": []},
         }
     return {"text": "; ".join(say(r) for r in cur) + ".", "data": {"units": cur}}

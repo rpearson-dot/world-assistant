@@ -8,7 +8,7 @@ and why, and with the module that suits it:
 - a built-in module that is off ("turn on Air conditioning for it");
 - one that is on but not set up for this device ("add it to Air conditioning: its address is 10.0.2.51");
 - one already looking after it ("Air conditioning has it");
-- or none yet (an outside module could; or it is simply named).
+- or none yet (a 3rd party module could; or it is simply named).
 
 Nothing is changed: each suggestion links to the module's own page.
 """
@@ -81,7 +81,7 @@ KINDS: tuple[Kind, ...] = (
         vendors=("tigo energy",),
         names=("tigo", "cca"),
         domains=("tigoenergy.com",),
-        note="no module yet: an outside module could read it on your network",
+        note="no module yet: a 3rd party module could read it on your network",
     ),
     Kind(
         "home_assistant",

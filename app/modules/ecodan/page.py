@@ -36,7 +36,7 @@ PAGE = """<!doctype html>
 <p id="msg" class="err"></p>
 
 <div class="card" id="none" hidden><div class="say">The heat pump isn't connected yet.</div>
-  <p class="dim">Add your MELCloud login on the <a href="/keys">Keys page</a>: <code>melcloud_email</code> and
+  <p class="dim">Add your MELCloud login on the <a href="/settings#modules">Modules page</a>: <code>melcloud_email</code> and
   <code>melcloud_password</code>. World Assistant reads the Ecodan every ten minutes (MELCloud limits how often it can
   be asked). It does not control the heat pump yet.</p></div>
 

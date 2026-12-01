@@ -1,4 +1,4 @@
-"""An outside module's releases on GitHub: the newest release, the commit its tag points at, its manifest at that
+"""a 3rd party module's releases on GitHub: the newest release, the commit its tag points at, its manifest at that
 commit, its release lock (which image digest it built) and the repository's licence. Public repositories only,
 through GitHub's REST API (no token; 60 requests an hour from one address is plenty for a daily check).
 

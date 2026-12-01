@@ -100,7 +100,7 @@ async def _sequences(
     if not key:
         raise HTTPException(
             404,
-            f"{tfl_problem or 'Not a TfL line'}. For lines outside London add a free BODS key under Settings > Keys.",
+            f"{tfl_problem or 'Not a TfL line'}. For lines outside London add a free BODS key under Settings > Modules.",
         )
     box = await _home_box(request, place, lat, lon)
 

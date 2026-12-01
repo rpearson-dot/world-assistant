@@ -30,7 +30,7 @@ from app.modules.bus.sources.bus import bods_source, store
 async def main(line: str, lat: float | None, lon: float | None) -> int:
     s = get_settings()
     if not s.bods_api_key:
-        print("No bods_api_key set (Settings > Keys).")
+        print("No bods_api_key set (Settings > Modules).")
         return 2
     engine = create_async_engine(s.database_url)
     try:

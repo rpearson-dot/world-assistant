@@ -123,9 +123,9 @@ class Listener:
                 # The Leaf's own alerts quote its GID-based SoC, which reads low (e.g. 67.7%); add the dashboard figure
                 # World Assistant shows, so the two agree and the charge decisions (which use the dashboard one) make sense.
                 if re.search(r"soc|charge|charging|battery|%", value, re.IGNORECASE):
-                    soc = parse.display_soc({k: v for k, (v, _at) in metrics.items()})
-                    if soc is not None:
-                        body += f" — World Assistant reads {soc:.0f}% (dashboard)"
+                    got = parse.alert_soc(metrics, now)
+                    if got is not None:
+                        body += f" — World Assistant reads {got[0]:.0f}% ({got[1]})"
                 await _phone(self.engine, f"ovms:notice:{nid}", f"Car {ntype}", body)
             return
         if kind == "event":

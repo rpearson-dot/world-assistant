@@ -51,10 +51,13 @@ class Module:
     keys: tuple[str, ...] = ()  # secret names; empty = needs no key
     more_keys: tuple[
         str, ...
-    ] = ()  # shown with the keys on the Keys page, but not needed to count as set up
+    ] = ()  # shown with the keys on the Modules page, but not needed to count as set up
     # Outside sources that need no key but can still be switched off, or paused when they refuse us for asking too often
     # (app/feeds.py FEEDS names them): shown beside the keys on the Modules page.
     feeds: tuple[str, ...] = ()
+    # Buttons on the Modules page: (label, POST path). The call returns quickly; a long job runs in the background and its result
+    # shows as the job's last run.
+    actions: tuple[tuple[str, str], ...] = ()
     any_key: bool = False  # one of the keys is enough
     key_optional: bool = False  # works without, better with
     extra_ready: tuple[str, ...] = ()  # settings attributes that count as "set up" too

@@ -16,7 +16,7 @@ async def ecodan_status(request: Request, args: dict[str, Any]) -> dict[str, Any
         cur = await latest(conn)
     if not cur:
         return {
-            "text": "There's no heat-pump reading yet — the MELCloud login may still need setting up on the Keys page.",
+            "text": "There's no heat-pump reading yet — the MELCloud login may still need setting up on the Modules page.",
             "data": {"units": []},
         }
     bits = []

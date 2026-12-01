@@ -15,7 +15,7 @@ Nothing is read unless one of your saved places is on their network (the daily p
 ## Key
 
 Some datasets need a free account: register at https://ukpowernetworks.opendatasoft.com, make an API key under
-your profile, and save it as `ukpn_api_key` (Settings > Keys).
+your profile, and save it as `ukpn_api_key` (Settings > Modules).
 
 ## Checking it
 

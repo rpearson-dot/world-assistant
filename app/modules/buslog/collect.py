@@ -152,7 +152,7 @@ class Recorder:
     async def bods(self) -> None:
         if not self.bods_key:
             a = Answer(BODS)
-            a.error = "no BODS key (Keys page)"
+            a.error = "no BODS key (Modules page)"
             await self._store("bods", a, None, None)
             return
         async with self.engine.connect() as conn:

@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
@@ -18,7 +18,6 @@ from app.config import SECRETS_DIR, get_settings
 from app.modules import keytest, registry, selection
 from app.modules.flows import flow
 from app.modules.model import CATEGORIES, Module
-from app.pagestyle import themed
 from app.setup_checklist import judge
 
 router = APIRouter(prefix="/v1/modules", tags=["modules"], dependencies=[Depends(require_token)])
@@ -108,14 +107,28 @@ def describe(
         "gives": fl["outputs"], "controls": fl["controls"], "key_rows": key_rows(m),
         "suggested": why.get(m.id), "source": m.source, "last_ok": row.get("last_ok"), "error": row.get("error"),
         "testable": "key.test" in m.provides,
+        "actions": [{"label": a, "path": p} for a, p in m.actions],
+        "runs": [_run_view(j, runs[j]) for j in m.jobs if j in runs],
     }  # fmt: skip
+
+
+def _run_view(job: str, r: dict[str, Any]) -> dict[str, Any]:
+    """One job's latest run in words for the page: when, how it went, and what it did."""
+    res = r.get("result")
+    if isinstance(res, dict):
+        said = "; ".join(f"{k}: {v}" for k, v in res.items())
+    else:
+        said = "" if res is None else str(res)
+    done = r.get("finished_at")
+    return {"job": job, "status": "running" if done is None else r["status"], "at": (done or r["started_at"]).isoformat(),
+            "error": r.get("error"), "said": said[:600]}  # fmt: skip
 
 
 async def _runs(engine: Any) -> dict[str, dict[str, Any]]:
     try:
         async with engine.connect() as conn:
             rows = (await conn.execute(text(
-                "SELECT DISTINCT ON (job) job, started_at, finished_at, status, error FROM job_run "
+                "SELECT DISTINCT ON (job) job, started_at, finished_at, status, error, result FROM job_run "
                 "ORDER BY job, started_at DESC"))).mappings().all()  # fmt: skip
         return {r["job"]: dict(r) for r in rows}
     except Exception:  # noqa: BLE001
@@ -255,8 +268,7 @@ async def test_key(module_id: str) -> dict[str, Any]:
     return await keytest.run(module_id, get_settings())
 
 
-@page_router.get("/modules", response_class=HTMLResponse)
-async def modules_page(request: Request) -> str:
-    from app.modules.page import PAGE
-
-    return themed(PAGE, "settings", request)
+@page_router.get("/modules", include_in_schema=False)
+async def modules_page() -> RedirectResponse:
+    """The modules are a tab of Settings now (they were a page of their own)."""
+    return RedirectResponse("/settings#modules", status_code=308)

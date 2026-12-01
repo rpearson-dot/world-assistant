@@ -1,4 +1,4 @@
-"""When an outside module's new release installs by itself, and when it is held for you: the rules agreed on
+"""When a 3rd party module's new release installs by itself, and when it is held for you: the rules agreed on
 14 November. Pure.
 
 - Automatic updates are on by default. A new release that passes every check installs by itself.

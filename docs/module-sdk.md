@@ -67,7 +67,7 @@ device must say so. The built-in modules' entries are one table in `app/modules/
 | `app.corridor` | a route's corridor (centreline and buffer) |
 | `app.ratelimit` | the shared rate limiter for outside services |
 | `app.jobs` | recording a worker job's run, so Settings shows when it last worked |
-| `app.secretstore`, `app.keys` | reading a secret, and the Keys page's view of one |
+| `app.secretstore`, `app.keys` | reading a secret, and the Modules page's view of one |
 | `app.notify`, `app.notify_jobs` | phone notifications: `send`, `sent`, `settings`; `send_many` and `page_link` |
 | `app.ha` | Home Assistant shapes (`Device`, `Sensor`, `Image`) |
 | `app.assistant_base` | `Tool` and its helpers, for assistant tools |
@@ -116,7 +116,7 @@ A new point is added to `POINTS` in `app/modules/sdk.py`, with the core code tha
   season). World Assistant watches every other job and tells you when one goes quiet for longer than it ever has;
   these it leaves alone.
 - **Keys:** never a new secret file in `docker-compose.yml` (an update cannot create one, and a missing secret file
-  stops the containers starting). A module's keys are saved on the Keys page; `tests/test_secrets_compose.py`
+  stops the containers starting). A module's keys are saved on the Modules page; `tests/test_secrets_compose.py`
   enforces it.
 
 ## A module's folder

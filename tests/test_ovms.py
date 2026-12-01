@@ -175,3 +175,19 @@ def test_messages_are_recorded_and_warnings_sent_once(
     asyncio.run(go())
     assert [k.split(":")[1] for k, _ in sent] == ["notice", "warn"]
     assert sent[1][1] == "HV66BZD: Unlocked while parked"
+
+
+def test_the_alert_names_where_its_charge_figure_came_from_and_skips_a_stale_one() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.modules.ovms import parse
+
+    now = datetime(2026, 12, 1, 18, 29, tzinfo=UTC)
+    fresh, old = now - timedelta(minutes=1), now - timedelta(hours=2)
+    both = {"xnl.v.b.soc.instrument": ("55", fresh), "v.b.soc": ("42.8", fresh)}
+    assert parse.alert_soc(both, now) == (55.0, "dashboard")
+    assert parse.alert_soc({"v.b.soc": ("42.8", fresh)}, now) == (42.8, "car's own estimate")
+    assert parse.alert_soc(
+        {"xnl.v.b.soc.instrument": ("55", old), "v.b.soc": ("42.8", fresh)}, now
+    ) == (42.8, "car's own estimate")
+    assert parse.alert_soc({"v.b.soc": ("42.8", old)}, now) is None

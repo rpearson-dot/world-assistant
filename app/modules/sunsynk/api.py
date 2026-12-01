@@ -1,6 +1,6 @@
 """The Sunsynk / Deye inverter (/v1/sunsynk, the Energy → Inverter tab): solar, battery, grid and house-load power and
 today's energy, read from the Sunsynk (or Inteless) cloud every five minutes and kept, and sent to Home Assistant as
-sensors. Read-only. The account email and password come from the Keys page (sunsynk_email, sunsynk_password); the
+sensors. Read-only. The account email and password come from the Modules page (sunsynk_email, sunsynk_password); the
 inverter serial number(s) are set here."""
 
 from __future__ import annotations
@@ -124,7 +124,7 @@ class SettingsIn(BaseModel):
 @router.put("/settings")
 async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     """Which cloud (Sunsynk, or Inteless for a Deye), the mode and the power limit. The login and the inverter's serial
-    number (the key sunsynk_serial) are on the Keys page."""
+    number (the key sunsynk_serial) are on the Modules page."""
     if body.server not in cloud.SERVERS:
         raise HTTPException(422, f"server is one of: {', '.join(cloud.SERVERS)}")
     if body.mode not in ("shadow", "act"):
@@ -337,9 +337,9 @@ async def sync(engine: Any, client: httpx.AsyncClient | None = None) -> dict[str
     async with engine.connect() as conn:
         st = await settings(conn)
     if not all(creds.values()):
-        return {"not_set_up": "Sunsynk login not set (Keys page: sunsynk_email, sunsynk_password)"}
+        return {"not_set_up": "Sunsynk login not set (Modules page: sunsynk_email, sunsynk_password)"}
     if not st["serials"]:
-        return {"not_set_up": "No inverter serial number yet (Keys page: sunsynk_serial)"}
+        return {"not_set_up": "No inverter serial number yet (Modules page: sunsynk_serial)"}
     own = client is None
     client = client or httpx.AsyncClient(headers={"User-Agent": "WorldAssistant"})
     got: dict[str, dict[str, Any]] = {}
