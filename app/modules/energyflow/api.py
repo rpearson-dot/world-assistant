@@ -154,19 +154,29 @@ async def parts(request: Request, days: int = Query(7, ge=1, le=90)) -> dict[str
         why: dict[str, str] = {}
         try:
             if "car" in chosen and "car" not in got and chosen["car"] == "ocpp":
-                n, m = (await conn.execute(text(
-                    "SELECT count(*), count(*) FILTER (WHERE meter_start_wh IS NOT NULL AND coalesce(meter_stop_wh, last_meter_wh) IS NOT NULL) "
+                n, e = (await conn.execute(text(
+                    "SELECT count(*), count(*) FILTER (WHERE coalesce(meter_stop_wh, last_meter_wh) > meter_start_wh) "
                     "FROM ocpp_session WHERE started_at >= now() - make_interval(days => :n)"), {"n": days})).one()
-                why["car"] = ("the charger has had no charging sessions in this time" if not n else
-                              "the charger's sessions have no meter readings, so their energy is unknown" if not m else
-                              "sessions exist but no hours were recorded: press Refresh")
+                mv = (await conn.execute(text(
+                    "SELECT count(*) FROM ocpp_message WHERE action = 'MeterValues' AND at >= now() - make_interval(days => :n)"),
+                    {"n": days})).scalar_one()
+                why["car"] = (f"{n} charging sessions ({e} with energy) and {mv} meter messages in this time: "
+                              + ("the charger has sent neither, so there is nothing to read" if not n and not mv else
+                                 "no energy was drawn, so the car was not charging" if not e and not mv else
+                                 "press Refresh"))
             if "heat_pump" in chosen and "heat_pump" not in got and chosen["heat_pump"] == "melcloud":
-                n, m = (await conn.execute(text(
-                    "SELECT count(*), count(*) FILTER (WHERE heating_in_kwh IS NOT NULL OR water_in_kwh IS NOT NULL) "
-                    "FROM ecodan_reading WHERE at >= now() - make_interval(days => :n)"), {"n": days})).one()
-                why["heat_pump"] = ("MELCloud has sent no readings in this time" if not n else
-                                    "MELCloud sent readings but no electricity-used counters (the heat pump may have no energy meter)" if not m else
-                                    "the counters give no change between readings (it used nothing, or they are stuck)")
+                n, m, top, gap = (await conn.execute(text(
+                    "SELECT count(*), count(*) FILTER (WHERE heating_in_kwh IS NOT NULL OR water_in_kwh IS NOT NULL), "
+                    "max(coalesce(heating_in_kwh, 0) + coalesce(water_in_kwh, 0)), max(extract(epoch FROM at - lag_at)) / 3600 "
+                    "FROM (SELECT at, lag(at) OVER (ORDER BY at) AS lag_at, heating_in_kwh, water_in_kwh FROM ecodan_reading "
+                    "WHERE at >= now() - make_interval(days => :n)) r"), {"n": days})).one()
+                why["heat_pump"] = (
+                    "MELCloud has sent no readings in this time" if not n else
+                    f"{n} readings, none with an electricity-used counter: the heat pump may have no energy meter" if not m else
+                    f"{m} readings, but the counters stay at 0 kWh: MELCloud reports no electricity used (no energy meter fitted?)" if not top else
+                    f"{m} readings, counter up to {float(top):g} kWh, but the longest gap between readings is {float(gap or 0):.1f} hours, over the 3 a step may span"
+                    if gap and float(gap) > 3 else
+                    f"{m} readings, counter up to {float(top):g} kWh, but it never changes between readings")
         except Exception:
             log.debug("parts why", exc_info=True)
     return {"days": days, "parts": {k: {"source": chosen.get(k), **got.get(k, {"hours": 0}), **({"why": why[k]} if k in why else {})} for k in flow.KEYS}}

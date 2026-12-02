@@ -1,7 +1,8 @@
-"""The car's charging electricity by the hour, from the charger's own sessions (`ocpp.energy_hours`), for the energy flow
-and the planner. A session records the charger's meter at its start and at its last reading (or stop), and when it ran;
-the energy is shared across that time evenly, which is close because a car charges at a steady rate. A session with no
-meter reading says nothing and is left out."""
+"""The car's charging electricity by the hour (`ocpp.energy_hours`), for the energy flow and the planner. Two ways, the
+larger taken for each hour: from the charger's sessions (a session records the meter at its start and its last reading, or
+stop, and when it ran; the energy is shared across that time evenly, close because a car charges at a steady rate), and
+from the meter's own running total in the MeterValues the charger sends, which still works when the charger never
+reports real transactions or a session's last reading was never updated. A session with no meter reading says nothing."""
 
 from __future__ import annotations
 
@@ -10,6 +11,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import text
+
+from app.counters import MAX_GAP, hourly
+from app.modules.ocpp.protocol import meter as read_meter
 
 
 def _floor(t: datetime) -> datetime:
@@ -37,11 +41,29 @@ def spread(sessions: list[dict[str, Any]], now: datetime) -> list[tuple[datetime
     return sorted((h, round(v, 4)) for h, v in out.items())
 
 
+def register_hours(messages: list[dict[str, Any]]) -> list[tuple[datetime, float]]:
+    """[(hour start, kWh)] from [{at, charger, payload}] of MeterValues messages: the meter's running total in Wh, each step
+    between two readings shared across the hours it covers. A step that goes down is taken as a meter restart. Pure."""
+    readings = []
+    for m in messages:
+        p = m.get("payload")
+        mv = (p or {}).get("meterValue") if isinstance(p, dict) else None
+        wh = read_meter(mv or []).get("energy_wh")
+        if wh is not None:
+            readings.append({"device": m.get("charger"), "at": m["at"], "kwh": float(wh) / 1000.0})
+    return hourly(readings)
+
+
 async def hours(engine: Any, start: datetime, end: datetime) -> list[tuple[datetime, float]]:
-    """`ocpp.energy_hours`: the car's kWh in each hour between start and end, [] when there are no sessions."""
+    """`ocpp.energy_hours`: the car's kWh in each hour between start and end, [] when there is none."""
     async with engine.connect() as conn:
         rows = (await conn.execute(text(
             "SELECT started_at, stopped_at, meter_start_wh, coalesce(meter_stop_wh, last_meter_wh) AS meter_end_wh "
             "FROM ocpp_session WHERE started_at < :e AND coalesce(stopped_at, now()) >= :s"),
             {"s": start, "e": end})).mappings().all()  # fmt: skip
-    return [(h, v) for h, v in spread([dict(r) for r in rows], datetime.now(UTC)) if start <= h < end]
+        msgs = (await conn.execute(text(
+            "SELECT at, charger, payload FROM ocpp_message WHERE action = 'MeterValues' AND kind = 2 AND at >= :s AND at < :e "
+            "ORDER BY at"), {"s": start - MAX_GAP, "e": end})).mappings().all()  # fmt: skip
+    by_session = {h: v for h, v in spread([dict(r) for r in rows], datetime.now(UTC)) if start <= h < end}
+    by_register = {h: v for h, v in register_hours([dict(m) for m in msgs]) if start <= h < end}
+    return sorted((h, max(by_session.get(h, 0.0), by_register.get(h, 0.0))) for h in {*by_session, *by_register})
