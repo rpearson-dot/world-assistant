@@ -286,6 +286,11 @@ if curl -fsS "http://127.0.0.1:$port/healthz" >/dev/null 2>&1; then
   say "  From elsewhere, use the token in $dir/api_token.txt."
   say "  The Status page's Setup list shows what is working; Home Assistant setup is at http://$addr:$port/ha"
   say "  Stops, stations and postcodes load in the next few minutes."
+  if [ -t 0 ]; then
+    say ""
+    where="$(ask "Carry on here (c) with the keys each module needs, or in the web page (w)?" "w")"
+    case "$where" in c|C) docker compose exec -it api python -m app.setup_cli ;; esac
+  fi
 else
   say "It has not answered yet. See what happened with: docker compose logs --tail 50 api migrate"
   exit 1

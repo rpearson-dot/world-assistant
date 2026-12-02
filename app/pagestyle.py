@@ -137,6 +137,8 @@ ICONS = {
     "outdoors": '<path d="M3 20 12 4l9 16z"/><path d="M12 4v16M9 20l3-5 3 5"/>',
     "aircon": '<rect x="3" y="5" width="18" height="8" rx="2"/><path d="M6 10h12"/><path d="M8 16c0 1.5-1 2-1 3M12 16c0 1.5-1 2-1 3M16 16c0 1.5-1 2-1 3"/>',
     "network": '<circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v5M12 12 6 17.5M12 12l6 5.5"/>',
+    "mqtt": '<circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13"/>',
+    "bell": '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2z"/><path d="M10 21h4"/>',
     "burger": '<path d="M4 6h16M4 12h16M4 18h16"/>',
     "more": '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
     "logs": '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
@@ -161,6 +163,8 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
     ("graph", "/graph", "Graph", "graph", False),
     ("ha", "/ha", "Home Assistant", "ha", False),
     ("logs", "/logs", "Logs", "logs", False),
+    ("mqtt", "/mqtt", "MQTT", "mqtt", False),
+    ("notifications", "/notifications", "Notifications", "bell", False),
     ("settings", "/settings", "Settings", "settings", False),
 )
 
@@ -171,7 +175,7 @@ GROUPS = (  # (id, label, icon, page ids)
     ("inside", "Inside", "ha", ("home", "rooms", "energy", "networking", "shopping")),
     ("transport", "Transport", "bus", ("bus", "trains", "fuel", "vehicles", "bikes")),
     ("graph", "Graph", "graph", ("graph",)),
-    ("settings", "Settings", "settings", ("settings", "ha", "logs")),
+    ("settings", "Settings", "settings", ("settings", "ha", "mqtt", "notifications", "logs")),
 )
 GROUP_OF = {pid: g[0] for g in GROUPS for pid in g[3]}
 

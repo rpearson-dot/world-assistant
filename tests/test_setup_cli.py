@@ -1,0 +1,19 @@
+"""The command-line walk reads the same checklist as the Setup page."""
+
+from app import setup_cli
+
+SETUP = {
+    "you": [{"name": "Your home", "state": "ready"}, {"name": "Notifications", "state": "off", "note": "No ntfy server"}],
+    "keys": [{"name": "Octopus", "category": "energy", "enabled": True, "missing_keys": ["octopus_api_key"], "unlocks": "tariff"},
+             {"name": "Fuel", "category": "transport", "enabled": False, "missing_keys": ["fuel_key"]}],
+    "free": [{"name": "Buses", "category": "transport", "enabled": True, "missing_keys": []}],
+}
+
+
+def test_core_lines_say_what_is_wrong():
+    out = setup_cli.lines(SETUP)
+    assert out[0] == "  ✓ Your home" and out[1] == "  - Notifications (No ntfy server)"
+
+
+def test_only_modules_that_are_on_and_missing_a_key_are_asked_about():
+    assert [x["name"] for x in setup_cli.todo(SETUP)] == ["Octopus"]

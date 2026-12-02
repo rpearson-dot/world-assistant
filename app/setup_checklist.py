@@ -106,12 +106,12 @@ def home_assistant(
     s: Settings, last: dict[str, Any] | None, conf: MqttConf | None = None
 ) -> dict[str, Any]:
     conf = conf or from_env(s)
-    out: dict[str, Any] = {"id": "ha", "name": "Home Assistant (MQTT)", "link": "/settings#mqtt",
+    out: dict[str, Any] = {"id": "ha", "name": "MQTT and Home Assistant", "link": "/mqtt",
                            "unlocks": "Sensors and ready-made dashboards in Home Assistant",
                            "broker": f"{conf.host}:{conf.port}" if conf.host else "", "tls": conf.tls}  # fmt: skip
     if not conf.active or not s.ha_publish:
         out["state"] = OFF
-        out["note"] = "No broker set: add it under Settings > MQTT."
+        out["note"] = "No broker set: add it on the MQTT page."
     elif not last:
         out["state"] = WAITING
         out["note"] = f"Publishing to {conf.host}:{conf.port}" + (
@@ -124,6 +124,25 @@ def home_assistant(
         )
     else:
         out["state"], out["error"] = FAILING, last.get("error") or "could not reach the broker"
+    return out
+
+
+async def notifications(engine: Any, s: Settings) -> dict[str, Any]:
+    """The Notifications core module as a Setup row: working once the ntfy server is there and notifications are on."""
+    from app import notify
+
+    out: dict[str, Any] = {"id": "notifications", "name": "Notifications", "link": "/notifications",
+                           "unlocks": "Alerts on your phone: low batteries, flood warnings, a sync failing"}  # fmt: skip
+    try:
+        st = await notify.settings(engine)
+    except Exception:  # noqa: BLE001 - the page must still show the rest
+        st = {}
+    if not s.ntfy_url:
+        out["state"], out["note"] = OFF, "No ntfy server: add docker-compose.tailscale.yml (see docs/notifications.md)."
+    elif not st.get("enabled"):
+        out["state"], out["note"] = WAITING, "The ntfy server is there; switch notifications on and subscribe on your phone."
+    else:
+        out["state"] = READY
     return out
 
 
@@ -184,6 +203,7 @@ async def checklist(request: Request) -> dict[str, Any]:
          "state": READY if home else MISSING, "link": "/places",
          "note": "" if home else "Add a place called home on the Places page."},
         home_assistant(s, last, (await load(request.app.state.engine))[0]),
+        await notifications(request.app.state.engine, s),
         await routing(s),
         *[await check(s) for _, check in registry.provided("setup.check")],
     ]  # fmt: skip

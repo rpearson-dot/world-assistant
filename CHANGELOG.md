@@ -4,6 +4,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.94.0] - 2026-12-02
+
+### Added
+- **Finish setup at the command line.** `docker compose exec -it api python -m app.setup_cli` prints the core components and asks, without echo, for the key each module you have switched on still needs, saving it as the Settings page does. `scripts/setup.sh` offers it once the stack is running ("carry on here, or in the web page").
+
+### Changed
+- **Setup and Modules show the core.** Setup's first group is "You and the core" and now includes Notifications; its summary says how many items are left. Modules lists the core modules (MQTT, Notifications, Logs, Bank holidays) under "Core (always on)", each with a link to its page.
+- **MQTT and Notifications are core modules with pages of their own** (`/mqtt`, `/notifications`), in the Settings row beside Home Assistant, and are off the Settings tab bar. They are always on and not listed on the Modules page. Old `/settings#mqtt` and `/settings#notify` links go to the new pages.
+
 ## [0.93.0] - 2026-12-02
 
 ### Added

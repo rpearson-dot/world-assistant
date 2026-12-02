@@ -133,6 +133,7 @@ function mModRow(m) {
     row.append(b); if (mResults[a.path]) row.append(el('div', 'res', mResults[a.path])); body.append(row);
   }
   if (m.note) body.append(el('p', 'dim', m.note));
+  if (m.page) { const o = el('a', null, 'Open its page'); o.href = m.page; body.append(o); body.append(' '); }
   if (m.link) { const a = el('a', null, 'Where to get a key'); a.href = m.link; a.target = '_blank'; a.rel = 'noopener'; body.append(a); }
   if (m.error) body.append(el('p', 'err', m.error));
   d.append(body); return d;
@@ -149,6 +150,9 @@ function modRender(d) {
     for (const m of mods) card.append(mModRow(m));
     groups.append(card);
   }
+  // the core: the same rows, always on, so one page shows everything (the plain core bundle is not a module of its own to show)
+  const core = d.modules.filter(m => m.core && m.id !== 'core');
+  if (core.length) { const card = el('div', 'card'); card.append(el('h2', null, 'Core (always on)')); for (const m of core) card.append(mModRow(m)); groups.append(card); }
   $('msecretsnow').textContent = 'Now: ' + d.secrets.backend + '. Changing it is a setting in .env and a restart; each choice says how.';
   $('mchoices').replaceChildren(...d.secrets.choices.map(c => { const r = el('div'); r.append(el('b', null, c.name + (c.id === d.secrets.backend ? ' (in use)' : '')), c.how); return r; }));
 }
