@@ -388,7 +388,7 @@ def test_choose_switch_and_reset_through_the_api(
 
         only = c.put("/v1/modules", headers=H, json={"mode": "only", "on": ["bus"]}).json()
         on = {m["id"] for m in only["modules"] if m["enabled"]}
-        assert only["chosen"] and on == {"core", "bankholidays", "logs", "bus"}
+        assert only["chosen"] and on == {"core", "bankholidays", "logs", "mqtt", "notifications", "bus"}
         assert (
             c.get("/v1/fuel/near", headers=H).status_code == 404
         )  # off, and nothing needed a restart
