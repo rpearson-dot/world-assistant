@@ -41,15 +41,17 @@ def db() -> Iterator[str]:
 
     mig = importlib.import_module("migrations.versions.0052_clients_audit")
     mig_people = importlib.import_module("migrations.versions.0080_people")
+    mig_cred = importlib.import_module("migrations.versions.0085_people_credentials")
     sync = sa.create_engine(URL)  # type: ignore[arg-type]
     with sync.begin() as conn:
-        conn.execute(text("DROP TABLE IF EXISTS person; DROP TABLE IF EXISTS audit_log; DROP TABLE IF EXISTS api_client"))
+        conn.execute(text("DROP TABLE IF EXISTS person_challenge, person_elevation, person_backup_code, person_credential; DROP TABLE IF EXISTS person CASCADE; DROP TABLE IF EXISTS audit_log; DROP TABLE IF EXISTS api_client"))
         with Operations.context(MigrationContext.configure(conn)):
             mig.upgrade()
             mig_people.upgrade()
+            mig_cred.upgrade()
     yield URL  # type: ignore[misc]
     with sync.begin() as conn:
-        conn.execute(text("DROP TABLE IF EXISTS person; DROP TABLE IF EXISTS audit_log; DROP TABLE IF EXISTS api_client"))
+        conn.execute(text("DROP TABLE IF EXISTS person_challenge, person_elevation, person_backup_code, person_credential; DROP TABLE IF EXISTS person CASCADE; DROP TABLE IF EXISTS audit_log; DROP TABLE IF EXISTS api_client"))
     sync.dispose()
 
 

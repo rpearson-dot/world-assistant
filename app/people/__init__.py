@@ -51,6 +51,7 @@ async def identify(request: Any) -> Person | None:
     request.state.person_checked = True
     request.state.person = None
     request.state.person_id = None
+    request.state.elevated = False
     try:
         conn: HTTPConnection = request
         if not from_tailnet(conn):
@@ -70,10 +71,22 @@ async def identify(request: Any) -> Person | None:
             return None
         p = Person(row["id"], row["name"], row["role"])
         request.state.person, request.state.person_id = p, p.id
+        request.state.elevated = await _elevated(request, engine, p)
         return p
     except Exception as exc:  # noqa: BLE001 - identity is a note on the request, never a reason to fail it
         log.warning("people: could not identify the caller: %s", exc)
         return None
+
+
+async def _elevated(request: Any, engine: Any, p: Person) -> bool:
+    """Does this person hold elevated rights on this request? Only an admin can, and only with the cookie they were given."""
+    from app.people import elevation
+
+    token = (getattr(request, "cookies", None) or {}).get(elevation.COOKIE)
+    if not token or not p.is_admin:
+        return False
+    async with engine.connect() as c:
+        return await elevation.current(c, p.id, token) is not None
 
 
 async def current_person(request: Any) -> Person | None:

@@ -1,0 +1,220 @@
+"""The People and access page (/people): your own sign-in methods, admin mode (elevated rights), and what would have needed
+it. It holds no data itself; it calls /v1/me, /v1/elevate and /v1/people."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse
+
+from app.pagestyle import themed
+
+page_router = APIRouter(include_in_schema=False)
+
+PAGE = r"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World Assistant People and access</title>
+<style>
+/*BASE_CSS*/
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; background: var(--line); }
+  .badge.on { background: var(--good); color: var(--knob); }
+  code.k { font-size: 17px; letter-spacing: 1px; word-break: break-all; }
+  .codes { columns: 2; max-width: 320px; font-family: ui-monospace, monospace; font-size: 16px; }
+  table.t td, table.t th { padding: 4px 10px; text-align: left; font-size: 14px; }
+</style></head><body><main>
+<!--NAV-->
+<h1>People and access</h1>
+<div class="bar"><input id="t" type="password" placeholder="API token" autocomplete="current-password">
+<button id="go" class="primary" type="button">Load</button></div>
+<p id="msg" class="err"></p>
+
+<div class="card" id="who"><h2>You</h2><p id="whotxt" class="dim"></p></div>
+
+<div class="card" id="adm" hidden><h2>Admin mode</h2>
+  <p class="dim">Admin mode lets an admin do the things that could stop the house working (the charger, the heat pump, keys,
+  updates, people) for a short time after confirming it is them. Nothing is refused yet: World Assistant only records what
+  would have needed it (below).</p>
+  <p><span id="admstate" class="badge">Off</span> <span id="admleft" class="dim"></span></p>
+  <div id="admform" class="form" hidden>
+    <div class="row"><button id="admpk" type="button" hidden>Confirm with a passkey</button></div>
+    <div class="row"><label>Authenticator code or backup code
+      <input id="admcode" autocomplete="one-time-code" inputmode="text" placeholder="123456 or abcd-efgh" style="width:200px"></label>
+      <button id="admgo" class="primary" type="button">Confirm</button></div>
+  </div>
+  <div class="row"><button id="admon" class="primary" type="button">Admin mode</button><button id="admoff" type="button" hidden>Done</button>
+  <span id="admmsg" class="dim"></span></div></div>
+
+<div class="card"><h2>Your sign-in methods</h2>
+  <p class="dim">An authenticator app (any app that makes six-digit codes: Google or Microsoft Authenticator, Authy, 1Password,
+  Bitwarden) and/or a passkey (your phone's or computer's own unlock). Add at least one; both is better.</p>
+  <ul id="creds"></ul>
+  <div class="row"><button id="addtotp" type="button">Add an authenticator app</button>
+  <button id="addpk" type="button">Add a passkey</button><span id="cmsg" class="dim"></span></div>
+  <div id="totpbox" class="form" hidden>
+    <p>In your authenticator app choose add account, then <a id="totpuri" href="#">open it in the app</a> on this phone,
+    or type this key: <code class="k" id="totpkey"></code></p>
+    <div class="row"><label>The code it shows<input id="totpcode" inputmode="numeric" autocomplete="one-time-code" style="width:130px"></label>
+    <button id="totpgo" class="primary" type="button">Check and save</button></div></div>
+  <div id="codesbox" hidden><h3>Backup codes</h3>
+    <p class="dim">Each works once if you lose your authenticator. They are shown only now: copy them somewhere safe.</p>
+    <div class="codes" id="codes"></div></div>
+  <p class="dim"><span id="left"></span> <button id="newcodes" type="button">Make new backup codes</button></p>
+</div>
+
+<div class="card" id="ppl" hidden><h2>People</h2>
+  <p class="dim">Lost an authenticator and passkey? The other admin clears them here; the person then adds new ones.</p>
+  <table class="t" id="pplt"></table></div>
+
+<div class="card" id="shadow"><h2>What would have needed admin mode</h2>
+  <p class="dim" id="shsum"></p>
+  <table class="t" id="sht"></table></div>
+<script>
+const $ = id => document.getElementById(id), tok = $('t');
+try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
+const hdr = (json) => Object.assign({ Authorization: 'Bearer ' + tok.value }, json ? { 'Content-Type': 'application/json' } : {});
+async function api(path, opts) {
+  const r = await fetch(path, Object.assign({ headers: hdr(opts && opts.body), credentials: 'same-origin' }, opts || {}));
+  if (!r.ok) { let d = r.status; try { d = (await r.json()).detail || d; } catch (e) {} throw new Error(d); }
+  return r.status === 204 ? null : r.json();
+}
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+let me = null, timer = null;
+
+function showCodes(codes) {
+  if (!codes || !codes.length) return;
+  const box = $('codes'); box.textContent = '';
+  codes.forEach(c => box.append(el('div', '', c)));
+  $('codesbox').hidden = false;
+}
+function left(until) {
+  const s = Math.max(0, Math.round((new Date(until) - Date.now()) / 1000));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' left';
+}
+function paintAdmin() {
+  const on = me && me.elevated_until && new Date(me.elevated_until) > new Date();
+  $('admstate').textContent = on ? 'On' : 'Off'; $('admstate').className = 'badge' + (on ? ' on' : '');
+  $('admon').hidden = on; $('admoff').hidden = !on; if (on) $('admform').hidden = true;
+  $('admleft').textContent = on ? left(me.elevated_until) : '';
+  if (timer) clearInterval(timer);
+  if (on) timer = setInterval(() => { if (new Date(me.elevated_until) <= new Date()) { me.elevated_until = null; paintAdmin(); } else $('admleft').textContent = left(me.elevated_until); }, 1000);
+}
+async function load() {
+  try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
+  $('msg').textContent = '';
+  try { me = await api('/v1/me/access'); } catch (e) { $('msg').textContent = e.message; return; }
+  if (!me.person) { $('whotxt').textContent = me.why; ['adm', 'ppl'].forEach(i => $(i).hidden = true); }
+  else {
+    $('whotxt').textContent = me.person.name + ' (' + me.person.role + ')';
+    $('adm').hidden = me.person.role !== 'admin';
+    $('admon').disabled = !me.can_elevate;
+    $('admmsg').textContent = me.can_elevate ? '' : 'Add a sign-in method first.';
+    $('addpk').disabled = !me.passkeys_here;
+    $('addpk').title = me.passkeys_here ? '' : 'Passkeys need the https tailnet address';
+  }
+  const ul = $('creds'); ul.textContent = '';
+  (me.credentials || []).forEach(c => {
+    const li = el('li', '', (c.kind === 'totp' ? 'Authenticator app' : 'Passkey: ' + c.label) + (c.last_used_at ? ', last used ' + new Date(c.last_used_at).toLocaleDateString() : ', not used yet') + ' ');
+    const b = el('button', '', 'Remove'); b.type = 'button';
+    b.onclick = async () => { if (!confirm('Remove this sign-in method?')) return; try { await api('/v1/me/credentials/' + c.id, { method: 'DELETE' }); load(); } catch (e) { $('cmsg').textContent = e.message; } };
+    li.append(b); ul.append(li);
+  });
+  if (!(me.credentials || []).length) ul.append(el('li', 'dim', 'None yet.'));
+  $('left').textContent = (me.backup_codes_left || 0) + ' backup codes left.';
+  paintAdmin();
+  loadPeople(); loadShadow();
+}
+async function loadPeople() {
+  if (!me.person || me.person.role !== 'admin') { $('ppl').hidden = true; return; }
+  try {
+    const d = await api('/v1/people'), t = $('pplt'); t.textContent = '';
+    d.people.filter(p => !p.disabled_at).forEach(p => {
+      const tr = el('tr'); tr.append(el('td', '', p.name), el('td', '', p.role), el('td', 'dim', p.login || ''));
+      const td = el('td');
+      if (p.id !== me.person.id) {
+        const b = el('button', '', 'Clear their sign-in methods'); b.type = 'button';
+        b.onclick = async () => { if (!confirm('Clear all of ' + p.name + "'s sign-in methods?")) return;
+          try { const r = await api('/v1/people/' + p.id + '/credentials', { method: 'DELETE' }); $('cmsg').textContent = 'Cleared ' + r.cleared + '.'; } catch (e) { $('cmsg').textContent = e.message; } };
+        td.append(b);
+      }
+      tr.append(td); t.append(tr);
+    });
+    $('ppl').hidden = false;
+  } catch (e) { $('ppl').hidden = true; }
+}
+async function loadShadow() {
+  try {
+    const d = await api('/v1/people/shadow'), t = $('sht'); t.textContent = '';
+    $('shsum').textContent = d.of ? d.would_have_needed + ' of the last ' + d.of + ' risky changes were made without admin mode. Nothing was refused.' : 'No risky changes in the last two weeks.';
+    d.items.slice(0, 40).forEach(i => {
+      const tr = el('tr'); tr.append(el('td', 'dim', new Date(i.at).toLocaleString()), el('td', '', i.person || i.client), el('td', '', i.method + ' ' + i.path), el('td', '', i.class.replace('_', '-')), el('td', i.elevated ? 'ok' : 'err', i.elevated ? 'admin mode' : 'would have needed it'));
+      t.append(tr);
+    });
+  } catch (e) { $('shsum').textContent = ''; }
+}
+
+// --- admin mode -----------------------------------------------------------------------------------------------
+let pkOpts = null;
+$('admon').onclick = async () => {
+  $('admmsg').textContent = '';
+  try {
+    const d = await api('/v1/elevate/begin', { method: 'POST' });
+    pkOpts = d.passkey || null; $('admpk').hidden = !pkOpts;
+    $('admcode').parentElement.parentElement.hidden = !(d.methods.includes('totp'));
+    $('admform').hidden = false;
+  } catch (e) { $('admmsg').textContent = e.message; }
+};
+async function elevated(r) { me.elevated_until = r.elevated_until; paintAdmin(); loadShadow(); $('admcode').value = ''; $('admmsg').textContent = ''; }
+$('admgo').onclick = async () => {
+  const code = $('admcode').value.trim(), method = code.includes('-') ? 'backup' : 'totp';
+  try { await elevated(await api('/v1/elevate', { method: 'POST', body: JSON.stringify({ method, code }) })); }
+  catch (e) { $('admmsg').textContent = e.message; }
+};
+$('admpk').onclick = async () => {
+  try {
+    const o = pkOpts, cred = await navigator.credentials.get({ publicKey: { challenge: unb64u(o.challenge), rpId: o.rpId, userVerification: 'required', timeout: o.timeout,
+      allowCredentials: o.allowCredentials.map(c => ({ type: 'public-key', id: unb64u(c.id) })) } });
+    const r = cred.response;
+    await elevated(await api('/v1/elevate', { method: 'POST', body: JSON.stringify({ method: 'passkey', credential_id: b64u(cred.rawId),
+      client_data_json: b64u(r.clientDataJSON), authenticator_data: b64u(r.authenticatorData), signature: b64u(r.signature) }) }));
+  } catch (e) { $('admmsg').textContent = e.message; }
+};
+$('admoff').onclick = async () => { try { await api('/v1/elevate', { method: 'DELETE' }); me.elevated_until = null; paintAdmin(); } catch (e) { $('admmsg').textContent = e.message; } };
+
+// --- sign-in methods ------------------------------------------------------------------------------------------
+let pending = null;
+$('addtotp').onclick = async () => {
+  $('cmsg').textContent = '';
+  try { pending = await api('/v1/me/totp/begin', { method: 'POST' });
+    $('totpkey').textContent = pending.secret.replace(/(.{4})/g, '$1 ').trim(); $('totpuri').href = pending.uri; $('totpbox').hidden = false; }
+  catch (e) { $('cmsg').textContent = e.message; }
+};
+$('totpgo').onclick = async () => {
+  try { const r = await api('/v1/me/totp/confirm', { method: 'POST', body: JSON.stringify({ id: pending.id, code: $('totpcode').value }) });
+    $('totpbox').hidden = true; $('totpcode').value = ''; showCodes(r.backup_codes); await load(); }
+  catch (e) { $('cmsg').textContent = e.message; }
+};
+$('addpk').onclick = async () => {
+  $('cmsg').textContent = '';
+  try {
+    const o = await api('/v1/me/passkey/begin', { method: 'POST' });
+    const cred = await navigator.credentials.create({ publicKey: { challenge: unb64u(o.challenge), rp: o.rp, timeout: o.timeout, attestation: 'none',
+      user: { id: unb64u(o.user.id), name: o.user.name, displayName: o.user.displayName }, pubKeyCredParams: o.pubKeyCredParams,
+      authenticatorSelection: o.authenticatorSelection, excludeCredentials: o.excludeCredentials.map(c => ({ type: 'public-key', id: unb64u(c.id) })) } });
+    const label = prompt('Name this passkey (for example "Rob\'s iPhone")', '') || 'Passkey';
+    const r = await api('/v1/me/passkey/finish', { method: 'POST', body: JSON.stringify({ label, client_data_json: b64u(cred.response.clientDataJSON), attestation_object: b64u(cred.response.attestationObject) }) });
+    showCodes(r.backup_codes); await load();
+  } catch (e) { $('cmsg').textContent = e.message; }
+};
+$('newcodes').onclick = async () => {
+  try { showCodes((await api('/v1/me/backup-codes', { method: 'POST' })).backup_codes); await load(); } catch (e) { $('cmsg').textContent = e.message; }
+};
+$('go').onclick = load;
+if (tok.value) load();
+</script></main></body></html>"""
+
+
+@page_router.get("/people", response_class=HTMLResponse)
+async def people_page(request: Request) -> str:
+    return themed(PAGE, "people", request)

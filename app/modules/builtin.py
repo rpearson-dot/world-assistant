@@ -1459,6 +1459,16 @@ BUILTIN: tuple[Module, ...] = (
         prefixes=("/v1/settings/mqtt", "/mqtt"),
     ),
     Module(
+        "people",
+        "People and access",
+        "Who is acting, how an admin confirms it is them (an authenticator app or a passkey), and admin mode: elevated rights for a short time",
+        category="service",
+        core=True,
+        listed=False,
+        routers=("app.people.me_routes:router", "app.people.page:page_router"),
+        prefixes=("/v1/me", "/v1/elevate", "/people"),
+    ),
+    Module(
         "notifications",
         "Notifications",
         "Alerts on your phone through World Assistant's own ntfy server: which kinds, quiet hours and what was sent",
