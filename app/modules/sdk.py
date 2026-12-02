@@ -18,7 +18,9 @@ from __future__ import annotations
 # 5: app.people and Module.people (a module says whether it asks who is acting).
 # 6 (and app.gdelt, added in 0.90.0): app.clock (UTC now, the household's today and zone), app.feeds and Module.feeds (switch a key or a keyless source off; pause it when it says we ask too often).
 # 7: Module.required (does a working install need it set up, or is it optional).
-SDK_VERSION = 7
+# 8: app.devices (Device, Range) and the device.describe and device.control points; app.house (house settings), app.access (view and change levels),
+# Module.access, Module.acts and Module.house.
+SDK_VERSION = 8
 
 # The core's published interface, by module. Anything not listed is the core's own business and may change.
 CORE: dict[str, str] = {
@@ -49,6 +51,9 @@ CORE: dict[str, str] = {
     "app.ha": "Home Assistant device and sensor shapes (Device, Sensor, Image)",
     "app.ha_discover": "ha_api (Home Assistant's address and token, when set) and live_states, to read its states",
     "app.counters": "hourly: hourly kWh from a counter that counts up through the day and restarts (a 'used today' reading)",
+    "app.devices": "Device, Range: what a device is and can do (kind, capabilities, ranges, warnings, serves); describe_all and control, to ask for a capability without knowing which module owns the device",
+    "app.house": "get, HOUSE: house settings several modules read (electric only, currency), declared once; a module lists the ones it reads in Module(house=...)",
+    "app.access": "who may view and who may change each tool, page, key and act, as a module declares it (Module.access); declared only, not enforced yet",
     "app.rooms": "Home Assistant's rooms as World Assistant keeps them: sync, listing, quiet_by_device (each device's room quiet hours)",
     "app.radiators": "radiator valves: valves_from (Home Assistant's climate entities with room and battery), room_temp, desired (how far to move a valve), lagging",
     "app.ha_areas": "place: put the modules' Home Assistant devices in the rooms their names match",
@@ -78,6 +83,8 @@ POINTS: dict[str, str] = {
     "startup": "async (app) -> None: start the module's long-lived work in the api (a charger's connection), once it is up",
     "ha.entities": "async (engine) -> list of {entity_id, group, note}: entities the module publishes to Home Assistant itself, so Find my setup can check they arrived",
     "ha.devices": "async (engine) -> list of {identifier, name}: the module's Home Assistant devices (the MQTT device identifier and its name), so each can be put in the closest-named room",
+    "device.describe": "async (engine) -> list of Device: the module's devices, each with its kind, capabilities (and the range of every level or target), warnings and what it serves (app.devices)",
+    "device.control": "async (engine, identifier, capability, value, who) -> dict: do what the core has already checked (the device exists, the capability and the value are allowed); who is the caller's name for the log",
     "ha.resend": "async (engine) -> None: send the module's entities to Home Assistant again now",
     "ha.energy_device": "the Home Assistant energy device (the energy module)",
     "ha.energy_retired": "sensor ids the energy device no longer publishes",

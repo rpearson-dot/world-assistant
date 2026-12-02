@@ -49,15 +49,17 @@ async def acting(engine: Any) -> bool:
 
 
 async def start_units(engine: Any, units: list[str], mode: str, target: float) -> str:
-    """Start each unit through the Air conditioning module; what happened, in words, for the note."""
-    try:
-        from app.modules.airstage.api import change  # a declared `uses`: the page works without it
-    except ImportError:
-        return "Air conditioning is not there, nothing started"
+    """Start each unit through the device layer (`app.devices.control`, which keeps to a unit's Automation switch and quiet
+    hours); what happened, in words, for the note."""
+    from app import devices
+
     done, failed = [], []
     for u in units:
+        ident = "world_assistant_aircon_" + u
         try:
-            await change(engine, u, {"power": True, "mode": "heat" if mode == "heat" else "cool", "target_c": float(target)}, who="rooms pre-heat")
+            await devices.control(engine, ident, "set_mode", "heat" if mode == "heat" else "cool", who="rooms pre-heat", automatic=True)
+            await devices.control(engine, ident, "set_target", float(target), who="rooms pre-heat", automatic=True)
+            await devices.control(engine, ident, "switch", True, who="rooms pre-heat", automatic=True)
             done.append(u)
         except Exception as exc:  # noqa: BLE001 - one unit failing must not stop the others
             failed.append(f"{u}: {str(exc)[:60]}")

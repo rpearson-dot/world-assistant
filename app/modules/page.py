@@ -110,6 +110,7 @@ function mModRow(m) {
   mFact(dl, 'Reads', m.reads);
   mFact(dl, 'Gives', m.gives);
   mFact(dl, 'Controls', m.controls);
+  mFact(dl, 'Acts on its own', (m.acts || []).map(a => a.what + ' (' + a.starts + ' until you switch it on: ' + a.switch + ')'));
   mFact(dl, 'Needs', m.needs.map(mNameOf));
   mFact(dl, 'Uses if there', m.uses.map(mNameOf));
   mFact(dl, 'Needed by', m.needed_by.map(mNameOf));

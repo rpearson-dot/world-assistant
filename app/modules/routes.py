@@ -108,6 +108,7 @@ def describe(
         "suggested": why.get(m.id), "source": m.source, "last_ok": row.get("last_ok"), "error": row.get("error"),
         "testable": "key.test" in m.provides,
         "actions": [{"label": a, "path": p} for a, p in m.actions],
+        "acts": [{"what": w, "switch": s_, "starts": d} for w, s_, d in m.acts],
         "runs": [_run_view(j, runs[j]) for j in m.jobs if j in runs],
         "page": next((p for p in m.prefixes if not p.startswith("/v1")), None),
     }  # fmt: skip

@@ -88,6 +88,15 @@ class Module:
     # "ignore": does not care who is acting (the default). "aware": may ask app.people who is acting, and use or ignore the
     # answer. Either way a module keeps no user details of its own: at most the opaque person id (docs/module-sdk.md).
     people: str = "ignore"
+    # Who may view and who may change each of its things (SDK 8; app/access.py). Keyed "tool:name", "page:/path", "key:name",
+    # "setting:name", "act:name"; the value is (view, change). Anything not listed gets the ordinary default (everyone can view,
+    # `configure` to change); its keys are never shown. Declared now, enforced when people and step-up are built.
+    access: dict[str, tuple[str, str]] = field(default_factory=dict, compare=False)
+    # What it does on its own in the real world, one entry each: (what it does, where it is switched, what it starts as,
+    # "shadow" or "off"). The Modules page lists them in one place, and changing their switch is house-critical (SDK 8).
+    acts: tuple[tuple[str, str, str], ...] = ()
+    # House settings it reads (app/house.py): it says which so the boundary test can hold it to them.
+    house: tuple[str, ...] = ()
     # What it plugs into the core, by extension point: {"assistant.tools": "app.modules.crime.tools:TOOLS"}. The
     # points are listed in docs/module-sdk.md; the core asks the registry (provided, provider), never the module.
     provides: dict[str, str] = field(default_factory=dict, compare=False)

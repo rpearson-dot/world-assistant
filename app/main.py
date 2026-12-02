@@ -69,6 +69,13 @@ app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), na
 from app.people.routes import router as people_router
 
 app.include_router(people_router)  # the household's people (core, app/people)
+from app.access_api import router as access_router
+from app.devices_api import router as devices_router
+from app.house import router as house_router
+
+app.include_router(access_router)
+app.include_router(house_router)
+app.include_router(devices_router)  # what each device is and can do (core, app/devices)
 for _module_id, _path in registry.router_paths():
     app.include_router(registry.import_string(_path))
 app.add_middleware(

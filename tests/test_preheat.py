@@ -55,17 +55,18 @@ def test_valid_time():
 
 
 async def test_start_units_reports_each_unit(monkeypatch):
-    from app.modules.airstage import api as air
+    from app import devices
     from app.modules.rooms import preheat
 
     calls = []
 
-    async def fake(engine, uid, want, who="page"):
-        calls.append((uid, want, who))
-        if uid == "bad":
-            raise ValueError("refused")
+    async def fake(engine, ident, capability, value, who="page", automatic=False, quiet_ok=False):
+        calls.append((ident, capability, value, automatic))
+        if ident.endswith("bad"):
+            raise devices.Refused("quiet hours")
 
-    monkeypatch.setattr(air, "change", fake)
+    monkeypatch.setattr(devices, "control", fake)
     out = await preheat.start_units(None, ["a", "bad"], "cool", 24.0)
-    assert out == "; started a; could not start bad: refused"
-    assert calls[0] == ("a", {"power": True, "mode": "cool", "target_c": 24.0}, "rooms pre-heat")
+    assert out == "; started a; could not start bad: quiet hours"
+    assert calls[:3] == [("world_assistant_aircon_a", "set_mode", "cool", True), ("world_assistant_aircon_a", "set_target", 24.0, True),
+                         ("world_assistant_aircon_a", "switch", True, True)]

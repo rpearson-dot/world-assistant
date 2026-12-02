@@ -9,8 +9,14 @@ and for the web app in a browser on your tailnet, no token is needed ([security]
 pages themselves hold no data: each one calls these endpoints.
 
 
-**Areas:** [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [buzz](#buzz) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [discovery](#discovery) · [ecodan](#ecodan) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [people](#people) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [rooms](#rooms) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [subject](#subject) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
+**Areas:** [access](#access) · [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [buzz](#buzz) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [devices](#devices) · [discovery](#discovery) · [ecodan](#ecodan) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [house](#house) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [people](#people) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [rooms](#rooms) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [subject](#subject) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
 
+
+## access
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/v1/access` | Every tool, page, key, house setting and thing a module does on its own, with its view and change level and whether the module declared it (false: the default). Narrow with `module` or `declared`. |
 
 ## airstage
 
@@ -218,6 +224,12 @@ pages themselves hold no data: each one calls these endpoints.
 |---|---|---|
 | GET | `/v1/crime` | Street-level crime within a mile and the local police team, for a point or a postcode; and the borough's crime rate (a year per 1,000 residents) against the boroughs next to it. |
 
+## devices
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/v1/devices` | The devices, from the modules that are switched on, each with its kind, capabilities (and the range of each level or target), warnings and what it serves. Narrow with `kind` or `capability` (for example the devices that can `set_target`). |
+
 ## discovery
 
 | Method | Path | What it does |
@@ -396,6 +408,13 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/here` | Everything World Assistant knows about a point in Great Britain (or a postcode's centre), each part with a sentence, its status (ok, off, no_answer, refused, error) and its data. |
 | POST | `/v1/here/save` | Keep the point as a saved place, so the rest of World Assistant (sensors, trips, the map) uses it too. |
 | GET | `/v1/here/stream` | As /v1/here, but each part as soon as it answers (newline-delimited JSON: a "head", each "part", then "done"), each waiting up to 45 seconds. The Here page uses this. |
+
+## house
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/v1/house` | The house settings with their values, labels and access levels. |
+| PUT | `/v1/house/{key}` | Change one house setting. |
 
 ## live-buses
 

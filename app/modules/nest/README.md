@@ -14,12 +14,13 @@ A one-time Google Device Access setup ($5) mints the four keys for the Modules p
 | Endpoints | `/v1/nest`, `/nest` |
 | Scheduled jobs | `nest_sync` |
 | Assistant tools | `nest_status` |
-| Plugs into | `assistant.tools`, `startup`, `shutdown`, `ha.entities`, `ha.resend`, `ha.devices`, `heating.controller` |
+| Plugs into | `assistant.tools`, `startup`, `shutdown`, `ha.entities`, `ha.resend`, `ha.devices`, `device.describe`, `device.control`, `heating.controller` |
 
 ## Files
 
 - `__init__.py`: Nest thermostat, read-only, through Google's Smart Device Management API.
 - `api.py`: The Nest thermostat (/v1/nest, the In the home → Heating tab): room temperature, humidity, the target, the mode and whether it is calling for heat, read...
+- `devices.py`: The thermostat as a device (`device.describe`, `device.control`; module SDK 8): a room temperature, a heat target and a mode. Eco and the rest stay on its...
 - `ha.py`: The Nest in Home Assistant, over MQTT, as a climate entity (climate.wa_nest_<device>): the mode (heat, off, and cool or heat/cool when the thermostat has...
 - `page.py`: The Nest page (/nest, In the home → Heating): each thermostat's room temperature, target, humidity, mode and whether it is calling for heat, with controls...
 - `sdm.py`: Google Smart Device Management (SDM): reading a Nest thermostat.
