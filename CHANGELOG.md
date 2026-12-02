@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.94.2] - 2026-12-02
+
+### Fixed
+- **Car charging now shows on Energy flow when the charger reports a running meter total** but the session records carry no energy. Hours are taken from the larger of the session figures and the meter-total history.
+- **The "nothing recorded" notes for the car and heat pump say why**: how many sessions had energy and how many meter messages arrived; for the heat pump, whether the counters sit at 0 kWh (no meter fitted), never change, or have gaps over three hours.
+
 ## [0.94.1] - 2026-12-02
 
 ### Changed
