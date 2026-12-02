@@ -44,6 +44,7 @@ PAGE = """<!doctype html>
   it), the charger for the car and the Ecodan for the heat pump. Choose a Home Assistant
   energy statistic (a running kWh total) to use that instead, or "not used" to leave a part out. With no house figure,
   the house use is worked out from the others.</p>
+  <div id="parts" class="dim small"></div>
   <div class="pick" id="pick"></div>
   <div class="bar"><button id="save" class="primary" type="button">Save</button> <span id="smsg" class="dim small"></span></div></details>
 
@@ -111,6 +112,12 @@ async function load() {
     $('say').textContent = r.set_up ? r.text : (r.not_set_up || '');
     draw(r);
     if (!$('pick').children.length) await pick(r);
+    try {
+      const p = (await api('/v1/energyflow/parts?days=' + $('days').value)).parts, box = $('parts'); box.replaceChildren();
+      Object.keys(PARTS).forEach(k => { const x = p[k] || {};
+        box.append(el('div', PARTS[k] + ': ' + (!x.source ? 'not used' : x.hours ? x.hours + ' hours, ' + x.kwh + ' kWh' : 'nothing recorded' + (x.why ? ' - ' + x.why : ''))));
+      });
+    } catch (e) {}
   } catch (e) { msg.textContent = e.message; }
 }
 $('save').onclick = async () => {
