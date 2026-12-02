@@ -160,7 +160,7 @@ def test_all_but_and_only_modes_and_the_core_stays_on() -> None:
     only = selection.enabled_ids(
         mods(), selection.Selection("only", on=frozenset({"bus"}), chosen=True)
     )
-    assert only == {"core", "bankholidays", "logs", "bus"}  # every core module stays on
+    assert only == {"core", "bankholidays", "logs", "mqtt", "notifications", "bus"}  # every core module stays on
 
 
 def test_what_a_module_needs_comes_with_it() -> None:

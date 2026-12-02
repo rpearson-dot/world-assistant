@@ -106,7 +106,7 @@ def home_assistant(
     s: Settings, last: dict[str, Any] | None, conf: MqttConf | None = None
 ) -> dict[str, Any]:
     conf = conf or from_env(s)
-    out: dict[str, Any] = {"id": "ha", "name": "Home Assistant (MQTT)", "link": "/settings#mqtt",
+    out: dict[str, Any] = {"id": "ha", "name": "Home Assistant (MQTT)", "link": "/mqtt",
                            "unlocks": "Sensors and ready-made dashboards in Home Assistant",
                            "broker": f"{conf.host}:{conf.port}" if conf.host else "", "tls": conf.tls}  # fmt: skip
     if not conf.active or not s.ha_publish:

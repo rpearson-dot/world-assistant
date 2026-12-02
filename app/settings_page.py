@@ -76,7 +76,7 @@ PAGE = """<!doctype html>
 
 <div class="seg" role="tablist">
   <button data-tab="setup" class="on" role="tab">Setup</button><button data-tab="modules" role="tab">Modules</button>
-  <button data-tab="mqtt" role="tab">MQTT</button><button data-tab="updates" role="tab">Updates</button><button data-tab="backups" role="tab">Backups</button><button data-tab="system" role="tab">System</button><button data-tab="look" role="tab">Look</button><button data-tab="notify" role="tab">Notifications</button><button data-tab="people" role="tab">People and access</button>
+  <button data-tab="updates" role="tab">Updates</button><button data-tab="backups" role="tab">Backups</button><button data-tab="system" role="tab">System</button><button data-tab="look" role="tab">Look</button><button data-tab="people" role="tab">People and access</button>
 </div>
 
 <section data-pane="setup">
@@ -88,31 +88,6 @@ PAGE = """<!doctype html>
 </section>
 
 <!--MODULES_PANE-->
-
-<section data-pane="mqtt" hidden>
-  <div class="card"><h2>MQTT broker</h2>
-  <p class="dim">Where World Assistant sends its sensors for Home Assistant. Leave the server empty to send nothing.</p>
-  <p id="mqnow"></p>
-  <div class="form">
-    <label>Server<span class="hint">A host name or IP address. With encryption on, use the name the certificate is for.</span>
-      <input id="mqhost" autocomplete="off" placeholder="192.168.1.10 or mqtt.example.com"></label>
-    <div class="row">
-      <label>Port<input id="mqport" type="number" min="1" max="65535" style="width:110px"></label>
-      <label>User<input id="mquser" autocomplete="off" style="width:180px"></label>
-      <label>Password<input id="mqpw" type="password" autocomplete="new-password" placeholder="Leave empty to keep"></label>
-    </div>
-    <label class="switch"><input id="mqtls" type="checkbox"> <span><b>Encrypted (TLS)</b><br>
-      <span class="hint" id="mqtlshint">The broker's certificate is checked against the server name. Your own certificate
-      authority (scripts/mqtt-ca.sh) is trusted automatically.</span></span></label>
-  </div>
-  <p id="mqbundled" class="note" hidden>This is the broker bundled with World Assistant. Its password is managed by the stack
-  (mqtt_password.txt), and inside the stack the connection never leaves this server, so encryption is not needed here.
-  To encrypt connections from outside (a car's OVMS module), add certificates to the broker (docs/mqtt-tls.md).</p>
-  <div class="row" style="margin-top:12px"><button id="mqtest" type="button">Test connection</button>
-    <button id="mqsave" class="primary" type="button">Save</button><button id="mqreset" type="button">Use .env</button>
-    <button id="mqca" type="button" hidden>Download ca.pem</button>
-    <span id="mqmsg" class="dim"></span></div></div>
-</section>
 
 <section data-pane="updates" hidden>
   <div class="card"><h2>Update now</h2>
@@ -163,22 +138,6 @@ PAGE = """<!doctype html>
     <div class="row"><button id="lookdefault" type="button">Make this the default for every device</button>
     <button id="lookfollow" type="button">Follow the server's default on this device</button></div>
     <p id="lookmsg" class="dim"></p></div>
-</section>
-
-<section data-pane="notify" hidden>
-  <div class="card"><h2>Notifications</h2>
-    <p class="dim">Alerts on your phone through World Assistant's own ntfy server, reached over your tailnet. Nothing is sent
-    through a third party except, for an iPhone, a wake-up via ntfy.sh that carries no message.</p>
-    <div id="nfstate" class="dim"></div>
-    <ol id="nfhow" class="small"></ol>
-    <label class="row" style="font-weight:600"><input id="nfon" type="checkbox" style="width:auto"> Send notifications</label>
-    <div id="nfkinds"></div>
-    <div class="row"><label>Quiet from <input id="nfqf" type="time"></label><label>until <input id="nfqt" type="time"></label></div>
-    <p class="dim small">In quiet hours notifications wait until they end (a severe flood warning does not). Each is sent once.</p>
-    <div class="row"><button id="nfsave" class="primary" type="button">Save</button><button id="nftest" type="button">Send a test</button><button id="nfcheck" type="button">Check each step</button>
-    <button id="nfnew" type="button">New topic</button></div>
-    <p id="nfmsg" class="dim"></p><ol id="nfsteps" class="small"></ol></div>
-  <div class="card"><h2>Sent lately</h2><div id="nflog" class="small dim">Nothing yet.</div></div>
 </section>
 
 <section data-pane="people" hidden>
@@ -410,7 +369,7 @@ function wizard(step) {
     const a = el('a', null, 'Open the Home Assistant setup page'); a.href = '/ha';
     w.append(el('p', 'dim', 'The page gives you the packages, the secrets.yaml lines and the dashboards for this version.'), a);
     if (ha.state === 'off') w.append(el('p', 'dim', 'No broker is set yet. Skip this if you do not use Home Assistant.'));
-    const set = el('button', null, 'Set the MQTT broker'); set.type = 'button'; set.onclick = () => { wizDone(); tab('mqtt'); };
+    const set = el('button', null, 'Set the MQTT broker'); set.type = 'button'; set.onclick = () => { wizDone(); location.href = '/mqtt'; };
     w.append(el('p'), set);
   } else {
     const all = [...setup.you, ...setup.keys, ...setup.free], n = all.filter(x => x.state === 'ready' || x.state === 'limited').length;
@@ -629,70 +588,23 @@ async function auditLoad() {
   if (!d.entries.length) { const tr = el('tr'); cell(tr, 'Nothing in the last 30 days.'); t.append(tr); }
 }
 
-// --- MQTT --------------------------------------------------------------------------------------------------
-let mq = null;
-function mqForm() {
-  return { host: $('mqhost').value.trim(), port: parseInt($('mqport').value, 10) || ($('mqtls').checked ? 8883 : 1883),
-    user: $('mquser').value.trim(), tls: $('mqtls').checked, password: $('mqpw').value || null };
-}
-function mqShow(d) {
-  mq = d;
-  $('mqhost').value = d.host; $('mqport').value = d.port; $('mquser').value = d.user; $('mqtls').checked = d.tls; $('mqpw').value = '';
-  const WHERE = { settings: 'saved here', file: 'in mqtt_password.txt', env: 'in the environment' };
-  $('mqpw').placeholder = d.password_set ? 'Set ' + (WHERE[d.password_source] || 'in the ' + d.password_source) + ': leave empty to keep' : 'None set';
-  $('mqbundled').hidden = !d.bundled; $('mqpw').disabled = d.bundled;
-  const lp = d.last_publish, where = d.host ? d.host + ':' + d.port : 'nowhere';
-  const state = !d.active ? 'Not publishing: no server set.'
-    : lp && lp.ok ? 'Publishing to ' + where + (d.tls ? ', encrypted' : ', not encrypted') + '. Last sent ' + ago(lp.at) + '.'
-    : lp ? 'Could not publish to ' + where + ': ' + lp.error : 'Publishing to ' + where + '; the first send is due within a few minutes.';
-  $('mqnow').textContent = state + (d.source === 'settings' ? ' (Settings here, which override .env.)' : ' (From .env.)');
-  $('mqnow').className = lp && !lp.ok && d.active ? 'err' : 'dim';
-  $('mqreset').disabled = d.source !== 'settings';
-  $('mqca').hidden = !d.ca_available;
-}
-// the CA certificate made by scripts/mqtt-ca.sh, for the OVMS module and Home Assistant to trust
-$('mqca').onclick = async () => {
-  const r = await fetch('/v1/settings/mqtt/ca', { headers: hdr() });
-  if (!r.ok) { $('mqmsg').textContent = 'No CA certificate: ' + r.status; return; }
-  const url = URL.createObjectURL(await r.blob()), a = document.createElement('a');
-  a.href = url; a.download = 'world-assistant-mqtt-ca.pem'; document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(url);
-};
-// switching encryption moves the port between the usual pair, unless a custom one was chosen
-$('mqtls').onchange = () => {
-  const p = $('mqport').value;
-  if ($('mqtls').checked && (p === '' || p === '1883')) $('mqport').value = 8883;
-  if (!$('mqtls').checked && (p === '' || p === '8883')) $('mqport').value = 1883;
-};
-async function mqLoad() { try { mqShow(await api('/v1/settings/mqtt')); } catch (e) { $('mqmsg').textContent = e.message; } }
-$('mqtest').onclick = async () => {
-  $('mqmsg').textContent = 'Connecting...';
-  try { const r = await api('/v1/settings/mqtt/test', { method: 'POST', body: JSON.stringify(mqForm()) });
-    $('mqmsg').textContent = r.ok ? 'Connected.' : 'Could not connect: ' + r.error; $('mqmsg').className = r.ok ? 'ok' : 'err'; }
-  catch (e) { $('mqmsg').textContent = e.message; $('mqmsg').className = 'err'; }
-};
-$('mqsave').onclick = async () => {
-  try { mqShow(await api('/v1/settings/mqtt', { method: 'PUT', body: JSON.stringify(mqForm()) }));
-    $('mqmsg').textContent = 'Saved. The worker uses it from its next send (every few minutes).'; $('mqmsg').className = 'dim'; refreshKeys(); }
-  catch (e) { $('mqmsg').textContent = e.message; $('mqmsg').className = 'err'; }
-};
-$('mqreset').onclick = async () => {
-  try { mqShow(await api('/v1/settings/mqtt', { method: 'DELETE' })); $('mqmsg').textContent = 'Back to the settings in .env.'; $('mqmsg').className = 'dim'; refreshKeys(); }
-  catch (e) { $('mqmsg').textContent = e.message; }
-};
 
 async function load() {
   $('msg').textContent = '';
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   try { await refreshKeys(); } catch (e) { $('msg').textContent = 'Could not load: ' + e.message; return; }
-  xload(); bkLoad(); auLoad(); upPoll(); mqLoad(); nfLoad(); pplLoad(); sysLoad().catch(e => $('sys').textContent = e.message);
+  xload(); bkLoad(); auLoad(); upPoll(); pplLoad(); sysLoad().catch(e => $('sys').textContent = e.message);
   healthLoad().catch(e => $('hlist').textContent = e.message); clientsLoad().catch(e => $('cmsg').textContent = e.message); auditLoad().catch(() => {});
   let done = false; try { done = localStorage.getItem('wa_wizard') === 'done'; } catch (e) {}
   if (!done && setup.you.find(x => x.id === 'home').state !== 'ready') wizard(0);
 }
 $('go').onclick = load;
-const TABS = ['setup', 'modules', 'mqtt', 'updates', 'backups', 'system', 'look', 'notify', 'people'];
+const TABS = ['setup', 'modules', 'updates', 'backups', 'system', 'look', 'people'];
 // links and bookmarks from before the tabs were reorganised
 const OLD_TABS = { keys: 'modules', outside: 'modules', backup: 'updates' };
+// MQTT and Notifications are pages of their own now
+const MOVED = { mqtt: '/mqtt', notify: '/notifications' };
+if (MOVED[location.hash.slice(1)]) location.replace(MOVED[location.hash.slice(1)]);
 // --- people: who uses this server (core, app/people) -----------------------------------------------------
 async function pplLoad() {
   try {
@@ -715,46 +627,6 @@ $('ppladd').onclick = async () => {
     $('pplname').value = $('ppllogin').value = ''; $('pplmsg').textContent = 'Added.'; pplLoad(); }
   catch (e) { $('pplmsg').textContent = e.message; }
 };
-// --- notifications: an ntfy topic on World Assistant's own server ----------------------------------------
-let nf = null;
-function nfShow(d) {
-  nf = d; $('nfon').checked = d.enabled; $('nfqf').value = d.quiet_from; $('nfqt').value = d.quiet_to;
-  $('nfstate').textContent = d.connected ? 'The ntfy server is part of this install.' : 'No ntfy server: add docker-compose.tailscale.yml (see docs/notifications.md).';
-  const how = $('nfhow'); how.replaceChildren();
-  if (d.server) for (const [t, code] of [['Install the ntfy app (App Store or Google Play) on a phone that is on your tailnet.', null],
-      ['In the app: Settings, Default server: ', d.server], ['Subscribe to the topic: ', d.topic], ['Or open on the phone: ', d.subscribe], ['Then press "Send a test" here.', null]]) {
-    const li = el('li', null, t); if (code) li.append(el('code', null, code)); how.append(li); }
-  $('nfkinds').replaceChildren(...Object.entries(d.kind_names).map(([k, name]) => { const l = el('label', 'row'), c = el('input'); c.type = 'checkbox'; c.style.width = 'auto';
-    c.checked = !!d.kinds[k]; c.dataset.kind = k; l.append(c, document.createTextNode(' ' + name)); return l; }));
-}
-async function nfLoad() {
-  try { nfShow(await api('/v1/notify/settings'));
-    const lg = (await api('/v1/notify/log')).sent; if (lg.length) $('nflog').replaceChildren(...lg.map(x => el('div', x.ok ? null : 'err',
-      new Date(x.at).toLocaleString('en-GB') + ' · ' + x.title + (x.ok ? '' : ' (not sent: ' + x.error + ')')))); }
-  catch (e) { $('nfmsg').textContent = e.message; }
-}
-async function nfPut(extra) {
-  const kinds = {}; document.querySelectorAll('#nfkinds input').forEach(c => { kinds[c.dataset.kind] = c.checked; });
-  nfShow(await api('/v1/notify/settings', { method: 'PUT', body: JSON.stringify(Object.assign({ enabled: $('nfon').checked, kinds, quiet_from: $('nfqf').value, quiet_to: $('nfqt').value }, extra || {})) }));
-}
-$('nfcheck').onclick = async () => {
-  const box = $('nfsteps'); box.replaceChildren(); $('nfmsg').textContent = 'Checking…';
-  try {
-    const r = await api('/v1/notify/check', { method: 'POST' });
-    for (const s of r.steps) {
-      const li = el('li', s.ok === false ? 'bad' : s.ok ? 'good' : 'dim');
-      li.append(el('b', null, (s.ok === false ? '✗ ' : s.ok ? '✓ ' : '? ') + s.step + ': '), document.createTextNode(s.detail)); box.append(li);
-    }
-    const bad = r.steps.find(s => s.ok === false);
-    $('nfmsg').textContent = (bad ? 'The first thing to fix: ' + bad.step + '.' : 'Everything World Assistant can check works.') +
-      (r.subscribe ? ' The phone subscribes to ' + r.subscribe : '');
-  } catch (e) { $('nfmsg').textContent = e.message; }
-};
-$('nfsave').onclick = async () => { try { await nfPut(); $('nfmsg').textContent = 'Saved.'; } catch (e) { $('nfmsg').textContent = e.message; } };
-$('nftest').onclick = async () => { $('nfmsg').textContent = 'Sending…'; try { await api('/v1/notify/test', { method: 'POST' }); $('nfmsg').textContent = 'Sent: it should be on your phone now.'; nfLoad(); }
-  catch (e) { $('nfmsg').textContent = 'Not sent: ' + e.message; } };
-$('nfnew').onclick = async () => { if (!confirm('Make a new topic? The phone must subscribe to the new one.')) return;
-  try { await nfPut({ new_topic: true }); $('nfmsg').textContent = 'New topic made: subscribe to it on the phone.'; } catch (e) { $('nfmsg').textContent = e.message; } };
 // --- look: the theme and light or dark, kept on this device ------------------------------------------
 const THEMES = /*THEMES*/, MODES = /*MODES*/;
 function look() {

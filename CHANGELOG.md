@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.94.0] - 2026-12-02
+
+### Changed
+- **MQTT and Notifications are core modules with pages of their own** (`/mqtt`, `/notifications`), in the Settings row beside Home Assistant, and are off the Settings tab bar. They are always on and not listed on the Modules page. Old `/settings#mqtt` and `/settings#notify` links go to the new pages.
+
 ## [0.93.0] - 2026-12-02
 
 ### Added
