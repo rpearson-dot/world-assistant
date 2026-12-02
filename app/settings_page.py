@@ -247,8 +247,10 @@ function renderSetup() {
   $('sumbar').style.width = Math.round(100 * n / all.length) + '%';
   $('sumtext').textContent = setup.local ? 'You are on the home network, so no token is needed here.' : 'Signed in with the token.';
   const c = $('checklist'); c.replaceChildren();
+  const todo = all.filter(x => x.state === 'missing' || x.state === 'failing' || x.state === 'waiting').length;
+  $('sumtext').textContent += todo ? ' ' + todo + ' to finish.' : ' Everything switched on is working.';
   // You first, then each category in its curated order: what a module is for, not whether it needs a key
-  c.append(el('div', 'group', 'You'), ...setup.you.map(item));
+  c.append(el('div', 'group', 'You and the core'), ...setup.you.map(item));
   const mods = [...setup.keys, ...setup.free];
   for (const [cat, title] of Object.entries(setup.categories || AREAS)) {
     const list = mods.filter(x => (x.category || 'data') === cat).sort((a, b) => a.name.localeCompare(b.name));

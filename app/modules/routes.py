@@ -109,6 +109,7 @@ def describe(
         "testable": "key.test" in m.provides,
         "actions": [{"label": a, "path": p} for a, p in m.actions],
         "runs": [_run_view(j, runs[j]) for j in m.jobs if j in runs],
+        "page": next((p for p in m.prefixes if not p.startswith("/v1")), None),
     }  # fmt: skip
 
 
