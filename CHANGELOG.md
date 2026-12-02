@@ -4,6 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+- **Required and optional modules.** A module declaration can say `required` (module SDK 7); only the MQTT broker does, with your home place. Once those are ready, the Setup page folds the optional data sources away, and `python -m app.setup_cli` stops after the core and asks before walking the modules that need a key.
+
 ## [0.94.2] - 2026-12-02
 
 ### Fixed

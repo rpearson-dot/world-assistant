@@ -1436,6 +1436,8 @@ BUILTIN: tuple[Module, ...] = (
         "The broker World Assistant sends its sensors to, for Home Assistant, and that the car and the air conditioners use",
         category="service",
         core=True,
+        required=True,
+        sdk=7,
         listed=False,
         routers=("app.mqtt_config:router", "app.mqtt_page:page_router"),
         prefixes=("/v1/settings/mqtt", "/mqtt"),

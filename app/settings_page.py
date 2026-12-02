@@ -252,9 +252,12 @@ function renderSetup() {
   // You first, then each category in its curated order: what a module is for, not whether it needs a key
   c.append(el('div', 'group', 'You and the core'), ...setup.you.map(item));
   const mods = [...setup.keys, ...setup.free];
+  // Once what a working install needs is ready, the optional data sources fold away (open it to see them)
+  const fold = setup.required_ready ? el('details', 'optional') : c;
+  if (setup.required_ready) { fold.append(el('summary', null, 'Optional data sources (' + mods.length + '): each adds something, none is needed')); c.append(fold); }
   for (const [cat, title] of Object.entries(setup.categories || AREAS)) {
     const list = mods.filter(x => (x.category || 'data') === cat).sort((a, b) => a.name.localeCompare(b.name));
-    if (list.length) c.append(el('div', 'group', title), ...list.map(item));
+    if (list.length) fold.append(el('div', 'group', title), ...list.map(item));
   }
 }
 function keyField(name, onsaved) {

@@ -47,6 +47,10 @@ class Module:
     unlocks: str  # one line: what it gives you
     category: str = "data"  # one of CATEGORIES
     core: bool = False  # always on, cannot be switched off
+    # An install is not working until this is set up (a core module that must be configured, such as the MQTT broker).
+    # Everything else is optional: Setup folds the optional list away and the command-line walk stops once the required
+    # are ready (SDK 7).
+    required: bool = False
     # keys
     keys: tuple[str, ...] = ()  # secret names; empty = needs no key
     more_keys: tuple[

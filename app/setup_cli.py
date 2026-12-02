@@ -47,6 +47,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print("The core:")
     print("\n".join(lines(setup)))
+    if setup.get("required_missing"):
+        print("\nStill to do before this install works: " + ", ".join(setup["required_missing"]) + ". Finish them in the web page (Setup).")
+        return 0
     rows = todo(setup)
     if not rows:
         print("\nEverything switched on has what it needs. Switch modules on or off under Modules in the web page.")
@@ -54,7 +57,11 @@ def main(argv: list[str] | None = None) -> int:
     if not sys.stdin.isatty():
         print(f"\n{len(rows)} modules need a key. Run this with -it to enter them here, or use the Modules page.")
         return 0
-    print(f"\n{len(rows)} modules need a key. Enter to skip one, q to stop.")
+    print("\nThe core is ready. What is left is optional: each module below adds a data source.")
+    if input(f"Go through the {len(rows)} that need a key now? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Fine. Add them any time under Modules in the web page.")
+        return 0
+    print("Enter to skip one, q to stop.")
     for x in rows:
         print(f"\n{x['name']}: {x.get('unlocks', '')}")
         if x.get("link"):
