@@ -14,6 +14,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Changed
 - The room look-ahead starts air conditioners through the device layer instead of importing the Air conditioning module, so Rooms no longer depends on it, and the Automation switch and quiet hours are checked in one place.
+- **The planner says "No benefit in moving any consumption tomorrow"** (or today) instead of explaining which day the cheapest hours fall on.
 
 ## [0.95.0] - 2026-12-02
 
