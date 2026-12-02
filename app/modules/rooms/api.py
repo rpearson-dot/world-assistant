@@ -189,9 +189,24 @@ def _by_area(valves: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
     return out
 
 
+class ActIn(BaseModel):
+    on: bool
+
+
+@router.put("/preheat/acting")
+async def set_preheat_acting(body: ActIn, request: Request) -> dict[str, Any]:
+    """Let the look-ahead start the units (off by default). On: when a note says it would have started a unit, it does,
+    once, unless the room's or unit's Automation is off or it is inside quiet hours."""
+    async with request.app.state.engine.begin() as conn:
+        await conn.execute(text(
+            "INSERT INTO app_setting (key, value, updated_at) VALUES ('rooms.preheat_act', CAST(:v AS jsonb), now()) "
+            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"v": json.dumps(body.on)})  # fmt: skip
+    return {"acting": body.on}
+
+
 @router.get("/preheat")
 async def preheat_log(request: Request) -> dict[str, Any]:
-    """What the look-ahead for a room's comfortable range would have done (it only notes so for now): the latest notes, newest first, and each air
+    """What the look-ahead for a room's comfortable range would have done (it only notes so unless it is switched to act): the latest notes, newest first, and each air
     conditioner's learned rates in °C per hour, warming and cooling (empty until it has three runs of its own)."""
     from app.modules.rooms import preheat as pre
 
@@ -202,7 +217,7 @@ async def preheat_log(request: Request) -> dict[str, Any]:
         units = (await conn.execute(text("SELECT identifier, area_id FROM room_device WHERE identifier LIKE :p"), {"p": pre.AC + "%"})).all()
         rates = {i.removeprefix(pre.AC): {"warm": await pre._unit_rate(conn, i.removeprefix(pre.AC)),
                                           "cool": await pre._unit_rate(conn, i.removeprefix(pre.AC), True)} for i, _a in units}
-    return {"log": [{"at": r["at"].isoformat(), "room": r["room"], "note": r["note"]} for r in rows], "rates": rates, "acting": False}
+    return {"log": [{"at": r["at"].isoformat(), "room": r["room"], "note": r["note"]} for r in rows], "rates": rates, "acting": await pre.acting(request.app.state.engine)}
 
 
 @router.get("/valves")

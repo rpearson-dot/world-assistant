@@ -748,6 +748,7 @@ BUILTIN: tuple[Module, ...] = (
         "and the radiator valves in them (battery alerts, and control when you switch it on)",
         category="home",
         sdk=3,
+        uses=("airstage",),
         note="Home Assistant stays the source of truth for the rooms; needs its address and token on the Home Assistant page",
         routers=("app.modules.rooms.api:router", "app.modules.rooms.page:page_router"),
         prefixes=("/v1/rooms", "/rooms"),

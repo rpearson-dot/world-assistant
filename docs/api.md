@@ -611,7 +611,8 @@ pages themselves hold no data: each one calls these endpoints.
 |---|---|---|
 | GET | `/v1/rooms` | Every room, floor by floor, with its quiet hours and which air conditioners and thermostats are in it. |
 | PUT | `/v1/rooms/control` | Switch radiator valve control on or off. Off by default; on, World Assistant sets each valve in a room that has a target (slowly, in half-degree steps). |
-| GET | `/v1/rooms/preheat` | What the look-ahead for a room's comfortable range would have done (it only notes so for now): the latest notes, newest first, and each air conditioner's learned rates in °C per hour, warming and cooling (empty until it has three runs of its own). |
+| GET | `/v1/rooms/preheat` | What the look-ahead for a room's comfortable range would have done (it only notes so unless it is switched to act): the latest notes, newest first, and each air conditioner's learned rates in °C per hour, warming and cooling (empty until it has three runs of its own). |
+| PUT | `/v1/rooms/preheat/acting` | Let the look-ahead start the units (off by default). On: when a note says it would have started a unit, it does, once, unless the room's or unit's Automation is off or it is inside quiet hours. |
 | POST | `/v1/rooms/sync` | Refresh the rooms from Home Assistant (needs its address and token on the Home Assistant page). |
 | GET | `/v1/rooms/valves` | The radiator valves by room, with what each would be set to. Read-only; control is switched on separately. |
 | PUT | `/v1/rooms/{area_id}` | A room's settings: quiet hours (the plan never starts or changes its air conditioners in them; a unit's own quiet hours win), its target temperature (for the radiator valves) and its Automation switches. Only what is sent changes: quiet hours are replaced when either time is sent, the target when it is sent. |

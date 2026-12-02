@@ -2,7 +2,9 @@
 it in summer, from its own learned rate for each. Every ten minutes, for each room with a range, a time, Automation on and an
 air conditioner in it that is outside the range, work out how long it needs and note when the plan would have started the
 units. (Staying in range during the day is the plan's own job: see airstage/loads.py.) Nothing is sent to a unit yet; the
-notes are read on the Rooms page until they look right."""
+notes are read on the Rooms page until they look right. Only when "Let it start the units" is switched on (Rooms page,
+off by default; app_setting rooms.preheat_act) does it also start them, once for each note, through the Air conditioning
+module; a unit's own Automation switch and quiet hours still hold."""
 
 from __future__ import annotations
 
@@ -40,10 +42,33 @@ async def _unit_rate(conn: Any, unit: str, cooling: bool = False) -> float | Non
     return P.warmup_rate([dict(r) for r in rows], cooling)
 
 
+async def acting(engine: Any) -> bool:
+    async with engine.connect() as conn:
+        v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = 'rooms.preheat_act'"))).scalar()
+    return v is True or str(v).lower() in ("true", "1", "yes")
+
+
+async def start_units(engine: Any, units: list[str], mode: str, target: float) -> str:
+    """Start each unit through the Air conditioning module; what happened, in words, for the note."""
+    try:
+        from app.modules.airstage.api import change  # a declared `uses`: the page works without it
+    except ImportError:
+        return "Air conditioning is not there, nothing started"
+    done, failed = [], []
+    for u in units:
+        try:
+            await change(engine, u, {"power": True, "mode": "heat" if mode == "heat" else "cool", "target_c": float(target)}, who="rooms pre-heat")
+            done.append(u)
+        except Exception as exc:  # noqa: BLE001 - one unit failing must not stop the others
+            failed.append(f"{u}: {str(exc)[:60]}")
+    return "; started " + ", ".join(done) if done and not failed else ("; started " + ", ".join(done) if done else "") + ("; could not start " + ", ".join(failed) if failed else "")
+
+
 async def step(engine: Any, now: datetime | None = None) -> dict[str, Any]:
     now = now or datetime.now(UTC)
     tz = get_settings().local_tz
     logged = 0
+    act = await acting(engine)
     async with engine.connect() as conn:
         rooms = (await conn.execute(text(
             "SELECT area_id, name, quiet, comfort_low_c, comfort_high_c, comfort_by FROM room "
@@ -91,6 +116,11 @@ async def step(engine: Any, now: datetime | None = None) -> dict[str, Any]:
                 {"a": room["area_id"], "by": by, "t": target, "r": room_c, "rate": rate, "as": assumed, "s": start,
                  "u": ",".join(units), "n": note})).rowcount  # fmt: skip
             await conn.execute(text("DELETE FROM room_preheat_log WHERE at < now() - interval '90 days'"))
+        if n and act and not held:  # only the first time this note is made, and never inside quiet hours
+            outcome = await start_units(engine, units, mode, float(target))
+            async with engine.begin() as conn:
+                await conn.execute(text("UPDATE room_preheat_log SET note = note || :o WHERE area_id = :a AND by_at = :by"),
+                                   {"o": outcome, "a": room["area_id"], "by": by})
         logged += n or 0
     return {"rooms": len(rooms), "logged": logged}
 
