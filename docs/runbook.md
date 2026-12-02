@@ -113,7 +113,8 @@ with `deploy/unraid/render_icons.py`).
 | Symptom | Check |
 |---------|-------|
 | `/settings` shows 404 | Old image still running: rebuild or pull, `up -d`. |
-| A job shows `error`  in Settings | The message is in the job row; `docker compose logs worker`. |
+| A job shows `error`  in Settings | The message is on its row, and in **Logs, Problems** (`/logs/problems`) with the traceback; `docker compose logs worker` has the rest. |
+| A job shows `interrupted` | The process restarted while it was running. Look in **Logs, Problems** (set Show to everything) for "worker started" lines: the line after a restart says how the last run ended, with its last heartbeat, memory and the jobs running. |
 | Fuel login fails with 401 | Client ID and secret may be swapped. Wait 5 minutes before retrying; repeated failures extend the lockout. |
 | Fuel pull "empty 200" | Transient; the client retries. If it persists, run with `--probe` (see `fuelfinder.capture --help`). |
 | National Highways planned pull incomplete | Rate limit: planned pulls take minutes by design. The job shows `complete: false` and keeps old data. |

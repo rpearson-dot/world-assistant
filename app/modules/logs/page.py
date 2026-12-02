@@ -63,6 +63,7 @@ OVERVIEW = (
 <p class="dim">The raw feeds for diagnosis, in one place. These stay readable even when the feature they belong to has
 been switched off — which is often when you need them.</p>
 <div class="card logcard">
+  <a href="/logs/problems"><div class="loglink"><div><div class="t">Problems</div><div class="d">Warnings and errors from every module and the API, with when the api and worker started and stopped.</div></div><div class="dim">›</div></div></a>
   <a href="/logs/charger"><div class="loglink"><div><div class="t">Charger</div><div class="d">The charger's own syslog: plugging in, charging, faults, Wi-Fi drops — whatever its firmware sends.</div></div><div class="dim">›</div></div></a>
   <a href="/logs/ocpp"><div class="loglink"><div><div class="t">OCPP messages</div><div class="d">Every OCPP 1.6J frame to and from the charger, exactly as it went. Protocol-level.</div></div><div class="dim">›</div></div></a>
   <a href="/logs/network"><div class="loglink"><div><div class="t">Network</div><div class="d">The network event stream — DNS, firewall decisions, devices joining and leaving, DHCP.</div></div><div class="dim">›</div></div></a>
@@ -216,6 +217,67 @@ setInterval(() => { if (!document.hidden && oldest != null) load(false); }, 2000
 )
 
 
+PROBLEMS = (
+    _HEAD
+    + """<h1>Problems</h1>
+<p class="dim">Warnings and errors from every module and the API, and when the api and worker started and stopped. Kept 30 days.</p>
+"""
+    + _TOKENBAR
+    + """
+<div class="controls">
+  <label>Show <select id="level"><option value="warning" selected>warnings and errors</option><option value="error">errors only</option><option value="all">everything, with starts and stops</option></select></label>
+  <label>Module <select id="module"><option value="">all</option></select></label>
+  <label>Process <select id="proc"><option value="">both</option><option>api</option><option>worker</option></select></label>
+  <label>Last <select id="hours"><option value="6">6 hours</option><option value="24">day</option><option value="72" selected>3 days</option><option value="720">30 days</option></select></label>
+</div>
+<div class="card"><div class="feed" id="feed"></div><p id="empty" class="dim" hidden></p>
+  <p><button id="more" type="button" hidden>Show more</button></p></div>
+<script>"""
+    + _API
+    + """
+let oldest = null;
+function row(l) {
+  const bad = l.level === 'ERROR' || l.level === 'CRITICAL';
+  const r = el('div', null, 'line' + (bad ? ' sev-err' : ''));
+  r.append(el('div', when(l.at), 'at'));
+  r.append(el('div', l.module + ' · ' + l.process, 'tag' + (bad ? ' bad' : l.level === 'WARNING' ? ' warn' : '')));
+  const m = el('div', l.message + (l.repeats > 1 ? '  (x' + l.repeats + ')' : ''), 'msg');
+  if (l.exc) { const d = el('details'); d.append(el('summary', 'details')); d.append(el('pre', l.exc, 'msg')); m.append(d); }
+  r.append(m);
+  return r;
+}
+async function mods() {
+  try {
+    const d = await api('/v1/logs/app/modules?hours=' + $('hours').value), sel = $('module'), keep = sel.value;
+    sel.replaceChildren(el('option', 'all')); sel.firstChild.value = '';
+    (d.modules || []).forEach(x => { const o = el('option', x.module + ' (' + x.errors + ' errors, ' + x.warnings + ' warnings)'); o.value = x.module; sel.append(o); });
+    sel.value = keep;
+  } catch (e) { /* the list is a convenience */ }
+}
+async function load(append) {
+  try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
+  msg.textContent = '';
+  let path = '/v1/logs/app?limit=200&level=' + $('level').value + '&hours=' + $('hours').value + ($('module').value ? '&module=' + encodeURIComponent($('module').value) : '') + ($('proc').value ? '&process=' + $('proc').value : '');
+  if (append && oldest != null) path += '&before=' + oldest;
+  try {
+    const d = await api(path), feed = $('feed');
+    if (!append) { feed.replaceChildren(); oldest = null; }
+    d.lines.forEach(l => { feed.append(row(l)); oldest = oldest == null ? l.id : Math.min(oldest, l.id); });
+    $('empty').hidden = feed.childElementCount > 0;
+    $('empty').textContent = 'Nothing logged in this window.';
+    $('more').hidden = d.lines.length < 200;
+  } catch (e) { msg.textContent = e.message; }
+}
+['level', 'module', 'proc'].forEach(id => $(id).onchange = () => load(false));
+$('hours').onchange = () => { mods(); load(false); };
+$('go').onclick = () => { mods(); load(false); }; $('more').onclick = () => load(true);
+const want = new URLSearchParams(location.search).get('module');
+mods().then(() => { if (want) { const o = el('option', want); o.value = want; if (![...$('module').options].some(x => x.value === want)) $('module').append(o); $('module').value = want; } load(false); });
+setInterval(() => { if (!document.hidden && oldest != null) load(false); }, 20000);
+</script></main></body></html>"""
+)
+
+
 @page_router.get("/logs", response_class=HTMLResponse, include_in_schema=False)
 async def logs_overview(request: Request) -> str:
     return themed(OVERVIEW, "logs", request)
@@ -234,3 +296,8 @@ async def logs_ocpp(request: Request) -> str:
 @page_router.get("/logs/network", response_class=HTMLResponse, include_in_schema=False)
 async def logs_network(request: Request) -> str:
     return themed(NETWORK, "logs-network", request)
+
+
+@page_router.get("/logs/problems", response_class=HTMLResponse, include_in_schema=False)
+async def logs_problems(request: Request) -> str:
+    return themed(PROBLEMS, "logs-problems", request)

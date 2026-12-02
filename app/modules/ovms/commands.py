@@ -104,6 +104,7 @@ async def run(engine: Any, vehicle: str, command: str, *, timeout: float = 20.0)
             "error": f"Connection to the car is not available: {explain(exc, conf)}",
         }
     except Exception as exc:  # noqa: BLE001 - surfaced to the page
+        log.warning("ovms: a command to the car failed: %s", exc)
         return {"ok": False, "error": str(exc)[:200]}
 
 

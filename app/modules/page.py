@@ -125,8 +125,14 @@ function mModRow(m) {
     for (const k of m.key_rows) body.append(mKeyRow(m, k));
   }
   for (const r of m.runs || []) {
-    const bad = r.status === 'error' || r.error;
+    const bad = r.status === 'error' || r.status === 'interrupted' || r.error;
     body.append(el('p', bad ? 'err' : 'dim', 'Last run of ' + r.job + ': ' + r.status + ' at ' + new Date(r.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + (r.error ? ' (' + r.error + ')' : '') + (r.said ? ' \u2014 ' + r.said : '')));
+  }
+  if (m.problem) {
+    const when = new Date(m.problem.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const p = el('p', m.problem.level === 'WARNING' ? 'dim' : 'err', 'Last ' + m.problem.level.toLowerCase() + ' (' + when + '): ' + m.problem.message + ' ');
+    const a = el('a', 'Open the log'); a.href = '/logs/problems?module=' + encodeURIComponent(m.id); p.append(a);
+    body.append(p);
   }
   for (const a of m.actions || []) {
     const row = el('div', 'krow'), b = el('button', null, a.label); b.type = 'button';

@@ -12,7 +12,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from app import feeds, secretstore
+from app import applog, feeds, secretstore
 from app.auth import require_token
 from app.config import SECRETS_DIR, get_settings
 from app.modules import keytest, registry, selection
@@ -91,7 +91,12 @@ def _switch(name: str) -> dict[str, Any]:
 
 
 def describe(
-    m: Module, s: Any, runs: dict[str, dict[str, Any]], on: set[str], why: dict[str, str]
+    m: Module,
+    s: Any,
+    runs: dict[str, dict[str, Any]],
+    on: set[str],
+    why: dict[str, str],
+    problems: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     row = judge(m, s, runs)
     all_mods = list(registry.modules())
@@ -111,6 +116,7 @@ def describe(
         "acts": [{"what": w, "switch": s_, "starts": d} for w, s_, d in m.acts],
         "runs": [_run_view(j, runs[j]) for j in m.jobs if j in runs],
         "page": next((p for p in m.prefixes if not p.startswith("/v1")), None),
+        "problem": (problems or {}).get(m.id),
     }  # fmt: skip
 
 
@@ -122,6 +128,8 @@ def _run_view(job: str, r: dict[str, Any]) -> dict[str, Any]:
     else:
         said = "" if res is None else str(res)
     done = r.get("finished_at")
+    if done is None and r.get("progress"):
+        said = r["progress"]
     return {"job": job, "status": "running" if done is None else r["status"], "at": (done or r["started_at"]).isoformat(),
             "error": r.get("error"), "said": said[:600]}  # fmt: skip
 
@@ -130,7 +138,7 @@ async def _runs(engine: Any) -> dict[str, dict[str, Any]]:
     try:
         async with engine.connect() as conn:
             rows = (await conn.execute(text(
-                "SELECT DISTINCT ON (job) job, started_at, finished_at, status, error, result FROM job_run "
+                "SELECT DISTINCT ON (job) job, started_at, finished_at, status, error, result, progress FROM job_run "
                 "ORDER BY job, started_at DESC"))).mappings().all()  # fmt: skip
         return {r["job"]: dict(r) for r in rows}
     except Exception:  # noqa: BLE001
@@ -176,8 +184,9 @@ async def list_modules(request: Request) -> dict[str, Any]:
     on = selection.enabled_ids(mods, sel)
     why = suggest(mods, await home_point(engine))
     runs = await _runs(engine)
+    problems = await applog.latest_problems(engine)
     return {"chosen": sel.chosen, "mode": sel.mode, "new_install": sel.new_install,
-            "modules": [describe(m, s, runs, on, why) for m in mods], "secrets": secrets_view(),
+            "modules": [describe(m, s, runs, on, why, problems) for m in mods], "secrets": secrets_view(),
             "categories": CATEGORIES}  # fmt: skip
 
 

@@ -6,6 +6,7 @@ worker heartbeat). It cannot see other containers or Unraid, and it never writes
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Any
 
@@ -14,6 +15,8 @@ from sqlalchemy import text
 
 from app.auth import require_token
 from app.version import COMMIT, VERSION
+
+log = logging.getLogger("wa.status")
 
 router = APIRouter(prefix="/v1/status", tags=["status"], dependencies=[Depends(require_token)])
 
@@ -111,6 +114,7 @@ async def status(request: Request) -> dict[str, Any]:
     try:
         out["worker_heartbeat"] = await request.app.state.redis.get("wa:worker:heartbeat")
     except Exception as exc:  # noqa: BLE001 - report, don't fail the page
+        log.warning("status: could not read the worker heartbeat: %s", exc)
         out["worker_heartbeat"] = f"error: {type(exc).__name__}"
     return out
 

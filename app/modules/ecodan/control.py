@@ -305,6 +305,7 @@ async def step(engine: Any, client: Any = None) -> dict[str, Any]:
                     )
                 acted = f"sent {what}: {res}"[:200]
             except Exception as exc:  # noqa: BLE001 - fail safe: nothing changed, recorded
+                log.warning("ecodan: could not send a hot-water command: %s", exc)
                 acted = f"could not send: {exc}"[:200]
         elif what in ("boost", "stop"):
             acted = (

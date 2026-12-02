@@ -2669,6 +2669,7 @@ async def bikes_check(ctx: dict[str, Any]) -> Any:
                 got = await check_recalls(ctx["engine"], r)
                 out.setdefault("recalls", {})[r["id"]] = len(recall_view(got)["matches"])
             except Exception as exc:  # noqa: BLE001 - one rider's check must not stop the job
+                log.warning("bikes: a recall check failed: %s", exc)
                 out.setdefault("recall_errors", []).append(f"{r['id']}: {exc}")
         return out
 

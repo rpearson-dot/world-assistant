@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -23,6 +24,8 @@ from app.auth import require_token
 from app.config import get_settings
 from app.jobs import tracked
 from app.modules.planner import charge, demand, hass
+
+log = logging.getLogger("wa.planner")
 
 router = APIRouter(prefix="/v1/planner", tags=["planner"], dependencies=[Depends(require_token)])
 KEY = "planner.settings"
@@ -102,6 +105,7 @@ async def demand_report(engine: Any, redis: Any = None) -> dict[str, Any]:
     try:
         choices = await hass.energy_statistics(engine)
     except Exception as exc:  # noqa: BLE001 - shown on the page
+        log.warning("planner: could not read Home Assistant's energy statistics: %s", exc)
         return {**out, "error": f"Home Assistant: {exc}"}
     out["choices"] = choices
     stat = st["demand_statistic"] or next(
@@ -199,6 +203,7 @@ async def gather(engine: Any, redis: Any) -> tuple[charge.Now, dict[str, Any]]:
     try:
         ha = await hass.states(engine, ids)
     except Exception as exc:  # noqa: BLE001 - recorded with the decision
+        log.warning("planner: could not read Home Assistant's states: %s", exc)
         ha, info["ha_error"] = {}, str(exc)[:160]
 
     def hv(eid: str) -> Any:
@@ -235,6 +240,7 @@ async def gather(engine: Any, redis: Any) -> tuple[charge.Now, dict[str, Any]]:
                 float((c["meter"] or {}).get("power_w") or 0) if c["status"] == "Charging" else 0.0
             )
     except Exception as exc:  # noqa: BLE001 - no OCPP module: Home Assistant's charger
+        log.warning("planner: the charger reading was not used: %s", exc)
         info["ocpp"] = f"not used: {exc}"[:120]
     try:  # the car's own reading wins: it is the dashboard figure and the one on the charger page; the Home Assistant helper
         # can be stale (it read 100% while the car was at 61%) so it is only the fallback
@@ -253,6 +259,7 @@ async def gather(engine: Any, redis: Any) -> tuple[charge.Now, dict[str, Any]]:
                     n.soc = d
                     break
     except Exception as exc:  # noqa: BLE001
+        log.warning("planner: the car reading was not used: %s", exc)
         info["ovms"] = f"not used: {exc}"[:120]
     try:  # the cheap rate and free hours, from the Octopus module
         from app.modules.octopus import sessions as sess
@@ -267,6 +274,7 @@ async def gather(engine: Any, redis: Any) -> tuple[charge.Now, dict[str, Any]]:
             sess.summarise(await estore.load_sessions(engine), now)["free"].get("now_joined")
         )
     except Exception as exc:  # noqa: BLE001
+        log.warning("planner: the Octopus reading failed: %s", exc)
         info["octopus_error"] = str(exc)[:120]
     last = await redis.get("wa:planner:solar") if redis is not None else None
     n.solar_before = (last.decode() if isinstance(last, bytes) else last) == "1"
@@ -284,6 +292,7 @@ async def _inverter(engine: Any, st: dict[str, Any], n: charge.Now, info: dict[s
     try:
         r = await fn(engine)
     except Exception as exc:  # noqa: BLE001 - optional
+        log.warning("planner: the inverter reading was not used: %s", exc)
         info["inverter"] = f"not used: {exc}"[:120]
         return
     if not r:
@@ -362,6 +371,7 @@ async def tick(engine: Any, redis: Any) -> dict[str, Any]:
         try:
             acted = await act(engine, redis, plan, info)
         except Exception as exc:  # noqa: BLE001 - recorded
+            log.warning("planner: could not act on the plan: %s", exc)
             acted = f"could not act: {exc}"[:200]
     inputs = {
         k: getattr(n, k)
@@ -382,6 +392,7 @@ async def tick(engine: Any, redis: Any) -> dict[str, Any]:
 
         inputs["loads"] = await loadplan.build(engine, n, info)
     except Exception as exc:  # noqa: BLE001 - recorded with the decision
+        log.warning("planner: the loads plan failed: %s", exc)
         inputs["loads_error"] = str(exc)[:160]
     async with engine.begin() as conn:
         await conn.execute(text(

@@ -105,7 +105,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
         conn.execute(
             sa.text(
                 "CREATE TABLE job_run (id bigserial primary key, job text, started_at timestamptz default now(), "
-                "finished_at timestamptz, status text default 'running', result jsonb, error text)"
+                "finished_at timestamptz, status text default 'running', result jsonb, error text, process text, progress text)"
             )
         )
         mig = importlib.import_module("migrations.versions.0057_outside_modules")

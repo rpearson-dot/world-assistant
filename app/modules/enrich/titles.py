@@ -6,7 +6,7 @@ to World Assistant either way:
     curl -X PUT --data-binary @CCOD_FULL_2026_11.csv -H "Authorization: Bearer $TOKEN" https://.../v1/enrich/titles/ccod
     docker compose exec api python -m app.modules.enrich.titles /path/in/the/container/CCOD_FULL_2026_11.csv
 
-The file is read in batches and put in one transaction, so a file that fails halfway changes nothing. Positions come from
+The file is read in chunks into a staging table (carrying on after a restart) and swapped in at once, so a file that fails halfway changes nothing. Positions come from
 the local Code-Point table (the postcode module), so the file's titles can be found near a point.
 """
 
@@ -16,12 +16,13 @@ import asyncio
 import json
 import logging
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
 
-from app.modules.enrich import store as S
+from app.modules.enrich import bulk
 from app.modules.enrich.sources.landregistry import normalise as LN
 
 log = logging.getLogger("wa.enrich")
@@ -31,37 +32,18 @@ KEY = "enrich_titles"  # app_setting: when each dataset was loaded, and how many
 
 async def import_file(engine: Any, path: str | Path, dataset: str | None = None, source: str | None = None) -> dict[str, Any]:
     """Replace a dataset's titles with a FULL file's. `source` is the name of the file as the Land Registry service gave it
-    (kept, so the same month is not fetched twice). Returns {dataset, titles, positioned, seconds}."""
-    import time
-
+    (kept, so the same month is not fetched twice). Loaded in committed chunks that carry on after a restart, then swapped
+    in at once (bulk.py). Returns {dataset, titles, positioned, seconds, resumed}."""
     p = Path(path)
     ds = dataset or LN.dataset_of(p.name)
     if ds not in ("ccod", "ocod"):
         raise ValueError("the dataset is ccod or ocod")
-    started = time.monotonic()
-    n = 0
-    async with engine.begin() as conn:
-        await S.clear_titles(conn, ds)
-        batch: list[dict[str, Any]] = []
-        with p.open(encoding="utf-8-sig", newline="") as f:  # noqa: ASYNC230 - a local file read in small steps, with the loop yielded between batches
-            for t in LN.parse_csv(f, ds):
-                batch.append(t)
-                if len(batch) >= BATCH:
-                    await S.replace_titles(conn, ds, batch)
-                    n += len(batch)
-                    batch = []
-                    await asyncio.sleep(0)  # the rest of the server gets its turn between batches
-        await S.replace_titles(conn, ds, batch)
-        n += len(batch)
-        if n == 0:
-            raise ValueError("no titles were read: is this a CCOD or OCOD file with its heading row?")
-        positioned = await S.geocode_titles(conn)
-        state = await _state(conn)
-        state[ds] = {"titles": n, "file": p.name, **({"source": source} if source else {}), "loaded": time.strftime("%Y-%m-%d %H:%M", time.gmtime())}
-        await conn.execute(text("INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
-                                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"),
-                           {"k": KEY, "v": json.dumps(state)})  # fmt: skip
-    return {"dataset": ds, "titles": n, "positioned": positioned, "seconds": round(time.monotonic() - started, 1)}
+
+    def rows() -> Iterator[dict[str, Any]]:
+        with p.open(encoding="utf-8-sig", newline="") as f:
+            yield from LN.parse_csv(f, ds)
+
+    return await bulk.load(engine, ds, rows, file=p.name, source=source)
 
 
 async def _state(conn: Any) -> dict[str, Any]:

@@ -124,7 +124,7 @@ def db() -> Iterator[str]:
         conn.execute(
             text(
                 "CREATE TABLE job_run (id bigserial primary key, job text, started_at timestamptz default now(), "
-                "finished_at timestamptz, status text default 'running', result jsonb, error text)"
+                "finished_at timestamptz, status text default 'running', result jsonb, error text, process text, progress text)"
             )
         )
         conn.execute(

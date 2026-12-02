@@ -3,6 +3,7 @@ degree-hours, and the past as it turned out. The worker keeps it: the forecast e
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -15,6 +16,8 @@ from app.auth import require_token
 from app.config import get_settings
 from app.jobs import tracked
 from app.modules.weather import meteo
+
+log = logging.getLogger("wa.weather")
 
 router = APIRouter(prefix="/v1/weather", tags=["weather"], dependencies=[Depends(require_token)])
 BACKFILL_DAYS = 92
@@ -189,6 +192,7 @@ async def weather_sync(ctx: dict[str, Any]) -> Any:
         try:
             await ha_publish(engine, place)
         except Exception as exc:  # noqa: BLE001 - Home Assistant is optional
+            log.warning("weather: publishing to Home Assistant failed: %s", exc)
             out["ha"] = str(exc)[:120]
         return out
 

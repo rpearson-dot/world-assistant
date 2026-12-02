@@ -1481,7 +1481,7 @@ BUILTIN: tuple[Module, ...] = (
     Module(
         "logs",
         "Logs",
-        "One place for the raw diagnostic feeds — the charger's own syslog, the OCPP protocol "
+        "One place for the raw diagnostic feeds — the problems modules report, the charger's own syslog, the OCPP protocol "
         "frames and the network event stream. Always available, so a module's logs can be read even after it has "
         "been switched off over a fault.",
         category="service",
@@ -1491,6 +1491,7 @@ BUILTIN: tuple[Module, ...] = (
         routers=("app.modules.logs.api:router", "app.modules.logs.page:page_router"),
         prefixes=("/v1/logs", "/logs"),
         tabs=(
+            ("logs", "logs-problems", "/logs/problems", "Problems"),
             ("logs", "logs-charger", "/logs/charger", "Charger"),
             ("logs", "logs-ocpp", "/logs/ocpp", "OCPP messages"),
             ("logs", "logs-network", "/logs/network", "Network"),

@@ -437,6 +437,8 @@ pages themselves hold no data: each one calls these endpoints.
 
 | Method | Path | What it does |
 |---|---|---|
+| GET | `/v1/logs/app` | The World Assistant log (app_log), newest first: warnings and errors from every module and the API, and when the api and worker started and stopped. `all` adds the process events. |
+| GET | `/v1/logs/app/modules` | How many warnings and errors each module has logged lately (for the filter on the Problems page). |
 | GET | `/v1/logs/charger/{cid}` | The charger's own syslog (ocpp_log), newest first. Paged by `before` (the oldest id you already have). |
 | GET | `/v1/logs/chargers` | Every charger that has ever connected, newest first — for the picker on the charger and OCPP log pages. |
 | GET | `/v1/logs/network` | The network event stream (net_event) — DNS, firewall, clients joining and leaving, DHCP — newest first. |

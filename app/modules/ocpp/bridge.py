@@ -332,6 +332,7 @@ async def publish_command(
         async with client(conf, timeout=10) as c:
             await c.publish(f"{base}/{cid}/cmd", body, qos=1)
     except Exception as exc:  # noqa: BLE001 - reported back to the caller
+        log.warning("ocpp: publishing a command to MQTT failed: %s", exc)
         return {"ok": False, "error": f"MQTT publish failed: {exc}"}
     if not quiet:
         with contextlib.suppress(Exception):

@@ -125,6 +125,7 @@ async def accuracy(request: Request, days: int = 14) -> dict[str, Any]:
     try:
         choices = await hass.energy_statistics(request.app.state.engine)
     except Exception as exc:  # noqa: BLE001 - shown on the page
+        log.warning("solar: could not read Home Assistant's energy statistics: %s", exc)
         if not inv:
             return {**out, "error": f"Home Assistant: {exc}", "forecast_only": kept}
         choices = []
@@ -148,6 +149,7 @@ async def accuracy(request: Request, days: int = 14) -> dict[str, Any]:
                 k = at.astimezone(tz).date().isoformat()
                 made[k] = made.get(k, 0.0) + kwh
         except Exception as exc:  # noqa: BLE001 - the inverter may still cover it
+            log.warning("solar: could not read Home Assistant's hourly figures: %s", exc)
             if not inv:
                 return {**out, "error": f"Home Assistant: {exc}", "forecast_only": kept}
     filled = [
@@ -304,6 +306,7 @@ async def sync(engine: Any, client: httpx.AsyncClient | None = None) -> dict[str
     try:
         await ha_publish(engine)
     except Exception as exc:  # noqa: BLE001 - Home Assistant is optional
+        log.warning("solar: publishing to Home Assistant failed: %s", exc)
         out["ha"] = str(exc)[:120]
     return out
 

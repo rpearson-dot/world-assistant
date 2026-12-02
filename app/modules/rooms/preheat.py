@@ -62,6 +62,7 @@ async def start_units(engine: Any, units: list[str], mode: str, target: float) -
             await devices.control(engine, ident, "switch", True, who="rooms pre-heat", automatic=True)
             done.append(u)
         except Exception as exc:  # noqa: BLE001 - one unit failing must not stop the others
+            log.warning("rooms: a pre-heat command to a unit failed: %s", exc)
             failed.append(f"{u}: {str(exc)[:60]}")
     return "; started " + ", ".join(done) if done and not failed else ("; started " + ", ".join(done) if done else "") + ("; could not start " + ", ".join(failed) if failed else "")
 

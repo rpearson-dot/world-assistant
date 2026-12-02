@@ -8,6 +8,7 @@ road events) come in whole if any part of them falls inside it, so a closure is 
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Sequence
 from typing import Any
 
@@ -19,6 +20,8 @@ from app.config import get_settings
 from app.geoquery import POINT, distance_km, haversine_km, params, within_sql
 from app.modules import registry
 from app.places import place_or_default
+
+log = logging.getLogger("wa.map_layers")
 
 router = APIRouter(prefix="/v1/map", tags=["map"], dependencies=[Depends(require_token)])
 
@@ -250,6 +253,7 @@ async def _buses(
     try:
         vehicles = await vehicles_near(request.app.state.redis, centre[0], centre[1], radius_km)
     except Exception as exc:  # noqa: BLE001 - the module's own error (BodsError): say it, keep the rest of the map
+        log.warning("map: the live buses layer failed: %s", exc)
         return [], str(exc)
     return [_point(v["lat"], v["lon"], {k: v[k] for k in ("vehicle", "line", "operator", "destination",
                                                           "direction", "bearing", "recorded_at")})

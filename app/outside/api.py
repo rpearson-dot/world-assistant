@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import secrets
 from datetime import UTC, datetime
 from typing import Any
@@ -31,6 +32,8 @@ from app.auth import require_token
 from app.outside import github, policy
 from app.outside import manifest as M
 from app.version import VERSION
+
+log = logging.getLogger("wa.outside")
 
 router = APIRouter(
     prefix="/v1/outside", tags=["3rd party modules"], dependencies=[Depends(require_token)]
@@ -624,8 +627,8 @@ async def attention(conn: Any, mid: str, name: str, body: str, key: str) -> None
             body,
             click="/settings#modules",
         )
-    except Exception:  # noqa: BLE001, S110 - the badge on its row still shows it
-        pass
+    except Exception:
+        log.warning("outside: could not send a notification", exc_info=True)
 
 
 # --- keeping up to date (worker jobs) -----------------------------------------------------------------------------------

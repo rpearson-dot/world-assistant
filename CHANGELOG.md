@@ -4,6 +4,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+- **The World Assistant log.** Warnings and errors from every module and the API, and when the api and worker start and stop, are kept in the database for 30 days (`app_log`) and shown on **Logs, Problems** (`/logs/problems`, `GET /v1/logs/app`), filterable by module, process and level. The Modules page shows each module's last warning or error, with a link to its log. The same message repeating is one line with a count and its latest time.
+- **A worker that stops without saying why now leaves evidence.** At each start the worker says whether the last one stopped cleanly and, if not, when it was last seen, how long it had been up, its memory and which jobs were running.
+- **A job cut off by a restart is marked `interrupted`**, not left as "running" for ever. A running job can say what it is doing (shown on the Modules page).
+- Errors and warnings are now logged where they were only returned or swallowed: a job that fails or finishes with problems, every API answer of 500 or 502/503/504 (filed under its module), and about forty places that talk to Home Assistant, devices, the car, the charger and outside services.
+
+### Changed
+- **Land Registry files load in steps that survive a restart.** The monthly files (CCOD is about 1.5 GB) go into a staging table with COPY in committed chunks of 50,000 rows, carry on from the last chunk after a restart (the worker resumes at once), and replace the live rows in one short step, placing each by its postcode. Progress is shown while it runs; a second load of the same dataset is refused; the unzip no longer holds up the api; the download has a 30-minute limit. A dataset with no full file, or already loaded, is now logged.
+
 ## [0.97.0] - 2026-12-02
 
 ### Added

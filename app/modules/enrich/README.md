@@ -17,6 +17,7 @@ Free keys: Companies House (who controls a company), the Charity Commission, the
 
 ## Files
 
+- `bulk.py`: Loading one of the Land Registry's big monthly files (millions of rows) in steps that survive a restart.
 - `changes.py`: Reading a company's register entry for what has changed: pure functions from the parsed entry to dated changes.
 - `enrich.py`: Enrich: who is behind a place, from the public registers and the press (Companies House, HM Land Registry, the Charity Commission, planning.data.gov.uk, the...
 - `graphpart.py`: What the enrich module adds to the knowledge graph: the organisations behind your places and venues, who owns land there, and what has changed. The graph...

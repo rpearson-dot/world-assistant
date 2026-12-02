@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import errno
 import json
+import logging
 import os
 import re
 import tempfile
@@ -28,6 +29,8 @@ from app import secretstore
 from app.auth import require_token
 from app.config import SECRETS_DIR, get_settings
 from app.version import VERSION
+
+log = logging.getLogger("wa.ha_smb")
 
 KEY, LAST, SECRET = "ha_smb", "ha_smb_last", "ha_smb_password"
 PACKAGES_DIR, DASHBOARDS_DIR = "packages", "world_assistant/dashboards"
@@ -304,6 +307,7 @@ def copy_files(share: Share, user: str, password: str, files: dict[str, str], se
     except SmbError as exc:
         return {"ok": False, "error": str(exc), "files": done}
     except Exception as exc:  # noqa: BLE001 - a write refused half way: say what was done and what failed
+        log.warning("writing to the Home Assistant share failed: %s", exc)
         return {"ok": False, "error": _words(exc, share), "files": done}
     finally:
         _close(cache)
