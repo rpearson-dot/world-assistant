@@ -43,24 +43,10 @@ async def _looked_after(conn: Any) -> dict[str, set[str]]:
     return out
 
 
-@router.get("")
-async def discovery(request: Request) -> dict[str, Any]:
-    """Every device with what it probably is (likely or possibly, and why), its adapter's maker, and what World
-    Assistant could do with it."""
-    from app.modules import gate, registry
-
-    mods = list(registry.modules())
-    enabled = await gate.enabled(request.app.state.engine)
-    names = {m.id: m.name for m in mods}
-    pages = {
-        m.id: (
-            m.link
-            if m.link.startswith("/")
-            else next((p for p in m.prefixes if not p.startswith("/v1")), None)
-        )
-        for m in mods
-    }
-    async with request.app.state.engine.connect() as conn:
+async def scan(engine: Any) -> tuple[list[tuple[dict[str, Any], dict[str, Any], dict[str, set[str]]]], bool]:
+    """Every network device with what it probably is (`identify`) and what each module already looks after: (device, found,
+    looked-after addresses for it). Shared by the Discovery page and the device list (app.devices guesses)."""
+    async with engine.connect() as conn:
         devs = [dict(r) for r in (await conn.execute(text(
             "SELECT mac, ip, name, alias, confirmed_kind, confirmed_at, first_seen, last_seen FROM net_device ORDER BY last_seen DESC"))).mappings().all()]  # fmt: skip
         doms: dict[str, list[str]] = {}
@@ -86,9 +72,33 @@ async def discovery(request: Request) -> dict[str, Any]:
         cared = await _looked_after(conn)
     out = []
     for d in devs:
-        confirmed, confirmed_at = d.pop("confirmed_kind", None), d.pop("confirmed_at", None)
         found = ID.identify(d, doms.get(d["mac"], []), ports.get(d["mac"], []), oui)
         cared_here = {k: (v if "*" not in v else {d.get("ip"), d["mac"]}) for k, v in cared.items()}
+        out.append((d, found, cared_here))
+    return out, bool(oui)
+
+
+@router.get("")
+async def discovery(request: Request) -> dict[str, Any]:
+    """Every device with what it probably is (likely or possibly, and why), its adapter's maker, and what World
+    Assistant could do with it."""
+    from app.modules import gate, registry
+
+    mods = list(registry.modules())
+    enabled = await gate.enabled(request.app.state.engine)
+    names = {m.id: m.name for m in mods}
+    pages = {
+        m.id: (
+            m.link
+            if m.link.startswith("/")
+            else next((p for p in m.prefixes if not p.startswith("/v1")), None)
+        )
+        for m in mods
+    }
+    scanned, has_oui = await scan(request.app.state.engine)
+    out = []
+    for d, found, cared_here in scanned:
+        confirmed, confirmed_at = d.pop("confirmed_kind", None), d.pop("confirmed_at", None)
         sug = ID.suggestion(found, d, enabled, cared_here, names, pages) if found["kind"] else None
         out.append(
             {
@@ -101,7 +111,7 @@ async def discovery(request: Request) -> dict[str, Any]:
             }
         )
     known = sum(1 for x in out if x["kind"])
-    return {"devices": out, "identified": known, "oui_loaded": bool(oui) or not devs,
+    return {"devices": out, "identified": known, "oui_loaded": has_oui or not scanned,
             "suggestions": sum(1 for x in out if x["suggestion"] and x["suggestion"].get("state") in ("off", "set up"))}  # fmt: skip
 
 

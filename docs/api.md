@@ -229,6 +229,8 @@ pages themselves hold no data: each one calls these endpoints.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/v1/devices` | The devices, from the modules that are switched on, each with its kind, capabilities (and the range of each level or target), warnings and what it serves. Narrow with `kind` or `capability` (for example the devices that can `set_target`). |
+| DELETE | `/v1/devices/{identifier}/override` | Go back to the guess. |
+| PUT | `/v1/devices/{identifier}/override` | Correct a guessed device (one Discovery found and no module has described): say what it really is, and optionally name it. |
 
 ## discovery
 

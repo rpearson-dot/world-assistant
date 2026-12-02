@@ -17,3 +17,11 @@ def test_core_lines_say_what_is_wrong():
 
 def test_only_modules_that_are_on_and_missing_a_key_are_asked_about():
     assert [x["name"] for x in setup_cli.todo(SETUP)] == ["Octopus"]
+
+
+def test_the_walk_asks_only_the_house_settings_nobody_has_answered():
+    from app import setup_cli
+
+    got = setup_cli.questions({"settings": [{"key": "a", "answered": True}, {"key": "b", "answered": False}]})
+    assert [s["key"] for s in got] == ["b"]
+    assert setup_cli.questions({}) == []

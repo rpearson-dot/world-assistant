@@ -68,6 +68,13 @@ async def get(engine: Any, key: str) -> Any:
         return h.default
 
 
+async def answered(engine: Any) -> set[str]:
+    """The house settings someone has answered (a stored value), as opposed to ones still at their default."""
+    async with engine.connect() as conn:
+        rows = (await conn.execute(text("SELECT key FROM app_setting WHERE key LIKE 'house.%'"))).scalars().all()
+    return {k.removeprefix("house.") for k in rows} & set(BY_KEY)
+
+
 async def put(engine: Any, key: str, value: Any) -> Any:
     h = BY_KEY[key]
     v = clean(h, value)
@@ -88,7 +95,8 @@ class ValueIn(BaseModel):
 @router.get("")
 async def list_house(request: Request) -> dict[str, Any]:
     """The house settings with their values, labels and access levels."""
-    return {"settings": [{"key": h.key, "label": h.label, "kind": h.kind, "choices": list(h.choices), "help": h.help,
+    done = await answered(request.app.state.engine)
+    return {"settings": [{"key": h.key, "answered": h.key in done, "label": h.label, "kind": h.kind, "choices": list(h.choices), "help": h.help,
                           "value": await get(request.app.state.engine, h.key), "default": h.default, "view": h.view, "change": h.change}
                          for h in HOUSE]}  # fmt: skip
 

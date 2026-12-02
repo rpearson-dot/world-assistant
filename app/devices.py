@@ -60,6 +60,7 @@ class Device:
     serves: tuple[str, ...] = ()  # identifiers of the devices this one supplies (a heat pump: space heating, the water store)
     kind_label: str = ""  # a kind outside KINDS needs one, shown as the module's own
     module: str = ""  # filled in by the core: which module reported it
+    sure: bool = True  # False for a guess (Discovery's): it has no capabilities, and a person may correct its kind or name
 
 
 def problems(d: Device) -> list[str]:
@@ -104,6 +105,7 @@ async def describe_all(engine: Any) -> list[Device]:
     """Every module's devices, each marked with its module. An unacceptable description is left out and logged, so one
     module's mistake cannot hide the others; the first module to report an identifier keeps it."""
     seen: dict[str, Device] = {}
+    fixes = await overrides(engine)
     for mid, got in await _provided("device.describe", engine):
         for d in got or []:
             bad = problems(d)
@@ -113,8 +115,44 @@ async def describe_all(engine: Any) -> list[Device]:
             if d.identifier in seen:
                 log.warning("module %s: device %s is already reported by %s", mid, d.identifier, seen[d.identifier].module)
                 continue
-            seen[d.identifier] = Device(**{**d.__dict__, "module": mid})
+            fix = fixes.get(d.identifier) if not d.sure else None  # only a guess may be corrected
+            seen[d.identifier] = Device(**{**d.__dict__, "module": mid, **(fix or {})})
     return list(seen.values())
+
+
+OVERRIDES = "devices.overrides"
+
+
+async def overrides(engine: Any) -> dict[str, dict[str, str]]:
+    """What a person corrected about a guessed device: {identifier: {kind, kind_label?, name?}}."""
+    import json
+
+    from sqlalchemy import text
+
+    try:
+        async with engine.connect() as conn:
+            v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": OVERRIDES})).scalar()
+    except Exception:  # noqa: BLE001 - no database (a test): nothing corrected
+        return {}
+    v = json.loads(v) if isinstance(v, str) else v
+    return {k: x for k, x in (v or {}).items() if isinstance(x, dict) and x.get("kind")}
+
+
+async def set_override(engine: Any, identifier: str, fix: dict[str, str] | None) -> None:
+    """Correct (or, with None, stop correcting) a guessed device. The caller has checked it is a guess."""
+    import json
+
+    from sqlalchemy import text
+
+    cur = await overrides(engine)
+    if fix is None:
+        cur.pop(identifier, None)
+    else:
+        cur[identifier] = fix
+    async with engine.begin() as conn:
+        await conn.execute(text(
+            "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
+            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"k": OVERRIDES, "v": json.dumps(cur)})  # fmt: skip
 
 
 def check_value(d: Device, capability: str, value: Any) -> Any:
@@ -182,5 +220,5 @@ def view(d: Device) -> dict[str, Any]:
         "capabilities": list(d.capabilities),
         "ranges": {k: {"unit": r.unit, "minimum": r.minimum, "maximum": r.maximum, "step": r.step, "zero_off": r.zero_off}
                    for k, r in d.ranges.items()},
-        "modes": list(d.modes), "warnings": list(d.warnings), "serves": list(d.serves),
+        "modes": list(d.modes), "warnings": list(d.warnings), "serves": list(d.serves), "sure": d.sure,
     }  # fmt: skip

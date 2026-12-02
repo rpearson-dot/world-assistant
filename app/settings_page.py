@@ -241,7 +241,24 @@ function item(x) {
   }
   return d;
 }
+const housecard = el('div', 'item');
+async function house() {
+  const box = housecard; box.replaceChildren();
+  let d; try { d = await api('/v1/house'); } catch (e) { return; }
+  const todo = d.settings.filter(s => !s.answered).length;
+  box.append(el('div', 'name', 'About the house'), el('div', 'what', todo ? todo + ' question' + (todo > 1 ? 's' : '') + ' to answer, so modules can fit your house.' : 'Answered.'));
+  for (const s of d.settings) {
+    const row = el('div', 'more'), lab = el('label', null, s.label + ' ');
+    let inp;
+    if (s.kind === 'bool') { inp = el('input'); inp.type = 'checkbox'; inp.checked = !!s.value; }
+    else if (s.kind === 'choice') { inp = el('select'); for (const c of s.choices) { const o = el('option', null, c); o.value = c; inp.append(o); } inp.value = s.value; }
+    else { inp = el('input'); inp.value = s.value || ''; }
+    inp.onchange = async () => { try { await api('/v1/house/' + s.key, { method: 'PUT', body: JSON.stringify({ value: s.kind === 'bool' ? inp.checked : inp.value }) }); await house(); } catch (e) { row.append(el('div', 'err', e.message)); } };
+    lab.append(inp); row.append(lab, el('div', 'dim small', s.help)); box.append(row);
+  }
+}
 function renderSetup() {
+  house();
   const all = [...setup.you, ...setup.keys, ...setup.free], n = all.filter(x => x.state === 'ready' || x.state === 'limited').length;
   $('sumn').textContent = n + ' / ' + all.length;
   $('sumbar').style.width = Math.round(100 * n / all.length) + '%';
@@ -250,7 +267,7 @@ function renderSetup() {
   const todo = all.filter(x => x.state === 'missing' || x.state === 'failing' || x.state === 'waiting').length;
   $('sumtext').textContent += todo ? ' ' + todo + ' to finish.' : ' Everything switched on is working.';
   // You first, then each category in its curated order: what a module is for, not whether it needs a key
-  c.append(el('div', 'group', 'You and the core'), ...setup.you.map(item));
+  c.append(el('div', 'group', 'You and the core'), ...setup.you.map(item), housecard);
   const mods = [...setup.keys, ...setup.free];
   // Once what a working install needs is ready, the optional data sources fold away (open it to see them)
   const fold = setup.required_ready ? el('details', 'optional') : c;
