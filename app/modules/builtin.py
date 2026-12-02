@@ -280,7 +280,7 @@ BUILTIN: tuple[Module, ...] = (
         "Octopus Energy",
         "Your electricity rates, cheap windows and Saving Sessions",
         category="energy",
-        keys=("octopus_api_key",),
+        keys=("octopus_api_key", "octopus_account"),
         jobs=("energy", "energy_usage"),
         switch="energy_poll_enabled",
         link="https://octopus.energy/dashboard/new/accounts/personal-details/api-access",

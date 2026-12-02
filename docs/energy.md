@@ -27,7 +27,7 @@ Bands are worked out from the rates themselves, not hard-coded times:
 
 1. `bash scripts/init-secrets.sh` creates an empty `octopus_api_key` secret. Put your Octopus API key in it
    (Octopus dashboard → Developer settings), or use `bash scripts/openbao.sh import`.
-2. In `.env` set `WA_OCTOPUS_ACCOUNT=A-XXXXXXXX`. WA reads your account to find the current import tariff
+2. Enter your account number (`A-XXXXXXXX`) beside the key on the Modules page or in the command-line walk (or set `WA_OCTOPUS_ACCOUNT` in `.env`, as before). WA reads your account to find the current import tariff
    (export agreements are ignored).
    *No key?* Set `WA_OCTOPUS_TARIFF=E-1R-COSY-22-12-08-A` (your tariff code) instead; rates are public.
 3. Deploy, then check: `docker compose exec worker python -m app.modules.octopus.sync` prints the tariff and the number of rates stored.

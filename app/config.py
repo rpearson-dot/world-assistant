@@ -12,6 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote, urlsplit, urlunsplit
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -202,9 +203,9 @@ class Settings(BaseSettings):
     # Which bank holidays count (GOV.UK's feed): england-and-wales, scotland or northern-ireland
     bank_holiday_division: str = "england-and-wales"
     energy_poll_enabled: bool = False  # the compose file turns it on; CI and tests leave it off
-    octopus_account: str = (
-        ""  # e.g. A-1234ABCD; with the octopus_api_key secret this finds the tariff
-    )
+    # e.g. A-1234ABCD; with the octopus_api_key secret this finds the tariff. Set in .env (WA_OCTOPUS_ACCOUNT) as before,
+    # or on the Setup / Modules page or the command-line walk (the octopus_account key); the page's value wins.
+    octopus_account_env: str = Field("", validation_alias="WA_OCTOPUS_ACCOUNT")
     octopus_tariff: str = ""  # optional override, e.g. E-1R-COSY-22-12-08-A; needs no key
     flood_poll_enabled: bool = False  # the compose file turns it on; CI and tests leave it off
     naptan_poll_enabled: bool = False  # the compose file turns it on; CI and tests leave it off
@@ -301,6 +302,10 @@ class Settings(BaseSettings):
     @property
     def tariffcompare_token(self) -> str:
         return read_secret("tariffcompare_token")
+
+    @property
+    def octopus_account(self) -> str:
+        return read_secret("octopus_account") or self.octopus_account_env
 
     @property
     def guardian_api_key(self) -> str:

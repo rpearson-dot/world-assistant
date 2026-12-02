@@ -92,6 +92,7 @@ KNOWN: tuple[Known, ...] = (
         False,
         "Octopus Energy API key (finds your tariff from the account number)",
     ),
+    Known("octopus_account", False, "Octopus Energy account number, for example A-1234ABCD (with the API key, finds your tariff)"),
     Known("nest_project_id", False, "Nest (Google Device Access) Project ID"),
     Known("nest_client_id", False, "Nest (Google Cloud) OAuth client ID"),
     Known("nest_client_secret", False, "Nest (Google Cloud) OAuth client secret"),
@@ -375,7 +376,7 @@ def _external(name: str, directory: Path) -> str | None:
 # Keys the Settings page may save: the data sources' own keys. Never the API token, a password or a vault login.
 WEB_KEYS = frozenset({
     "nh_subscription_key", "nh_subscription_key_secondary", "fuel_finder_client_id", "fuel_finder_client_secret",
-    "tfl_app_key", "nr_access_token", "ticketmaster_api_key", "skiddle_api_key", "datathistle_token", "datathistle_refresh_token", "what3words_api_key", "octopus_api_key", "bods_api_key",
+    "tfl_app_key", "nr_access_token", "ticketmaster_api_key", "skiddle_api_key", "datathistle_token", "datathistle_refresh_token", "what3words_api_key", "octopus_api_key", "octopus_account", "bods_api_key",
     "tfwm_app_id", "tfwm_app_key", "pollen_api_key", "ukpn_api_key",
     "companies_house_api_key", "land_registry_api_key", "charity_commission_api_key", "guardian_api_key", "bluesky_handle", "bluesky_app_password",
     "nest_project_id", "nest_client_id", "nest_client_secret", "nest_refresh_token",
