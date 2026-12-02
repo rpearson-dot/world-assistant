@@ -1,0 +1,99 @@
+"""Look-ahead for a room's comfortable range, in shadow: "be within 19 to 23° by 07:00". Warms the room in winter and cools
+it in summer, from its own learned rate for each. Every ten minutes, for each room with a range, a time, Automation on and an
+air conditioner in it that is outside the range, work out how long it needs and note when the plan would have started the
+units. (Staying in range during the day is the plan's own job: see airstage/loads.py.) Nothing is sent to a unit yet; the
+notes are read on the Rooms page until they look right."""
+
+from __future__ import annotations
+
+import json
+import logging
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import text
+
+from app import loads as L
+from app.config import get_settings
+from app.jobs import tracked
+from app.modules.rooms import warmup as P
+
+log = logging.getLogger("wa.rooms.preheat")
+AC = "world_assistant_aircon_"
+
+
+def _setting(conf: dict[str, Any], unit: str, key: str, default: Any) -> Any:
+    """A unit's own setting, else its group's, else the default: as the Air conditioning page's plan reads them."""
+    own = (conf.get("units") or {}).get(unit) or {}
+    grp = (conf.get("groups") or {}).get(own.get("group") or "") or {}
+    for layer in (own, grp):
+        if layer.get(key) is not None:
+            return layer[key]
+    return default
+
+
+async def _unit_rate(conn: Any, unit: str, cooling: bool = False) -> float | None:
+    rows = (await conn.execute(text(
+        "SELECT at, power, mode, indoor_c FROM airstage_reading WHERE unit = :u AND ok AND at > now() - interval '30 days' ORDER BY at"),
+        {"u": unit})).mappings().all()  # fmt: skip
+    return P.warmup_rate([dict(r) for r in rows], cooling)
+
+
+async def step(engine: Any, now: datetime | None = None) -> dict[str, Any]:
+    now = now or datetime.now(UTC)
+    tz = get_settings().local_tz
+    logged = 0
+    async with engine.connect() as conn:
+        rooms = (await conn.execute(text(
+            "SELECT area_id, name, quiet, comfort_low_c, comfort_high_c, comfort_by FROM room "
+            "WHERE present AND automation AND comfort_by IS NOT NULL AND (comfort_low_c IS NOT NULL OR comfort_high_c IS NOT NULL)"))).mappings().all()
+        devs = (await conn.execute(text("SELECT identifier, area_id FROM room_device WHERE identifier LIKE :p"), {"p": AC + "%"})).all()
+        last = {r["unit"]: r["indoor_c"] for r in (await conn.execute(text(
+            "SELECT DISTINCT ON (unit) unit, indoor_c FROM airstage_reading WHERE ok AND at > now() - interval '30 minutes' "
+            "ORDER BY unit, at DESC"))).mappings().all()}  # fmt: skip
+        v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = 'airstage.loads'"))).scalar()
+        conf = (json.loads(v) if isinstance(v, str) else v) or {}
+    for room in rooms:
+        units = [i.removeprefix(AC) for i, a in devs if a == room["area_id"]]
+        units = [u for u in units if _setting(conf, u, "automation", True)]  # a unit with Automation off is left alone
+        temps = [float(last[u]) for u in units if last.get(u) is not None]
+        if not units or not temps:
+            continue
+        room_c = min(temps)
+        by = P.next_by(now, room["comfort_by"], tz)
+        lo, hi = room["comfort_low_c"], room["comfort_high_c"]
+        target = lo if lo is not None and room_c < float(lo) else hi if hi is not None and room_c > float(hi) else None
+        if target is None:
+            continue  # already in range
+        async with engine.connect() as conn:
+            warm = [r for u in units if (r := await _unit_rate(conn, u)) is not None]
+            cool = [r for u in units if (r := await _unit_rate(conn, u, True)) is not None]
+        warm_r = round(sum(warm) / len(warm), 2) if warm else None
+        cool_r = round(sum(cool) / len(cool), 2) if cool else None
+        lead, assumed, mode = P.lead_minutes(room_c, float(target), warm_r, cool_r)
+        rate = warm_r if mode == "heat" else cool_r
+        start = by - timedelta(minutes=lead)
+        if not lead or now < start:
+            continue  # already warm enough, or not time yet
+        q = room["quiet"]
+        quiet = json.loads(q) if isinstance(q, str) else (q or [])
+        held = L.quiet_now(quiet, start.astimezone(ZoneInfo(tz))) and not any(
+            _setting(conf, u, "quiet_override", False) for u in units)
+        note = (f"would start {', '.join(units)} at {start.astimezone(ZoneInfo(tz)):%H:%M} to {'warm' if mode == 'heat' else 'cool'} "
+                f"to {target:g}° (the {'low' if mode == 'heat' else 'high'} end of its comfortable range) by {room['comfort_by']} ({room_c:.1f}° now, "
+                f"{'about' if assumed else 'learned'} {rate or P.ASSUMED_RATE:g}° per hour)"
+                + ("; held, that is in quiet hours" if held else ""))
+        async with engine.begin() as conn:
+            n = (await conn.execute(text(
+                "INSERT INTO room_preheat_log (area_id, by_at, target_c, room_c, rate_c_per_h, rate_assumed, start_at, units, note) "
+                "VALUES (:a, :by, :t, :r, :rate, :as, :s, :u, :n) ON CONFLICT (area_id, by_at) DO NOTHING"),
+                {"a": room["area_id"], "by": by, "t": target, "r": room_c, "rate": rate, "as": assumed, "s": start,
+                 "u": ",".join(units), "n": note})).rowcount  # fmt: skip
+            await conn.execute(text("DELETE FROM room_preheat_log WHERE at < now() - interval '90 days'"))
+        logged += n or 0
+    return {"rooms": len(rooms), "logged": logged}
+
+
+async def rooms_preheat(ctx: dict[str, Any]) -> Any:
+    return await tracked(ctx["engine"], "rooms_preheat", lambda: step(ctx["engine"]))

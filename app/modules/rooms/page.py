@@ -46,6 +46,12 @@ label.auto input:checked { background: var(--good); } label.auto input:checked::
 <p id="msg" class="err"></p>
 <div id="house"></div>
 <div id="list"></div>
+<div class="card" id="prebox" hidden><h2>Comfortable range (look-ahead notes only)</h2>
+  <p class="dim small">A room with an air conditioner can have a comfortable range. Inside it, nothing happens. Just outside it,
+  the unit only runs as part of energy shifting (cheap or spare power). Past the unit's own floor or ceiling (Air conditioning
+  page) it runs whatever the cost. Bedrooms sleep best at 16 to 19°, and 26° is the usual overheating limit; living rooms 19 to 22°. Give a time and World Assistant also notes when it would have started to have the room in
+  range by then, from how fast that room has warmed and cooled before. It starts nothing for that yet.</p>
+  <p id="prerates" class="dim small"></p><div id="prelog" class="dim small"></div></div>
 <p class="dim small">Rooms and floors are copied from Home Assistant. Automation off: World Assistant never acts there on its
 own (planning, load shifting, pre-heating, valve nudging). Manual control still works, and alerts and recordings carry on.
 A room's switch covers everything in it; each item keeps its own. Quiet hours stop the plan starting or changing air
@@ -129,11 +135,20 @@ function draw(rs, vmap, loads) {
     const b = el('input'); b.type = 'time'; b.value = q.end || '';
     const tg = el('input'); tg.type = 'number'; tg.step = '0.5'; tg.min = '10'; tg.max = '26'; tg.style.width = '5em'; tg.value = r.target_c != null ? r.target_c : '';
     const save = el('button', 'Save'); save.type = 'button';
-    save.onclick = async () => { note.textContent = '...'; try { await call('PUT', '/v1/rooms/' + encodeURIComponent(r.area_id), { quiet_from: a.value || null, quiet_to: b.value || null, target_c: tg.value === '' ? null : Number(tg.value) }); note.textContent = 'Saved.'; } catch (e) { note.textContent = e.message; } };
+    const cl = el('input'), ch = el('input'); for (const [x, v] of [[cl, r.comfort_low_c], [ch, r.comfort_high_c]]) { x.type = 'number'; x.step = '0.5'; x.min = '10'; x.max = '35'; x.style.width = '5em'; x.value = v != null ? v : ''; }
+    const pb = el('input'); pb.type = 'time'; pb.value = r.comfort_by || '';
+    save.onclick = async () => {
+      note.textContent = '...';
+      const body = { quiet_from: a.value || null, quiet_to: b.value || null, target_c: tg.value === '' ? null : Number(tg.value) };
+      if ((r.aircons || []).length) { body.comfort_low_c = cl.value === '' ? null : Number(cl.value); body.comfort_high_c = ch.value === '' ? null : Number(ch.value); body.comfort_by = pb.value || null; }
+      try { await call('PUT', '/v1/rooms/' + encodeURIComponent(r.area_id), body); note.textContent = 'Saved.'; } catch (e) { note.textContent = e.message; }
+    };
     const set = el('div', null, 'set');
     const la = el('label', 'Quiet from '); la.append(a); const lb = el('label', 'to '); lb.append(b);
     const lt = el('label', 'Target °C '); lt.append(tg);
-    set.append(lt, la, lb, save); row.append(set);
+    set.append(lt, la, lb);
+    if ((r.aircons || []).length) { const l1 = el('label', 'Comfortable °C '); l1.append(cl); const l2 = el('label', 'to '); l2.append(ch); const l3 = el('label', 'in range by '); l3.append(pb); set.append(l1, l2, l3); }
+    set.append(save); row.append(set);
     for (const u of r.aircons || []) {
       const it = el('div', null, 'item'); it.append(el('span', 'Air conditioner: ' + u.name, 'nm2'));
       const on = ((loads.units || {})[u.id] || {}).automation !== false;
@@ -166,6 +181,13 @@ function draw(rs, vmap, loads) {
     sec.append(row);
   }
 }
+async function pre() {
+  const d = await call('GET', '/v1/rooms/preheat'), box = $('prelog'); box.replaceChildren();
+  const rt = Object.entries(d.rates || {}); $('prebox').hidden = !rt.length && !d.log.length;
+  $('prerates').textContent = rt.length ? 'Rates: ' + rt.map(([u, v]) => { const f = x => x == null ? 'still learning' : x + '° an hour'; return u + ' warms ' + f(v.warm) + ', cools ' + f(v.cool); }).join('; ') : '';
+  d.log.forEach(x => box.append(el('div', new Date(x.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) + ' - ' + x.room + ': ' + x.note)));
+  if (!d.log.length && rt.length) box.append(el('div', 'Nothing yet: set a room above.'));
+}
 async function load() {
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   msg.textContent = '';
@@ -174,6 +196,7 @@ async function load() {
   try { for (const r of (await call('GET', '/v1/rooms/valves')).rooms) vmap[r.area_id] = r; } catch (e) {}
   try { loads = await call('GET', '/v1/airstage/loads'); } catch (e) {}
   try { draw((await call('GET', '/v1/rooms')).rooms, vmap, loads); } catch (e) { msg.textContent = e.message; }
+  pre().catch(() => {});
 }
 $('go').onclick = load;
 $('sync').onclick = async () => { msg.textContent = ''; try { await call('POST', '/v1/rooms/sync'); await load(); } catch (e) { msg.textContent = e.message; } };

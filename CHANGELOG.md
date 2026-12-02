@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.93.0] - 2026-12-02
+
+### Added
+- **A comfortable range per room, for warming and cooling.** On the Rooms page a room with an air conditioner can have a low and a high temperature. Inside the range nothing happens. Just outside it the unit runs only as part of energy shifting (cheap or spare power), and keeps going half a degree into the range so it does not stop and start at the edge. Past the unit's own floor or ceiling (Air conditioning page) it runs whatever the cost, as before. Give a time as well and World Assistant notes when it would have started to have the room in range by then, from the room's own learned warming and cooling rates (about 1° an hour until it has three runs); a start that falls in quiet hours is noted as held. The look-ahead only writes notes; it sends nothing to a unit yet. Rooms and units with Automation off are left out.
+
 ## [0.92.1] - 2026-12-02
 
 ### Added

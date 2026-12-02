@@ -16,6 +16,7 @@ from app import radiators as R
 from app import rooms
 from app.auth import require_token
 from app.jobs import tracked
+from app.modules.rooms import warmup as preheat
 
 log = logging.getLogger("wa.rooms")
 CONTROL_KEY = "rooms.control"
@@ -66,6 +67,9 @@ class RoomIn(BaseModel):
     target_c: float | None = Field(
         None, ge=10, le=26, description="the temperature to hold the room at; empty for none"
     )
+    comfort_low_c: float | None = Field(None, ge=10, le=30, description="the lowest comfortable temperature; empty for none")
+    comfort_high_c: float | None = Field(None, ge=10, le=35, description="the highest comfortable temperature; empty for none")
+    comfort_by: str | None = Field(None, max_length=5, description="optional: the time the room should be in range by, such as 07:00")
     automation: bool | None = Field(None, description="may World Assistant act here on its own; left as it is when not sent")
     valves_automation: bool | None = Field(None, description="may it nudge this room's radiator valves; left as it is when not sent")
 
@@ -97,12 +101,22 @@ async def set_room(area_id: str, body: RoomIn, request: Request) -> dict[str, An
             q = rooms.parse_quiet(body.quiet_from, body.quiet_to)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
-    params = {"a": area_id, "hq": q is not None, "q": json.dumps(q or []), "ht": "target_c" in sent, "t": body.target_c,
+    hp = bool(sent & {"comfort_low_c", "comfort_high_c", "comfort_by"})
+    if hp and body.comfort_low_c is not None and body.comfort_high_c is not None and body.comfort_low_c >= body.comfort_high_c:
+        raise HTTPException(422, "The lowest comfortable temperature must be below the highest.")
+    if hp and body.comfort_by and not preheat.valid_time(body.comfort_by):
+        raise HTTPException(422, "The time must look like 07:00.")
+    if hp and body.comfort_by and body.comfort_low_c is None and body.comfort_high_c is None:
+        raise HTTPException(422, "A time needs a comfortable range to be in by then.")
+    params = {"hp": hp, "lo": body.comfort_low_c, "hi": body.comfort_high_c, "pb": body.comfort_by or None, "a": area_id, "hq": q is not None, "q": json.dumps(q or []), "ht": "target_c" in sent, "t": body.target_c,
               "au": body.automation, "va": body.valves_automation}  # fmt: skip
     async with request.app.state.engine.begin() as conn:
         n = (await conn.execute(text(
             "UPDATE room SET quiet = CASE WHEN :hq THEN CAST(:q AS jsonb) ELSE quiet END, "
             "target_c = CASE WHEN :ht THEN CAST(:t AS double precision) ELSE target_c END, "
+            "comfort_low_c = CASE WHEN :hp THEN CAST(:lo AS double precision) ELSE comfort_low_c END, "
+            "comfort_high_c = CASE WHEN :hp THEN CAST(:hi AS double precision) ELSE comfort_high_c END, "
+            "comfort_by = CASE WHEN :hp THEN CAST(:pb AS text) ELSE comfort_by END, "
             "automation = COALESCE(CAST(:au AS boolean), automation), "
             "valves_automation = COALESCE(CAST(:va AS boolean), valves_automation), updated_at = now() "
             "WHERE area_id = :a"), params)).rowcount  # fmt: skip
@@ -173,6 +187,22 @@ def _by_area(valves: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
         if v["area_id"]:
             out.setdefault(v["area_id"], []).append(v)
     return out
+
+
+@router.get("/preheat")
+async def preheat_log(request: Request) -> dict[str, Any]:
+    """What the look-ahead for a room's comfortable range would have done (it only notes so for now): the latest notes, newest first, and each air
+    conditioner's learned rates in °C per hour, warming and cooling (empty until it has three runs of its own)."""
+    from app.modules.rooms import preheat as pre
+
+    async with request.app.state.engine.connect() as conn:
+        rows = (await conn.execute(text(
+            "SELECT l.at, r.name AS room, l.note FROM room_preheat_log l JOIN room r ON r.area_id = l.area_id "
+            "ORDER BY l.at DESC LIMIT 30"))).mappings().all()
+        units = (await conn.execute(text("SELECT identifier, area_id FROM room_device WHERE identifier LIKE :p"), {"p": pre.AC + "%"})).all()
+        rates = {i.removeprefix(pre.AC): {"warm": await pre._unit_rate(conn, i.removeprefix(pre.AC)),
+                                          "cool": await pre._unit_rate(conn, i.removeprefix(pre.AC), True)} for i, _a in units}
+    return {"log": [{"at": r["at"].isoformat(), "room": r["room"], "note": r["note"]} for r in rows], "rates": rates, "acting": False}
 
 
 @router.get("/valves")
