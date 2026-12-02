@@ -399,6 +399,8 @@ def test_choose_switch_and_reset_through_the_api(
             "core",
             "bankholidays",
             "logs",
+            "mqtt",
+            "notifications",
             "bus",
             "fuel",
         }
