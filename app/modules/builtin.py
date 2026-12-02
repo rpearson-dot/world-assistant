@@ -1023,7 +1023,7 @@ BUILTIN: tuple[Module, ...] = (
         needs=("network",),
         occasional=("discovery_oui",),
         jobs=("discovery_oui",),
-        sdk=3,
+        sdk=8,
         link="https://standards.ieee.org/products-programs/regauth/",
         note="Reads what the UniFi gateway log and Pi-hole have seen and the IEEE register of adapter makers. Changes nothing",
         tabs=(("networking", "discovery", "/discovery", "Discovery"),),
@@ -1036,7 +1036,10 @@ BUILTIN: tuple[Module, ...] = (
             ),
         ),
         tools=("what_is_on_the_network",),
-        provides={"assistant.tools": "app.modules.discovery.tools:TOOLS"},
+        provides={
+            "assistant.tools": "app.modules.discovery.tools:TOOLS",
+            "device.describe": "app.modules.discovery.devices:describe",
+        },
     ),
     Module(
         "planner",

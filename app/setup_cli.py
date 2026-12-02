@@ -37,6 +37,32 @@ def todo(setup: dict[str, Any]) -> list[dict[str, Any]]:
     return sorted(rows, key=lambda x: (x.get("category") or "", x["name"]))
 
 
+def questions(house: dict[str, Any]) -> list[dict[str, Any]]:
+    """The house settings nobody has answered yet, which this walk asks once. Pure."""
+    return [s for s in house.get("settings", []) if not s.get("answered")]
+
+
+def ask_house(c: Any) -> None:
+    """Ask the unanswered house settings (all-electric, currency, ...). Enter keeps the default; nothing is asked without a terminal."""
+    if not sys.stdin.isatty():
+        return
+    try:
+        rows = questions(c.get("/v1/house").raise_for_status().json())
+    except httpx.HTTPError:
+        return
+    if not rows:
+        return
+    print("\nAbout the house (Enter keeps what is shown):")
+    for s in rows:
+        shown = ("yes" if s["value"] else "no") if s["kind"] == "bool" else str(s["value"])
+        extra = f" [{'/'.join(s['choices'])}]" if s["choices"] else ""
+        a = input(f"  {s['label']}{extra} ({shown}): ").strip()
+        value: Any = s["value"] if not a else (a.lower() in ("y", "yes", "true", "1") if s["kind"] == "bool" else a)
+        r = c.put(f"/v1/house/{s['key']}", json={"value": value})
+        if not r.is_success:
+            print(f"    not saved: {r.text[:120]}")
+
+
 def main(argv: list[str] | None = None) -> int:
     token = get_settings().api_token
     c = httpx.Client(base_url=BASE, headers={"Authorization": f"Bearer {token}"}, timeout=10)
@@ -50,6 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     if setup.get("required_missing"):
         print("\nStill to do before this install works: " + ", ".join(setup["required_missing"]) + ". Finish them in the web page (Setup).")
         return 0
+    ask_house(c)
     rows = todo(setup)
     if not rows:
         print("\nEverything switched on has what it needs. Switch modules on or off under Modules in the web page.")

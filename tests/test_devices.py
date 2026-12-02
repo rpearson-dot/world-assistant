@@ -206,3 +206,35 @@ async def test_the_heat_pump_serves_its_space_heating_and_hot_water(monkeypatch)
     assert pump.kind == "heat_pump" and {d.identifier for d in got[1:]} == set(pump.serves)
     assert {d.kind for d in got[1:]} == {"thermostat", "water_heater"}
     assert all(devices.problems(d) == [] for d in got)
+
+
+def _scanned(found, cared=None, mac="aa:bb:cc:00:11:22", ip="10.0.0.5", name="Study"):
+    return [({"mac": mac, "ip": ip, "name": name}, found, cared or {})]
+
+
+def test_discovery_guesses_an_unlooked_after_device_and_leaves_out_one_a_module_has():
+    from app.modules.discovery import devices as dd
+
+    found = {"kind": "airstage", "sure": "likely", "module": "airstage"}
+    got = dd.guesses(_scanned(found))
+    assert [(d.identifier, d.kind, d.sure, d.capabilities) for d in got] == [("network_aabbcc001122", "air_conditioner", False, ())]
+    assert devices.problems(got[0]) == []
+    assert dd.guesses(_scanned(found, {"airstage": {"10.0.0.5"}})) == []  # a module looks after it
+    assert dd.guesses(_scanned({"kind": "printer", "sure": "likely"})) == []  # not a kind of device
+    assert dd.guesses(_scanned({"kind": None, "sure": None})) == []
+
+
+async def test_a_person_may_correct_a_guess_but_not_a_declared_device(monkeypatch):
+    async def a(engine):
+        return [ac(), Device("network_x", "Thing", "plug", sure=False)]
+
+    fake_registry(monkeypatch, [("m", a)])
+    state = {"fix": {"network_x": {"kind": "light", "name": "Lamp"}, "d1": {"kind": "plug"}}}
+
+    async def fixes(engine):
+        return state["fix"]
+
+    monkeypatch.setattr(devices, "overrides", fixes)
+    got = {d.identifier: d for d in await devices.describe_all(None)}
+    assert (got["network_x"].kind, got["network_x"].name, got["network_x"].sure) == ("light", "Lamp", False)
+    assert got["d1"].kind == "air_conditioner"  # a declared device ignores a correction
