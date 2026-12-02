@@ -150,3 +150,14 @@ async def land_registry_sync(ctx: dict[str, Any]) -> Any:
             return await landsync.sync(ctx["engine"], lr)
 
     return await tracked(ctx["engine"], "land_registry_sync", run)
+
+
+async def price_paid_sync(ctx: dict[str, Any]) -> Any:
+    """arq job: fetch the Price Paid yearly files that are missing or old (no key needed)."""
+    from app.jobs import tracked
+    from app.modules.enrich import salesync
+
+    async def run() -> Any:
+        return await salesync.sync(ctx["engine"])
+
+    return await tracked(ctx["engine"], "price_paid_sync", run)

@@ -8,7 +8,8 @@ Commission, planning.data.gov.uk, the Guardian and GDELT). Read-only: it looks t
     GET  /v1/enrich/status                     which sources are set up, and how much is kept
     PUT  /v1/enrich/titles/{ccod|ocod|leases|res_cov}  load a Land Registry FULL file (see docs/enrich.md)
     POST /v1/enrich/titles/sync                fetch and load the monthly files (ownership, leases, covenants) with land_registry_api_key
-    PUT  /v1/enrich/sales                      load a Land Registry Price Paid file (a year, or a monthly update; see docs/enrich.md)
+    POST /v1/enrich/sales/fetch                fetch the Price Paid yearly files (last ten years) now; no key needed
+    PUT  /v1/enrich/sales                      load a Land Registry Price Paid file by hand (a year, or a monthly update; see docs/enrich.md)
     POST /v1/enrich/refresh                    read the stale companies again now (the worker does it each day)
 
 It is its own module: Here, the graph and the Events page reach it only through the registry (herepart.py and graphpart.py)
@@ -228,6 +229,36 @@ async def post_titles_sync(request: Request) -> dict[str, Any]:
     _sync_tasks.add(task)
     task.add_done_callback(_sync_tasks.discard)
     return {"started": True, "message": "Started. It can take a few minutes; the result shows under this module as the last run."}
+
+
+_sales_tasks: set[Any] = set()
+
+
+@router.post("/sales/fetch", status_code=202)
+async def post_sales_fetch(request: Request) -> dict[str, Any]:
+    """Fetch the Price Paid yearly files (the last ten years) from the Land Registry now: those not held, and this year's and
+    last year's when old. No key is needed. It runs in the background (the first time it is a long job: about 1.5 GB); the
+    Modules page shows where it has got to, then its result as the last run. The worker also does it each week."""
+    import asyncio
+
+    from app.jobs import tracked
+    from app.modules.enrich import salesync
+
+    if any(not t.done() for t in _sales_tasks):
+        return {"started": False, "message": "A fetch is already running; its progress shows under this module."}
+    engine = request.app.state.engine
+
+    async def run() -> Any:
+        try:
+            return await tracked(engine, "price_paid_sync", lambda: salesync.sync(engine))
+        except Exception:  # tracked has written the error; nothing is waiting for it
+            log.exception("price paid fetch")
+            return None
+
+    task = asyncio.create_task(run())
+    _sales_tasks.add(task)
+    task.add_done_callback(_sales_tasks.discard)
+    return {"started": True, "message": "Started. The first time takes a long while; progress and the result show under this module."}
 
 
 @router.put("/sales", status_code=201)

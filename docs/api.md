@@ -297,6 +297,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/enrich/place` | A point's profile: what constrains it, company-owned land around it, recent changes, and the businesses nearby. |
 | POST | `/v1/enrich/refresh` | Read the companies not read for a day, now, a few at a time (the worker does the rest each morning). |
 | PUT | `/v1/enrich/sales` | Load a Price Paid file (the request body is the CSV): a year's file or a monthly update. Adds to what is held. |
+| POST | `/v1/enrich/sales/fetch` | Fetch the Price Paid yearly files (the last ten years) from the Land Registry now: those not held, and this year's and last year's when old. No key is needed. It runs in the background (the first time it is a long job: about 1.5 GB); the Modules page shows where it has got to, then its result as the last run. The worker also does it each week. |
 | GET | `/v1/enrich/status` | Which sources are set up, and what is kept. |
 | POST | `/v1/enrich/titles/sync` | Fetch the company-ownership files from the Land Registry service now (with land_registry_api_key). It runs in the background (a new month takes a few minutes); its result is the job's last run, shown on the Modules page. The worker does it each morning. |
 | PUT | `/v1/enrich/titles/{dataset}` | Load a Land Registry FULL file (the request body is the CSV). Replaces that dataset's titles in one go. |

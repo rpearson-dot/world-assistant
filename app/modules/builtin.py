@@ -1281,8 +1281,11 @@ BUILTIN: tuple[Module, ...] = (
         keys=("companies_house_api_key", "land_registry_api_key", "charity_commission_api_key", "guardian_api_key"),
         any_key=True,
         feeds=("gdelt",),
-        actions=(("Fetch the Land Registry files now", "/v1/enrich/titles/sync"),),
-        jobs=("enrich_refresh", "land_registry_sync"),
+        actions=(
+            ("Fetch the Land Registry files now", "/v1/enrich/titles/sync"),
+            ("Fetch the Price Paid sales now", "/v1/enrich/sales/fetch"),
+        ),
+        jobs=("enrich_refresh", "land_registry_sync", "price_paid_sync"),
         link="https://developer.company-information.service.gov.uk/",
         note="Free keys: Companies House (who controls a company), the Charity Commission, the Guardian (non-commercial). "
         "Planning constraints and GDELT need none. Land Registry ownership: add its API key and the monthly files are fetched for you, "
@@ -1298,6 +1301,10 @@ BUILTIN: tuple[Module, ...] = (
             Job(
                 "app.modules.enrich.jobs:land_registry_sync",
                 {"hour": {6}, "minute": {25}, "timeout": 14400, "max_tries": 1},
+            ),
+            Job(
+                "app.modules.enrich.jobs:price_paid_sync",
+                {"weekday": {6}, "hour": {5}, "minute": {50}, "timeout": 14400, "max_tries": 1},
             ),
         ),
         tools=("who_is_behind", "ownership_changes", "place_profile"),

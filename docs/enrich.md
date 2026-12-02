@@ -38,7 +38,9 @@ Two more datasets from the same service, fetched by the same morning job with th
 
 Neither file has coordinates, so each record is placed at its postcode (the local Code-Point table, as for the ownership files): a neighbouring property can appear, and the profile says so. The files are large (millions of rows) and are replaced whole each month in one transaction, so a failed file changes nothing. A dataset whose licence is not agreed is reported on the Modules page as that run's problem and does not stop the others. By hand: `PUT /v1/enrich/titles/leases` or `/res_cov` with the FULL file as the body, or `python -m app.modules.enrich.records FILE.csv`.
 ## Land Registry Price Paid Data (what properties sold for)
-Download from gov.uk "Price paid data downloads" (Open Government Licence v3.0): a file for each year (115 to 230 MB), the monthly update (changes and deletions to earlier months) or the complete file since 1995. The files are CSV with no heading row.
+**Fetched for you (no key).** The **Fetch the Price Paid sales now** button on the Modules page (`POST /v1/enrich/sales/fetch`) downloads the last ten years' yearly files from the Land Registry's price paid host (`price-paid-data.publicdata.landregistry.gov.uk/pp-YYYY.csv`, about 1.5 GB for ten years) and loads them oldest first. It runs in the background and the Modules page shows where it has got to; one year failing does not stop the others. A year already loaded is not fetched again, except this year's and last year's, which are fetched again when the copy is over 25 days old. The worker does the same each Sunday morning. Only that host is fetched, over HTTPS, and a file over 1 GB is refused.
+
+**By hand.** Download from gov.uk "Price paid data downloads" (Open Government Licence v3.0): a file for each year (115 to 230 MB), the monthly update (changes and deletions to earlier months) or the complete file since 1995. The files are CSV with no heading row.
 
     curl -X PUT --data-binary @pp-2025.csv -H "Authorization: Bearer $TOKEN" https://HOST/v1/enrich/sales
     docker compose exec api python -m app.modules.enrich.sales /path/in/the/container/pp-complete.csv
