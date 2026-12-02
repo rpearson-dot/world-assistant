@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.94.1] - 2026-12-02
+
+### Changed
+- **`setup.sh` no longer carries its own list of keys.** It was a copy of the module declarations that had fallen behind (no Nest, Ecodan or Sunsynk). Keys are asked for once the stack is running, from the same checklist as the Setup page: "carry on here" at the end of `setup.sh` (or `python -m app.setup_cli` any time), or the Modules page.
+
 ## [0.94.0] - 2026-12-02
 
 ### Added

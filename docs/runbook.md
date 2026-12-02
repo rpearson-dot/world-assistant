@@ -3,7 +3,7 @@
 ## Build locally and run
 
 ```bash
-bash scripts/setup.sh      # asks where things live, about Home Assistant and routing, and for keys; then starts
+bash scripts/setup.sh      # asks where things live, about Home Assistant and routing, then starts
 docker compose ps          # all services running / healthy; migrate exited 0
 ```
 
