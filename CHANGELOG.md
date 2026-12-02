@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.95.0] - 2026-12-02
+
 ### Added
 - **The comfortable-range look-ahead can start the units**, behind a box on the Rooms page that is off by default (`PUT /v1/rooms/preheat/acting`). Switched on, each note that says it would have started the units now starts them, once, through Air conditioning, unless the room's or a unit's Automation is off or it is inside quiet hours; the note records what happened. Read the notes for a week or two before switching it on.
 - **The Octopus account number is asked for like a key**, on the Modules page and in the command-line walk (`octopus_account`); `WA_OCTOPUS_ACCOUNT` in `.env` still works and the page's value wins. `setup.sh` no longer asks for it.
