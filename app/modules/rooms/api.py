@@ -91,24 +91,21 @@ async def set_room(area_id: str, body: RoomIn, request: Request) -> dict[str, An
     hours win), its target temperature (for the radiator valves) and its Automation switches. Only what is sent changes:
     quiet hours are replaced when either time is sent, the target when it is sent."""
     sent = body.model_fields_set
-    sets, params = ["updated_at = now()"], {"a": area_id}
     q: list[dict[str, Any]] | None = None
     if sent & {"quiet_from", "quiet_to"}:
         try:
             q = rooms.parse_quiet(body.quiet_from, body.quiet_to)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
-        sets.append("quiet = CAST(:q AS jsonb)")
-        params["q"] = json.dumps(q)
-    if "target_c" in sent:
-        sets.append("target_c = :t")
-        params["t"] = body.target_c
-    for field in ("automation", "valves_automation"):
-        if field in sent and getattr(body, field) is not None:
-            sets.append(f"{field} = :{field}")
-            params[field] = getattr(body, field)
+    params = {"a": area_id, "hq": q is not None, "q": json.dumps(q or []), "ht": "target_c" in sent, "t": body.target_c,
+              "au": body.automation, "va": body.valves_automation}  # fmt: skip
     async with request.app.state.engine.begin() as conn:
-        n = (await conn.execute(text(f"UPDATE room SET {', '.join(sets)} WHERE area_id = :a"), params)).rowcount
+        n = (await conn.execute(text(
+            "UPDATE room SET quiet = CASE WHEN :hq THEN CAST(:q AS jsonb) ELSE quiet END, "
+            "target_c = CASE WHEN :ht THEN CAST(:t AS double precision) ELSE target_c END, "
+            "automation = COALESCE(CAST(:au AS boolean), automation), "
+            "valves_automation = COALESCE(CAST(:va AS boolean), valves_automation), updated_at = now() "
+            "WHERE area_id = :a"), params)).rowcount  # fmt: skip
     if not n:
         raise HTTPException(404, "No such room")
     return {"area_id": area_id, **{k: v for k, v in {"quiet": q, "target_c": body.target_c if "target_c" in sent else None,
