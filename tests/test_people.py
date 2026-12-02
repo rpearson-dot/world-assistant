@@ -28,7 +28,7 @@ async def engine() -> AsyncIterator[AsyncEngine]:
     sync = sa.create_engine(URL)  # type: ignore[arg-type]
     mig = importlib.import_module("migrations.versions.0080_people")
     with sync.begin() as c:
-        c.execute(text("DROP TABLE IF EXISTS person; DROP TABLE IF EXISTS audit_log"))
+        c.execute(text("DROP TABLE IF EXISTS person_challenge, person_elevation, person_backup_code, person_credential; DROP TABLE IF EXISTS person CASCADE; DROP TABLE IF EXISTS audit_log"))
         c.execute(
             text(
                 "CREATE TABLE audit_log (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), client text NOT NULL, method text NOT NULL, path text NOT NULL, status int NOT NULL, peer text)"
@@ -41,7 +41,7 @@ async def engine() -> AsyncIterator[AsyncEngine]:
     yield eng
     await eng.dispose()
     with sync.begin() as c:
-        c.execute(text("DROP TABLE IF EXISTS person; DROP TABLE IF EXISTS audit_log"))
+        c.execute(text("DROP TABLE IF EXISTS person_challenge, person_elevation, person_backup_code, person_credential; DROP TABLE IF EXISTS person CASCADE; DROP TABLE IF EXISTS audit_log"))
     sync.dispose()
 
 

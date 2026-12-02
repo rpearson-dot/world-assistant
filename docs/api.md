@@ -9,7 +9,7 @@ and for the web app in a browser on your tailnet, no token is needed ([security]
 pages themselves hold no data: each one calls these endpoints.
 
 
-**Areas:** [access](#access) · [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [buzz](#buzz) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [devices](#devices) · [discovery](#discovery) · [ecodan](#ecodan) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [house](#house) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [people](#people) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [rooms](#rooms) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [subject](#subject) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
+**Areas:** [access](#access) · [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [buzz](#buzz) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [devices](#devices) · [discovery](#discovery) · [ecodan](#ecodan) · [elevate](#elevate) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [house](#house) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [me](#me) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [people](#people) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [rooms](#rooms) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [subject](#subject) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
 
 
 ## access
@@ -256,6 +256,14 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/ecodan/settings` | Get Settings  |
 | PUT | `/v1/ecodan/settings` | How many heating zones to show: Auto reads it from the unit; 1 or 2 overrides it. Optional zone names. |
 
+## elevate
+
+| Method | Path | What it does |
+|---|---|---|
+| DELETE | `/v1/elevate` | Done |
+| POST | `/v1/elevate` | Elevate |
+| POST | `/v1/elevate/begin` | What can be used to confirm it is you: the passkey challenge when there is a passkey for this address. |
+
 ## energy
 
 | Method | Path | What it does |
@@ -441,6 +449,18 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/map/geojson` | Geojson |
 | GET | `/v1/map/layers` | What can be drawn, and how much of it there is. |
 
+## me
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/v1/me/access` | My Access |
+| POST | `/v1/me/backup-codes` | New Codes |
+| DELETE | `/v1/me/credentials/{cid}` | Remove Mine |
+| POST | `/v1/me/passkey/begin` | Passkey Begin |
+| POST | `/v1/me/passkey/finish` | Passkey Finish |
+| POST | `/v1/me/totp/begin` | Totp Begin |
+| POST | `/v1/me/totp/confirm` | Totp Confirm |
+
 ## modules
 
 | Method | Path | What it does |
@@ -557,7 +577,9 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/people` | List People |
 | POST | `/v1/people` | Add Person |
 | GET | `/v1/people/me` | Me |
+| GET | `/v1/people/shadow` | What would have needed elevated rights, from the audit log (nothing is refused yet). |
 | PATCH | `/v1/people/{pid}` | Change Person |
+| DELETE | `/v1/people/{pid}/credentials` | When someone has lost their authenticator and passkey: the other admin clears them, and the person adds new ones. Needs elevated rights (shadow for now). |
 
 ## pihole
 

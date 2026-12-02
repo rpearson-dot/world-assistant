@@ -3,14 +3,17 @@
 World Assistant's core knows who is using it. This is part of the core (`app/people/`), not an optional module,
 because sign-in cannot depend on a module being on.
 
-## What it does now (first step)
-- Keeps a list of people: a display name, a role (`admin` or `user`) and the sign-in login that identifies them. Settings > People and access, or `/v1/people` (main token, the home network or a full client).
-- Matches a request to a person when it came through this install's Tailscale sidecar and carried a signed-in login (`app/localnet.py` believes that header only from the sidecar's own address). Anything else is simply not matched.
+## What it does now
+- Keeps a list of people: a display name, a role (`admin` or `user`) and the sign-in login that identifies them. `/v1/people` (main token, the home network or a full client).
+- Matches a request to a person when it came through this install's Tailscale sidecar and carried a signed-in login (`app/localnet.py` believes that header only from the sidecar's own address). Anything else is simply not matched, and cannot hold elevated rights.
 - Writes the person on each audit-log entry for a change.
-- Refuses nothing because of who it is. The last admin cannot be demoted or disabled.
+- **Sign-in methods** (People and access page, `/people`; `/v1/me`): an **authenticator app** (any app that makes six-digit codes, RFC 6238) and/or **passkeys** (a phone's or computer's own unlock, WebAuthn). Backup codes (eight, each works once) for a lost authenticator. Authenticator secrets are sealed with a key kept in the keys folder (`people_key`), not in the database. Passkeys work only on the address they were made on and only over https (the tailnet address); the authenticator app works anywhere.
+- **Admin mode (elevated rights).** An admin confirms it is them with a passkey, an authenticator code or a backup code, and holds elevated rights for 15 minutes (`people.elevation_minutes`, 5 to 60) or until they press Done. The browser holds a random cookie; the database holds only its hash. Five wrong answers lock it for five minutes. The other admins get a notification each time.
+- **Recovery.** The other admin clears someone's sign-in methods (`DELETE /v1/people/{id}/credentials`), and the person adds new ones. Nobody can clear their own this way.
+- **Shadow report** (`GET /v1/people/shadow`, shown on the page): each change that is critical to the household (the radiator valves, the inverter's charge windows, handing World Assistant control), core to World Assistant (keys, backups, updates, outside modules) or about people is recorded with whether the person held elevated rights (the list is in `app/people/classes.py`, with the test for what counts). **Nothing is refused yet**: it only says what would have needed admin mode. The last admin cannot be demoted or disabled.
 
 ## What is planned
-Full users and admins, with admin rights gained for a short time by stepping up with a passkey or an authenticator code; finer control over actions that could stop the house working; recovery by another admin and a break-glass account that can only reset sign-in. It will roll out in shadow first (logging what it would have refused). The design lives outside this repository.
+Enforcing the rules once the shadow report reads right; per-person and per-item grants for a full user; a break-glass account that can only reset sign-in; the view levels (who may see what) applied at the data. The design lives outside this repository.
 
 ## For module authors
 A module may ask who is acting or not care, and never keeps user details of its own (see docs/module-sdk.md, rule 3).

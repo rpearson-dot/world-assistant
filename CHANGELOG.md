@@ -4,6 +4,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.97.0] - 2026-12-02
+
+### Added
+- **Admin mode (elevated rights), with an authenticator app or a passkey.** On the new **People and access** page (Settings, `/people`) a person adds an authenticator app (Google or Microsoft Authenticator, Authy, 1Password, Bitwarden: any six-digit-code app) and/or a passkey (a phone's or computer's own unlock), and gets eight backup codes. An admin presses **Admin mode**, confirms it is them, and holds elevated rights for 15 minutes or until Done; the other admins are notified. Five wrong answers lock it for five minutes. Passkeys work only over https (the tailnet address) on the address they were made on. No new dependency: codes and passkeys are checked with the standard library and `cryptography`.
+- **Recovery:** the other admin clears someone's lost sign-in methods; they add new ones.
+- **Shadow report** of what would have needed admin mode, recorded with whether the person held elevated rights (`GET /v1/people/shadow`). Two kinds of "critical" are kept apart: *core* (keys, backups, updates, outside modules, people and tokens) and *critical to the household* (what could leave the house cold or without power: the radiator valves, the inverter's charge windows, and handing World Assistant control for the first time). The list is in `app/people/classes.py`. **Nothing is refused yet.**
+
+### Changed
+- What was called "admin step-up" in comments and the module guide is now **elevated rights**.
+
 ## [0.96.0] - 2026-12-02
 
 ### Added

@@ -143,7 +143,7 @@ PAGE = """<!doctype html>
 <section data-pane="people" hidden>
   <div class="card"><h2>People</h2>
     <p class="dim">The people who use this server. A person is recognised by the sign-in login their phone or laptop sends through Tailscale.
-    For now people are identified and recorded in the audit log: nothing is refused because of who it is, and admin step-up is not on yet.</p>
+    For now people are identified and recorded in the audit log: nothing is refused because of who it is, and elevated admin rights are not on yet.</p>
     <p id="pplme" class="dim"></p>
     <div class="scroll"><table id="ppllist"></table></div>
     <div class="row"><input id="pplname" placeholder="Name" maxlength="60"><input id="ppllogin" placeholder="Tailscale login (optional)" maxlength="120">

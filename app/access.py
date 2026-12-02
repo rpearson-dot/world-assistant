@@ -1,10 +1,10 @@
-"""Who may view and who may change each thing a module offers (module SDK 8). Declared now, enforced when people and step-up
+"""Who may view and who may change each thing a module offers (module SDK 8). Declared now, enforced when people and elevated rights
 are built (the user-accounts design): nothing is refused because of these yet.
 
 Every tool, page, key, house setting and thing a module does on its own has two levels:
   view   - everyone, user (a signed-in person), admin, or never (a secret: only "set" or "not set" is ever shown);
-  change - act, configure, house_critical, secrets or people (the action classes), the last three needing an admin who has
-           stepped up.
+  change - act, configure, house_critical, secrets or people (the action classes), the last three needing an admin who holds
+           elevated rights.
 A module declares only what differs from the default (everyone may view, `configure` to change): Module.access, keyed
 "tool:name", "page:/path", "key:name", "setting:name" or "act:name". A key is never shown whatever is declared. Anything a
 module does on its own (Module.acts) changes only with `house_critical`.

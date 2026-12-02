@@ -90,7 +90,7 @@ class Module:
     people: str = "ignore"
     # Who may view and who may change each of its things (SDK 8; app/access.py). Keyed "tool:name", "page:/path", "key:name",
     # "setting:name", "act:name"; the value is (view, change). Anything not listed gets the ordinary default (everyone can view,
-    # `configure` to change); its keys are never shown. Declared now, enforced when people and step-up are built.
+    # `configure` to change); its keys are never shown. Declared now, enforced when people and elevated rights are built.
     access: dict[str, tuple[str, str]] = field(default_factory=dict, compare=False)
     # What it does on its own in the real world, one entry each: (what it does, where it is switched, what it starts as,
     # "shadow" or "off"). The Modules page lists them in one place, and changing their switch is house-critical (SDK 8).
