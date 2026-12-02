@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.92.1] - 2026-12-02
+
+### Added
+- **Energy flow says why a part is missing.** Under "Which data sources", each part shows the hours recorded, or why there are none: the charger had no sessions or no meter readings, or MELCloud sent no readings or no electricity counters (`GET /v1/energyflow/parts`).
+
 ## [0.92.0] - 2026-12-02
 
 ### Changed

@@ -140,6 +140,38 @@ async def energy_flow(request: Request, days: int = Query(7, ge=1, le=90)) -> di
     return s
 
 
+@router.get("/parts")
+async def parts(request: Request, days: int = Query(7, ge=1, le=90)) -> dict[str, Any]:
+    """For each part of the flow: where it is read from, the hours recorded in the last `days`, the latest hour, and, when
+    there are none, why (the underlying records are checked), so a missing car or heat pump says what to fix."""
+    async with request.app.state.engine.connect() as conn:
+        st = await settings(conn)
+        rows = (await conn.execute(text(
+            "SELECT key, count(*), max(hour), sum(kwh) FROM energy_hour WHERE hour >= now() - make_interval(days => :n) "
+            "GROUP BY key"), {"n": days})).all()  # fmt: skip
+        got = {k: {"hours": int(n), "latest": last.isoformat() if last else None, "kwh": round(float(s or 0), 1)} for k, n, last, s in rows}
+        chosen = effective(st["statistics"])
+        why: dict[str, str] = {}
+        try:
+            if "car" in chosen and "car" not in got and chosen["car"] == "ocpp":
+                n, m = (await conn.execute(text(
+                    "SELECT count(*), count(*) FILTER (WHERE meter_start_wh IS NOT NULL AND coalesce(meter_stop_wh, last_meter_wh) IS NOT NULL) "
+                    "FROM ocpp_session WHERE started_at >= now() - make_interval(days => :n)"), {"n": days})).one()
+                why["car"] = ("the charger has had no charging sessions in this time" if not n else
+                              "the charger's sessions have no meter readings, so their energy is unknown" if not m else
+                              "sessions exist but no hours were recorded: press Refresh")
+            if "heat_pump" in chosen and "heat_pump" not in got and chosen["heat_pump"] == "melcloud":
+                n, m = (await conn.execute(text(
+                    "SELECT count(*), count(*) FILTER (WHERE heating_in_kwh IS NOT NULL OR water_in_kwh IS NOT NULL) "
+                    "FROM ecodan_reading WHERE at >= now() - make_interval(days => :n)"), {"n": days})).one()
+                why["heat_pump"] = ("MELCloud has sent no readings in this time" if not n else
+                                    "MELCloud sent readings but no electricity-used counters (the heat pump may have no energy meter)" if not m else
+                                    "the counters give no change between readings (it used nothing, or they are stuck)")
+        except Exception:
+            log.debug("parts why", exc_info=True)
+    return {"days": days, "parts": {k: {"source": chosen.get(k), **got.get(k, {"hours": 0}), **({"why": why[k]} if k in why else {})} for k in flow.KEYS}}
+
+
 @router.get("/history")
 async def history(request: Request, days: int = Query(14, ge=2, le=90)) -> dict[str, Any]:
     """Today hour by hour (solar, battery, grid, kWh) and each earlier day's share of the house's power by source."""
