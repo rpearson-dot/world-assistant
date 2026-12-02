@@ -152,6 +152,7 @@ async def sensors(request: Request) -> dict[str, Any]:
     except HassError as exc:
         found, out["error"] = [], str(exc)
     except Exception as exc:  # noqa: BLE001 - shown on the page
+        log.warning("ecodan: could not read temperature sensors from Home Assistant: %s", exc)
         found, out["error"] = [], f"Home Assistant: {exc}"[:200]
     kept = {x["entity"]: x for x in st["house_sensors"]}
     for f in found:
@@ -409,6 +410,7 @@ async def sync(engine: Any, client: httpx.AsyncClient | None = None) -> dict[str
     try:
         await ha_publish(engine, units)
     except Exception as exc:  # noqa: BLE001 - Home Assistant is optional
+        log.warning("ecodan: publishing to Home Assistant failed: %s", exc)
         out["ha"] = str(exc)[:120]
     return out
 

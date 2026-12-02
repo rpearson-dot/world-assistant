@@ -11,12 +11,13 @@ Free keys: Companies House (who controls a company), the Charity Commission, the
 | Keys | `companies_house_api_key`, `land_registry_api_key`, `charity_commission_api_key`, `guardian_api_key` |
 | Uses when there | [food](../food/), [codepoint](../codepoint/) |
 | Endpoints | `/v1/enrich` |
-| Scheduled jobs | `enrich_refresh`, `land_registry_sync` |
+| Scheduled jobs | `enrich_refresh`, `land_registry_sync`, `price_paid_sync` |
 | Assistant tools | `who_is_behind`, `ownership_changes`, `place_profile` |
 | Plugs into | `assistant.tools`, `key.test`, `graph.contribute`, `here.parts` |
 
 ## Files
 
+- `bulk.py`: Loading one of the Land Registry's big monthly files (millions of rows) in steps that survive a restart.
 - `changes.py`: Reading a company's register entry for what has changed: pure functions from the parsed entry to dated changes.
 - `enrich.py`: Enrich: who is behind a place, from the public registers and the press (Companies House, HM Land Registry, the Charity Commission, planning.data.gov.uk, the...
 - `graphpart.py`: What the enrich module adds to the knowledge graph: the organisations behind your places and venues, who owns land there, and what has changed. The graph...
@@ -28,6 +29,7 @@ Free keys: Companies House (who controls a company), the Charity Commission, the
 - `profile.py`: Putting the sources together: a company's card, a business's "who is behind it", and a place's profile.
 - `records.py`: Loading HM Land Registry's Registered Leases and Restrictive Covenants files (datasets `leases` and `res_cov`).
 - `sales.py`: Loading HM Land Registry's Price Paid Data (what each property sold for).
+- `salesync.py`: Fetching HM Land Registry's Price Paid Data (what properties sold for) without downloading it by hand.
 - `sources/charity/client.py`: The Charity Commission's Register of Charities API (England and Wales): free, with a subscription key from api-portal.charitycommission.gov.uk, kept in the...
 - `sources/charity/normalise.py`: The Charity Commission's register as plain dicts. Pure.
 - `sources/companieshouse/client.py`: Companies House's public data API: free, with a key from developer.company-information.service.gov.uk (kept in the companies_house_api_key secret). The key...

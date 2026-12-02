@@ -266,6 +266,8 @@ async def audit_housekeep(ctx: dict[str, Any]) -> Any:
                     {"d": KEEP_AUDIT_DAYS},
                 )
             ).rowcount
-        return {"deleted": n}
+        from app import applog
+
+        return {"deleted": n, "log_deleted": await applog.prune(ctx["engine"])}
 
     return await tracked(ctx["engine"], "audit_housekeep", work)

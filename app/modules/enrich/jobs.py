@@ -70,6 +70,7 @@ async def refresh(engine: Any, clients: P.Clients, *, limit: int, seed: int) -> 
             await P.company_card(engine, clients, o["ref"], force=True)
             read += 1
         except Exception as exc:  # noqa: BLE001 - one company failing must not stop the rest
+            log.warning("enrich: a company could not be read again: %s", exc)
             problems.append(f"{o['ref']}: {exc}")
             if "refused" in str(exc) or "too many" in str(exc):
                 break  # the key or the limit: more calls will not help
@@ -81,6 +82,7 @@ async def refresh(engine: Any, clients: P.Clients, *, limit: int, seed: int) -> 
             seeded += 1
             budget -= 1
         except Exception as exc:  # noqa: BLE001
+            log.warning("enrich: a company could not be read: %s", exc)
             problems.append(f"{n}: {exc}")
     for v in await _unlinked_venues(engine, max(budget, 0)):
         try:
@@ -90,6 +92,7 @@ async def refresh(engine: Any, clients: P.Clients, *, limit: int, seed: int) -> 
             seeded += 1
             budget -= 1
         except Exception as exc:  # noqa: BLE001
+            log.warning("enrich: a venue lookup failed: %s", exc)
             problems.append(f"{v['name']}: {exc}")
     for p in places[:3]:
         if budget <= 0:
@@ -110,6 +113,7 @@ async def refresh(engine: Any, clients: P.Clients, *, limit: int, seed: int) -> 
                 seeded += 1
                 budget -= 1
             except Exception as exc:  # noqa: BLE001
+                log.warning("enrich: a business lookup failed: %s", exc)
                 problems.append(f"{b.get('name')}: {exc}")
     async with engine.connect() as conn:
         after = int((await conn.execute(text("SELECT count(*) FROM enrich_change"))).scalar() or 0)
@@ -146,3 +150,14 @@ async def land_registry_sync(ctx: dict[str, Any]) -> Any:
             return await landsync.sync(ctx["engine"], lr)
 
     return await tracked(ctx["engine"], "land_registry_sync", run)
+
+
+async def price_paid_sync(ctx: dict[str, Any]) -> Any:
+    """arq job: fetch the Price Paid yearly files that are missing or old (no key needed)."""
+    from app.jobs import tracked
+    from app.modules.enrich import salesync
+
+    async def run() -> Any:
+        return await salesync.sync(ctx["engine"])
+
+    return await tracked(ctx["engine"], "price_paid_sync", run)

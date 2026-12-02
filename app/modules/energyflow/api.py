@@ -277,6 +277,7 @@ async def sync(engine: Any, days: int | None = None) -> dict[str, Any]:
             failed[key] = str(exc)[:100]
             ha_down = True  # Home Assistant is not answering: the parts that are not from it carry on
         except Exception as exc:  # noqa: BLE001 - one bad source must not stop the others
+            log.warning("energyflow: a data source failed: %s", exc)
             failed[key] = str(exc)[:100]
     if rows:
         async with engine.begin() as conn:

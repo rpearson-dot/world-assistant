@@ -266,6 +266,7 @@ async def step(engine: Any) -> dict[str, Any]:
                 await ha_stats.set_target(engine, v["entity"], v["want_c"])
                 changed += 1
             except Exception as exc:  # noqa: BLE001 - logged below; the next run tries again
+                log.warning("rooms: could not set a target through Home Assistant: %s", exc)
                 ok, detail = False, str(exc)[:200]
             async with engine.begin() as conn:
                 await conn.execute(text(

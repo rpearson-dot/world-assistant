@@ -377,12 +377,14 @@ async def sync(engine: Any, client: httpx.AsyncClient | None = None) -> dict[str
             if at is None or now - at > timedelta(minutes=55):
                 await read_config(engine, sn, client if not own else None)
         except Exception as exc:  # noqa: BLE001 - the readings are kept regardless
+            log.warning("sunsynk: could not read its configuration: %s", exc)
             out["config"] = str(exc)[:120]
     if errors:
         out["errors"] = errors
     try:
         await ha_publish(engine, got)
     except Exception as exc:  # noqa: BLE001 - Home Assistant is optional
+        log.warning("sunsynk: publishing to Home Assistant failed: %s", exc)
         out["ha"] = str(exc)[:120]
     if not got and errors:
         raise cloud.SunsynkError("; ".join(errors.values())[:200])

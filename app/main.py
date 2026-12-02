@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -31,6 +32,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     app.state.engine = create_async_engine(settings.database_url, pool_pre_ping=True)
     app.state.redis = Redis.from_url(settings.redis_dsn, decode_responses=True)
+    from app import applog, jobs
+
+    applog.install("api")
+    jobs.PROCESS = "api"
+    app.state.applog = asyncio.create_task(applog.run(app.state.engine))
+    await jobs.mark_interrupted(app.state.engine)
+    applog.event("api started")
 
     if not settings.nh_primary_key:
         log.warning("nh_subscription_key is empty; National Highways calls will fail")
@@ -56,6 +64,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
 
     await watchdog.WATCH.stop()
+    applog.event("api stopping")
+    app.state.applog.cancel()
+    await asyncio.gather(app.state.applog, return_exceptions=True)
     for _, close in registry.provided("shutdown"):
         await close()
     await app.state.redis.aclose()
@@ -83,6 +94,23 @@ app.add_middleware(
 )  # a switched-off module's routes answer 404 (see app/modules/gate.py)
 
 
+def _api_logger(scope: Any) -> str:
+    """`wa.<module>.api` from the path (/v1/enrich/... is enrich), so a fault is filed under the module it came from."""
+    parts = str(scope.get("path", "")).strip("/").split("/")
+    seg = parts[1] if parts[0] == "v1" and len(parts) > 1 else parts[0] or "core"
+    return f"wa.{''.join(c for c in seg if c.isalnum() or c in '-_') or 'core'}.api"
+
+
+def _say(scope: Any, code: int) -> None:
+    """A server fault, or an outside service or device that did not answer, goes in the log with its path."""
+    if code == 500 or code >= 505:
+        logging.getLogger(_api_logger(scope)).error("%s %s answered %s", scope.get("method"), scope.get("path"), code)
+    elif code in (502, 503, 504):
+        logging.getLogger(_api_logger(scope)).warning(
+            "%s %s answered %s (an outside service or device did not answer)", scope.get("method"), scope.get("path"), code
+        )
+
+
 class ErrorCount:
     """Counts the server faults this process has answered, for an update's trial of a new version (scripts/rollout.sh
     reads /healthz/errors before and after). Counts a 500 and any uncaught exception — a fault in this version — but
@@ -100,16 +128,18 @@ class ErrorCount:
             return await self.inner(scope, receive, send)
 
         async def counted(message: Any) -> None:
-            if message["type"] == "http.response.start" and (
-                message["status"] == 500 or message["status"] >= 505
-            ):
-                ErrorCount.n += 1
+            if message["type"] == "http.response.start":
+                code = message["status"]
+                if code == 500 or code >= 505:
+                    ErrorCount.n += 1
+                _say(scope, code)
             await send(message)
 
         try:
             await self.inner(scope, receive, counted)
         except Exception:
             ErrorCount.n += 1
+            logging.getLogger(_api_logger(scope)).exception("%s %s failed", scope.get("method"), scope.get("path"))
             raise
 
 
@@ -142,12 +172,14 @@ async def readyz(request: Request) -> JSONResponse:
             await conn.execute(text("SELECT 1"))
         checks["postgres"] = "ok"
     except Exception as exc:  # noqa: BLE001 - any failure means "not ready"
+        log.warning("readiness: the database check failed: %s", exc)
         checks["postgres"] = f"error: {type(exc).__name__}"
 
     try:
         await request.app.state.redis.ping()
         checks["redis"] = "ok"
     except Exception as exc:  # noqa: BLE001 - any failure means "not ready"
+        log.warning("readiness: the redis check failed: %s", exc)
         checks["redis"] = f"error: {type(exc).__name__}"
 
     ready = all(v == "ok" for v in checks.values())

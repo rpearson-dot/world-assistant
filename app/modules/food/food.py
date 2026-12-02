@@ -233,6 +233,7 @@ async def _shopping(request: Any) -> tuple[list[str], list[str], str | None]:
         except HTTPException as exc:
             why = str(exc.detail)
         except Exception as exc:  # noqa: BLE001 - KitchenOwl down: the alerts still come in
+            log.warning("food: the shopping list could not be read: %s", exc)
             why = f"the shopping list could not be read ({type(exc).__name__})"
         usual = sorted(
             {
@@ -242,6 +243,7 @@ async def _shopping(request: Any) -> tuple[list[str], list[str], str | None]:
             }
         )
     except Exception as exc:  # noqa: BLE001 - shopping not set up
+        log.warning("food: the shopping list could not be read: %s", exc)
         why = why or f"the shopping list could not be read ({type(exc).__name__})"
     return items, usual, why
 

@@ -333,6 +333,7 @@ async def sync(engine: Any, client: httpx.AsyncClient | None = None) -> dict[str
     try:
         await ha_publish(engine, readings)
     except Exception as exc:  # noqa: BLE001 - Home Assistant is optional
+        log.warning("nest: publishing to Home Assistant failed: %s", exc)
         out["ha"] = str(exc)[:120]
     return out
 

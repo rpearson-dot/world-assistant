@@ -183,6 +183,7 @@ async def business_lookup(engine: Any, clients: Clients, name: str, postcode: st
             cands = await clients.ch.search(name)
             out["matches"] = M.best(name, postcode, [{**c, "postcode": c.get("postcode")} for c in cands])
         except Exception as exc:  # noqa: BLE001 - one source failing must not lose the rest
+            log.warning("enrich: the Companies House search failed: %s", exc)
             problems.append(str(exc))
     else:
         problems.append("Companies House is not set up (companies_house_api_key)")
@@ -194,6 +195,7 @@ async def business_lookup(engine: Any, clients: Clients, name: str, postcode: st
                 if subject:
                     await S.link(conn, f"ch:{top['number']}", subject[0], subject[1], "operates", top["confidence"])
         except Exception as exc:  # noqa: BLE001
+            log.warning("enrich: the company card failed: %s", exc)
             problems.append(str(exc))
     if clients.cc is not None and top is None and (_charity_likely(name) or not out["matches"]):
         try:
@@ -203,6 +205,7 @@ async def business_lookup(engine: Any, clients: Clients, name: str, postcode: st
                 d["trustees"] = (await clients.cc.trustees(hits[0]["number"], hits[0].get("suffix", 0)))[:10]
                 out["charity"] = {**d, "confidence": hits[0]["confidence"]}
         except Exception as exc:  # noqa: BLE001
+            log.warning("enrich: the Charity Commission lookup failed: %s", exc)
             problems.append(str(exc))
     if want:
         async with engine.connect() as conn:
@@ -278,6 +281,7 @@ async def press_for(engine: Any, clients: Clients, name: str, where: str | None)
         try:
             found += await call()
         except Exception as exc:  # noqa: BLE001
+            log.warning("enrich: a source failed: %s", exc)
             problems.append(str(exc))
     seen: set[str] = set()
     keep = []
@@ -328,6 +332,7 @@ async def place_profile(engine: Any, clients: Clients, lat: float, lon: float, p
             got, _ = await _cached(engine, f"plan:{lat:.4f},{lon:.4f}", PLANNING_TTL_S, lambda: clients.planning.constraints(lat, lon))
             out["constraints"] = got
         except Exception as exc:  # noqa: BLE001
+            log.warning("enrich: the planning constraints lookup failed: %s", exc)
             problems.append(str(exc))
 
     async def local() -> None:

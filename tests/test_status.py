@@ -23,8 +23,8 @@ from tests.test_nh_store import NEAR, _event
 
 URL = os.environ.get("WA_TEST_DATABASE_URL")
 VERSIONS = Path(__file__).parent.parent / "migrations" / "versions"
-MIGRATIONS = ["0002_raw_capture", "0003_nh_storage", "0004_job_run", "0007_fuel"]
-TABLES = ["fuel_price_change", "fuel_price", "fuel_station", "job_run", "raw_capture", "nh_sign_message", "nh_sign", "nh_event_corridor",
+MIGRATIONS = ["0002_raw_capture", "0003_nh_storage", "0004_job_run", "0007_fuel", "0086_app_log"]
+TABLES = ["app_log", "fuel_price_change", "fuel_price", "fuel_station", "job_run", "raw_capture", "nh_sign_message", "nh_sign", "nh_event_corridor",
           "nh_event", "nh_corridor"]  # fmt: skip
 
 client = TestClient(app)

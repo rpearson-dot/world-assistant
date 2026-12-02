@@ -65,7 +65,8 @@ async def _available(request: Request) -> set[str]:
 
     try:
         on = await enabled(request.app.state.engine)
-    except Exception:  # noqa: BLE001 - the choice must not take the assistant down
+    except Exception:
+        log.warning("assistant: could not read which tools are switched on, so all are offered", exc_info=True)
         return set(TOOLS)
     return {n for n in TOOLS if (registry.module_of_tool(n) or "core") in on}
 

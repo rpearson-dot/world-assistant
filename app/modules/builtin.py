@@ -1281,8 +1281,11 @@ BUILTIN: tuple[Module, ...] = (
         keys=("companies_house_api_key", "land_registry_api_key", "charity_commission_api_key", "guardian_api_key"),
         any_key=True,
         feeds=("gdelt",),
-        actions=(("Fetch the Land Registry files now", "/v1/enrich/titles/sync"),),
-        jobs=("enrich_refresh", "land_registry_sync"),
+        actions=(
+            ("Fetch the Land Registry files now", "/v1/enrich/titles/sync"),
+            ("Fetch the Price Paid sales now", "/v1/enrich/sales/fetch"),
+        ),
+        jobs=("enrich_refresh", "land_registry_sync", "price_paid_sync"),
         link="https://developer.company-information.service.gov.uk/",
         note="Free keys: Companies House (who controls a company), the Charity Commission, the Guardian (non-commercial). "
         "Planning constraints and GDELT need none. Land Registry ownership: add its API key and the monthly files are fetched for you, "
@@ -1298,6 +1301,10 @@ BUILTIN: tuple[Module, ...] = (
             Job(
                 "app.modules.enrich.jobs:land_registry_sync",
                 {"hour": {6}, "minute": {25}, "timeout": 14400, "max_tries": 1},
+            ),
+            Job(
+                "app.modules.enrich.jobs:price_paid_sync",
+                {"weekday": {6}, "hour": {5}, "minute": {50}, "timeout": 14400, "max_tries": 1},
             ),
         ),
         tools=("who_is_behind", "ownership_changes", "place_profile"),
@@ -1481,7 +1488,7 @@ BUILTIN: tuple[Module, ...] = (
     Module(
         "logs",
         "Logs",
-        "One place for the raw diagnostic feeds — the charger's own syslog, the OCPP protocol "
+        "One place for the raw diagnostic feeds — the problems modules report, the charger's own syslog, the OCPP protocol "
         "frames and the network event stream. Always available, so a module's logs can be read even after it has "
         "been switched off over a fault.",
         category="service",
@@ -1491,6 +1498,7 @@ BUILTIN: tuple[Module, ...] = (
         routers=("app.modules.logs.api:router", "app.modules.logs.page:page_router"),
         prefixes=("/v1/logs", "/logs"),
         tabs=(
+            ("logs", "logs-problems", "/logs/problems", "Problems"),
             ("logs", "logs-charger", "/logs/charger", "Charger"),
             ("logs", "logs-ocpp", "/logs/ocpp", "OCPP messages"),
             ("logs", "logs-network", "/logs/network", "Network"),

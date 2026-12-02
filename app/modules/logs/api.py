@@ -114,3 +114,56 @@ async def network(
     async with request.app.state.engine.connect() as conn:
         rows = (await conn.execute(text(q + " ORDER BY e.id DESC LIMIT :n"), args)).mappings().all()
     return {"events": [dict(r) for r in rows]}
+
+
+_LEVELS = {
+    "error": ("ERROR", "CRITICAL"),
+    "warning": ("WARNING", "ERROR", "CRITICAL"),
+    "all": ("INFO", "WARNING", "ERROR", "CRITICAL"),
+}
+
+
+@router.get("/app")
+async def app_log(
+    request: Request,
+    level: str = Query("warning", pattern="^(error|warning|all)$", description="error, warning (and worse) or all"),
+    module: str | None = Query(None, max_length=60),
+    process: str | None = Query(None, pattern="^(api|worker)$"),
+    hours: int = Query(72, ge=1, le=720),
+    limit: int = Query(200, ge=1, le=1000),
+    before: int | None = Query(None, description="only lines older than this id (for paging)"),
+) -> dict[str, Any]:
+    """The World Assistant log (app_log), newest first: warnings and errors from every module and the API, and when the
+    api and worker started and stopped. `all` adds the process events."""
+    q = "SELECT id, at, level, process, module, logger, message, exc, repeats FROM app_log WHERE level = ANY(:lv) AND at > now() - make_interval(hours => :h)"
+    args: dict[str, Any] = {"lv": list(_LEVELS[level]), "h": hours, "n": limit}
+    if module:
+        q += " AND module = :m"
+        args["m"] = module
+    if process:
+        q += " AND process = :p"
+        args["p"] = process
+    if before is not None:
+        q += " AND id < :b"
+        args["b"] = before
+    async with request.app.state.engine.connect() as conn:
+        rows = (await conn.execute(text(q + " ORDER BY id DESC LIMIT :n"), args)).mappings().all()
+    return {"lines": [dict(r) for r in rows]}
+
+
+@router.get("/app/modules")
+async def app_log_modules(request: Request, hours: int = Query(24, ge=1, le=720)) -> dict[str, Any]:
+    """How many warnings and errors each module has logged lately (for the filter on the Problems page)."""
+    async with request.app.state.engine.connect() as conn:
+        rows = (
+            await conn.execute(
+                text(
+                    "SELECT module, count(*) FILTER (WHERE level = 'WARNING') AS warnings, "
+                    "count(*) FILTER (WHERE level IN ('ERROR', 'CRITICAL')) AS errors, max(at) AS last "
+                    "FROM app_log WHERE level IN ('WARNING', 'ERROR', 'CRITICAL') AND at > now() - make_interval(hours => :h) "
+                    "GROUP BY module ORDER BY errors DESC, warnings DESC"
+                ),
+                {"h": hours},
+            )
+        ).mappings().all()  # fmt: skip
+    return {"modules": [dict(r) for r in rows]}

@@ -331,6 +331,7 @@ async def buslog_housekeep(ctx: dict[str, Any]) -> Any:
         try:
             out.update(await schoolrun.keep_yesterday(ctx["engine"]))
         except Exception as exc:  # noqa: BLE001 - kept next time it is looked at
+            log.warning("buslog: keeping yesterday's school run failed: %s", exc)
             out["schoolrun_error"] = str(exc)[:200]
         return out
 

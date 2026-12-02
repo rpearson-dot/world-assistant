@@ -456,6 +456,7 @@ class Hub:
             else:
                 out = await self.command(req["charger"], req["action"], req.get("payload") or {})
         except Exception as exc:  # noqa: BLE001 - goes back to whoever asked
+            log.warning("ocpp: a request to the charger failed: %s", exc)
             out = {"ok": False, "answer": None, "error": str(exc)}
         await self.redis.set(reply_key(req["id"]), json.dumps(out, default=str), ex=120)
 

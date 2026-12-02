@@ -1,6 +1,6 @@
 """Loading HM Land Registry's Registered Leases and Restrictive Covenants files (datasets `leases` and `res_cov`).
 
-The same way as the company-ownership files (titles.py): the monthly FULL file replaces the dataset in one transaction, so a file
+The same way as the company-ownership files (titles.py): the monthly FULL file is loaded in chunks and swapped in at once, so a file
 that fails halfway changes nothing, and every record is placed at the position of its postcode (the local Code-Point table).
 Fetched with your Land Registry key each morning (landsync.py), or loaded by hand:
 
@@ -12,17 +12,16 @@ These files are large (millions of rows). Only a title number, an address, its p
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import sys
-import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from app.modules.enrich import titles as T
+from app.modules.enrich import bulk
 from app.modules.enrich.sources.landregistry import normalise as LN
 from app.modules.enrich.sources.landregistry import records as R
 
@@ -59,35 +58,18 @@ async def _geocode(conn: Any, dataset: str) -> int:
 
 
 async def import_file(engine: Any, path: str | Path, dataset: str | None = None, source: str | None = None) -> dict[str, Any]:
-    """Replace a dataset's records with a FULL file's. Returns {dataset, records, positioned, seconds}."""
+    """Replace a dataset's records with a FULL file's: loaded in committed chunks that carry on after a restart, then
+    swapped in at once (bulk.py). Returns {dataset, titles, positioned, seconds, resumed}."""
     p = Path(path)
     ds = dataset or LN.dataset_of(p.name)
     if ds not in DATASETS:
         raise ValueError("the dataset is leases or res_cov")
-    started = time.monotonic()
-    n = 0
-    async with engine.begin() as conn:
-        await conn.execute(text(f"DELETE FROM {TABLE[ds]}"))
-        batch: list[dict[str, Any]] = []
-        with p.open(encoding="utf-8-sig", newline="") as f:  # noqa: ASYNC230 - a local file read in small steps, with the loop yielded between batches
-            for rec in R.parse_csv(f, ds):
-                batch.append(rec)
-                if len(batch) >= BATCH:
-                    await _insert(conn, ds, batch)
-                    n += len(batch)
-                    batch = []
-                    await asyncio.sleep(0)
-        await _insert(conn, ds, batch)
-        n += len(batch)
-        if n == 0:
-            raise ValueError(f"no records were read: is this a {'LEASES' if ds == 'leases' else 'RES_COV'} file with its heading row?")
-        positioned = await _geocode(conn, ds)
-        state = await T._state(conn)
-        state[ds] = {"titles": n, "file": p.name, **({"source": source} if source else {}), "loaded": time.strftime("%Y-%m-%d %H:%M", time.gmtime())}
-        await conn.execute(text("INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
-                                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"),
-                           {"k": T.KEY, "v": json.dumps(state)})  # fmt: skip
-    return {"dataset": ds, "titles": n, "positioned": positioned, "seconds": round(time.monotonic() - started, 1)}
+
+    def rows() -> Iterator[dict[str, Any]]:
+        with p.open(encoding="utf-8-sig", newline="") as f:
+            yield from R.parse_csv(f, ds)
+
+    return await bulk.load(engine, ds, rows, file=p.name, source=source)
 
 
 # --- what is near a point ---------------------------------------------------------------------------------------------

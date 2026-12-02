@@ -12,10 +12,13 @@ until they age out, or you delete them), and the record that it was installed an
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import text
+
+log = logging.getLogger("wa.outside")
 
 
 async def begin(conn: Any, r: dict[str, Any]) -> dict[str, Any]:
@@ -106,8 +109,8 @@ async def finish(conn: Any, mid: str, runner: dict[str, Any]) -> None:
         await notify.send(conn.engine, "modules", f"removed:{mid}:{datetime.now(UTC):%Y%m%d%H%M}", f"{mid} removed",
                           "Nothing of it is left." if report["clean"] else "Something of it was left: see its removal report.",
                           click="/settings#modules")  # fmt: skip
-    except Exception:  # noqa: BLE001, S110 - the report is the record
-        pass
+    except Exception:
+        log.warning("outside: could not send the removal notification", exc_info=True)
 
 
 async def search(conn: Any, mid: str, runner: dict[str, Any]) -> dict[str, Any]:

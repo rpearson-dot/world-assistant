@@ -25,6 +25,7 @@ from typing import Any
 
 from sqlalchemy import text
 
+from app import jobs
 from app.modules.enrich import store as S
 from app.modules.enrich.sources.landregistry import pricepaid as PP
 
@@ -57,6 +58,7 @@ async def import_file(engine: Any, path: str | Path) -> dict[str, Any]:
             if len(batch) >= BATCH or len(gone) >= BATCH:
                 a, d, g = await _flush(engine, batch, gone)
                 added, deleted, positioned, batch, gone = added + a, deleted + d, positioned + g, [], []
+                await jobs.say(engine, f"{p.name}: {added:,} sales read")
                 await asyncio.sleep(0)  # the rest of the server gets its turn between batches
     a, d, g = await _flush(engine, batch, gone)
     added, deleted, positioned = added + a, deleted + d, positioned + g
@@ -66,9 +68,7 @@ async def import_file(engine: Any, path: str | Path) -> dict[str, Any]:
         state = await _state(conn)
         files = [x for x in state.get("files", []) if isinstance(x, dict)][-9:]
         files.append({"file": p.name, "added": added, "deleted": deleted, "loaded": time.strftime("%Y-%m-%d %H:%M", time.gmtime())})
-        await conn.execute(text("INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
-                                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"),
-                           {"k": KEY, "v": json.dumps({"files": files})})  # fmt: skip
+        await _put(conn, {**state, "files": files})  # what else the state holds (the years fetched) is kept
     return {"added": added, "deleted": deleted, "positioned": positioned, "seconds": round(time.monotonic() - started, 1)}
 
 
@@ -78,6 +78,12 @@ async def _state(conn: Any) -> dict[str, Any]:
         return {}
     v = json.loads(row[0]) if isinstance(row[0], str) else row[0]
     return v if isinstance(v, dict) else {}
+
+
+async def _put(conn: Any, state: dict[str, Any]) -> None:
+    await conn.execute(text("INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
+                            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"),
+                       {"k": KEY, "v": json.dumps(state)})  # fmt: skip
 
 
 async def loaded(engine: Any) -> dict[str, Any]:
