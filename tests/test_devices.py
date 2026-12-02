@@ -8,9 +8,9 @@ from app.modules import registry
 
 
 def ac(**kw):
-    base = dict(identifier="d1", name="Study", kind="air_conditioner",
-                capabilities=("read_temperature", "switch", "set_target", "set_mode"),
-                ranges={"set_target": Range("°C", 16, 30, 0.5)}, modes=("cool", "heat"), warnings=("noisy",))
+    base = {"identifier": "d1", "name": "Study", "kind": "air_conditioner",
+                "capabilities": ("read_temperature", "switch", "set_target", "set_mode"),
+                "ranges": {"set_target": Range("°C", 16, 30, 0.5)}, "modes": ("cool", "heat"), "warnings": ("noisy",)}
     return Device(**{**base, **kw})
 
 
@@ -24,13 +24,13 @@ def test_a_good_description_has_no_problems():
 
 
 @pytest.mark.parametrize("bad, word", [
-    (dict(capabilities=("set_temp",)), "unknown capability"),
-    (dict(warnings=("loud",)), "unknown warning"),
-    (dict(ranges={}), "needs its range"),
-    (dict(ranges={"set_target": Range("°C", 30, 16)}), "makes no sense"),
-    (dict(modes=("cool",)), "needs the modes"),
-    (dict(kind="boiler"), "kind_label"),
-    (dict(serves=("d1",)), "cannot serve itself"),
+    ({"capabilities": ("set_temp",)}, "unknown capability"),
+    ({"warnings": ("loud",)}, "unknown warning"),
+    ({"ranges": {}}, "needs its range"),
+    ({"ranges": {"set_target": Range("°C", 30, 16)}}, "makes no sense"),
+    ({"modes": ("cool",)}, "needs the modes"),
+    ({"kind": "boiler"}, "kind_label"),
+    ({"serves": ("d1",)}, "cannot serve itself"),
 ])
 def test_a_bad_description_says_why(bad, word):
     assert any(word in p for p in devices.problems(ac(**bad)))
