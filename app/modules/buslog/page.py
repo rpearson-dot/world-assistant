@@ -47,8 +47,13 @@ PAGE = """<!doctype html>
 .marks { position: relative; height: 18px; margin: 2px 0 0; }
 .marks button { position: absolute; top: 2px; width: 10px; height: 14px; min-height: 0; padding: 0; border-radius: 3px; border: 1px solid var(--card);
   transform: translateX(-5px); background: var(--dim); cursor: pointer; }
-.marks button.turned, .marks button.off_route { background: var(--bad); } .marks button.school { background: var(--good); }
-.marks button.delay, .marks button.status { background: var(--warn); } .marks button.rejoined { background: var(--accent); }
+.marks button { width: 14px; height: 14px; transform: translateX(-7px); }
+/* each kind has its own shape as well as colour, so they do not rely on telling red, orange and green apart */
+.marks button.school, .sh.school { background: var(--good); clip-path: circle(50%); }
+.marks button.turned, .marks button.off_route, .sh.turned { background: var(--bad); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.marks button.delay, .marks button.status, .sh.delay { background: var(--warn); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.marks button.rejoined, .sh.rejoined { background: var(--accent); clip-path: inset(15% round 2px); }
+.sh { display: inline-block; width: 12px; height: 12px; vertical-align: -2px; }
 .marks button.left { background: var(--line); height: 8px; margin-top: 3px; width: 6px; transform: translateX(-3px); }
 .play { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .wrap { overflow-x: auto; }
@@ -88,8 +93,7 @@ tr.more td { background: var(--chip); }
   <div class="marks" id="marks" aria-label="Moments to watch: tap one to jump to it"></div>
   <div class="play"><button id="play" type="button">▶ Play</button>
     <label>Speed <select id="speed"><option value="1">1×</option><option value="10" selected>10×</option><option value="30">30×</option><option value="60">60×</option></select></label>
-    <span class="dim small" id="marknote">Marks: <span style="color:var(--good)">■</span> at the school <span style="color:var(--bad)">■</span> turned or left the route
-      <span style="color:var(--warn)">■</span> delay shown <span style="color:var(--accent)">■</span> back on the route</span></div>
+    <span class="dim small" id="marknote">Marks: <i class="sh school"></i> at the school <i class="sh turned"></i> turned or left the route <i class="sh delay"></i> delay shown <i class="sh rejoined"></i> back on the route</span></div>
   <div class="row">
     <button id="sched" type="button">Download schedule now</button>
   </div>

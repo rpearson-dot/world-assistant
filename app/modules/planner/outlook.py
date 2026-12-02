@@ -151,11 +151,11 @@ def _reason(
         why = "; ".join(f"{i['name']} {i['why']}" for i in idle if i.get("why"))
         return f"No demand {when}" + (f": {why}." if why else ": nothing needs power.")
     if not shifts:
-        return f"Nothing is planned for {when}: the cheapest hours for what is needed fall on the other day."
+        return f"No benefit in moving any consumption {when}."
     if saving < min_p:
         spread = max(s.pence for s in day_slots) - min(s.pence for s in day_slots)
         return (
             f"Moving {total_kwh:.1f} kWh {when} would save about {saving:.0f} p, under your {min_p:.0f} p minimum"
             + (f" (the price only varies by {spread:.1f} p)." if spread < 5 else ".")
         )
-    return f"Nothing is worth moving {when}."
+    return f"No benefit in moving any consumption {when}."
