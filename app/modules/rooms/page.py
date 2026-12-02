@@ -46,11 +46,12 @@ label.auto input:checked { background: var(--good); } label.auto input:checked::
 <p id="msg" class="err"></p>
 <div id="house"></div>
 <div id="list"></div>
-<div class="card" id="prebox" hidden><h2>Comfortable range (look-ahead notes only)</h2>
+<div class="card" id="prebox" hidden><h2>Comfortable range</h2>
   <p class="dim small">A room with an air conditioner can have a comfortable range. Inside it, nothing happens. Just outside it,
   the unit only runs as part of energy shifting (cheap or spare power). Past the unit's own floor or ceiling (Air conditioning
   page) it runs whatever the cost. Bedrooms sleep best at 16 to 19°, and 26° is the usual overheating limit; living rooms 19 to 22°. Give a time and World Assistant also notes when it would have started to have the room in
-  range by then, from how fast that room has warmed and cooled before. It starts nothing for that yet.</p>
+  range by then, from how fast that room has warmed and cooled before. By default it only notes this: read the notes for a week or two, then switch the box on to let it start the units (once for each note; never in quiet hours or where Automation is off).</p>
+  <label class="small"><input type="checkbox" id="preact"> Let it start the units</label> <span id="preactmsg" class="dim small"></span>
   <p id="prerates" class="dim small"></p><div id="prelog" class="dim small"></div></div>
 <p class="dim small">Rooms and floors are copied from Home Assistant. Automation off: World Assistant never acts there on its
 own (planning, load shifting, pre-heating, valve nudging). Manual control still works, and alerts and recordings carry on.
@@ -185,9 +186,11 @@ async function pre() {
   const d = await call('GET', '/v1/rooms/preheat'), box = $('prelog'); box.replaceChildren();
   const rt = Object.entries(d.rates || {}); $('prebox').hidden = !rt.length && !d.log.length;
   $('prerates').textContent = rt.length ? 'Rates: ' + rt.map(([u, v]) => { const f = x => x == null ? 'still learning' : x + '° an hour'; return u + ' warms ' + f(v.warm) + ', cools ' + f(v.cool); }).join('; ') : '';
+  $('preact').checked = !!d.acting;
   d.log.forEach(x => box.append(el('div', new Date(x.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) + ' - ' + x.room + ': ' + x.note)));
   if (!d.log.length && rt.length) box.append(el('div', 'Nothing yet: set a room above.'));
 }
+$('preact').onchange = async e => { try { await call('PUT', '/v1/rooms/preheat/acting', { on: e.target.checked }); $('preactmsg').textContent = e.target.checked ? 'It will start units from the next note.' : 'Notes only.'; } catch (x) { e.target.checked = !e.target.checked; $('preactmsg').textContent = x.message; } };
 async function load() {
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   msg.textContent = '';

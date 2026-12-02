@@ -187,7 +187,7 @@ const STATE = { ready: ['good', 'Working'], limited: ['warn', 'Works, better wit
 const LABELS = { nh_subscription_key: 'Primary key', nh_subscription_key_secondary: 'Secondary key (optional)',
   fuel_finder_client_id: 'Client ID', fuel_finder_client_secret: 'Client secret', skiddle_api_key: 'Skiddle API key',
   ticketmaster_api_key: 'Ticketmaster consumer key', datathistle_token: 'Data Thistle access token', datathistle_refresh_token: 'Data Thistle refresh token', what3words_api_key: 'what3words API key', tfl_app_key: 'App key', nr_access_token: 'Consumer key',
-  bods_api_key: 'API key', pollen_api_key: 'API key', octopus_api_key: 'API key', pihole_app_password: 'Pi-hole app password',
+  bods_api_key: 'API key', pollen_api_key: 'API key', octopus_api_key: 'API key', octopus_account: 'Account number (A-1234ABCD)', pihole_app_password: 'Pi-hole app password',
   // as DVSA's MOT History email names them
   dvsa_mot_client_id: 'Client ID', dvsa_mot_client_secret: 'Client Secret', dvsa_mot_api_key: 'API Key',
   dvsa_mot_scope_url: 'ScopeURL (optional)', dvsa_mot_token_url: 'TokenURL', dvla_api_key: 'DVLA API key (tax)' };
@@ -252,9 +252,12 @@ function renderSetup() {
   // You first, then each category in its curated order: what a module is for, not whether it needs a key
   c.append(el('div', 'group', 'You and the core'), ...setup.you.map(item));
   const mods = [...setup.keys, ...setup.free];
+  // Once what a working install needs is ready, the optional data sources fold away (open it to see them)
+  const fold = setup.required_ready ? el('details', 'optional') : c;
+  if (setup.required_ready) { fold.append(el('summary', null, 'Optional data sources (' + mods.length + '): each adds something, none is needed')); c.append(fold); }
   for (const [cat, title] of Object.entries(setup.categories || AREAS)) {
     const list = mods.filter(x => (x.category || 'data') === cat).sort((a, b) => a.name.localeCompare(b.name));
-    if (list.length) c.append(el('div', 'group', title), ...list.map(item));
+    if (list.length) fold.append(el('div', 'group', title), ...list.map(item));
   }
 }
 function keyField(name, onsaved) {

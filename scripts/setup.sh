@@ -228,9 +228,6 @@ fi
 hr "Keys"
 say "Each module's keys (all optional, most free) are asked for once it is running, from the same list the Setup page shows:"
 say "carry on here at the end, or use the Modules page in the web. Keys you already have in $dir are kept."
-if [ -s "$dir/octopus_api_key.txt" ]; then
-  env_set WA_OCTOPUS_ACCOUNT "$(ask "  Octopus account number (A-1234ABCD)" "$(env_get WA_OCTOPUS_ACCOUNT)")"
-fi
 
 addr="$(hostname -I 2>/dev/null | awk '{print $1}')"
 addr="${addr:-this-server}"

@@ -52,3 +52,20 @@ def test_next_by_is_today_while_ahead_else_tomorrow_in_local_time():
 
 def test_valid_time():
     assert P.valid_time("07:00") and not P.valid_time("7:0") and not P.valid_time("25:00") and not P.valid_time(None)
+
+
+async def test_start_units_reports_each_unit(monkeypatch):
+    from app.modules.airstage import api as air
+    from app.modules.rooms import preheat
+
+    calls = []
+
+    async def fake(engine, uid, want, who="page"):
+        calls.append((uid, want, who))
+        if uid == "bad":
+            raise ValueError("refused")
+
+    monkeypatch.setattr(air, "change", fake)
+    out = await preheat.start_units(None, ["a", "bad"], "cool", 24.0)
+    assert out == "; started a; could not start bad: refused"
+    assert calls[0] == ("a", {"power": True, "mode": "cool", "target_c": 24.0}, "rooms pre-heat")

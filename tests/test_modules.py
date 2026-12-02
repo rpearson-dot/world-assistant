@@ -549,3 +549,9 @@ def test_a_new_install_starts_from_the_essentials_and_an_old_one_is_left_alone()
         selection.clear_cache()
         asyncio.run(aeng.dispose())
         eng.dispose()
+
+
+def test_only_the_mqtt_broker_is_required_so_the_rest_is_optional():
+    from app.modules import registry
+
+    assert [m.id for m in registry.modules() if m.required] == ["mqtt"]

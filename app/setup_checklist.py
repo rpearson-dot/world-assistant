@@ -184,7 +184,7 @@ async def checklist(request: Request) -> dict[str, Any]:
 
     def row(x: Source) -> dict[str, Any]:
         r = judge(x, s, runs)
-        r["module"], r["enabled"], r["category"] = True, x.id in on, x.category
+        r["module"], r["enabled"], r["category"], r["required"] = True, x.id in on, x.category, x.required
         r["page"] = (
             x.link
             if x.link.startswith("/")
@@ -209,7 +209,14 @@ async def checklist(request: Request) -> dict[str, Any]:
     ]  # fmt: skip
     from app.modules.model import CATEGORIES
 
+    # What a working install needs: your home and the MQTT broker (and any module that says it is required). The
+    # rest is optional, so Setup and the command-line walk can stop once these are ready.
+    for x in you:
+        x["required"] = x["id"] in ("home", "ha")
+    must = [x for x in [*you, *keyed, *free] if x.get("required") and x.get("enabled", True)]
     return {
+        "required_ready": all(x["state"] in (READY, LIMITED) for x in must),
+        "required_missing": [x["name"] for x in must if x["state"] not in (READY, LIMITED)],
         "local": is_local(request, request.method),
         "you": you,
         "keys": keyed,
