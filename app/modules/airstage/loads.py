@@ -16,8 +16,10 @@ from sqlalchemy import text
 from app import loads as L
 
 KEY = "airstage.loads"
+HYSTERESIS_C = 0.5
 DEFAULTS: dict[str, Any] = {"floor_c": 16.0, "ceiling_c": 27.0, "pre_heat": False, "pre_cool": False, "draw_kw": 1.0, "quiet": [],
-                            "quiet_override": False, "weight": None, "group": "", "automation": True}  # fmt: skip
+                            "quiet_override": False, "weight": None, "group": "", "automation": True,
+                            "comfort_low_c": None, "comfort_high_c": None}  # fmt: skip
 
 
 def effective(conf: dict[str, Any], uid: str) -> dict[str, Any]:
@@ -60,10 +62,22 @@ def unit_load(
     cold = indoor < float(eff["floor_c"])
     hot = indoor > float(eff["ceiling_c"])
     cheap_now = cheap or free or solar
-    pre = cheap_now and (
-        (eff["pre_heat"] and mode in ("heat", "auto", ""))
-        or (eff["pre_cool"] and mode in ("cool", "auto"))
-    )
+    lo, hi = eff.get("comfort_low_c"), eff.get("comfort_high_c")
+    if lo is not None or hi is not None:
+        # The room's comfortable range decides: just outside it the unit runs only as part of energy shifting (cheap or
+        # spare power); past the unit's own floor or ceiling (`cold`, `hot` below) it runs whatever the cost.
+        # A unit already running keeps going until the room is half a degree inside the range: a dead band, so it does not
+        # stop and start at the edge (short-cycling wears a compressor and is noisy).
+        back = HYSTERESIS_C if st.get("power") else 0.0
+        pre = cheap_now and (
+            (lo is not None and indoor < float(lo) + back and mode in ("heat", "auto", ""))
+            or (hi is not None and indoor > float(hi) - back and mode in ("cool", "auto", ""))
+        )
+    else:
+        pre = cheap_now and (
+            (eff["pre_heat"] and mode in ("heat", "auto", ""))
+            or (eff["pre_cool"] and mode in ("cool", "auto"))
+        )
     wants = float(eff["draw_kw"]) if (st.get("power") or cold or hot or pre) else 0.0
     # Below the floor a unit has a floor share; quiet hours hold it unless the override allows it to run quietly.
     need = cold or hot
@@ -73,6 +87,8 @@ def unit_load(
         if hot
         else f"{indoor:.1f}°C, below {eff['floor_c']:.0f}°C so it warms"
         if cold
+        else f"{indoor:.1f}°C, outside the room's comfortable {lo or '–'} to {hi or '–'}°C: only on cheap or spare power"
+        if (lo is not None and indoor < float(lo)) or (hi is not None and indoor > float(hi))
         else f"{indoor:.1f}°C, between {eff['floor_c']:.0f}° and {eff['ceiling_c']:.0f}°C"
     ) + (" (quiet hours)" if quiet else "")
     return L.Load(f"ac_{uid}", name, wants_kw=wants, floor_kw=floor, weight=float(eff["weight"] or weight), min_kw=float(eff["draw_kw"]),
@@ -95,6 +111,10 @@ async def provider(engine: Any, ctx: dict[str, Any]) -> list[L.Load]:
         hands_off = await rooms.automation_off_by_device(engine)
     except Exception:  # noqa: BLE001 - as above: no rooms yet, so every unit follows its own setting
         hands_off = set()
+    try:
+        comfort = await rooms.comfort_by_device(engine)
+    except Exception:  # noqa: BLE001 - as above: no range for any unit
+        comfort = {}
     weight = float((ctx.get("settings") or {}).get("weight_aircon", 20))
     solar = bool(ctx.get("solar_spare"))
     out = []
@@ -102,6 +122,10 @@ async def provider(engine: Any, ctx: dict[str, Any]) -> list[L.Load]:
         eff = effective(conf, u["id"])
         if not eff.get("quiet"):  # a unit's own quiet hours win; otherwise its room's
             eff = {**eff, "quiet": room_quiet.get(f"world_assistant_aircon_{u['id']}", [])}
+        lo_hi = comfort.get(f"world_assistant_aircon_{u['id']}")
+        if lo_hi:  # the room's comfortable range, unless the unit has one of its own
+            eff = {**eff, "comfort_low_c": eff.get("comfort_low_c") if eff.get("comfort_low_c") is not None else lo_hi[0],
+                   "comfort_high_c": eff.get("comfort_high_c") if eff.get("comfort_high_c") is not None else lo_hi[1]}
         if f"world_assistant_aircon_{u['id']}" in hands_off:
             eff = {**eff, "automation": False}
         ld = unit_load(u["id"], u["name"], (last.get(u["id"]) or {}).get("state"), eff, weight, ctx["now"],

@@ -96,3 +96,22 @@ def test_quiet_hours_still_hold_a_hot_room_unless_it_may_run_quietly() -> None:
         AL.unit_load("a", "A", st(29.0, mode="cool"), ok, 20, NIGHT, False, False, False).floor_kw
         > 0
     )
+
+
+def test_the_comfortable_range_decides_three_bands() -> None:
+    """Inside it nothing; just outside it only on cheap or spare power; past the unit's ceiling or floor whatever the cost."""
+    eff = {**AL.effective({}, "x"), "comfort_low_c": 19.0, "comfort_high_c": 23.0}
+    cool = lambda t, cheap, power=False: AL.unit_load("x", "X", st(t, power, "cool"), eff, 20, DAY, cheap, False, False)
+    assert cool(21.0, True).wants_kw == 0  # comfortable: even cheap power is not spent
+    assert cool(24.0, False).wants_kw == 0 and cool(24.0, False).floor_kw == 0  # a little warm, standard rate: leave it
+    assert cool(24.0, True).wants_kw > 0 and cool(24.0, True).floor_kw == 0  # a little warm, cheap power: cool it
+    assert cool(30.0, False).floor_kw > 0  # past the ceiling: cool it whatever it costs
+    warm = AL.unit_load("x", "X", st(18.0, False, "heat"), eff, 20, DAY, True, False, False)
+    assert warm.wants_kw > 0 and warm.floor_kw == 0
+
+
+def test_a_running_unit_keeps_going_half_a_degree_into_the_range() -> None:
+    eff = {**AL.effective({}, "x"), "comfort_low_c": 19.0, "comfort_high_c": 23.0}
+    on = AL.unit_load("x", "X", st(22.7, True, "cool"), eff, 20, DAY, True, False, False)
+    off = AL.unit_load("x", "X", st(22.7, False, "cool"), eff, 20, DAY, True, False, False)
+    assert on.wants_kw > 0 and off.wants_kw == 0  # no stopping and starting at the edge

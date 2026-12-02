@@ -753,10 +753,14 @@ BUILTIN: tuple[Module, ...] = (
         note="Home Assistant stays the source of truth for the rooms; needs its address and token on the Home Assistant page",
         routers=("app.modules.rooms.api:router", "app.modules.rooms.page:page_router"),
         prefixes=("/v1/rooms", "/rooms"),
-        jobs=("rooms_step",),
+        jobs=("rooms_step", "rooms_preheat"),
         worker=(
             Job(
                 "app.modules.rooms.api:rooms_step",
+                {"minute": _every(10), "timeout": 120, "max_tries": 1},
+            ),
+            Job(
+                "app.modules.rooms.preheat:rooms_preheat",
                 {"minute": _every(10), "timeout": 120, "max_tries": 1},
             ),
         ),
