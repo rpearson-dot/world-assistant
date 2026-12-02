@@ -225,41 +225,9 @@ if [ "$mq" = 1 ]; then
   [ -n "$pw" ] && { printf '%s' "$pw" > "$dir/mqtt_password.txt"; chmod 644 "$dir/mqtt_password.txt"; }
 fi
 
-hr "Keys (all optional, all free)"
-say "Paste a key and press Enter, or just press Enter to skip (or keep the one you have)."
-say "Nothing you paste is shown. Each line says what it unlocks and where to get the key."
-key() {  # key FILE "what it unlocks" "where"
-  local f="$dir/$1.txt" state="not set" v
-  [ -s "$f" ] && state="set"
-  say ""
-  say "$2 ($state)"
-  say "  get one at: $3"
-  v="$(secret_ask "  $1")"
-  if [ -n "$v" ]; then
-    printf '%s' "$v" > "$f"
-    chmod 644 "$f"
-    say "  saved."
-  fi
-}
-key nh_subscription_key "National Highways: closures and speed limits on motorways and major A roads" "https://developer.data.nationalhighways.co.uk/"
-key nh_subscription_key_secondary "National Highways secondary key (same page; optional)" "https://developer.data.nationalhighways.co.uk/"
-key fuel_finder_client_id "Fuel Finder: every UK station's prices (client id)" "https://www.gov.uk/guidance/access-the-latest-fuel-prices-and-forecourt-data-via-api-or-email"
-key fuel_finder_client_secret "Fuel Finder (client secret)" "the same page"
-key tfl_app_key "TfL: London buses, the bus tracker, train boards (works without, slower)" "https://api-portal.tfl.gov.uk/"
-key nr_access_token "National Rail: live departures from any station" "https://raildata.org.uk/"
-key bods_api_key "Bus Open Data Service: live bus positions anywhere in Britain" "https://data.bus-data.dft.gov.uk/"
-key tfwm_app_id "Transport for West Midlands: the region's own bus and tram times (application ID)" "https://api-portal.tfwm.org.uk/"
-key tfwm_app_key "Transport for West Midlands (application key)" "the same page"
-key gridserve_api_key "GRIDSERVE: their EV chargers, how many work and are free, and prices" "https://www.gridserve.com/open-data/"
-key ukpn_api_key "UK Power Networks: power cuts, street works and local carbon intensity (London, South East, East)" "https://ukpowernetworks.opendatasoft.com/"
-key skiddle_api_key "Skiddle: what is on near you" "https://www.skiddle.com/api/"
-key datathistle_token "Data Thistle: theatre, comedy, exhibitions, family days out (token lasts 30 days)" "https://api.datathistle.com/"
-key ticketmaster_api_key "Ticketmaster: concerts, sport and shows near you" "https://developer.ticketmaster.com/"
-key pollen_api_key "Polleninformation: pollen forecasts (personal use, 40 requests a day)" "https://www.polleninformation.at/en/data-interface"
-key octopus_api_key "Octopus Energy: your tariff and Saving Sessions" "https://octopus.energy/dashboard/new/accounts/personal-details/api-access"
-key dvla_api_key "DVLA: your vehicles' tax and MOT status (apply for a key)" "https://developer-portal.driver-vehicle-licensing.api.gov.uk/"
-key dvsa_mot_api_key "DVSA MOT history: tests and advisories (also needs the client id, secret and token URL from its email)" "https://documentation.history.mot.api.gov.uk/mot-history-api/register"
-key what3words_api_key "what3words: three words for a place on Here, and three words to a place (free plan)" "https://accounts.what3words.com/select-plan"
+hr "Keys"
+say "Each module's keys (all optional, most free) are asked for once it is running, from the same list the Setup page shows:"
+say "carry on here at the end, or use the Modules page in the web. Keys you already have in $dir are kept."
 if [ -s "$dir/octopus_api_key.txt" ]; then
   env_set WA_OCTOPUS_ACCOUNT "$(ask "  Octopus account number (A-1234ABCD)" "$(env_get WA_OCTOPUS_ACCOUNT)")"
 fi

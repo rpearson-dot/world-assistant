@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-KEYS = 15  # key prompts, in order: nh, nh secondary, fuel id, fuel secret, tfl, nr, bods, tfwm id, tfwm key, ukpn, skiddle, tm, pollen, octopus, what3words
+KEYS = 0  # setup.sh no longer asks for keys: they come from the module checklist once the stack runs (app/setup_cli.py)
 
 
 @pytest.fixture
@@ -39,8 +39,7 @@ def env(project: Path) -> dict[str, str]:
 
 def test_a_new_install_with_the_bundled_broker(project: Path) -> None:
     keys = [""] * KEYS
-    keys[4] = "my-tfl-key"
-    text = run(project, ["", "", "", "2", "", "n", "n", "n", "n", "n", "n", "", *keys])
+    run(project, ["", "", "", "2", "", "n", "n", "n", "n", "n", "n", "", *keys])
     e = env(project)
     assert (
         e["WA_DATA_DIR"] == "./data"
@@ -50,16 +49,13 @@ def test_a_new_install_with_the_bundled_broker(project: Path) -> None:
     assert e["WA_MQTT_HOST"] == "wa-mqtt" and e["WA_MQTT_USER"] == "wa"
     assert e["COMPOSE_FILE"] == "docker-compose.yml:docker-compose.mqtt.yml"
     s = project / "secrets"
-    assert (s / "tfl_app_key.txt").read_text() == "my-tfl-key"
     assert len((s / "mqtt_password.txt").read_text()) >= 32  # generated for the bundled broker
-    assert (s / "api_token.txt").read_text() and (s / "nh_subscription_key.txt").read_text() == ""
-    assert "my-tfl-key" not in text  # keys are never shown
+    assert (s / "api_token.txt").read_text()
     assert (project / "data" / "backups").is_dir()
 
 
 def test_running_it_again_keeps_everything(project: Path) -> None:
     keys = [""] * KEYS
-    keys[0] = "nh-key"
     run(project, ["", "", "9000", "2", "", "y", "y", "n", "y", "n", "n", "", "ts-key", *keys])
     before, token = env(project), (project / "secrets" / "api_token.txt").read_text()
     run(project, ["", "", "", "", "", "", "", "", "", "", "", "", *([""] * KEYS)])
@@ -70,7 +66,6 @@ def test_running_it_again_keeps_everything(project: Path) -> None:
     )
     assert before["WA_GRAPH_ENABLED"] == "true"
     assert (project / "secrets" / "tailscale_authkey.txt").read_text() == "ts-key"
-    assert (project / "secrets" / "nh_subscription_key.txt").read_text() == "nh-key"
     assert (project / "secrets" / "api_token.txt").read_text() == token
 
 
