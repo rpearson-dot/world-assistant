@@ -54,7 +54,7 @@ p.hint { margin: 7px 0 0; }
 <div class="card"><h2>How predictable are your evenings?</h2><p id="dsay">Loading…</p>
   <svg class="scatter" id="sc" viewBox="0 0 600 220" role="img" aria-label="Each evening's use against how cold it was"></svg>
   <p class="dim small">Each dot an evening: across, how cold (heating degree-hours below 15.5 °C); up, the kWh the house used.
-  The line is the best straight fit. R² is how much of the difference between evenings the cold explains.</p>
+  <span id="fitnote">The line is the best straight fit. R² is how much of the difference between evenings the cold explains.</span></p>
   <p id="tomorrow"></p></div>
 <details class="card"><summary>Settings</summary>
 <form id="f">
@@ -158,6 +158,7 @@ async function load() {
     sel.value = d.statistic || st.demand_statistic || '';
     $('sc').hidden = !!d.error; if (d.error) { $('dsay').textContent = d.error; return; }
     const f = d.fit;
+    $('fitnote').textContent = f.enough ? 'The line is the best straight fit. R² is how much of the difference between evenings the cold explains.' : 'No line yet: it appears once there are enough evenings to fit one.';
     $('dsay').textContent = !f.enough ? f.why : 'Evenings ' + d.window + ' are ' + f.verdict + ' from the cold (R² ' + f.r2 + ', over ' + f.days +
       ' evenings): about ' + f.base_kwh + ' kWh plus ' + f.kwh_per_degree_hour + ' kWh per degree-hour, give or take ' + f.spread_kwh + ' kWh.';
     scatter(d.days || [], f);

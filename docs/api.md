@@ -612,7 +612,7 @@ pages themselves hold no data: each one calls these endpoints.
 | PUT | `/v1/rooms/control` | Switch radiator valve control on or off. Off by default; on, World Assistant sets each valve in a room that has a target (slowly, in half-degree steps). |
 | POST | `/v1/rooms/sync` | Refresh the rooms from Home Assistant (needs its address and token on the Home Assistant page). |
 | GET | `/v1/rooms/valves` | The radiator valves by room, with what each would be set to. Read-only; control is switched on separately. |
-| PUT | `/v1/rooms/{area_id}` | A room's settings: quiet hours (the plan never starts or changes its air conditioners in them; a unit's own quiet hours win) and its target temperature (for the radiator valves). Both are replaced by what is sent. |
+| PUT | `/v1/rooms/{area_id}` | A room's settings: quiet hours (the plan never starts or changes its air conditioners in them; a unit's own quiet hours win), its target temperature (for the radiator valves) and its Automation switches. Only what is sent changes: quiet hours are replaced when either time is sent, the target when it is sent. |
 
 ## settings
 

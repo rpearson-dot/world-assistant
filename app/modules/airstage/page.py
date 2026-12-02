@@ -223,7 +223,7 @@ async function planning() {
       cell('floor_c', 'number', '4.5em', o.floor_c == null ? 16 : o.floor_c); cell('ceiling_c', 'number', '4.5em', o.ceiling_c == null ? 27 : o.ceiling_c);
       const q = (o.quiet && o.quiet[0]) || {};
       cell('quiet_from', 'time', '7em', q.start || ''); cell('quiet_to', 'time', '7em', q.end || '');
-      cell('pre_heat', 'checkbox', '', o.pre_heat); cell('pre_cool', 'checkbox', '', o.pre_cool); cell('quiet_override', 'checkbox', '', o.quiet_override);
+      tr.dataset.auto = o.automation === false ? "0" : "1"; cell("pre_heat", "checkbox", "", o.pre_heat); cell('pre_cool', 'checkbox', '', o.pre_cool); cell('quiet_override', 'checkbox', '', o.quiet_override);
       body.append(tr);
     }
   } catch (e) { $('planmsg').textContent = e.message; }
@@ -238,7 +238,7 @@ $('plansave').onclick = async () => {
     if (v('floor_c').value !== '') o.floor_c = +v('floor_c').value;
     if (v('ceiling_c').value !== '') o.ceiling_c = +v('ceiling_c').value;
     if (qf) o.quiet = [{ days: [], start: qf, end: qt }];
-    o.pre_heat = v('pre_heat').checked; o.pre_cool = v('pre_cool').checked; o.quiet_override = v('quiet_override').checked;
+    o.automation = tr.dataset.auto !== '0'; o.pre_heat = v('pre_heat').checked; o.pre_cool = v('pre_cool').checked; o.quiet_override = v('quiet_override').checked;
     units[tr.dataset.id] = o;
     if (o.group && !groups[o.group]) { const { group, ...rest } = o; groups[o.group] = rest; }  // the group takes the first unit's values
   }

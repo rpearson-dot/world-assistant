@@ -941,7 +941,7 @@ BUILTIN: tuple[Module, ...] = (
         uses=(
             "ocpp",
         ),  # the syslog listener routes the charger's own log lines to the charger's log
-        tabs=(("home", "network", "/network", "Devices"),),
+        tabs=(("networking", "network", "/network", "Devices"),),
         routers=("app.modules.network.api:router", "app.modules.network.page:page_router"),
         prefixes=("/v1/network", "/network"),
         worker=(
@@ -960,7 +960,7 @@ BUILTIN: tuple[Module, ...] = (
         category="home",
         needs=("network",),
         sdk=3,
-        tabs=(("home", "unifi", "/unifi", "Ubiquiti"),),
+        tabs=(("networking", "unifi", "/unifi", "Ubiquiti"),),
         link="/unifi",
         routers=("app.modules.unifi.page:page_router",),
         prefixes=("/unifi",),
@@ -981,7 +981,7 @@ BUILTIN: tuple[Module, ...] = (
         link="https://docs.pi-hole.net/api/",
         jobs=("network_pihole",),
         occasional=("network_lists",),
-        tabs=(("home", "pihole", "/pihole", "Pi-hole"),),
+        tabs=(("networking", "pihole", "/pihole", "Pi-hole"),),
         note="Pi-hole v6: its address on the Devices page, its app password (Settings → Web interface / API → Configure "
         "app password) here. Your groups are never changed. Nothing goes to Home Assistant",
         routers=("app.modules.pihole.api:router", "app.modules.pihole.page:page_router"),
@@ -1011,7 +1011,7 @@ BUILTIN: tuple[Module, ...] = (
         sdk=3,
         link="https://standards.ieee.org/products-programs/regauth/",
         note="Reads what the UniFi gateway log and Pi-hole have seen and the IEEE register of adapter makers. Changes nothing",
-        tabs=(("home", "discovery", "/discovery", "Discovery"),),
+        tabs=(("networking", "discovery", "/discovery", "Discovery"),),
         routers=("app.modules.discovery.api:router", "app.modules.discovery.page:page_router"),
         prefixes=("/v1/discovery", "/discovery"),
         worker=(
