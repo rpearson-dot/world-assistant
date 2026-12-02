@@ -14,7 +14,7 @@ Through the cloud, read about every five minutes; the inverter must be connected
 | Endpoints | `/v1/sunsynk`, `/sunsynk` |
 | Scheduled jobs | `sunsynk_sync` |
 | Assistant tools | `solar_battery` |
-| Plugs into | `assistant.tools`, `inverter.now`, `inverter.daily`, `inverter.energy_hours` |
+| Plugs into | `assistant.tools`, `inverter.now`, `device.describe`, `inverter.daily`, `inverter.energy_hours` |
 
 ## Files
 
@@ -22,6 +22,7 @@ Through the cloud, read about every five minutes; the inverter must be connected
 - `api.py`: The Sunsynk / Deye inverter (/v1/sunsynk, the Energy → Inverter tab): solar, battery, grid and house-load power and today's energy, read from the Sunsynk...
 - `cloud.py`: The Sunsynk cloud (api.sunsynk.net, or pv.inteless.com for Deye accounts): sign in and read one inverter's solar, battery, grid and house-load power....
 - `config.py`: The inverter's configuration and its charge/discharge windows. Pure: parse the cloud's settings, check a change, and build the write. Nothing here talks to...
+- `devices.py`: The inverter and its battery as devices (`device.describe`; module SDK 8): both are read, neither is controlled through here (the charge windows stay...
 - `page.py`: The inverter page (/sunsynk, Energy → Inverter): solar, house use, grid and battery now, today's energy, a day chart, and the inverter serial number(s)....
 - `provide.py`: What the inverter module offers other modules (the extension points inverter.now and inverter.daily).
 - `tools.py`: The assistant's tool for this module, served over MCP (/mcp) and to Siri (/v1/ask).

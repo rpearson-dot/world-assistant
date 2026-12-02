@@ -4,6 +4,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.96.0] - 2026-12-02
+
+### Added
+- **Module SDK 8: devices.** A module can describe its devices (`device.describe`: kind, what each can read and do, the range of every level or target, warnings such as noisy, and what it serves) and act on them (`device.control`). The core checks a request first (the device and capability exist, the value is inside the range) and, for World Assistant acting on its own, keeps to the device's Automation switch and quiet hours. `GET /v1/devices`. Air conditioners, the Nest, the heat pump (serving its space heating and its hot-water store), the charger and the inverter with its battery describe themselves; the air conditioners and the Nest can be controlled this way.
+- **House settings** (`/v1/house`): facts several modules read, declared once (all-electric house, currency). A module lists the ones it reads.
+- **Who may view and who may change** each tool, page, key and act, declared by the module (`GET /v1/access`). Declared only: nothing is refused yet. A key is never shown.
+- **What a module does on its own** (`Module.acts`) is listed on the Modules page, with its switch and whether it starts in shadow or off: rooms (air conditioners, valves), the heat pump and the inverter.
+
+### Changed
+- The room look-ahead starts air conditioners through the device layer instead of importing the Air conditioning module, so Rooms no longer depends on it, and the Automation switch and quiet hours are checked in one place.
+
 ## [0.95.0] - 2026-12-02
 
 ### Added
