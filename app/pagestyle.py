@@ -136,6 +136,7 @@ ICONS = {
     "bikes": '<circle cx="6" cy="16" r="4"/><circle cx="18" cy="16" r="4"/><path d="M6 16l4-8h5l3 8M10 8l2 8h-6M14 5h3"/>',
     "outdoors": '<path d="M3 20 12 4l9 16z"/><path d="M12 4v16M9 20l3-5 3 5"/>',
     "aircon": '<rect x="3" y="5" width="18" height="8" rx="2"/><path d="M6 10h12"/><path d="M8 16c0 1.5-1 2-1 3M12 16c0 1.5-1 2-1 3M16 16c0 1.5-1 2-1 3"/>',
+    "network": '<circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v5M12 12 6 17.5M12 12l6 5.5"/>',
     "burger": '<path d="M4 6h16M4 12h16M4 18h16"/>',
     "more": '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
     "logs": '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
@@ -152,7 +153,9 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
     ("environment", "/environment", "Environment", "pollen", False),
     ("places", "/places", "Places", "places", False),
     ("vehicles", "/vehicles", "Vehicles", "vehicles", False),
-    ("home", "/home", "In the home", "aircon", False),
+    ("home", "/home", "Home", "ha", False),
+    ("rooms", "/rooms", "Rooms", "aircon", False),
+    ("networking", "/networking", "Networking", "network", False),
     ("bikes", "/bikes", "Bikes", "bikes", False),
     ("shopping", "/shopping", "Shopping", "shopping", False),
     ("graph", "/graph", "Graph", "graph", False),
@@ -165,7 +168,7 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
 # The menu: five groups along the top; the pages of the group you are in open in a row below. Pages in no group get no row.
 GROUPS = (  # (id, label, icon, page ids)
     ("outside", "Outside", "map", ("here", "map", "events", "environment", "places")),
-    ("inside", "Inside", "ha", ("home", "energy", "shopping")),
+    ("inside", "Inside", "ha", ("home", "rooms", "energy", "networking", "shopping")),
     ("transport", "Transport", "bus", ("bus", "trains", "fuel", "vehicles", "bikes")),
     ("graph", "Graph", "graph", ("graph",)),
     ("settings", "Settings", "settings", ("settings", "ha", "logs")),
@@ -180,16 +183,15 @@ SECTIONS = {"shopping": (("shopping", "/shopping", "List"), ("wishlist", "/wishl
             "environment": (("environment", "/environment", "Air"), ("pollen", "/pollen", "Pollen"),
                             ("floods", "/environment/floods", "Floods and rivers"), ("env-tides", "/environment/tides", "Tides"),
                             ("env-overflows", "/environment/overflows", "Overflows")),
-            # "In the home": one row of tabs that stays put as you move between its pages, as Energy's does (the areas,
-            # then the networking pages the modules add; a tab whose module is off is dropped by _subnav).
-            "home": (("home", "/home", "Overview"), ("climate", "/climate", "Climate"), ("rooms", "/rooms", "Rooms"),
-                     ("networking", "/networking", "Networking"))}  # fmt: skip
-# Pages that are part of another tab of their section: they keep that tab lit (Heating, the heat pump and air
-# conditioning are sections of the Climate page, and open on their own from it).
-PART_OF = {"nest": "climate", "ecodan": "climate", "aircon": "climate"}
+            # Networking: an overview, then the pages the modules add (devices, Ubiquiti, Pi-hole, discovery); a tab whose
+            # module is off is dropped by _subnav.
+            "networking": (("networking", "/networking", "Overview"),)}  # fmt: skip
+# Pages that are part of another page: they keep it lit (Heating, the heat pump and air conditioning are sections of the
+# Rooms page, and open on their own from it).
+PART_OF = {"nest": "rooms", "ecodan": "rooms", "aircon": "rooms"}
 # The tabs a module declares (Module.tabs) join their section; a section that had none starts with its menu page,
 # whose label becomes the first tab ("Tracker" for the buses).
-_FIRST = {"bus": "Tracker", "home": "Overview", "logs": "Overview"}
+_FIRST = {"bus": "Tracker", "logs": "Overview"}
 
 
 def _module_tabs() -> None:
@@ -210,7 +212,7 @@ def _module_tabs() -> None:
 
 _module_tabs()
 SECTION_OF = {pid: sec for sec, parts in SECTIONS.items() for pid, _, _ in parts}
-SECTION_OF.update({pid: SECTION_OF[tab] for pid, tab in PART_OF.items() if tab in SECTION_OF})
+SECTION_OF.update({pid: SECTION_OF.get(tab, tab) for pid, tab in PART_OF.items()})
 
 
 def _switched_on(pid: str) -> bool:

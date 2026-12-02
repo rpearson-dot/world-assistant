@@ -1,8 +1,9 @@
-"""The Climate page folds heating, heat pump and air conditioning into sections; a page embedded in one drops its menu."""
+"""Menu shape (Inside, Networking, Rooms) and the redirect from the old Climate page; a page embedded in one drops its menu."""
 
 from starlette.requests import Request
 
 from app import climate_page, pagestyle
+from app.modules.rooms import page as rooms_page
 
 
 def req(query: str = "") -> Request:
@@ -10,31 +11,37 @@ def req(query: str = "") -> Request:
                     "client": ("203.0.113.9", 1)})  # fmt: skip
 
 
-def test_in_the_home_has_one_row_of_tabs_that_stays_put():
-    """As Energy's does: the same row on every page of the area, the current page lit, Heating and the like lighting Climate."""
+def test_networking_has_one_row_of_tabs_that_stays_put():
+    """Networking's tabs are the same on every page of it, the current one lit; Heating and the like belong to Rooms."""
     import re
 
     def row(here: str) -> tuple[list[str], str | None]:
-        html = pagestyle.themed(climate_page.PAGE, here, req())
-        nav = html[
-            html.index('<nav class="subtabs"') : html.index(
-                "</nav>", html.index('<nav class="subtabs"')
-            )
-        ]
-        labels = re.findall(r">([^<]+)</a>", nav)
+        html = pagestyle.themed(rooms_page.PAGE, here, req())
+        if '<nav class="subtabs"' not in html:
+            return [], None
+        nav = html[html.index('<nav class="subtabs"') : html.index("</nav>", html.index('<nav class="subtabs"'))]
         lit = re.search(r'class="here" aria-current="page">([^<]+)</a>', nav)
-        return labels, lit.group(1) if lit else None
+        return re.findall(r">([^<]+)</a>", nav), lit.group(1) if lit else None
 
-    labels, lit = row("home")
-    assert labels[:4] == ["Overview", "Climate", "Rooms", "Networking"] and lit == "Overview"
-    for here, tab in (("climate", "Climate"), ("nest", "Climate"), ("ecodan", "Climate"), ("aircon", "Climate"),
-                      ("rooms", "Rooms"), ("networking", "Networking")):  # fmt: skip
-        got, lit = row(here)
-        assert got == labels and lit == tab, here
-    html = pagestyle.themed(climate_page.PAGE, "nest", req())
-    assert (
-        'class="here" aria-current="page" data-p="home"' in html
-    )  # the top bar stays on In the home
+    labels, lit = row("networking")
+    assert labels[0] == "Overview" and lit == "Overview" and "Devices" in labels
+    assert row("network")[0] == labels and row("network")[1] == "Devices"
+    assert row("rooms") == ([], None) and row("home") == ([], None)  # no tabs of their own
+
+
+def test_menu_inside_row_and_the_parts_of_rooms():
+    html = pagestyle.themed(rooms_page.PAGE, "nest", req())
+    assert 'class="here" aria-current="page" data-p="rooms"' in html  # Heating keeps Rooms lit
+    inside = next(g for g in pagestyle.GROUPS if g[0] == "inside")
+    assert inside[3] == ("home", "rooms", "energy", "networking", "shopping")
+    assert "climate" not in pagestyle.SECTION_OF and "home" not in pagestyle.SECTIONS
+
+
+def test_old_climate_link_goes_to_rooms():
+    import asyncio
+
+    r = asyncio.run(climate_page.climate_page())
+    assert r.headers["location"] == "/rooms" and r.status_code == 308
 
 
 def test_embedded_page_has_no_menu_and_reports_its_height():

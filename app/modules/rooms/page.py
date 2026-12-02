@@ -1,5 +1,6 @@
-"""The Rooms page (/rooms, In the home → Rooms): Home Assistant's floors and rooms as World Assistant has them, with each
-room's quiet hours and the air conditioners and thermostats in it. Holds no data and never builds HTML from it."""
+"""The Rooms page (/rooms, Inside → Rooms): heating and cooling and the rooms together. At the top the whole house (the thermostat,
+the heat pump, the air conditioning), then Home Assistant's floors and rooms with each room's Automation switch, quiet
+hours, target, air conditioners and radiator valves. Holds no data and never builds HTML from it."""
 
 from __future__ import annotations
 
@@ -16,9 +17,26 @@ PAGE = """<!doctype html>
 <title>World Assistant rooms</title>
 <style>
 /*BASE_CSS*/
-.floor h2 { margin-top: 18px; } .room { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
-.room .nm { min-width: 11em; font-weight: 650; } .room .dv { color: var(--dim); font-size: 13px; flex: 1 1 14em; }
-.gone { opacity: .55; }
+details.sec { border: 1px solid var(--line); border-radius: 14px; margin: 8px 0; background: var(--card); }
+details.sec > summary { cursor: pointer; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; list-style: none; }
+details.sec > summary::-webkit-details-marker { display: none; }
+details.sec > summary::before { content: "\\25B8"; color: var(--dim); }
+details.sec[open] > summary::before { content: "\\25BE"; }
+details.sec .t { font-weight: 650; } details.sec .now { font-weight: 650; } details.sec .now.on { color: var(--accent); }
+details.sec .sub { color: var(--dim); font-size: .9em; flex: 1 1 12em; }
+details.sec .body { padding: 0 12px 12px; } details.sec iframe { width: 100%; border: 0; min-height: 200px; display: block; }
+details.sec a.own { font-size: .85em; margin-left: auto; }
+.floor h2 { margin-top: 14px; }
+.room { padding: 8px 0; border-top: 1px solid var(--line); }
+.room .head, .item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.room .nm { min-width: 9em; font-weight: 650; } .gone { opacity: .55; }
+.room .set { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 4px 0 0; font-size: 14px; }
+.item { padding: 2px 0 2px 14px; font-size: 14px; color: var(--dim); } .item .nm2 { flex: 1 1 14em; }
+.room.off .item, .room.off .set { opacity: .6; }
+label.auto { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--dim); font-weight: 400; cursor: pointer; margin-left: auto; }
+label.auto input { width: 34px; height: 18px; appearance: none; -webkit-appearance: none; border-radius: 999px; background: var(--line); position: relative; padding: 0; margin: 0; flex: none; transition: background .15s; }
+label.auto input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--knob); box-shadow: 0 1px 2px var(--shadow); transition: left .15s; }
+label.auto input:checked { background: var(--good); } label.auto input:checked::after { left: 18px; }
 </style></head><body><main>
 <!--NAV-->
 <h1>Rooms</h1>
@@ -26,18 +44,13 @@ PAGE = """<!doctype html>
 <button id="go" class="primary" type="button">Load</button>
 <button id="sync" type="button">Update from Home Assistant</button></div>
 <p id="msg" class="err"></p>
-<p class="dim">The rooms and floors are copied from Home Assistant and kept up to date from there. Quiet hours are set here
-and apply to devices that make noise, which means air conditioners: in a room's quiet hours the plan never starts or
-changes them (a unit's own quiet hours, on the Air conditioning page, win over its room's). Radiators and their valves
-ignore quiet hours: if one is noisy it needs maintenance.</p>
-<div class="card" id="ctlbox"><h2>Radiator valves</h2>
-  <p><label><input id="trv" type="checkbox"> Let World Assistant set the radiator valves</label></p>
-  <p class="dim small">Off by default. When on, a valve in a room with a target is moved coarsely: opened a couple of degrees
-  when the room is more than half a degree below its target, eased off when above, and otherwise left at the target; at
-  most once an hour, judged by the room's own sensors (a valve reads warm beside its radiator). A heat pump system is
-  slow and steady, so fine control would only add noise. A valve in a room with no target is never set. Low batteries are reported either way.</p>
-  <p id="trvmsg" class="dim small"></p></div>
+<div id="house"></div>
 <div id="list"></div>
+<p class="dim small">Rooms and floors are copied from Home Assistant. Automation off: World Assistant never acts there on its
+own (planning, load shifting, pre-heating, valve nudging). Manual control still works, and alerts and recordings carry on.
+A room's switch covers everything in it; each item keeps its own. Quiet hours stop the plan starting or changing air
+conditioners in a room (a unit's own win). Radiators ignore them: a noisy valve needs maintenance. Valves are set coarsely,
+at most once an hour, from the room's own sensors; a valve in a room with no target is never set.</p>
 <script>
 const $ = id => document.getElementById(id), tok = $('t'), msg = $('msg');
 try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
@@ -48,60 +61,124 @@ async function call(method, path, body) {
   if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Could not do that (' + r.status + ')');
   return d;
 }
-function draw(rs, vmap) {
+async function get(path) {
+  const r = await fetch(path, { headers: { Authorization: 'Bearer ' + tok.value } });
+  if (r.status === 404) return { off: true };
+  if (!r.ok) throw new Error(path + ': HTTP ' + r.status);
+  return r.json();
+}
+// An "Automation" slider: on = World Assistant may act on its own here. save(on) stores it; a failure puts it back.
+function auto(on, save, note) {
+  const l = el('label', null, 'auto'), c = el('input'); c.type = 'checkbox'; c.checked = on; l.append(c, el('span', 'Automation'));
+  c.onchange = async () => { try { await save(c.checked); if (note) note.textContent = ''; } catch (e) { c.checked = !c.checked; if (note) note.textContent = e.message; else msg.textContent = e.message; } };
+  return [l, c];
+}
+// the whole house: the thermostat, the heat pump and the air conditioning, each a section that opens its page inside it
+const SECTIONS = [['nest', 'Heating', '/nest'], ['ecodan', 'Heat pump', '/ecodan'], ['aircon', 'Air conditioning', '/aircon']];
+let opened = {};
+try { opened = JSON.parse(localStorage.getItem('wa_climate_open') || '{}'); } catch (e) {}
+const keep = () => { try { localStorage.setItem('wa_climate_open', JSON.stringify(opened)); } catch (e) {} };
+const frames = {};
+function section(id, title, path) {
+  const d = el('details', null, 'sec'); d.id = 'sec-' + id;
+  const s = el('summary'); s.append(el('span', title, 't'), el('span', '', 'now'), el('span', '', 'sub'));
+  const own = el('a', 'Open on its own'); own.className = 'own'; own.href = path; own.onclick = e => e.stopPropagation();
+  s.append(own); d.append(s);
+  const body = el('div', null, 'body'); d.append(body);
+  const open = () => { if (!frames[id]) { const f = el('iframe'); f.src = path + '?embed=1'; f.title = title; f.loading = 'lazy'; body.append(f); frames[id] = f; } };
+  d.ontoggle = () => { opened[id] = d.open; keep(); if (d.open) open(); };
+  if (opened[id]) { d.open = true; open(); }
+  return d;
+}
+const say = (d, now, on, sub) => { const n = d.querySelector('.now'); n.textContent = now; n.className = 'now' + (on ? ' on' : ''); d.querySelector('.sub').textContent = sub || ''; };
+addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data || typeof e.data.wa_h !== 'number') return;
+  for (const k in frames) if (frames[k].contentWindow === e.source) frames[k].style.height = Math.max(200, e.data.wa_h) + 'px';
+});
+async function house() {
+  if (!$('house').children.length) { const c = el('div', null, 'card'); c.append(el('h2', 'Whole house')); for (const [id, title, path] of SECTIONS) c.append(section(id, title, path)); $('house').append(c); }
+  const [nest, eco, ac] = await Promise.all([get('/v1/nest'), get('/v1/ecodan'), get('/v1/airstage')]);
+  const n = $('sec-nest'), h = $('sec-ecodan'), a = $('sec-aircon');
+  if (nest.off || nest.not_set_up) say(n, 'Set up', false, 'Nest thermostat');
+  else { const t = (nest.thermostats || [])[0];
+    if (!t) say(n, 'No reading', false, 'Nest thermostat');
+    else say(n, t.hvac === 'HEATING' ? 'Heating now' : (t.ambient_c != null ? t.ambient_c.toFixed(1) + '°' : 'Idle'), t.hvac === 'HEATING',
+      [t.name, t.ambient_c != null ? 'room ' + t.ambient_c.toFixed(1) + '°' : null, t.setpoint_c != null ? 'target ' + t.setpoint_c.toFixed(1) + '°' : null].filter(Boolean).join(' · ')); }
+  if (eco.off || eco.not_set_up) say(h, 'Set up', false, 'Ecodan hot water');
+  else { const u = (eco.units || [])[0];
+    if (!u) say(h, 'No reading', false, 'Ecodan hot water');
+    else say(h, u.tank_c != null ? 'Tank ' + u.tank_c.toFixed(1) + '°' : (u.offline ? 'Offline' : 'On'), !!u.forced_hot_water,
+      [u.tank_target_c != null ? 'target ' + u.tank_target_c.toFixed(1) + '°' : null, u.forced_hot_water ? 'hot-water boost' : null, u.outdoor_c != null ? 'outside ' + u.outdoor_c.toFixed(0) + '°' : null].filter(Boolean).join(' · ')); }
+  if (ac.off) say(a, 'Set up', false, 'Fujitsu Airstage');
+  else { const units = ac.units || [], running = units.filter(u => u.state && u.state.power);
+    say(a, units.length ? (running.length ? running.length + ' of ' + units.length + ' on' : 'All off') : 'No units', running.length > 0, units.map(u => u.name).join(', ')); }
+}
+function draw(rs, vmap, loads) {
   const box = $('list'); box.replaceChildren();
   if (!rs.length) { box.append(el('p', 'No rooms yet. Press Update from Home Assistant.', 'dim')); return; }
   let floor = null, sec = null;
   for (const r of rs) {
     if (sec === null || r.floor !== floor) { floor = r.floor; sec = el('div', null, 'card floor'); sec.append(el('h2', floor || 'No floor')); box.append(sec); }
-    const row = el('div', null, 'room' + (r.present ? '' : ' gone'));
-    row.append(el('span', r.name + (r.present ? '' : ' (no longer in Home Assistant)'), 'nm'));
+    const row = el('div', null, 'room' + (r.present ? '' : ' gone') + (r.automation === false ? ' off' : ''));
+    const head = el('div', null, 'head'), note = el('span', '', 'dim small');
+    head.append(el('span', r.name + (r.present ? '' : ' (no longer in Home Assistant)'), 'nm'));
+    const [rl] = auto(r.automation !== false, async on => { await call('PUT', '/v1/rooms/' + encodeURIComponent(r.area_id), { automation: on }); row.classList.toggle('off', !on); }, note);
+    head.append(note, rl); row.append(head);
     const q = (r.quiet && r.quiet[0]) || {};
     const a = el('input'); a.type = 'time'; a.value = q.start || '';
     const b = el('input'); b.type = 'time'; b.value = q.end || '';
     const tg = el('input'); tg.type = 'number'; tg.step = '0.5'; tg.min = '10'; tg.max = '26'; tg.style.width = '5em'; tg.value = r.target_c != null ? r.target_c : '';
     const save = el('button', 'Save'); save.type = 'button';
-    const note = el('span', '', 'dim small');
     save.onclick = async () => { note.textContent = '...'; try { await call('PUT', '/v1/rooms/' + encodeURIComponent(r.area_id), { quiet_from: a.value || null, quiet_to: b.value || null, target_c: tg.value === '' ? null : Number(tg.value) }); note.textContent = 'Saved.'; } catch (e) { note.textContent = e.message; } };
+    const set = el('div', null, 'set');
     const la = el('label', 'Quiet from '); la.append(a); const lb = el('label', 'to '); lb.append(b);
     const lt = el('label', 'Target °C '); lt.append(tg);
-    row.append(lt, la, lb, save, note);
-    row.append(el('span', r.devices.length ? r.devices.join(', ') : 'no air conditioners or thermostats', 'dv'));
-    sec.append(row);
+    set.append(lt, la, lb, save); row.append(set);
+    for (const u of r.aircons || []) {
+      const it = el('div', null, 'item'); it.append(el('span', 'Air conditioner: ' + u.name, 'nm2'));
+      const on = ((loads.units || {})[u.id] || {}).automation !== false;
+      const [ul] = auto(on, async v => {
+        const cur = await call('GET', '/v1/airstage/loads'); const units = cur.units || {};
+        units[u.id] = { ...(units[u.id] || {}), automation: v };
+        await call('PUT', '/v1/airstage/loads', { units, groups: cur.groups || {} });
+      }, note);
+      it.append(ul); row.append(it);
+    }
     const rv = vmap[r.area_id];
     if (rv) {
       const src = rv.sources || [], only = src.length && src.every(x => x.valve);
-      const t = el('div', null, 'dv small');
-      t.textContent = rv.room_c == null ? '  Room temperature: none. This room has no temperature sensor, so its valves are left alone.'
-        : '  Room temperature: ' + rv.room_c + ' °C from ' + src.map(x => x.name).join(', ') + (only ? ' (the valve itself, which reads warm; a sensor in the room would be better)' : '');
-      sec.append(t);
+      const t = el('div', null, 'item');
+      t.append(el('span', rv.room_c == null ? 'Room temperature: none. No sensor, so its valves are left alone.'
+        : 'Room temperature: ' + rv.room_c + ' °C from ' + src.map(x => x.name).join(', ') + (only ? ' (the valve itself, which reads warm; a sensor in the room would be better)' : ''), 'nm2'));
+      row.append(t);
+      for (const v of rv.valves || []) {
+        const line = el('div', null, 'item');
+        const bits = [v.name + ': ' + (v.current_c != null ? 'reads ' + v.current_c + ' °C' : 'no reading') + (v.target_c != null ? ', set to ' + v.target_c + ' °C' : '')];
+        if (v.battery_pct != null) bits.push('battery ' + Math.round(v.battery_pct) + '%' + (v.battery_low ? ' (low)' : ''));
+        else if (v.battery_low) bits.push('battery low');
+        bits.push(v.want_c != null ? 'would set to ' + v.want_c + ' °C: ' + v.why : v.why);
+        line.append(el('span', 'Radiator valve - ' + bits.join('; '), 'nm2'));
+        row.append(line);
+      }
+      const [vl] = auto(!!r.valves_automation, async on => { await call('PUT', '/v1/rooms/' + encodeURIComponent(r.area_id), { valves_automation: on }); }, note);
+      const vh = el('div', null, 'item'); vh.append(el('span', 'Radiator valves', 'nm2'), vl); row.append(vh);
     }
-    for (const v of (vmap[r.area_id] || {}).valves || []) {
-      const line = el('div', null, 'dv small');
-      const bits = [v.name + ': ' + (v.current_c != null ? 'reads ' + v.current_c + ' °C' : 'no reading') + (v.target_c != null ? ', set to ' + v.target_c + ' °C' : '')];
-      if (v.battery_pct != null) bits.push('battery ' + Math.round(v.battery_pct) + '%' + (v.battery_low ? ' (low)' : ''));
-      else if (v.battery_low) bits.push('battery low');
-      bits.push(v.want_c != null ? 'would set to ' + v.want_c + ' °C: ' + v.why : v.why);
-      line.textContent = '  Radiator valve - ' + bits.join('; ');
-      sec.append(line);
-    }
+    sec.append(row);
   }
 }
 async function load() {
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   msg.textContent = '';
-  let vmap = {};
-  try {
-    const v = await call('GET', '/v1/rooms/valves');
-    for (const r of v.rooms) vmap[r.area_id] = r;
-    $('trv').checked = !!v.control.on; $('trvmsg').textContent = Object.keys(vmap).length ? '' : 'No radiator valves found in Home Assistant rooms yet.';
-  } catch (e) { $('trvmsg').textContent = e.message; }
-  try { draw((await call('GET', '/v1/rooms')).rooms, vmap); } catch (e) { msg.textContent = e.message; }
+  house().catch(e => msg.textContent = e.message);
+  let vmap = {}, loads = {};
+  try { for (const r of (await call('GET', '/v1/rooms/valves')).rooms) vmap[r.area_id] = r; } catch (e) {}
+  try { loads = await call('GET', '/v1/airstage/loads'); } catch (e) {}
+  try { draw((await call('GET', '/v1/rooms')).rooms, vmap, loads); } catch (e) { msg.textContent = e.message; }
 }
-$('trv').onchange = async () => { try { await call('PUT', '/v1/rooms/control', { on: $('trv').checked }); } catch (e) { $('trvmsg').textContent = e.message; $('trv').checked = !$('trv').checked; } };
 $('go').onclick = load;
 $('sync').onclick = async () => { msg.textContent = ''; try { await call('POST', '/v1/rooms/sync'); await load(); } catch (e) { msg.textContent = e.message; } };
 load();
+setInterval(() => { if (!document.hidden) house().catch(() => {}); }, 60000);
 </script></main></body></html>"""
 
 

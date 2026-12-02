@@ -23,7 +23,7 @@ PAGE = """<!doctype html>
 .room.on { border-color: var(--accent); } .room .sub { color: var(--dim); font-size: .9em; margin-top: 4px; }
 </style></head><body><main>
 <!--NAV-->
-<h1>In the home</h1>
+<h1>Home</h1>
 <div class="bar"><input id="t" type="password" placeholder="API token" autocomplete="current-password">
 <button id="go" class="primary" type="button">Load</button></div>
 <p id="msg" class="err"></p>
@@ -59,9 +59,9 @@ async function load() {
     const units = !ac.off ? (ac.units || []) : [], running = units.filter(x => x.state && x.state.power);
     if (units.length) bits.push(running.length ? running.length + ' of ' + units.length + ' AC on' : 'AC all off');
     const anyOn = (t && t.hvac === 'HEATING') || (u && u.forced_hot_water) || running.length > 0;
-    box.append(card('/climate', 'Climate control', bits.length ? (t && t.hvac === 'HEATING' ? 'Heating' : (running.length ? 'Cooling / on' : 'Idle')) : 'Set up',
+    box.append(card('/rooms', 'Climate control', bits.length ? (t && t.hvac === 'HEATING' ? 'Heating' : (running.length ? 'Cooling / on' : 'Idle')) : 'Set up',
       bits.length ? bits.join(' · ') : 'Thermostat, heat pump and air conditioning', anyOn));
-  } catch (e) { box.append(card('/climate', 'Climate control', '–', 'Thermostat, heat pump and air conditioning')); }
+  } catch (e) { box.append(card('/rooms', 'Climate control', '–', 'Thermostat, heat pump and air conditioning')); }
   // Rooms
   try {
     const rr = (await get('/v1/rooms')).rooms || [], quiet = rr.filter(x => x.present && x.quiet && x.quiet.length).length;

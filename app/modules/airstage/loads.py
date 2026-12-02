@@ -17,7 +17,7 @@ from app import loads as L
 
 KEY = "airstage.loads"
 DEFAULTS: dict[str, Any] = {"floor_c": 16.0, "ceiling_c": 27.0, "pre_heat": False, "pre_cool": False, "draw_kw": 1.0, "quiet": [],
-                            "quiet_override": False, "weight": None, "group": ""}  # fmt: skip
+                            "quiet_override": False, "weight": None, "group": "", "automation": True}  # fmt: skip
 
 
 def effective(conf: dict[str, Any], uid: str) -> dict[str, Any]:
@@ -51,6 +51,8 @@ def unit_load(
     solar: bool,
 ) -> L.Load | None:
     """One unit as a load, or None when there is nothing to plan (no reading, or off with no pre-heat/cool in play). Pure."""
+    if not eff.get("automation", True):
+        return None  # automation is off for this unit (or its room): the plan never counts on it or starts it
     if not st or st.get("indoor_c") is None:
         return None
     indoor, mode = float(st["indoor_c"]), (st.get("mode") or "").lower()
@@ -89,6 +91,10 @@ async def provider(engine: Any, ctx: dict[str, Any]) -> list[L.Load]:
         room_quiet = await rooms.quiet_by_device(engine)
     except Exception:  # noqa: BLE001 - no rooms table yet or none synced: units just use their own quiet hours
         room_quiet = {}
+    try:
+        hands_off = await rooms.automation_off_by_device(engine)
+    except Exception:  # noqa: BLE001 - as above: no rooms yet, so every unit follows its own setting
+        hands_off = set()
     weight = float((ctx.get("settings") or {}).get("weight_aircon", 20))
     solar = bool(ctx.get("solar_spare"))
     out = []
@@ -96,6 +102,8 @@ async def provider(engine: Any, ctx: dict[str, Any]) -> list[L.Load]:
         eff = effective(conf, u["id"])
         if not eff.get("quiet"):  # a unit's own quiet hours win; otherwise its room's
             eff = {**eff, "quiet": room_quiet.get(f"world_assistant_aircon_{u['id']}", [])}
+        if f"world_assistant_aircon_{u['id']}" in hands_off:
+            eff = {**eff, "automation": False}
         ld = unit_load(u["id"], u["name"], (last.get(u["id"]) or {}).get("state"), eff, weight, ctx["now"],
                        bool(ctx.get("cheap")), bool(ctx.get("free")), solar)  # fmt: skip
         if ld:

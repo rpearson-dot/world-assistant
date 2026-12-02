@@ -75,7 +75,7 @@ async def listing(engine: Any) -> list[dict[str, Any]]:
     """Every room with its floor, quiet hours and the identifiers of World Assistant's devices in it."""
     async with engine.connect() as conn:
         rows = (await conn.execute(text(
-            "SELECT area_id, name, floor, level, quiet, target_c, present FROM room "
+            "SELECT area_id, name, floor, level, quiet, target_c, present, automation, valves_automation FROM room "
             "ORDER BY level NULLS LAST, floor, name"))).mappings().all()  # fmt: skip
         devs = (await conn.execute(text("SELECT identifier, area_id FROM room_device"))).all()
     out = []
@@ -93,6 +93,14 @@ async def quiet_by_device(engine: Any) -> dict[str, list[dict[str, Any]]]:
             "SELECT d.identifier, r.quiet FROM room_device d JOIN room r ON r.area_id = d.area_id "
             "WHERE r.quiet <> '[]'::jsonb"))).all()  # fmt: skip
     return {i: (json.loads(q) if isinstance(q, str) else q) for i, q in rows}
+
+
+async def automation_off_by_device(engine: Any) -> set[str]:
+    """The identifiers of World Assistant's devices in a room whose Automation is switched off."""
+    async with engine.connect() as conn:
+        rows = (await conn.execute(text(
+            "SELECT d.identifier FROM room_device d JOIN room r ON r.area_id = d.area_id WHERE NOT r.automation"))).all()  # fmt: skip
+    return {i for (i,) in rows}
 
 
 def parse_quiet(start: str | None, end: str | None) -> list[dict[str, Any]]:

@@ -19,6 +19,7 @@ from app.jobs import tracked
 
 log = logging.getLogger("wa.rooms")
 CONTROL_KEY = "rooms.control"
+AC_PREFIX = "world_assistant_aircon_"
 
 router = APIRouter(prefix="/v1/rooms", tags=["rooms"], dependencies=[Depends(require_token)])
 
@@ -43,6 +44,9 @@ async def list_rooms(request: Request) -> dict[str, Any]:
     names = await _names(engine)
     rs = await rooms.listing(engine)
     for r in rs:
+        # the air conditioners in the room, by unit id (the Rooms page gives each its own Automation switch)
+        r["aircons"] = [{"id": i.removeprefix(AC_PREFIX), "name": names.get(i, i.removeprefix(AC_PREFIX))}
+                        for i in r["devices"] if i.startswith(AC_PREFIX)]
         r["devices"] = [names.get(i, i.removeprefix(rooms.WA_PREFIX)) for i in r["devices"]]
     return {"rooms": rs}
 
@@ -62,6 +66,8 @@ class RoomIn(BaseModel):
     target_c: float | None = Field(
         None, ge=10, le=26, description="the temperature to hold the room at; empty for none"
     )
+    automation: bool | None = Field(None, description="may World Assistant act here on its own; left as it is when not sent")
+    valves_automation: bool | None = Field(None, description="may it nudge this room's radiator valves; left as it is when not sent")
 
 
 @router.put("/control")
@@ -71,6 +77,7 @@ async def set_control(body: ControlIn, request: Request) -> dict[str, Any]:
     cur = await control_settings(request.app.state.engine)
     cur["on"] = body.on
     async with request.app.state.engine.begin() as conn:
+        await conn.execute(text("UPDATE room SET valves_automation = :on"), {"on": body.on})  # per room now: this sets them all
         await conn.execute(text(
             "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
             "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"),
@@ -81,17 +88,28 @@ async def set_control(body: ControlIn, request: Request) -> dict[str, Any]:
 @router.put("/{area_id}")
 async def set_room(area_id: str, body: RoomIn, request: Request) -> dict[str, Any]:
     """A room's settings: quiet hours (the plan never starts or changes its air conditioners in them; a unit's own quiet
-    hours win) and its target temperature (for the radiator valves). Both are replaced by what is sent."""
-    try:
-        q = rooms.parse_quiet(body.quiet_from, body.quiet_to)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from None
+    hours win), its target temperature (for the radiator valves) and its Automation switches. Only what is sent changes:
+    quiet hours are replaced when either time is sent, the target when it is sent."""
+    sent = body.model_fields_set
+    q: list[dict[str, Any]] | None = None
+    if sent & {"quiet_from", "quiet_to"}:
+        try:
+            q = rooms.parse_quiet(body.quiet_from, body.quiet_to)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+    params = {"a": area_id, "hq": q is not None, "q": json.dumps(q or []), "ht": "target_c" in sent, "t": body.target_c,
+              "au": body.automation, "va": body.valves_automation}  # fmt: skip
     async with request.app.state.engine.begin() as conn:
-        n = (await conn.execute(text("UPDATE room SET quiet = CAST(:q AS jsonb), target_c = :t, updated_at = now() WHERE area_id = :a"),
-                                {"q": json.dumps(q), "t": body.target_c, "a": area_id})).rowcount  # fmt: skip
+        n = (await conn.execute(text(
+            "UPDATE room SET quiet = CASE WHEN :hq THEN CAST(:q AS jsonb) ELSE quiet END, "
+            "target_c = CASE WHEN :ht THEN CAST(:t AS double precision) ELSE target_c END, "
+            "automation = COALESCE(CAST(:au AS boolean), automation), "
+            "valves_automation = COALESCE(CAST(:va AS boolean), valves_automation), updated_at = now() "
+            "WHERE area_id = :a"), params)).rowcount  # fmt: skip
     if not n:
         raise HTTPException(404, "No such room")
-    return {"area_id": area_id, "quiet": q, "target_c": body.target_c}
+    return {"area_id": area_id, **{k: v for k, v in {"quiet": q, "target_c": body.target_c if "target_c" in sent else None,
+            "automation": body.automation, "valves_automation": body.valves_automation}.items() if v is not None}}
 
 
 class ControlIn(BaseModel):
@@ -144,7 +162,8 @@ async def preview(engine: Any, cfg: dict[str, Any]) -> list[dict[str, Any]]:
             want, why = R.desired(room_c, room["target_c"], v, since, cfg)
             valves.append({**v, "want_c": want, "why": why})
         out.append({"area_id": area_id, "name": room["name"], "floor": room["floor"], "room_c": room_c, "sources": sources,
-                    "target_c": room["target_c"], "valves": valves})  # fmt: skip
+                    "target_c": room["target_c"], "valves": valves,
+                    "automation": room["automation"], "valves_automation": room["valves_automation"]})  # fmt: skip
     return out
 
 
@@ -161,7 +180,8 @@ async def valves(request: Request) -> dict[str, Any]:
     """The radiator valves by room, with what each would be set to. Read-only; control is switched on separately."""
     cfg = await control_settings(request.app.state.engine)
     try:
-        return {"control": cfg, "rooms": await preview(request.app.state.engine, cfg)}
+        rs = await preview(request.app.state.engine, cfg)
+        return {"control": {**cfg, "on": any(r["automation"] and r["valves_automation"] for r in rs)}, "rooms": rs}
     except Exception as exc:
         raise HTTPException(409, f"Could not read Home Assistant: {exc}"[:200]) from exc
 
@@ -194,8 +214,8 @@ async def step(engine: Any) -> dict[str, Any]:
                 await notify.send(engine, "home", f"valve-battery:{v['entity']}:{year}-{week}",
                                   f"Radiator valve battery low: {v['name']}",
                                   f"The valve in {room['name']} needs new batteries{pct}.", tags=["battery"])  # fmt: skip
-            if not cfg["on"] or v["want_c"] is None:
-                continue
+            if not (room["automation"] and room["valves_automation"]) or v["want_c"] is None:
+                continue  # automation off for the room (or its valves): never moved unprompted
             ok, detail = True, ""
             try:
                 await ha_stats.set_target(engine, v["entity"], v["want_c"])
@@ -210,7 +230,7 @@ async def step(engine: Any) -> dict[str, Any]:
             await conn.execute(
                 text("DELETE FROM valve_change WHERE at < now() - interval '90 days'")
             )
-    return {"rooms": len(rs), "changed": changed, "control": cfg["on"]}
+    return {"rooms": len(rs), "changed": changed, "control": any(r["automation"] and r["valves_automation"] for r in rs)}
 
 
 async def rooms_step(ctx: dict[str, Any]) -> Any:

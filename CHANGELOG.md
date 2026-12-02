@@ -4,6 +4,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.92.0] - 2026-12-02
+
+### Changed
+- **Rooms and Climate are one page.** Rooms now opens with the whole house (thermostat, heat pump, air conditioning), then your floors and rooms. `/climate` sends you there.
+- **The Inside menu is flatter:** Home, Rooms, Energy, Networking, Shopping. Networking is its own section (Overview, Devices, Ubiquiti, Pi-hole, Discovery).
+- **Automation sliders.** Each room, each air conditioner and each room's radiator valves has an Automation switch. Off means World Assistant never acts there on its own (planning, load shifting, pre-heating, valve nudging); manual control, alerts and recordings carry on. The old single valve switch is now per room.
+
+### Fixed
+- The "How predictable are your evenings?" caption no longer mentions a line that is not drawn yet.
+
 ## [0.91.0] - 2026-12-01
 
 ### Added

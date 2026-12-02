@@ -55,7 +55,7 @@ def test_every_module_is_listed_under_one_of_the_curated_headings() -> None:
     assert list(CATEGORIES)[:4] == ["transport", "place", "energy", "home"]
     for m in registry.modules():
         assert m.category in CATEGORIES, (m.id, m.category)
-    # Climate control and Networking are presented as sections of "In the home", so their modules live there.
+    # Climate control and Networking are presented as sections of the home, so their modules live there.
     home = {m.id for m in registry.modules() if m.category == "home"}
     assert {"network", "unifi", "pihole", "discovery"} <= home
     assert {"nest", "ecodan", "airstage"} <= home
