@@ -234,3 +234,11 @@ async def test_save_and_load(schema) -> None:
         assert (await store.load(engine, now))[0] == "OTHER"
     finally:
         await engine.dispose()
+
+
+def test_graphql_account_feeds_pick_tariff():
+    from app.modules.octopus import kraken
+
+    data = {"account": {"electricityAgreements": [
+        {"validFrom": "2025-01-01T00:00:00Z", "validTo": None, "tariff": {"tariffCode": "E-1R-COSY-22-12-08-A"}}]}}
+    assert octopus.pick_tariff(kraken.account_from_graphql(data), D) == "E-1R-COSY-22-12-08-A"
