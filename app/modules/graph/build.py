@@ -388,6 +388,9 @@ async def graph_build(ctx: dict[str, Any]) -> dict[str, Any]:
     except store.GraphUnavailable as exc:
         log.warning("graph not rebuilt: %s", exc)
         return {"ok": False, "message": str(exc)}
+    except Exception as exc:
+        log.exception("graph build failed")
+        return {"ok": False, "message": f"the graph build failed: {exc}"}
 
 
 async def _cli() -> int:

@@ -65,6 +65,10 @@ async def discover_tariff(client: httpx.AsyncClient, account: str, api_key: str)
         raise OctopusError(
             "Octopus refused the API key (check octopus_api_key and the account number)"
         )
+    if r.status_code in (404, 410):  # the REST account endpoint has been retired: ask GraphQL instead
+        from app.modules.octopus import kraken
+
+        return pick_tariff(await kraken.fetch_account(client, api_key, account))
     r.raise_for_status()
     return pick_tariff(r.json())
 

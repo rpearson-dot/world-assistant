@@ -151,3 +151,42 @@ def test_an_api_fault_is_filed_under_the_module_its_path_names() -> None:
     assert _api_logger({"path": "/v1/enrich/titles/sync"}) == "wa.enrich.api"
     assert applog.module_of(_api_logger({"path": "/v1/bus/trackers"})) == "bus"
     assert _api_logger({"path": "/healthz"}) == "wa.healthz.api"
+
+
+def test_a_job_is_filed_under_the_module_that_lists_it() -> None:
+    assert jobs.module_of_job("enrich_refresh") == "enrich"
+    assert jobs.module_of_job("land_registry_sync") == "enrich"
+    assert jobs.module_of_job("price_paid_sync") == "enrich"
+    assert jobs.module_of_job("not_a_job") == "core"
+
+
+def test_every_problem_a_job_lists_is_in_the_line_not_just_the_first() -> None:
+    got = jobs._trouble({"read": 4, "problems": ["1: Companies House answered HTTP 502", "2: Companies House answered HTTP 502"]})
+    assert "1: Companies House answered HTTP 502; 2: Companies House answered HTTP 502" in got
+
+
+@needs_db
+async def test_a_long_jobs_progress_and_its_end_are_in_the_log_and_a_quick_job_is_not(engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch) -> None:
+    applog._PENDING.clear()
+    jobs.PROCESS = "worker"
+
+    async def slow() -> dict[str, int]:
+        await jobs.say(engine, "res_cov: 50,000 rows read, 12 s")
+        await jobs.say(engine, "res_cov: 100,000 rows read, 24 s")  # inside five minutes of the last: not another line
+        return {"read": 2}
+
+    monkeypatch.setattr(jobs, "LONG_SECONDS", 0)
+    await jobs.tracked(engine, "land_registry_sync", slow)
+    lines = [(i["module"], i["level"], i["message"]) for i in applog._PENDING]
+    assert lines[0] == ("enrich", "INFO", "land_registry_sync: res_cov: 50,000 rows read, 12 s")
+    assert len(lines) == 2 and lines[1][2].startswith("job land_registry_sync finished in") and "read: 2" in lines[1][2]
+
+    applog._PENDING.clear()
+    monkeypatch.setattr(jobs, "LONG_SECONDS", 20)
+
+    async def quick() -> dict[str, int]:
+        return {"lookups": 116}
+
+    await jobs.tracked(engine, "network_pihole", quick)
+    assert not applog._PENDING  # the jobs that run every minute are not a line each
+    jobs.PROCESS = "api"

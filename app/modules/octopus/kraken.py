@@ -66,6 +66,34 @@ async def token(client: httpx.AsyncClient, api_key: str) -> str:
     return str(t)
 
 
+TARIFF_QUERY = """query { account(accountNumber: "%s") { electricityAgreements(active: true) {
+  validFrom validTo meterPoint { mpan }
+  tariff { __typename ... on StandardTariff { tariffCode } ... on DayNightTariff { tariffCode }
+    ... on ThreeRateTariff { tariffCode } ... on HalfHourlyTariff { tariffCode }
+    ... on PrepayTariff { tariffCode } } } } }"""
+
+
+def account_from_graphql(data: dict[str, Any]) -> dict[str, Any]:
+    """The GraphQL agreements in the shape of the old REST account body, so `pick_tariff` reads either."""
+    agreements = []
+    for a in (data.get("account") or {}).get("electricityAgreements") or []:
+        tariff = a.get("tariff") or {}
+        agreements.append({"tariff_code": tariff.get("tariffCode"), "valid_from": a.get("validFrom"), "valid_to": a.get("validTo")})  # fmt: skip
+    return {"properties": [{"electricity_meter_points": [{"is_export": False, "agreements": agreements}]}]}
+
+
+async def fetch_account(client: httpx.AsyncClient, api_key: str, account: str) -> dict[str, Any]:
+    """The account's electricity agreements by GraphQL (Octopus has retired the REST account endpoint)."""
+    t = await token(client, api_key)
+    r = await client.post(
+        f"{BACKEND_HOST}/v1/graphql/",
+        json={"query": TARIFF_QUERY % account.replace('"', "")},
+        headers={"Authorization": t},
+    )
+    r.raise_for_status()
+    return account_from_graphql(_graphql(r.json()))
+
+
 def parse_saving(data: dict[str, Any]) -> list[dict[str, Any]]:
     """Available and joined events as session rows. `joined` is true where the account has joined the event."""
     block = data.get("savingSessions") or {}

@@ -4,6 +4,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.98.1] - 2026-12-03
+
+### Changed
+- **Job runs and progress are in the log.** A job that runs 20 seconds or more puts a line in the log when it ends (what it read and did), under its module; a long job puts its progress in the log as it goes (the first note, then one every five minutes), for example `land_registry_sync: res_cov: 16,900,000 rows read, 779 s`. A job that finishes with problems lists every one of them (the Companies House 502s were cut off after the first). The quick jobs that run every minute stay out. Logs, Problems with Show set to everything has them all.
+
+### Fixed
+- **Octopus rates work again.** Octopus now answers `410 Gone` to the old REST account call used to find your tariff; the tariff is now found through the GraphQL API when that happens (setting `WA_OCTOPUS_TARIFF` still skips the lookup).
+- **The graph rebuild no longer fails on a time zone with a part-minute offset.** Dates going into the knowledge graph are written as UTC text, so `utcoffset must be a whole number of minutes` can't stop the rebuild, and any other error in the job is logged and reported instead of escaping.
+
 ## [0.98.0] - 2026-12-02
 
 ### Added
