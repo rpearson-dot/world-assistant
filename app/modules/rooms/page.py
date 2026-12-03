@@ -59,6 +59,7 @@ label.auto input:checked { background: var(--good); } label.auto input:checked::
 <button id="go" class="primary" type="button">Load</button>
 <button id="sync" type="button">Update from Home Assistant</button></div>
 <p id="msg" class="err"></p>
+<div id="merged" class="dim small"></div>
 <div id="house"></div>
 <div id="list"></div>
 <div class="card" id="prebox" hidden><h2>Comfortable range</h2>
@@ -256,14 +257,11 @@ function draw(rs, vmap, loads) {
     mg.append(ms, mb, mm); row.append(mg);
     sec.append(row);
   }
-  if (gone.length) {
-    const c = el('div', null, 'card floor'); c.append(el('h2', 'Merged rooms'));
-    for (const g of gone) {
-      const into = all.find(x => x.area_id === g.merged_into), line = el('div', null, 'item'), ub = el('button', 'Undo'); ub.type = 'button';
-      ub.onclick = async () => { try { await merge(g.area_id, null); } catch (e) { msg.textContent = e.message; } };
-      line.append(el('span', g.name + ' is part of ' + (into ? into.name : g.merged_into), 'nm2'), ub); c.append(line);
-    }
-    box.append(c);
+  const mbox = $('merged'); mbox.replaceChildren();
+  for (const g of gone) {
+    const into = all.find(x => x.area_id === g.merged_into), line = el('div', null, 'item'), ub = el('button', 'Undo'); ub.type = 'button';
+    ub.onclick = async () => { try { await merge(g.area_id, null); } catch (e) { msg.textContent = e.message; } };
+    line.append(el('span', 'Merged: ' + g.name + ' is part of ' + (into ? into.name : g.merged_into) + ' ', 'nm2'), ub); mbox.append(line);
   }
 }
 async function pre() {

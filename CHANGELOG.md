@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Added
 
-- **Merge rooms.** When Home Assistant has two areas for one room (say Downstairs Loo and Ground floor Loo), each room on the Rooms page has "Same room as..." and Merge. The merged room's devices, sensors and valves count for the other; it is listed under Merged rooms with Undo. Home Assistant is not changed, and the merge survives updates from Home Assistant (`POST` / `DELETE /v1/rooms/{area_id}/merge`).
+- **Merge rooms.** When Home Assistant has two areas for one room (say Downstairs Loo and Ground floor Loo), each room on the Rooms page has "Same room as..." and Merge. The merged room's devices, sensors and valves count for the other; it is listed under the Update from Home Assistant button with Undo. Home Assistant is not changed, and the merge survives updates from Home Assistant (`POST` / `DELETE /v1/rooms/{area_id}/merge`).
 
 
 ### Changed
