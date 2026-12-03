@@ -381,7 +381,7 @@ function wizard(step) {
     const a = el('a', null, 'Open the Home Assistant setup page'); a.href = '/ha';
     w.append(el('p', 'dim', 'The page gives you the packages, the secrets.yaml lines and the dashboards for this version.'), a);
     if (ha.state === 'off') w.append(el('p', 'dim', 'No broker is set yet. Skip this if you do not use Home Assistant.'));
-    const set = el('button', null, 'Set the MQTT broker'); set.type = 'button'; set.onclick = () => { wizDone(); location.href = '/mqtt'; };
+    const set = el('button', null, 'Set the MQTT broker'); set.type = 'button'; set.onclick = () => { wizDone(); location.href = '/settings#modules'; };
     w.append(el('p'), set);
   } else {
     const all = [...setup.you, ...setup.keys, ...setup.free], n = all.filter(x => x.state === 'ready' || x.state === 'limited').length;
@@ -613,9 +613,9 @@ async function load() {
 $('go').onclick = load;
 const TABS = ['setup', 'modules', 'updates', 'backups', 'system', 'look'];
 // links and bookmarks from before the tabs were reorganised
-const OLD_TABS = { keys: 'modules', outside: 'modules', backup: 'updates' };
-// MQTT, Notifications and People are pages of their own now
-const MOVED = { mqtt: '/mqtt', notify: '/notifications', people: '/people' };
+const OLD_TABS = { keys: 'modules', outside: 'modules', backup: 'updates', mqtt: 'modules' };
+// Notifications and People are pages of their own now (MQTT is in the Modules list, under Core)
+const MOVED = { notify: '/notifications', people: '/people' };
 if (MOVED[location.hash.slice(1)]) location.replace(MOVED[location.hash.slice(1)]);
 // --- look: the theme and light or dark, kept on this device ------------------------------------------
 const THEMES = /*THEMES*/, MODES = /*MODES*/;

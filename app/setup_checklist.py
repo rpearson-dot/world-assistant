@@ -106,12 +106,12 @@ def home_assistant(
     s: Settings, last: dict[str, Any] | None, conf: MqttConf | None = None
 ) -> dict[str, Any]:
     conf = conf or from_env(s)
-    out: dict[str, Any] = {"id": "ha", "name": "MQTT and Home Assistant", "link": "/mqtt",
+    out: dict[str, Any] = {"id": "ha", "name": "MQTT and Home Assistant", "link": "/settings#modules",
                            "unlocks": "Sensors and ready-made dashboards in Home Assistant",
                            "broker": f"{conf.host}:{conf.port}" if conf.host else "", "tls": conf.tls}  # fmt: skip
     if not conf.active or not s.ha_publish:
         out["state"] = OFF
-        out["note"] = "No broker set: add it on the MQTT page."
+        out["note"] = "No broker set: add it on the Modules tab, under Core, MQTT."
     elif not last:
         out["state"] = WAITING
         out["note"] = f"Publishing to {conf.host}:{conf.port}" + (

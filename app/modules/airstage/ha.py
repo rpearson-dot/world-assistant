@@ -91,7 +91,7 @@ async def publish(
         if not conf.active:
             st = {
                 "ok": False,
-                "error": "no MQTT broker is set up (Settings → MQTT), so nothing is sent to Home Assistant",
+                "error": "no MQTT broker is set up (Modules, Core, MQTT), so nothing is sent to Home Assistant",
                 "units": len(units),
             }
             await _status(engine, **st)
