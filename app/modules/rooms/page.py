@@ -26,12 +26,27 @@ details.sec .t { font-weight: 650; } details.sec .now { font-weight: 650; } deta
 details.sec .sub { color: var(--dim); font-size: .9em; flex: 1 1 12em; }
 details.sec .body { padding: 0 12px 12px; } details.sec iframe { width: 100%; border: 0; min-height: 200px; display: block; }
 details.sec a.own { font-size: .85em; margin-left: auto; }
-.floor h2 { margin-top: 14px; }
-.room { padding: 8px 0; border-top: 1px solid var(--line); }
-.room .head, .item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.floor h2 { margin: 10px 0 4px; }
+.room { padding: 6px 0; border-top: 1px solid var(--line); }
+.room .head, .item { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
 .room .nm { min-width: 9em; font-weight: 650; } .gone { opacity: .55; }
-.room .set { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 4px 0 0; font-size: 14px; }
-.item { padding: 2px 0 2px 14px; font-size: 14px; color: var(--dim); } .item .nm2 { flex: 1 1 14em; }
+.rs { width: min(100%, 440px); margin: 4px 0 2px; font-size: 13px; }
+.rs .st { color: var(--dim); font-size: 12px; margin-bottom: 2px; min-height: 1.2em; }
+.rs .area { position: relative; height: 54px; user-select: none; touch-action: none; margin: 0 10px; }
+.rs .trk { position: absolute; left: 0; right: 0; top: 30px; height: 8px; border-radius: 4px; background: var(--line); }
+.rs .band { position: absolute; top: 30px; height: 8px; border-radius: 4px; background: var(--good); opacity: .55; }
+.rs .now { position: absolute; top: 24px; width: 2px; height: 20px; background: var(--ink); }
+.rs .hd { position: absolute; border-radius: 50%; margin-left: -9px; cursor: grab; background: var(--card); border: 2px solid var(--good); width: 18px; height: 18px; top: 25px; padding: 0; }
+.rs .hd.tg { background: var(--accent); border-color: var(--card); width: 22px; height: 22px; margin-left: -11px; top: 23px; }
+.rs .hd.dim { opacity: .45; }
+.rs .lb { position: absolute; font-size: 12px; transform: translateX(-50%); white-space: nowrap; top: 8px; }
+.rs .lb.tg { top: 0; font-weight: 650; color: var(--accent); } .rs .lb.rg { color: var(--good); }
+.rs .scale { display: flex; justify-content: space-between; margin: 0 10px; color: var(--dim); font-size: 11px; }
+.rs .acts { display: flex; gap: 6px; margin-top: 2px; } .rs .acts button { padding: 2px 8px; font-size: 12px; }
+.room .set { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 2px 0 0; font-size: 13px; }
+.room .set label { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.room .set input { padding: 3px 6px; margin: 0; } .room .set button { padding: 3px 10px; }
+.item { padding: 1px 0 1px 14px; font-size: 13px; color: var(--dim); } .item .nm2 { flex: 1 1 14em; }
 .room.off .item, .room.off .set { opacity: .6; }
 label.auto { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--dim); font-weight: 400; cursor: pointer; margin-left: auto; }
 label.auto input { width: 34px; height: 18px; appearance: none; -webkit-appearance: none; border-radius: 999px; background: var(--line); position: relative; padding: 0; margin: 0; flex: none; transition: background .15s; }
@@ -120,6 +135,57 @@ async function house() {
   else { const units = ac.units || [], running = units.filter(u => u.state && u.state.power);
     say(a, units.length ? (running.length ? running.length + ' of ' + units.length + ' on' : 'All off') : 'No units', running.length > 0, units.map(u => u.name).join(', ')); }
 }
+function rangeSlider(o) {
+  const MIN = 10, MAX = 32, S = { tg: o.target, lo: o.low, hi: o.high }, wrap = el('div', null, 'rs');
+  const st = el('div', null, 'st'), area = el('div', null, 'area'), trk = el('div', null, 'trk'), band = el('div', null, 'band');
+  const mk = (k, aria) => { const h = el('div', null, 'hd ' + k); h.setAttribute('role', 'slider'); h.tabIndex = 0; h.setAttribute('aria-label', aria); return h; };
+  const lo = mk('lo', 'Comfortable minimum'), tg = mk('tg', 'Target'), hi = mk('hi', 'Comfortable maximum');
+  const lbl = (k) => el('div', null, 'lb ' + k), llo = lbl('rg'), ltg = lbl('tg'), lhi = lbl('rg');
+  const nowm = el('div', null, 'now'); nowm.hidden = o.now == null;
+  area.append(trk, band, nowm, lo, tg, hi, llo, ltg, lhi);
+  const scale = el('div', null, 'scale'); for (const t of ['10°', '16°', '22°', '28°', '32°']) scale.append(el('span', t));
+  const acts = el('div', null, 'acts'), bRange = el('button', 'Add comfortable range'), bClear = el('button', 'No target');
+  bRange.type = bClear.type = 'button'; acts.append(bClear); if (o.range) acts.prepend(bRange);
+  wrap.append(st, area, scale, acts);
+  const pct = v => (v - MIN) / (MAX - MIN) * 100, rnd = v => Math.round(v * 2) / 2, clamp = v => Math.min(MAX, Math.max(MIN, v));
+  const ranged = () => S.lo != null && S.hi != null;
+  function paint() {
+    const r = ranged();
+    tg.hidden = ltg.hidden = S.tg == null; lo.hidden = hi.hidden = llo.hidden = lhi.hidden = band.hidden = !r;
+    if (S.tg != null) { tg.style.left = ltg.style.left = pct(S.tg) + '%'; ltg.textContent = S.tg.toFixed(1) + '°'; }
+    if (r) {
+      lo.style.left = llo.style.left = pct(S.lo) + '%'; hi.style.left = lhi.style.left = pct(S.hi) + '%';
+      llo.textContent = S.lo.toFixed(1) + '°'; lhi.textContent = S.hi.toFixed(1) + '°';
+      band.style.left = pct(S.lo) + '%'; band.style.width = (pct(S.hi) - pct(S.lo)) + '%';
+    }
+    if (o.now != null) nowm.style.left = pct(clamp(o.now)) + '%';
+    bRange.textContent = r ? 'Remove range' : 'Add comfortable range'; bClear.hidden = S.tg == null;
+    const nowTxt = o.now != null ? 'Room now ' + o.now.toFixed(1) + '°. ' : 'No room reading. ';
+    st.textContent = S.tg == null && !r ? nowTxt + 'No target: drag the track to set one.'
+      : !r ? nowTxt + (S.tg != null ? 'Target ' + S.tg.toFixed(1) + '°.' : '')
+      : nowTxt + (o.now == null ? '' : o.now < S.lo ? 'Below the range: a unit would warm it.' : o.now > S.hi ? 'Above the range: a unit would cool it.' : 'Inside the range: nothing happens.');
+  }
+  function set(k, v) {
+    v = clamp(rnd(v));
+    if (k === 'tg') S.tg = ranged() ? Math.min(S.hi - 0.5, Math.max(S.lo + 0.5, v)) : v;
+    if (k === 'lo') S.lo = Math.min(v, (S.tg == null ? MAX : S.tg) - 0.5);
+    if (k === 'hi') S.hi = Math.max(v, (S.tg == null ? MIN : S.tg) + 0.5);
+    paint();
+  }
+  function drag(h, k) {
+    const move = e => { const b = area.getBoundingClientRect(); set(k, MIN + Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)) * (MAX - MIN)); };
+    h.addEventListener('pointerdown', e => { h.setPointerCapture(e.pointerId); h.style.cursor = 'grabbing'; h.addEventListener('pointermove', move); });
+    h.addEventListener('pointerup', e => { h.releasePointerCapture(e.pointerId); h.style.cursor = ''; h.removeEventListener('pointermove', move); });
+    h.addEventListener('keydown', e => { const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 0.5 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -0.5 : 0; if (d) { e.preventDefault(); set(k, S[k] + d); } });
+  }
+  drag(lo, 'lo'); drag(tg, 'tg'); drag(hi, 'hi');
+  area.addEventListener('pointerdown', e => { if (e.target !== area && e.target !== trk && e.target !== band) return;
+    const b = area.getBoundingClientRect(), v = rnd(MIN + Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)) * (MAX - MIN)); if (S.tg == null) { S.tg = clamp(v); paint(); } });
+  bRange.onclick = () => { if (ranged()) { S.lo = S.hi = null; } else { if (S.tg == null) S.tg = 21; S.lo = clamp(S.tg - 1.5); S.hi = clamp(S.tg + 1.5); } paint(); };
+  bClear.onclick = () => { S.tg = null; S.lo = S.hi = null; paint(); };
+  paint();
+  return { el: wrap, get: () => ({ target: S.tg, low: ranged() ? S.lo : null, high: ranged() ? S.hi : null }) };
+}
 function draw(rs, vmap, loads) {
   const box = $('list'); box.replaceChildren();
   if (!rs.length) { box.append(el('p', 'No rooms yet. Press Update from Home Assistant.', 'dim')); return; }
@@ -134,21 +200,21 @@ function draw(rs, vmap, loads) {
     const q = (r.quiet && r.quiet[0]) || {};
     const a = el('input'); a.type = 'time'; a.value = q.start || '';
     const b = el('input'); b.type = 'time'; b.value = q.end || '';
-    const tg = el('input'); tg.type = 'number'; tg.step = '0.5'; tg.min = '10'; tg.max = '26'; tg.style.width = '5em'; tg.value = r.target_c != null ? r.target_c : '';
     const save = el('button', 'Save'); save.type = 'button';
-    const cl = el('input'), ch = el('input'); for (const [x, v] of [[cl, r.comfort_low_c], [ch, r.comfort_high_c]]) { x.type = 'number'; x.step = '0.5'; x.min = '10'; x.max = '35'; x.style.width = '5em'; x.value = v != null ? v : ''; }
+    const hasAc = (r.aircons || []).length > 0, rvn = vmap[r.area_id];
+    const sl = rangeSlider({ target: r.target_c, low: hasAc ? r.comfort_low_c : null, high: hasAc ? r.comfort_high_c : null, range: hasAc, now: rvn && rvn.room_c != null ? Number(rvn.room_c) : null });
     const pb = el('input'); pb.type = 'time'; pb.value = r.comfort_by || '';
     save.onclick = async () => {
       note.textContent = '...';
-      const body = { quiet_from: a.value || null, quiet_to: b.value || null, target_c: tg.value === '' ? null : Number(tg.value) };
-      if ((r.aircons || []).length) { body.comfort_low_c = cl.value === '' ? null : Number(cl.value); body.comfort_high_c = ch.value === '' ? null : Number(ch.value); body.comfort_by = pb.value || null; }
+      const v = sl.get(), body = { quiet_from: a.value || null, quiet_to: b.value || null, target_c: v.target };
+      if (hasAc) { body.comfort_low_c = v.low; body.comfort_high_c = v.high; body.comfort_by = pb.value || null; }
       try { await call('PUT', '/v1/rooms/' + encodeURIComponent(r.area_id), body); note.textContent = 'Saved.'; } catch (e) { note.textContent = e.message; }
     };
+    row.append(sl.el);
     const set = el('div', null, 'set');
     const la = el('label', 'Quiet from '); la.append(a); const lb = el('label', 'to '); lb.append(b);
-    const lt = el('label', 'Target °C '); lt.append(tg);
-    set.append(lt, la, lb);
-    if ((r.aircons || []).length) { const l1 = el('label', 'Comfortable °C '); l1.append(cl); const l2 = el('label', 'to '); l2.append(ch); const l3 = el('label', 'in range by '); l3.append(pb); set.append(l1, l2, l3); }
+    set.append(la, lb);
+    if (hasAc) { const l3 = el('label', 'In range by '); l3.append(pb); set.append(l3); }
     set.append(save); row.append(set);
     for (const u of r.aircons || []) {
       const it = el('div', null, 'item'); it.append(el('span', 'Air conditioner: ' + u.name, 'nm2'));

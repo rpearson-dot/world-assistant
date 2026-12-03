@@ -7,6 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 ### Changed
 - **MQTT settings are in the MQTT row of the Core list** on the Modules tab of Settings (server, port, user, password, encryption, Test connection, Save, Use .env, Download ca.pem, and what it last sent), like the other modules' settings. MQTT is no longer on the Settings bar; `/mqtt`, the setup checklist and the first-run wizard now lead to the Modules tab.
 - **One People page.** The people list (add a person, disable or enable, clear someone's sign-in methods) is now on **People and access** (`/people`) with your own sign-in methods, admin mode and the break-glass account. The duplicate People tab on Settings is gone, and an old `/settings#people` link goes to the new page. A plain user no longer sees the list; an admin does, and so does a device that is not matched to anyone (that is how the first admin is added).
+- **Rooms page: tighter spacing, and a slider for the temperatures.** Each room's settings sit closer together. The target and the comfortable low and high are now three handles on one temperature track (10 to 32°, half-degree steps, arrow keys work), with a marker for the room's temperature now and a line saying whether it is below, inside or above the range. "Add comfortable range" and "No target" buttons replace the empty boxes.
 
 ## [0.99.0] - 2026-12-03
 
