@@ -52,8 +52,10 @@ PAGE = r"""<!doctype html>
   <div class="row"><button id="addtotp" type="button">Add an authenticator app</button>
   <button id="addpk" type="button">Add a passkey</button><span id="cmsg" class="dim"></span></div>
   <div id="totpbox" class="form" hidden>
-    <p>In your authenticator app choose add account, then <a id="totpuri" href="#">open it in the app</a> on this phone,
-    or type this key: <code class="k" id="totpkey"></code></p>
+    <p>Open your authenticator app, choose add account, and scan this code with its camera. On this same phone, take a
+    screenshot or use a second device: the link form opens the Passwords app instead.</p>
+    <img id="totpqr" alt="QR code to add World Assistant to an authenticator app" width="220" height="220" style="background:white;border-radius:8px">
+    <p class="dim">Cannot scan? In the app choose enter a key and type: <code class="k" id="totpkey"></code></p>
     <div class="row"><label>The code it shows<input id="totpcode" inputmode="numeric" autocomplete="one-time-code" style="width:130px"></label>
     <button id="totpgo" class="primary" type="button">Check and save</button></div></div>
   <div id="codesbox" hidden><h3>Backup codes</h3>
@@ -139,6 +141,7 @@ async function load() {
     $('admmsg').textContent = me.can_elevate ? '' : 'Add a sign-in method first.';
     $('addpk').disabled = !me.passkeys_here;
     $('addpk').title = me.passkeys_here ? '' : 'Passkeys need the https tailnet address';
+    if (!me.passkeys_here) $('cmsg').textContent = 'Passkeys need World Assistant opened on its https tailnet address (the one ending .ts.net), not the home-network address.';
   }
   const ul = $('creds'); ul.textContent = '';
   (me.credentials || []).forEach(c => {
@@ -289,7 +292,7 @@ let pending = null;
 $('addtotp').onclick = async () => {
   $('cmsg').textContent = '';
   try { pending = await api('/v1/me/totp/begin', { method: 'POST' });
-    $('totpkey').textContent = pending.secret.replace(/(.{4})/g, '$1 ').trim(); $('totpuri').href = pending.uri; $('totpbox').hidden = false; }
+    $('totpkey').textContent = pending.secret.replace(/(.{4})/g, '$1 ').trim(); $('totpqr').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(pending.qr_svg); $('totpbox').hidden = false; }
   catch (e) { $('cmsg').textContent = e.message; }
 };
 $('totpgo').onclick = async () => {

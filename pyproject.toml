@@ -27,6 +27,8 @@ dependencies = [
   "smbprotocol>=1.14",
   # the Sunsynk cloud login encrypts the password with RSA (already installed through smbprotocol)
   "cryptography>=42",
+  # the QR code that adds an authenticator app (pure Python, no dependencies)
+  "segno>=1.6",
 ]
 
 [project.optional-dependencies]
