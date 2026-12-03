@@ -26,12 +26,14 @@ details.sec .t { font-weight: 650; } details.sec .now { font-weight: 650; } deta
 details.sec .sub { color: var(--dim); font-size: .9em; flex: 1 1 12em; }
 details.sec .body { padding: 0 12px 12px; } details.sec iframe { width: 100%; border: 0; min-height: 200px; display: block; }
 details.sec a.own { font-size: .85em; margin-left: auto; }
-.floor h2 { margin-top: 14px; }
-.room { padding: 8px 0; border-top: 1px solid var(--line); }
-.room .head, .item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.floor h2 { margin: 10px 0 4px; }
+.room { padding: 6px 0; border-top: 1px solid var(--line); }
+.room .head, .item { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
 .room .nm { min-width: 9em; font-weight: 650; } .gone { opacity: .55; }
-.room .set { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 4px 0 0; font-size: 14px; }
-.item { padding: 2px 0 2px 14px; font-size: 14px; color: var(--dim); } .item .nm2 { flex: 1 1 14em; }
+.room .set { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 2px 0 0; font-size: 13px; }
+.room .set label { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.room .set input { padding: 3px 6px; margin: 0; } .room .set button { padding: 3px 10px; }
+.item { padding: 1px 0 1px 14px; font-size: 13px; color: var(--dim); } .item .nm2 { flex: 1 1 14em; }
 .room.off .item, .room.off .set { opacity: .6; }
 label.auto { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--dim); font-weight: 400; cursor: pointer; margin-left: auto; }
 label.auto input { width: 34px; height: 18px; appearance: none; -webkit-appearance: none; border-radius: 999px; background: var(--line); position: relative; padding: 0; margin: 0; flex: none; transition: background .15s; }
@@ -147,9 +149,10 @@ function draw(rs, vmap, loads) {
     const set = el('div', null, 'set');
     const la = el('label', 'Quiet from '); la.append(a); const lb = el('label', 'to '); lb.append(b);
     const lt = el('label', 'Target °C '); lt.append(tg);
-    set.append(lt, la, lb);
-    if ((r.aircons || []).length) { const l1 = el('label', 'Comfortable °C '); l1.append(cl); const l2 = el('label', 'to '); l2.append(ch); const l3 = el('label', 'in range by '); l3.append(pb); set.append(l1, l2, l3); }
-    set.append(save); row.append(set);
+    set.append(lt, la, lb); row.append(set);
+    let last = set;
+    if ((r.aircons || []).length) { const set2 = el('div', null, 'set'); const l1 = el('label', 'Comfortable °C '); l1.append(cl); const l2 = el('label', 'to '); l2.append(ch); const l3 = el('label', 'in range by '); l3.append(pb); set2.append(l1, l2, l3); row.append(set2); last = set2; }
+    last.append(save);
     for (const u of r.aircons || []) {
       const it = el('div', null, 'item'); it.append(el('span', 'Air conditioner: ' + u.name, 'nm2'));
       const on = ((loads.units || {})[u.id] || {}).automation !== false;
