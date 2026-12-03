@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.100.0] - 2026-12-03
+
 ### Added
 
 - **Merge rooms.** When Home Assistant has two areas for one room (say Downstairs Loo and Ground floor Loo), the Home Assistant page (under Find my setup) has "Rooms that are the same room": pick one room, say it is part of another, and Merge. The merged room's devices, sensors and valves count for the other, and the Rooms page shows it as one; Undo is listed there. Home Assistant is not changed, and the merge survives updates from Home Assistant (`POST` / `DELETE /v1/rooms/{area_id}/merge`).
