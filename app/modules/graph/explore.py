@@ -54,9 +54,16 @@ def check(cypher: str) -> str:
 
 
 PRESETS: dict[str, tuple[str, str]] = {
+    # What is joined to home, then a few things joined to each of those. A variable-length path (-[*1..2]-) from a place
+    # with hundreds of NEAR links has to walk huge numbers of paths before LIMIT cuts it off (3 s on the live graph), so
+    # this takes the first hop's best 60 (its areas, routes and supply before what is merely near, nearest first) and
+    # then at most 3 onward links from each.
     "around-home": ("Everything around home",
-                    ("MATCH (p:Place) WHERE p.kind = 'home' OR p.id = 'home' "
-                    "MATCH path = (p)-[*1..2]-() RETURN path LIMIT 150")),
+                    ("MATCH (p:Place) WHERE p.kind = 'home' OR p.id = 'home' WITH p LIMIT 1 "
+                    "MATCH (p)-[r1]-(m) "
+                    "WITH p, r1, m ORDER BY CASE type(r1) WHEN 'NEAR' THEN 1 ELSE 0 END, coalesce(r1.km, 0) LIMIT 60 "
+                    "CALL (m) { MATCH (m)-[r2]-(k) RETURN r2, k LIMIT 3 } "
+                    "RETURN p, r1, m, r2, k")),
     "disruption": ("What is on my trips' roads",
                    ("MATCH path = (:Place)<-[:FROM|TO]-(:Trip)-[:USES]->(:Corridor)<-[:AFFECTS|CROSSES]-() "
                    "RETURN path LIMIT 150")),

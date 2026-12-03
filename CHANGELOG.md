@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Added
 
-- **Slow requests and slow graph queries are logged.** Any page or API call that takes 1.5 seconds or more to start answering, and any graph query over a second, is written to Logs > Problems with its path (or Cypher) and time, so a slow page can be traced to what it called.
+- **Slow requests and slow graph queries are logged.** Any page or API call that takes 1.5 seconds or more to start answering, and any graph query over a second, is written to Logs > Problems with its path (or Cypher) and time, so a slow page can be traced to what it called. The Graph page's "Everything around home" question took 3 seconds on the live graph (it walked every two-step path from a place with hundreds of nearby things); it now takes the best 60 links from home and at most 3 onward from each.
 
 ## [0.100.1] - 2026-12-03
 
