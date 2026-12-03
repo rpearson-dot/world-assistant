@@ -62,8 +62,10 @@ PRESETS: dict[str, tuple[str, str]] = {
                     ("MATCH (p:Place) WHERE p.kind = 'home' OR p.id = 'home' WITH p LIMIT 1 "
                     "MATCH (p)-[r1]-(m) "
                     "WITH p, r1, m ORDER BY CASE type(r1) WHEN 'NEAR' THEN 1 ELSE 0 END, coalesce(r1.km, 0) LIMIT 60 "
-                    "CALL (m) { MATCH (m)-[r2]-(k) RETURN r2, k LIMIT 3 } "
-                    "RETURN p, r1, m, r2, k")),
+                    "OPTIONAL MATCH (m)-[r2]-(k) WHERE k <> p "
+                    "WITH p, r1, m, collect({r2: r2, k: k})[..3] AS more "
+                    "UNWIND (CASE WHEN size(more) = 0 THEN [null] ELSE more END) AS x "
+                    "RETURN p, r1, m, x.r2 AS r2, x.k AS k")),
     "disruption": ("What is on my trips' roads",
                    ("MATCH path = (:Place)<-[:FROM|TO]-(:Trip)-[:USES]->(:Corridor)<-[:AFFECTS|CROSSES]-() "
                    "RETURN path LIMIT 150")),
