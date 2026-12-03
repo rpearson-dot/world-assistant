@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.98.1] - 2026-12-03
+
 ### Changed
 - **Job runs and progress are in the log.** A job that runs 20 seconds or more puts a line in the log when it ends (what it read and did), under its module; a long job puts its progress in the log as it goes (the first note, then one every five minutes), for example `land_registry_sync: res_cov: 16,900,000 rows read, 779 s`. A job that finishes with problems lists every one of them (the Companies House 502s were cut off after the first). The quick jobs that run every minute stay out. Logs, Problems with Show set to everything has them all.
 
