@@ -55,3 +55,14 @@ def otpauth_uri(secret: str, account: str, issuer: str = "World Assistant") -> s
     """The link an authenticator app opens (or a QR code carries) to add the account."""
     label = quote(f"{issuer}:{account}")
     return f"otpauth://totp/{label}?secret={secret}&issuer={quote(issuer)}&algorithm=SHA1&digits={DIGITS}&period={STEP_S}"
+
+
+def qr_svg(uri: str) -> str:
+    """The QR code for an otpauth:// link as an SVG image (scan it with an authenticator app). Nothing leaves the server."""
+    import io
+
+    import segno
+
+    buf = io.BytesIO()
+    segno.make(uri, error="m").save(buf, kind="svg", scale=6, border=3, xmldecl=False, svgns=True, nl=False, dark="black", light="white")
+    return buf.getvalue().decode()

@@ -4,6 +4,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.100.1] - 2026-12-03
+
+### Changed
+
+- **A QR code to add an authenticator app.** Adding an authenticator now shows a QR code to scan with the app's camera (the old link opened the Passwords app on a phone instead). The key to type by hand is still shown. The page also says why passkeys are unavailable when it is opened on the home-network address (they need the https tailnet address). Adds the small `segno` library to make the code on the server.
+- **People can be edited on the People page.** Each person's name, Admin or User, and Tailscale login are editable in the table (Save), beside Disable/Enable and Clear sign-in methods. The table shows who has an authenticator, how many passkeys and how many backup codes are left (`GET /v1/people` gains `signin`, never the secrets). Authenticators and passkeys are still set up by the person themselves on their own device, from "Your sign-in methods" (the table links to it).
+
 ## [0.100.0] - 2026-12-03
 
 ### Added

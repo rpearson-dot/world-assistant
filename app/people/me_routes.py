@@ -94,7 +94,8 @@ async def totp_begin(request: Request) -> dict[str, Any]:
             cid = await cr.add_totp(conn, p.id, "Authenticator app", secret)
     except cr.NoKey as exc:
         raise HTTPException(503, str(exc)) from exc
-    return {"id": cid, "secret": secret, "uri": totp.otpauth_uri(secret, p.name)}
+    uri = totp.otpauth_uri(secret, p.name)
+    return {"id": cid, "secret": secret, "uri": uri, "qr_svg": totp.qr_svg(uri)}
 
 
 @router.post("/me/totp/confirm")

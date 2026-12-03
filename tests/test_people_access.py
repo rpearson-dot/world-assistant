@@ -89,6 +89,7 @@ def _client(engine: AsyncEngine, base: str = f"https://{HOST}") -> httpx.AsyncCl
 
 async def _add_authenticator(c: httpx.AsyncClient, headers: dict[str, str]) -> str:
     b = (await c.post("/v1/me/totp/begin", headers=headers)).json()
+    assert b["qr_svg"].startswith("<svg") and b["secret"] not in b["qr_svg"]  # a picture of the link, scannable
     code = totp.code_at(b["secret"], totp.counter_now())
     r = await c.post("/v1/me/totp/confirm", headers=headers, json={"id": b["id"], "code": code})
     assert r.status_code == 200 and len(r.json()["backup_codes"]) == 8
