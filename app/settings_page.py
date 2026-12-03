@@ -76,7 +76,7 @@ PAGE = """<!doctype html>
 
 <div class="seg" role="tablist">
   <button data-tab="setup" class="on" role="tab">Setup</button><button data-tab="modules" role="tab">Modules</button>
-  <button data-tab="updates" role="tab">Updates</button><button data-tab="backups" role="tab">Backups</button><button data-tab="system" role="tab">System</button><button data-tab="look" role="tab">Look</button><button data-tab="people" role="tab">People and access</button>
+  <button data-tab="updates" role="tab">Updates</button><button data-tab="backups" role="tab">Backups</button><button data-tab="system" role="tab">System</button><button data-tab="look" role="tab">Look</button>
 </div>
 
 <section data-pane="setup">
@@ -140,17 +140,7 @@ PAGE = """<!doctype html>
     <p id="lookmsg" class="dim"></p></div>
 </section>
 
-<section data-pane="people" hidden>
-  <div class="card"><h2>People</h2>
-    <p class="dim">The people who use this server. A person is recognised by the sign-in login their phone or laptop sends through Tailscale.
-    For now people are identified and recorded in the audit log: nothing is refused because of who it is, and elevated admin rights are not on yet.</p>
-    <p id="pplme" class="dim"></p>
-    <div class="scroll"><table id="ppllist"></table></div>
-    <div class="row"><input id="pplname" placeholder="Name" maxlength="60"><input id="ppllogin" placeholder="Tailscale login (optional)" maxlength="120">
-    <select id="pplrole"><option value="user">User</option><option value="admin">Admin</option></select>
-    <button id="ppladd" class="primary" type="button">Add person</button></div>
-    <p id="pplmsg" class="dim" aria-live="polite"></p></div>
-</section>
+
 
 <section data-pane="system" hidden>
   <div class="card"><h2>System</h2><p id="sys" class="dim"></p>
@@ -391,7 +381,7 @@ function wizard(step) {
     const a = el('a', null, 'Open the Home Assistant setup page'); a.href = '/ha';
     w.append(el('p', 'dim', 'The page gives you the packages, the secrets.yaml lines and the dashboards for this version.'), a);
     if (ha.state === 'off') w.append(el('p', 'dim', 'No broker is set yet. Skip this if you do not use Home Assistant.'));
-    const set = el('button', null, 'Set the MQTT broker'); set.type = 'button'; set.onclick = () => { wizDone(); location.href = '/mqtt'; };
+    const set = el('button', null, 'Set the MQTT broker'); set.type = 'button'; set.onclick = () => { wizDone(); location.href = '/settings#modules'; };
     w.append(el('p'), set);
   } else {
     const all = [...setup.you, ...setup.keys, ...setup.free], n = all.filter(x => x.state === 'ready' || x.state === 'limited').length;
@@ -615,40 +605,18 @@ async function load() {
   $('msg').textContent = '';
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   try { await refreshKeys(); } catch (e) { $('msg').textContent = 'Could not load: ' + e.message; return; }
-  xload(); bkLoad(); auLoad(); upPoll(); pplLoad(); sysLoad().catch(e => $('sys').textContent = e.message);
+  xload(); bkLoad(); auLoad(); upPoll(); sysLoad().catch(e => $('sys').textContent = e.message);
   healthLoad().catch(e => $('hlist').textContent = e.message); clientsLoad().catch(e => $('cmsg').textContent = e.message); auditLoad().catch(() => {});
   let done = false; try { done = localStorage.getItem('wa_wizard') === 'done'; } catch (e) {}
   if (!done && setup.you.find(x => x.id === 'home').state !== 'ready') wizard(0);
 }
 $('go').onclick = load;
-const TABS = ['setup', 'modules', 'updates', 'backups', 'system', 'look', 'people'];
+const TABS = ['setup', 'modules', 'updates', 'backups', 'system', 'look'];
 // links and bookmarks from before the tabs were reorganised
-const OLD_TABS = { keys: 'modules', outside: 'modules', backup: 'updates' };
-// MQTT and Notifications are pages of their own now
-const MOVED = { mqtt: '/mqtt', notify: '/notifications' };
+const OLD_TABS = { keys: 'modules', outside: 'modules', backup: 'updates', mqtt: 'modules' };
+// Notifications and People are pages of their own now (MQTT is in the Modules list, under Core)
+const MOVED = { notify: '/notifications', people: '/people' };
 if (MOVED[location.hash.slice(1)]) location.replace(MOVED[location.hash.slice(1)]);
-// --- people: who uses this server (core, app/people) -----------------------------------------------------
-async function pplLoad() {
-  try {
-    const [d, me] = await Promise.all([api('/v1/people'), api('/v1/people/me')]);
-    $('pplme').textContent = me.person ? 'You are signed in as ' + me.person.name + ' (' + me.person.role + ').' : 'This device is not matched to a person.';
-    const t = $('ppllist'); t.replaceChildren();
-    const h = t.insertRow(); for (const c of ['Name', 'Role', 'Login', '']) { const th = document.createElement('th'); th.textContent = c; h.append(th); }
-    for (const p of d.people) {
-      const tr = t.insertRow(); tr.insertCell().textContent = p.name + (p.disabled_at ? ' (disabled)' : '');
-      tr.insertCell().textContent = p.role; tr.insertCell().textContent = p.login || '';
-      const b = el('button', null, p.disabled_at ? 'Enable' : 'Disable'); b.type = 'button';
-      b.onclick = async () => { try { await api('/v1/people/' + p.id, { method: 'PATCH', body: JSON.stringify({ disabled: !p.disabled_at }) }); pplLoad(); }
-        catch (e) { $('pplmsg').textContent = e.message; } };
-      tr.insertCell().append(b);
-    }
-  } catch (e) { $('pplmsg').textContent = e.message; }
-}
-$('ppladd').onclick = async () => {
-  try { await api('/v1/people', { method: 'POST', body: JSON.stringify({ name: $('pplname').value, role: $('pplrole').value, login: $('ppllogin').value || null }) });
-    $('pplname').value = $('ppllogin').value = ''; $('pplmsg').textContent = 'Added.'; pplLoad(); }
-  catch (e) { $('pplmsg').textContent = e.message; }
-};
 // --- look: the theme and light or dark, kept on this device ------------------------------------------
 const THEMES = /*THEMES*/, MODES = /*MODES*/;
 function look() {

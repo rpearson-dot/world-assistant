@@ -60,7 +60,7 @@ bash scripts/mqtt-ca.sh --out /mnt/user/appdata/mosquitto/certs --restart mosqui
 - The broker certificate (`fullchain.pem`, `privkey.pem` in `--out`) lasts 5 years. Re-run the same command to
   renew it: the CA is kept, so the car and Home Assistant need no change. `--restart` restarts your Mosquitto
   container afterwards. Without `--out` the files go where the bundled broker reads them.
-- Every client is told once to trust `ca.pem` (in `--out`, and downloadable from Settings > MQTT): OVMS in
+- Every client is told once to trust `ca.pem` (in `--out`, and downloadable from Settings > Modules, Core, MQTT): OVMS in
   `/store/trustedca` (step 5), Home Assistant as a custom CA (step 6). World Assistant trusts it by itself
   (`WA_MQTT_TLS_CA=/keys/mqtt-ca.pem`, which the script sets).
 

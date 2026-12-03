@@ -32,6 +32,10 @@ MODULES_CSS = """
   .tg i::after { content: ''; position: absolute; top: 1px; left: 1px; width: 14px; height: 14px; border-radius: 50%; background: var(--dim); transition: transform .15s, background .15s; }
   .tg input:checked + i { background: var(--good-bg); border-color: var(--good); } .tg input:checked + i::after { transform: translateX(16px); background: var(--good); }
   .tg input:disabled { cursor: default; } .tg input:disabled + i { opacity: .5; }
+  .mqf { display: grid; gap: 6px; margin: 4px 0; } .mqf label { display: grid; gap: 2px; font-size: 12px; color: var(--dim); }
+  .mqf .r { display: flex; flex-wrap: wrap; gap: 6px 10px; } .mqf input[type=text], .mqf input[type=password], .mqf input[type=number] { padding: 4px 8px; }
+  .mqf label.sw { display: flex; gap: 8px; align-items: center; color: inherit; font-size: 13px; }
+  .mqf .note { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 6px 10px; font-size: 12px; }
   .mchoices { display: grid; gap: 2px; margin-top: 4px; } .mchoices div { font-size: 13px; } .mchoices b { display: inline-block; min-width: 9em; }
 """
 
@@ -95,6 +99,75 @@ function mKeyRow(m, k) {
   if (mResults[k.name]) row.append(el('div', 'res ' + (/^(OK|Saved|Forgotten)/.test(mResults[k.name]) ? 'ok' : 'err'), mResults[k.name]));
   return row;
 }
+function mqAgo(iso) {
+  if (!iso) return '';
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  return m < 1 ? 'just now' : m < 120 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago';
+}
+function mqField(label, type, extra) {
+  const l = el('label', null, label), i = document.createElement('input'); i.type = type; i.autocomplete = 'off';
+  for (const k in (extra || {})) i.setAttribute(k, extra[k]);
+  l.append(i); return [l, i];
+}
+// the broker's settings, in the MQTT row of the core list (the broker World Assistant sends its sensors to)
+function mMqttPanel() {
+  const box = el('div', 'mqf'), now = el('p', 'dim'), msg = el('span', 'dim');
+  const [lh, host] = mqField('Server (a host name or IP address; with encryption on, the name the certificate is for)', 'text', { placeholder: '192.168.1.10 or mqtt.example.com' });
+  const [lp, port] = mqField('Port', 'number', { min: 1, max: 65535, style: 'width:110px' });
+  const [lu, user] = mqField('User', 'text', { style: 'width:180px' });
+  const [lw, pw] = mqField('Password', 'password', { autocomplete: 'new-password' });
+  const tls = document.createElement('input'); tls.type = 'checkbox';
+  const lt = el('label', 'sw'); lt.append(tls, el('span', null, 'Encrypted (TLS): the broker certificate is checked against the server name'));
+  const bundled = el('p', 'note', 'This is the broker bundled with World Assistant. Its password is managed by the stack (mqtt_password.txt), and inside the stack the connection never leaves this server, so encryption is not needed here. To encrypt connections from outside (a car OVMS module), add certificates to the broker (docs/mqtt-tls.md).');
+  bundled.hidden = true;
+  const row = el('div', 'r'); row.append(lp, lu, lw);
+  const bt = el('button', null, 'Test connection'), bs = el('button', 'primary', 'Save'), br = el('button', null, 'Use .env'), bc = el('button', null, 'Download ca.pem');
+  for (const b of [bt, bs, br, bc]) b.type = 'button';
+  bc.hidden = true;
+  const acts = el('div', 'r'); acts.append(bt, bs, br, bc, msg);
+  box.append(now, lh, row, lt, bundled, acts);
+  const form = () => ({ host: host.value.trim(), port: parseInt(port.value, 10) || (tls.checked ? 8883 : 1883), user: user.value.trim(), tls: tls.checked, password: pw.value || null });
+  function show(d) {
+    host.value = d.host; port.value = d.port; user.value = d.user; tls.checked = d.tls; pw.value = '';
+    const WHERE = { settings: 'saved here', file: 'in mqtt_password.txt', env: 'in the environment' };
+    pw.placeholder = d.password_set ? 'Set ' + (WHERE[d.password_source] || 'in the ' + d.password_source) + ': leave empty to keep' : 'None set';
+    bundled.hidden = !d.bundled; pw.disabled = !!d.bundled;
+    const lpub = d.last_publish, where = d.host ? d.host + ':' + d.port : 'nowhere';
+    const state = !d.active ? 'Not publishing: no server set.'
+      : lpub && lpub.ok ? 'Publishing to ' + where + (d.tls ? ', encrypted' : ', not encrypted') + '. Last sent ' + mqAgo(lpub.at) + '.'
+      : lpub ? 'Could not publish to ' + where + ': ' + lpub.error : 'Publishing to ' + where + '; the first send is due within a few minutes.';
+    now.textContent = state + (d.source === 'settings' ? ' (Settings here, which override .env.)' : ' (From .env.)');
+    now.className = lpub && !lpub.ok && d.active ? 'err' : 'dim';
+    br.disabled = d.source !== 'settings'; bc.hidden = !d.ca_available;
+  }
+  tls.onchange = () => {
+    const v = port.value;
+    if (tls.checked && (v === '' || v === '1883')) port.value = 8883;
+    if (!tls.checked && (v === '' || v === '8883')) port.value = 1883;
+  };
+  const say = (t, cls) => { msg.textContent = t; msg.className = cls || 'dim'; };
+  bt.onclick = async () => {
+    say('Connecting...');
+    try { const r = await api('/v1/settings/mqtt/test', { method: 'POST', body: JSON.stringify(form()) }); say(r.ok ? 'Connected.' : 'Could not connect: ' + r.error, r.ok ? 'ok' : 'err'); }
+    catch (e) { say(e.message, 'err'); }
+  };
+  bs.onclick = async () => {
+    try { show(await api('/v1/settings/mqtt', { method: 'PUT', body: JSON.stringify(form()) })); say('Saved. The worker uses it from its next send (every few minutes).'); }
+    catch (e) { say(e.message, 'err'); }
+  };
+  br.onclick = async () => {
+    try { show(await api('/v1/settings/mqtt', { method: 'DELETE' })); say('Back to the settings in .env.'); }
+    catch (e) { say(e.message, 'err'); }
+  };
+  bc.onclick = async () => {
+    const r = await fetch('/v1/settings/mqtt/ca', { headers: { Authorization: 'Bearer ' + tok.value } });
+    if (!r.ok) { say('No CA certificate: ' + r.status, 'err'); return; }
+    const url = URL.createObjectURL(await r.blob()), a = document.createElement('a');
+    a.href = url; a.download = 'world-assistant-mqtt-ca.pem'; document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  };
+  api('/v1/settings/mqtt').then(show).catch(e => say(e.message, 'err'));
+  return box;
+}
 function mModRow(m) {
   const d = el('details', 'mod' + (m.enabled ? '' : ' dis')); d.open = mOpened.has(m.id);
   d.ontoggle = () => { if (d.open) mOpened.add(m.id); else mOpened.delete(m.id); };
@@ -119,6 +192,7 @@ function mModRow(m) {
   mFact(dl, 'Optional container', m.services);
   if (m.suggested) mFact(dl, 'Suggested', m.suggested);
   body.append(dl);
+  if (m.id === 'mqtt') body.append(mMqttPanel());
   if (m.key_rows.length) {
     if (m.any_key) body.append(el('p', 'dim', 'One of these keys is enough.'));
     else if (m.key_optional) body.append(el('p', 'dim', 'Works without a key, better with one.'));

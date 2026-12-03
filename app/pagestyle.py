@@ -163,7 +163,6 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
     ("graph", "/graph", "Graph", "graph", False),
     ("ha", "/ha", "Home Assistant", "ha", False),
     ("logs", "/logs", "Logs", "logs", False),
-    ("mqtt", "/mqtt", "MQTT", "mqtt", False),
     ("people", "/people", "People", "settings", False),
     ("notifications", "/notifications", "Notifications", "bell", False),
     ("settings", "/settings", "Settings", "settings", False),
@@ -176,7 +175,7 @@ GROUPS = (  # (id, label, icon, page ids)
     ("inside", "Inside", "ha", ("home", "rooms", "energy", "networking", "shopping")),
     ("transport", "Transport", "bus", ("bus", "trains", "fuel", "vehicles", "bikes")),
     ("graph", "Graph", "graph", ("graph",)),
-    ("settings", "Settings", "settings", ("settings", "ha", "mqtt", "people", "notifications", "logs")),
+    ("settings", "Settings", "settings", ("settings", "ha", "people", "notifications", "logs")),
 )
 GROUP_OF = {pid: g[0] for g in GROUPS for pid in g[3]}
 
