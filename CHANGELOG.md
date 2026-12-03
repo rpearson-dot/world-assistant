@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.98.3] - 2026-12-03
+
+### Changed
+- **Admin mode guards starting an update, not the updater's reports.** The switch and "Update now" (and cancelling it) still count as secrets-and-system changes in the "would have needed admin mode" list. The updater's own status posts (claim, available, progress, report) no longer do: they come with no person signed in, so they could never have had admin mode, and refusing them once enforcement is on would have stalled an update part-way.
+
 ## [0.98.2] - 2026-12-03
 
 ### Fixed

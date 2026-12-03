@@ -40,7 +40,9 @@ _RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
     # core: keys, backups, updates and outside modules
     (SECRETS, _W, r"^/v1/settings/keys(/.*)?$"),
     (SECRETS, _W, r"^/v1/backups(/.*)?$"),
-    (SECRETS, _W, r"^/v1/auto-deploy(/.*)?$"),
+    # updates: the switch and the request to update now are guarded; the updater's own reports (claim, available,
+    # progress, report) are not, since it posts them with no person signed in and a refusal would stall an update
+    (SECRETS, _W, r"^/v1/auto-deploy(/request)?/?$"),
     (SECRETS, _W, r"^/v1/outside/[^/]+/(install|approve|keys/.*)$"),
     # people, their credentials and the tokens clients use
     (PEOPLE, _W, r"^/v1/people(/.*)?$"),
