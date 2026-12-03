@@ -27,6 +27,7 @@ needs_db = pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
 async def engine() -> AsyncIterator[AsyncEngine]:
     sync = sa.create_engine(URL)  # type: ignore[arg-type]
     mig = importlib.import_module("migrations.versions.0080_people")
+    mig_cred = importlib.import_module("migrations.versions.0085_people_credentials")
     with sync.begin() as c:
         c.execute(text("DROP TABLE IF EXISTS person_challenge, person_elevation, person_backup_code, person_credential; DROP TABLE IF EXISTS person CASCADE; DROP TABLE IF EXISTS audit_log"))
         c.execute(
@@ -36,6 +37,7 @@ async def engine() -> AsyncIterator[AsyncEngine]:
         )
         with Operations.context(MigrationContext.configure(c)):
             mig.upgrade()
+            mig_cred.upgrade()
     P.forget()
     eng = create_async_engine(URL, poolclass=NullPool)  # type: ignore[arg-type]
     yield eng
@@ -79,6 +81,14 @@ async def test_people_are_added_listed_changed_and_the_last_admin_stays(
             "enforcing"
         ] is False
         assert listed["people"][0]["login"] == "a@example.test"
+        assert listed["people"][0]["signin"] == {"totp": False, "passkeys": 0, "backup_codes": 0}
+        assert (
+            await c.patch(f"/v1/people/{b}", json={"name": "Person B2", "login": "B@example.test"})
+        ).status_code == 200  # a name and a login are editable
+        got = {p["id"]: p for p in (await c.get("/v1/people")).json()["people"]}
+        assert got[b]["name"] == "Person B2" and got[b]["login"] == "b@example.test"
+        assert (await c.patch(f"/v1/people/{b}", json={"clear_login": True})).status_code == 200
+        assert {p["id"]: p for p in (await c.get("/v1/people")).json()["people"]}[b]["login"] is None
         assert (
             await c.patch(f"/v1/people/{a}", json={"disabled": True})
         ).status_code == 409  # the last admin

@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 
 from app.auth import require_token
+from app.people import credentials as cr
 from app.people import forget as forget_cache
 from app.people import identify, store
 
@@ -48,6 +49,13 @@ class PersonPatch(BaseModel):
 async def list_people(request: Request) -> dict[str, Any]:
     async with request.app.state.engine.connect() as conn:
         people = await store.all_people(conn)
+        for p in people:  # what each person has set up (never the secrets): the page shows it beside their name
+            creds = await cr.list_for(conn, p["id"])
+            p["signin"] = {
+                "totp": any(c["kind"] == "totp" for c in creds),
+                "passkeys": sum(1 for c in creds if c["kind"] == "passkey"),
+                "backup_codes": await cr.backup_codes_left(conn, p["id"]),
+            }
     return {"people": people, "enforcing": False,
             "note": "People are identified and recorded in the audit log. Nothing is refused because of who it is yet."}  # fmt: skip
 

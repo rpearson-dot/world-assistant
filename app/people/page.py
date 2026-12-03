@@ -45,7 +45,7 @@ PAGE = r"""<!doctype html>
   <div class="row"><button id="admon" class="primary" type="button">Admin mode</button><button id="admoff" type="button" hidden>Done</button>
   <span id="admmsg" class="dim"></span></div></div>
 
-<div class="card"><h2>Your sign-in methods</h2>
+<div class="card" id="signin"><h2>Your sign-in methods</h2>
   <p class="dim">An authenticator app (any app that makes six-digit codes: Google or Microsoft Authenticator, Authy, 1Password,
   Bitwarden) and/or a passkey (your phone's or computer's own unlock). Add at least one; both is better.</p>
   <ul id="creds"></ul>
@@ -63,8 +63,10 @@ PAGE = r"""<!doctype html>
 </div>
 
 <div class="card" id="ppl" hidden><h2>People</h2>
-  <p class="dim">The people who use this server. A person is recognised by the sign-in login their phone or laptop sends through
-  Tailscale. Lost an authenticator and passkey? The other admin clears them here; the person then adds new ones.</p>
+  <p class="dim">The people who use this server. Change a name, make someone an admin or not, or set the Tailscale login that identifies them, then Save.
+  A person is recognised by the login their phone or laptop sends through Tailscale. Authenticator apps and passkeys are set up by
+  the person themselves, on their own device (under Your sign-in methods): the table shows who has what. Lost both? The other admin
+  clears them here and the person adds new ones.</p>
   <table class="t" id="pplt"></table>
   <div class="row"><input id="pplname" placeholder="Name" maxlength="60"><input id="ppllogin" placeholder="Tailscale login (optional)" maxlength="120">
   <select id="pplrole"><option value="user">User</option><option value="admin">Admin</option></select>
@@ -155,19 +157,39 @@ async function loadPeople() {
   if (me.person && me.person.role !== 'admin') { $('ppl').hidden = true; return; }
   try {
     const d = await api('/v1/people'), t = $('pplt'); t.textContent = '';
+    const th = el('tr'); ['Name', 'Role', 'Tailscale login', 'Sign-in methods', ''].forEach(h => th.append(el('th', '', h))); t.append(th);
     d.people.forEach(p => {
-      const tr = el('tr'); tr.append(el('td', '', p.name + (p.disabled_at ? ' (disabled)' : '')), el('td', '', p.role), el('td', 'dim', p.login || ''));
-      const td = el('td');
-      if (me.person && p.id !== me.person.id && !p.disabled_at) {
-        const b = el('button', '', 'Clear their sign-in methods'); b.type = 'button';
+      const tr = el('tr'), nm = el('input'), rl = el('select'), lg = el('input'), self = me.person && p.id === me.person.id;
+      nm.value = p.name; nm.maxLength = 60; nm.style.width = '140px'; nm.setAttribute('aria-label', 'Name');
+      for (const r of ['user', 'admin']) { const o = el('option', '', r === 'admin' ? 'Admin' : 'User'); o.value = r; rl.append(o); }
+      rl.value = p.role; rl.setAttribute('aria-label', 'Role');
+      lg.value = p.login || ''; lg.maxLength = 120; lg.style.width = '190px'; lg.placeholder = 'none'; lg.setAttribute('aria-label', 'Tailscale login');
+      const si = p.signin || {}, bits = [];
+      if (si.totp) bits.push('authenticator');
+      if (si.passkeys) bits.push(si.passkeys + (si.passkeys === 1 ? ' passkey' : ' passkeys'));
+      const sc = el('td', bits.length ? '' : 'dim', bits.length ? bits.join(', ') + (si.backup_codes ? ', ' + si.backup_codes + ' backup codes' : '') : 'none yet');
+      if (self) { const a = el('a', '', ' Set up'); a.href = '#signin'; sc.append(a); }
+      else if (!bits.length && !p.disabled_at) sc.append(el('div', 'dim small', 'They add these themselves, on their own phone or laptop.'));
+      const td = el('td'), sv = el('button', 'primary', 'Save'); sv.type = 'button';
+      sv.onclick = async () => {
+        const body = { name: nm.value.trim(), role: rl.value }, was = (p.login || '').trim(), now = lg.value.trim();
+        if (now) body.login = now; else if (was) body.clear_login = true;
+        try { await api('/v1/people/' + p.id, { method: 'PATCH', body: JSON.stringify(body) }); $('pplmsg').textContent = 'Saved ' + nm.value.trim() + '.'; loadPeople(); loadResetPeople(); }
+        catch (e) { $('pplmsg').textContent = e.message; } };
+      td.append(sv, ' ');
+      if (!self && !p.disabled_at) {
+        const b = el('button', '', 'Clear sign-in methods'); b.type = 'button';
         b.onclick = async () => { if (!confirm('Clear all of ' + p.name + "'s sign-in methods?")) return;
-          try { const r = await api('/v1/people/' + p.id + '/credentials', { method: 'DELETE' }); $('pplmsg').textContent = 'Cleared ' + r.cleared + '.'; } catch (e) { $('pplmsg').textContent = e.message; } };
+          try { const r = await api('/v1/people/' + p.id + '/credentials', { method: 'DELETE' }); $('pplmsg').textContent = 'Cleared ' + r.cleared + '.'; loadPeople(); } catch (e) { $('pplmsg').textContent = e.message; } };
         td.append(b, ' ');
       }
       const o = el('button', '', p.disabled_at ? 'Enable' : 'Disable'); o.type = 'button';
       o.onclick = async () => { try { await api('/v1/people/' + p.id, { method: 'PATCH', body: JSON.stringify({ disabled: !p.disabled_at }) }); loadPeople(); }
         catch (e) { $('pplmsg').textContent = e.message; } };
-      td.append(o); tr.append(td); t.append(tr);
+      td.append(o);
+      const c0 = el('td'); c0.append(nm); if (p.disabled_at) c0.append(el('span', 'dim small', ' (disabled)'));
+      const c1 = el('td'), c2 = el('td'); c1.append(rl); c2.append(lg);
+      tr.append(c0, c1, c2, sc, td); t.append(tr);
     });
     $('ppl').hidden = false;
   } catch (e) { $('ppl').hidden = true; }
