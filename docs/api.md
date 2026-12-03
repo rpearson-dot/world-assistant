@@ -74,7 +74,8 @@ pages themselves hold no data: each one calls these endpoints.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/v1/bank-holidays` | The next bank holidays (in the division set by WA_BANK_HOLIDAY_DIVISION), and whether today is one. |
+| GET | `/v1/bank-holidays` | The next bank holidays (for the chosen part of the UK), and whether today is one. |
+| PUT | `/v1/bank-holidays/division` | Choose the part of the UK (england-and-wales, scotland or northern-ireland); null goes back to .env. |
 
 ## bikes
 

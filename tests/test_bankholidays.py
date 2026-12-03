@@ -106,3 +106,34 @@ async def test_fetched_kept_and_a_failure_keeps_the_last_list() -> None:
         with sync.begin() as conn:
             conn.execute(text("DROP TABLE IF EXISTS app_setting"))
         sync.dispose()
+
+
+@pytest.mark.skipif(not DB, reason="WA_TEST_DATABASE_URL not set")
+async def test_a_saved_division_overrides_the_environment() -> None:
+    import sqlalchemy as sa
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    sync = sa.create_engine(DB)  # type: ignore[arg-type]
+    with sync.begin() as conn:
+        conn.execute(text("DROP TABLE IF EXISTS app_setting"))
+        conn.execute(text("CREATE TABLE app_setting (key text primary key, value jsonb not null, updated_at timestamptz)"))
+    engine = create_async_engine(DB, poolclass=NullPool)  # type: ignore[arg-type]
+    try:
+        assert await BH.division_of(engine) == "england-and-wales"
+        with sync.begin() as conn:
+            conn.execute(text("INSERT INTO app_setting VALUES (:k, CAST(:v AS jsonb), now())"),
+                         {"k": BH.DIVISION_KEY, "v": '"scotland"'})
+        assert await BH.division_of(engine) == "scotland"
+        with sync.begin() as conn:
+            conn.execute(text("UPDATE app_setting SET value = CAST('\"mars\"' AS jsonb)"))
+        assert await BH.division_of(engine) == "england-and-wales"  # an unknown value is ignored
+        days = await BH.ensure(
+            engine, httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=FEED))), force=True)
+        assert "2026-12-25" in days
+    finally:
+        await engine.dispose()
+        with sync.begin() as conn:
+            conn.execute(text("DROP TABLE IF EXISTS app_setting"))
+        sync.dispose()
