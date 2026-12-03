@@ -1,5 +1,6 @@
-"""The People and access page (/people): your own sign-in methods, admin mode (elevated rights), and what would have needed
-it. It holds no data itself; it calls /v1/me, /v1/elevate and /v1/people."""
+"""The People and access page (/people), the one place for people: who they are (add, disable, clear sign-in methods), your
+own sign-in methods, admin mode (elevated rights), the break-glass account, and what would have needed admin mode. It holds
+no data itself; it calls /v1/me, /v1/elevate and /v1/people."""
 
 from __future__ import annotations
 
@@ -62,8 +63,13 @@ PAGE = r"""<!doctype html>
 </div>
 
 <div class="card" id="ppl" hidden><h2>People</h2>
-  <p class="dim">Lost an authenticator and passkey? The other admin clears them here; the person then adds new ones.</p>
-  <table class="t" id="pplt"></table></div>
+  <p class="dim">The people who use this server. A person is recognised by the sign-in login their phone or laptop sends through
+  Tailscale. Lost an authenticator and passkey? The other admin clears them here; the person then adds new ones.</p>
+  <table class="t" id="pplt"></table>
+  <div class="row"><input id="pplname" placeholder="Name" maxlength="60"><input id="ppllogin" placeholder="Tailscale login (optional)" maxlength="120">
+  <select id="pplrole"><option value="user">User</option><option value="admin">Admin</option></select>
+  <button id="ppladd" class="primary" type="button">Add person</button></div>
+  <p id="pplmsg" class="dim" aria-live="polite"></p></div>
 
 <div class="card" id="bg" hidden><h2>Break-glass account</h2>
   <p class="dim">For when every admin is locked out. One generated username and password, kept offline. Its only power is to
@@ -123,7 +129,7 @@ async function load() {
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   $('msg').textContent = '';
   try { me = await api('/v1/me/access'); } catch (e) { $('msg').textContent = e.message; return; }
-  if (!me.person) { $('whotxt').textContent = me.why; ['adm', 'ppl'].forEach(i => $(i).hidden = true); }
+  if (!me.person) { $('whotxt').textContent = me.why; $('adm').hidden = true; }
   else {
     $('whotxt').textContent = me.person.name + ' (' + me.person.role + ')';
     $('adm').hidden = me.person.role !== 'admin';
@@ -145,23 +151,32 @@ async function load() {
   loadPeople(); loadBreakGlass(); loadShadow();
 }
 async function loadPeople() {
-  if (!me.person || me.person.role !== 'admin') { $('ppl').hidden = true; return; }
+  // admins manage people; a device that is not matched to anyone can too (how the first admin is added), a plain user cannot
+  if (me.person && me.person.role !== 'admin') { $('ppl').hidden = true; return; }
   try {
     const d = await api('/v1/people'), t = $('pplt'); t.textContent = '';
-    d.people.filter(p => !p.disabled_at).forEach(p => {
-      const tr = el('tr'); tr.append(el('td', '', p.name), el('td', '', p.role), el('td', 'dim', p.login || ''));
+    d.people.forEach(p => {
+      const tr = el('tr'); tr.append(el('td', '', p.name + (p.disabled_at ? ' (disabled)' : '')), el('td', '', p.role), el('td', 'dim', p.login || ''));
       const td = el('td');
-      if (p.id !== me.person.id) {
+      if (me.person && p.id !== me.person.id && !p.disabled_at) {
         const b = el('button', '', 'Clear their sign-in methods'); b.type = 'button';
         b.onclick = async () => { if (!confirm('Clear all of ' + p.name + "'s sign-in methods?")) return;
-          try { const r = await api('/v1/people/' + p.id + '/credentials', { method: 'DELETE' }); $('cmsg').textContent = 'Cleared ' + r.cleared + '.'; } catch (e) { $('cmsg').textContent = e.message; } };
-        td.append(b);
+          try { const r = await api('/v1/people/' + p.id + '/credentials', { method: 'DELETE' }); $('pplmsg').textContent = 'Cleared ' + r.cleared + '.'; } catch (e) { $('pplmsg').textContent = e.message; } };
+        td.append(b, ' ');
       }
-      tr.append(td); t.append(tr);
+      const o = el('button', '', p.disabled_at ? 'Enable' : 'Disable'); o.type = 'button';
+      o.onclick = async () => { try { await api('/v1/people/' + p.id, { method: 'PATCH', body: JSON.stringify({ disabled: !p.disabled_at }) }); loadPeople(); }
+        catch (e) { $('pplmsg').textContent = e.message; } };
+      td.append(o); tr.append(td); t.append(tr);
     });
     $('ppl').hidden = false;
   } catch (e) { $('ppl').hidden = true; }
 }
+$('ppladd').onclick = async () => {
+  try { await api('/v1/people', { method: 'POST', body: JSON.stringify({ name: $('pplname').value, role: $('pplrole').value, login: $('ppllogin').value || null }) });
+    $('pplname').value = $('ppllogin').value = ''; $('pplmsg').textContent = 'Added.'; loadPeople(); loadResetPeople(); }
+  catch (e) { $('pplmsg').textContent = e.message; }
+};
 async function loadShadow() {
   try {
     const d = await api('/v1/people/shadow'), t = $('sht'); t.textContent = '';

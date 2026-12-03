@@ -4,6 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Changed
+- **One People page.** The people list (add a person, disable or enable, clear someone's sign-in methods) is now on **People and access** (`/people`) with your own sign-in methods, admin mode and the break-glass account. The duplicate People tab on Settings is gone, and an old `/settings#people` link goes to the new page. A plain user no longer sees the list; an admin does, and so does a device that is not matched to anyone (that is how the first admin is added).
+
 ## [0.99.0] - 2026-12-03
 
 ### Added
