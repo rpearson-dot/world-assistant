@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.100.1] - 2026-12-03
+
 ### Changed
 
 - **A QR code to add an authenticator app.** Adding an authenticator now shows a QR code to scan with the app's camera (the old link opened the Passwords app on a phone instead). The key to type by hand is still shown. The page also says why passkeys are unavailable when it is opened on the home-network address (they need the https tailnet address). Adds the small `segno` library to make the code on the server.
