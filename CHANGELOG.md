@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+
+- **Slow requests and slow graph queries are logged.** Any page or API call that takes 1.5 seconds or more to start answering, and any graph query over a second, is written to Logs > Problems with its path (or Cypher) and time, so a slow page can be traced to what it called.
+
 ## [0.100.1] - 2026-12-03
 
 ### Changed

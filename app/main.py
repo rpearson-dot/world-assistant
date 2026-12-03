@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -122,6 +123,9 @@ def _say(scope: Any, code: int) -> None:
         )
 
 
+SLOW_REQUEST_S = 1.5  # a request that takes this long to start answering is written to the log
+
+
 class ErrorCount:
     """Counts the server faults this process has answered, for an update's trial of a new version (scripts/rollout.sh
     reads /healthz/errors before and after). Counts a 500 and any uncaught exception — a fault in this version — but
@@ -138,12 +142,19 @@ class ErrorCount:
         if scope["type"] != "http":
             return await self.inner(scope, receive, send)
 
+        began = time.monotonic()
+
         async def counted(message: Any) -> None:
             if message["type"] == "http.response.start":
                 code = message["status"]
                 if code == 500 or code >= 505:
                     ErrorCount.n += 1
                 _say(scope, code)
+                took = time.monotonic() - began
+                streaming = any(k == b"content-type" and v.startswith(b"text/event-stream") for k, v in message.get("headers", []))
+                if took >= SLOW_REQUEST_S and not streaming:  # so a slow page shows up on Logs > Problems with its time
+                    logging.getLogger(_api_logger(scope)).warning(
+                        "slow request: %s %s took %.1fs (answered %s)", scope.get("method"), scope.get("path"), took, code)
             await send(message)
 
         try:

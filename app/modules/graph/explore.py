@@ -8,7 +8,9 @@ from Postgres anyway, so nothing in it is lost for good.
 
 from __future__ import annotations
 
+import logging
 import re
+import time
 from typing import Any
 
 from app.modules.graph import store
@@ -16,6 +18,8 @@ from app.modules.graph import store
 MAX_ROWS = 500
 MAX_NODES = 400
 TIMEOUT_S = 8.0
+SLOW_QUERY_S = 1.0
+log = logging.getLogger(__name__)
 
 FORBIDDEN = re.compile(
     r"\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|LOAD|CALL|FOREACH|USE|ALTER|GRANT|DENY|REVOKE|START|STOP|"
@@ -185,6 +189,7 @@ async def read(cypher: str, **params: Any) -> dict[str, Any]:
 
     driver = await store.get_driver()
     view, rows, columns = View(), [], []
+    began = time.monotonic()
 
     @unit_of_work(
         timeout=TIMEOUT_S
@@ -206,4 +211,7 @@ async def read(cypher: str, **params: Any) -> dict[str, Any]:
         raise QueryRefused(exc.message or str(exc)) from exc
     except (Neo4jError, DriverError, OSError) as exc:  # the server is down, the password is wrong
         raise store.GraphUnavailable(f"the knowledge graph could not be reached: {exc}") from exc
+    took = time.monotonic() - began
+    if took >= SLOW_QUERY_S:  # which statement, so a slow page can be traced to its query
+        log.warning("slow graph query: %.1fs, %d rows, %d nodes: %s", took, len(rows), len(view.nodes), " ".join(cypher.split())[:160])
     return view.result(columns, rows)
