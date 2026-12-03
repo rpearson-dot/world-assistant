@@ -8,7 +8,9 @@ from Postgres anyway, so nothing in it is lost for good.
 
 from __future__ import annotations
 
+import logging
 import re
+import time
 from typing import Any
 
 from app.modules.graph import store
@@ -16,6 +18,8 @@ from app.modules.graph import store
 MAX_ROWS = 500
 MAX_NODES = 400
 TIMEOUT_S = 8.0
+SLOW_QUERY_S = 1.0
+log = logging.getLogger(__name__)
 
 FORBIDDEN = re.compile(
     r"\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|LOAD|CALL|FOREACH|USE|ALTER|GRANT|DENY|REVOKE|START|STOP|"
@@ -50,9 +54,18 @@ def check(cypher: str) -> str:
 
 
 PRESETS: dict[str, tuple[str, str]] = {
+    # What is joined to home, then a few things joined to each of those. A variable-length path (-[*1..2]-) from a place
+    # with hundreds of NEAR links has to walk huge numbers of paths before LIMIT cuts it off (3 s on the live graph), so
+    # this takes the first hop's best 60 (its areas, routes and supply before what is merely near, nearest first) and
+    # then at most 3 onward links from each.
     "around-home": ("Everything around home",
-                    ("MATCH (p:Place) WHERE p.kind = 'home' OR p.id = 'home' "
-                    "MATCH path = (p)-[*1..2]-() RETURN path LIMIT 150")),
+                    ("MATCH (p:Place) WHERE p.kind = 'home' OR p.id = 'home' WITH p LIMIT 1 "
+                    "MATCH (p)-[r1]-(m) "
+                    "WITH p, r1, m ORDER BY CASE type(r1) WHEN 'NEAR' THEN 1 ELSE 0 END, coalesce(r1.km, 0) LIMIT 60 "
+                    "OPTIONAL MATCH (m)-[r2]-(k) WHERE k <> p "
+                    "WITH p, r1, m, collect({r2: r2, k: k})[..3] AS more "
+                    "UNWIND (CASE WHEN size(more) = 0 THEN [null] ELSE more END) AS x "
+                    "RETURN p, r1, m, x.r2 AS r2, x.k AS k")),
     "disruption": ("What is on my trips' roads",
                    ("MATCH path = (:Place)<-[:FROM|TO]-(:Trip)-[:USES]->(:Corridor)<-[:AFFECTS|CROSSES]-() "
                    "RETURN path LIMIT 150")),
@@ -185,6 +198,7 @@ async def read(cypher: str, **params: Any) -> dict[str, Any]:
 
     driver = await store.get_driver()
     view, rows, columns = View(), [], []
+    began = time.monotonic()
 
     @unit_of_work(
         timeout=TIMEOUT_S
@@ -206,4 +220,7 @@ async def read(cypher: str, **params: Any) -> dict[str, Any]:
         raise QueryRefused(exc.message or str(exc)) from exc
     except (Neo4jError, DriverError, OSError) as exc:  # the server is down, the password is wrong
         raise store.GraphUnavailable(f"the knowledge graph could not be reached: {exc}") from exc
+    took = time.monotonic() - began
+    if took >= SLOW_QUERY_S:  # which statement, so a slow page can be traced to its query
+        log.warning("slow graph query: %.1fs, %d rows, %d nodes: %s", took, len(rows), len(view.nodes), " ".join(cypher.split())[:160])
     return view.result(columns, rows)
