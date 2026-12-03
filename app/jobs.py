@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from typing import Any
@@ -11,10 +12,17 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app import applog
+
 log = logging.getLogger("wa.jobs")
 
 PROCESS = "api"  # which process this is (the worker sets "worker"), so a restart can mark its own unfinished runs
 _RUN: ContextVar[int | None] = ContextVar("job_run_id", default=None)
+
+_NAME: ContextVar[str | None] = ContextVar("job_name", default=None)
+_SAID: dict[int, float] = {}  # run id -> when its progress was last put in the log
+LONG_SECONDS = 20  # a job that ran this long is put in the log when it ends (the quick ones run every minute: not a line each)
+SAY_EVERY = 300  # a long job's progress goes in the log at most this often
 
 KEEP_DAYS = 14
 _SKIPPED = {"disabled", "no key", "up to date"}
@@ -33,7 +41,7 @@ async def tracked(engine: AsyncEngine, name: str, work: Callable[[], Awaitable[A
                 {"job": name, "p": PROCESS},
             )
         ).scalar_one()
-    token = _RUN.set(run_id)
+    token, ntoken, t0 = _RUN.set(run_id), _NAME.set(name), time.monotonic()
     try:
         result = await work()
     except Exception as exc:
@@ -42,13 +50,18 @@ async def tracked(engine: AsyncEngine, name: str, work: Callable[[], Awaitable[A
         raise
     finally:
         _RUN.reset(token)
+        _NAME.reset(ntoken)
+        _SAID.pop(run_id, None)
     skipped = (isinstance(result, str) and result in _SKIPPED) or (
         isinstance(result, dict) and bool(result.get("not_set_up"))
     )
     status = "skipped" if skipped else "ok"
     await _finish(engine, run_id, status, result, None)
+    took = time.monotonic() - t0
     if (trouble := _trouble(result)) and not skipped:
-        log.warning("job %s finished with problems: %s", name, trouble)
+        log.warning("job %s finished with problems after %d s: %s", name, round(took), trouble)
+    elif not skipped and took >= LONG_SECONDS:
+        applog.event(f"job {name} finished in {round(took)} s: {_summary(result)}", module=module_of_job(name))
     return result
 
 
@@ -63,7 +76,8 @@ def _trouble(result: Any, depth: int = 0) -> str:
     found: list[str] = []
     for k, v in result.items():
         if k in _PROBLEM_KEYS and v and v != 0:
-            found.append(f"{k}: {str(v)[:200]}")
+            words = "; ".join(str(x) for x in v) if isinstance(v, (list, tuple)) else str(v)
+            found.append(f"{k}: {words[:400]}")
         elif isinstance(v, dict):
             inner = _trouble(v, depth + 1)
             if inner:
@@ -90,11 +104,40 @@ async def _finish(
         log.exception("could not record job result for run %s", run_id)
 
 
+def _summary(result: Any) -> str:
+    """A job's result in a line: `read: 4; seeded: 12`."""
+    if isinstance(result, dict):
+        return "; ".join(f"{k}: {v}" for k, v in result.items())[:500] or "done"
+    return str(result)[:500]
+
+
+_MODULE_OF: dict[str, str] = {}
+
+
+def module_of_job(name: str) -> str:
+    """The module a job belongs to (from the modules' own lists of their jobs), so its lines sit under that module."""
+    if not _MODULE_OF:
+        try:
+            from app.modules.builtin import BUILTIN
+
+            for m in BUILTIN:
+                for j in m.jobs:
+                    _MODULE_OF.setdefault(j, m.id)
+        except Exception:
+            log.debug("could not map jobs to modules", exc_info=True)
+    return _MODULE_OF.get(name, "core")
+
+
 async def say(engine: AsyncEngine, words: str) -> None:
     """What the running job is doing now (shown on the Modules page while it runs). A no-op outside a tracked job."""
     run_id = _RUN.get()
     if run_id is None:
         return
+    now = time.monotonic()
+    if now - _SAID.get(run_id, -SAY_EVERY) >= SAY_EVERY:  # the first, then one every few minutes: a trail, not a flood
+        _SAID[run_id] = now
+        name = _NAME.get() or "job"
+        applog.event(f"{name}: {words}", module=module_of_job(name))
     try:
         async with engine.begin() as conn:
             await conn.execute(

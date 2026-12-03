@@ -10,6 +10,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
+from datetime import UTC, date, datetime
 from typing import Any
 
 from app.config import get_settings
@@ -54,10 +55,26 @@ def rel_statement(rel_type: str, start_label: str, end_label: str) -> str:
     )
 
 
+def plain(value: Any) -> Any:
+    """A property value the driver can always store. Dates become ISO text, in UTC for aware times: the driver
+    refuses a time zone whose offset is not a whole number of minutes (an old local-mean-time offset, say), and
+    one such value would otherwise stop the whole rebuild."""
+    if isinstance(value, datetime):
+        if value.tzinfo is not None:
+            try:
+                value = value.astimezone(UTC)
+            except (ValueError, OverflowError):
+                value = value.replace(tzinfo=None)
+        return value.isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    return value
+
+
 def group_nodes(nodes: Sequence[Node]) -> dict[str, list[dict[str, Any]]]:
     out: dict[str, list[dict[str, Any]]] = {}
     for n in nodes:
-        props = {k: v for k, v in n.props.items() if v is not None}
+        props = {k: plain(v) for k, v in n.props.items() if v is not None}
         out.setdefault(n.label, []).append({"id": n.id, "props": props})
     return out
 
@@ -66,7 +83,7 @@ def group_rels(rels: Sequence[Rel]) -> dict[tuple[str, str, str], list[dict[str,
     out: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
     for r in rels:
         key = (r.type, r.start[0], r.end[0])
-        out.setdefault(key, []).append({"start": r.start[1], "end": r.end[1], "props": r.props})
+        out.setdefault(key, []).append({"start": r.start[1], "end": r.end[1], "props": {k: plain(v) for k, v in r.props.items()}})
     return out
 
 
