@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.101.1] - 2026-12-04
+
 ### Changed
 
 - **Every room's slider shows the temperature now.** The marker was only drawn for rooms with radiator valves, so a room with an air conditioner or just a sensor (the bedrooms, an en-suite) said "No room reading". It now comes from the room's own sensor, else the radiator valve's, else the air conditioner's indoor reading, from the new `GET /v1/rooms/temperatures`. The marker is a pointer under the track with its value ("Now 19.4°"), so it stays visible when the room is at the target, and the line above the slider says where the reading came from when it isn't a sensor.
