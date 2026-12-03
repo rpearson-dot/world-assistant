@@ -216,6 +216,56 @@ async def preview(engine: Any, cfg: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+async def room_temps(engine: Any, cfg: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Each room's temperature now, for the Rooms page's sliders. Unlike `preview` this covers every room, not only the
+    ones with radiator valves: a sensor in the room first, then the radiator valve's own sensor (it reads warm), then an
+    air conditioner's indoor reading when the room has no sensor. Rooms with nothing fresh are left out."""
+    from app import ha_stats
+
+    every = await rooms.listing(engine)
+    rs = {r["area_id"]: r for r in every if r["present"] and not r["merged_into"]}
+    from_names: dict[str, set[str]] = {}
+    for r in every:
+        if r["merged_into"]:
+            from_names.setdefault(r["merged_into"], set()).add(r["name"])
+    sensors: list[dict[str, Any]] = []
+    try:
+        sensors = (await ha_stats.radiators(engine))["sensors"]
+    except Exception:  # Home Assistant unreachable: rooms with an air conditioner still have its own reading
+        log.info("room temperatures: Home Assistant sensors unavailable", exc_info=True)
+    stale = float(cfg["stale_min"])
+    async with engine.connect() as conn:
+        ac = {
+            u: {"c": c, "age_min": age}
+            for u, c, age in (
+                await conn.execute(
+                    text(
+                        "SELECT DISTINCT ON (unit) unit, indoor_c, extract(epoch FROM now() - at) / 60 AS age "
+                        "FROM airstage_reading WHERE ok AND indoor_c IS NOT NULL AND at > now() - interval '3 hours' "
+                        "ORDER BY unit, at DESC"
+                    )
+                )
+            ).all()
+        }
+    out: dict[str, dict[str, Any]] = {}
+    for area_id, room in rs.items():
+        names = {room["name"]} | from_names.get(area_id, set())
+        here = [s for s in sensors if s["area"] in names]
+        real = [s for s in here if not s.get("valve")]
+        c = R.room_temp(real, stale)
+        source = "sensor"
+        if c is None:
+            c = R.room_temp([s for s in here if s.get("valve")], stale)
+            source = "radiator valve"
+        if c is None:
+            units = [i.removeprefix(AC_PREFIX) for i in room["devices"] if i.startswith(AC_PREFIX)]
+            c = R.room_temp([ac[u] for u in units if u in ac], stale)
+            source = "air conditioner"
+        if c is not None:
+            out[area_id] = {"room_c": c, "from": source}
+    return out
+
+
 def _by_area(valves: list[dict[str, Any]], alias: dict[str, str] | None = None) -> dict[str, list[dict[str, Any]]]:
     """Valves by room; a valve in a room merged into another counts for that other room."""
     out: dict[str, list[dict[str, Any]]] = {}
@@ -254,6 +304,14 @@ async def preheat_log(request: Request) -> dict[str, Any]:
         rates = {i.removeprefix(pre.AC): {"warm": await pre._unit_rate(conn, i.removeprefix(pre.AC)),
                                           "cool": await pre._unit_rate(conn, i.removeprefix(pre.AC), True)} for i, _a in units}
     return {"log": [{"at": r["at"].isoformat(), "room": r["room"], "note": r["note"]} for r in rows], "rates": rates, "acting": await pre.acting(request.app.state.engine)}
+
+
+@router.get("/temperatures")
+async def temperatures(request: Request) -> dict[str, Any]:
+    """Every room's temperature now (a room sensor, else the radiator valve's, else an air conditioner's indoor reading),
+    and where it came from. Read-only; the Rooms page marks it on each slider."""
+    engine = request.app.state.engine
+    return {"rooms": await room_temps(engine, await control_settings(engine))}
 
 
 @router.get("/valves")

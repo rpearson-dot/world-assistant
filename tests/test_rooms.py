@@ -111,3 +111,112 @@ async def test_merge_into_moves_devices_and_can_be_undone():
             c.execute(text("DROP TABLE IF EXISTS room_device"))
             c.execute(text("DROP TABLE IF EXISTS room"))
         sync.dispose()
+
+
+# --- the temperature marker on every room's slider (not only rooms with radiator valves) -----------------------------
+
+
+class _Rows:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def all(self):
+        return self._rows
+
+
+class _Engine:
+    """Stands in for the database: the latest air-conditioner indoor readings, as (unit, indoor_c, age in minutes)."""
+
+    def __init__(self, ac_rows):
+        self.ac_rows = ac_rows
+
+    def connect(self):
+        engine = self
+
+        class Conn:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+            async def execute(self, *a, **k):
+                return _Rows(engine.ac_rows)
+
+        return Conn()
+
+
+def _room(area_id, name, devices=(), merged_into=None):
+    return {"area_id": area_id, "name": name, "present": True, "merged_into": merged_into, "devices": list(devices)}
+
+
+async def _temps(monkeypatch, listing, sensors, ac_rows=(), ha_down=False):
+    from app import ha_stats, rooms
+    from app.modules.rooms import api
+
+    async def fake_listing(engine):
+        return listing
+
+    async def fake_radiators(engine):
+        if ha_down:
+            raise ha_stats.HassError("no route to host")
+        return {"valves": [], "sensors": sensors}
+
+    monkeypatch.setattr(rooms, "listing", fake_listing)
+    monkeypatch.setattr(ha_stats, "radiators", fake_radiators)
+    return await api.room_temps(_Engine(list(ac_rows)), {"stale_min": 60})
+
+
+def _s(area, c, age=5.0, valve=False):
+    return {"area": area, "c": c, "age_min": age, "valve": valve, "name": f"{area} sensor"}
+
+
+@pytest.mark.asyncio
+async def test_a_room_with_an_air_conditioner_uses_its_sensor_first(monkeypatch):
+    out = await _temps(
+        monkeypatch,
+        [_room("mb", "Master bedroom", ["world_assistant_aircon_u1"])],
+        [_s("Master bedroom", 19.4)],
+        ac_rows=[("u1", 21.0, 2.0)],
+    )
+    assert out == {"mb": {"room_c": 19.4, "from": "sensor"}}  # not the unit's own reading
+
+
+@pytest.mark.asyncio
+async def test_a_room_with_only_a_sensor_has_a_reading(monkeypatch):
+    out = await _temps(monkeypatch, [_room("en", "En-suite")], [_s("En-suite", 22.1)])
+    assert out == {"en": {"room_c": 22.1, "from": "sensor"}}
+
+
+@pytest.mark.asyncio
+async def test_the_air_conditioner_is_the_fallback_when_there_is_no_sensor_or_home_assistant(monkeypatch):
+    rooms_ = [_room("mb", "Master bedroom", ["world_assistant_aircon_u1", "some_other_device"])]
+    out = await _temps(monkeypatch, rooms_, [], ac_rows=[("u1", 20.5, 4.0)], ha_down=True)
+    assert out == {"mb": {"room_c": 20.5, "from": "air conditioner"}}
+
+
+@pytest.mark.asyncio
+async def test_a_valves_own_sensor_counts_only_when_the_room_has_no_other(monkeypatch):
+    out = await _temps(monkeypatch, [_room("s", "Study")], [_s("Study", 23.0, valve=True)])
+    assert out == {"s": {"room_c": 23.0, "from": "radiator valve"}}
+
+
+@pytest.mark.asyncio
+async def test_stale_readings_and_empty_rooms_are_left_out(monkeypatch):
+    out = await _temps(
+        monkeypatch,
+        [_room("a", "Attic", ["world_assistant_aircon_u9"]), _room("h", "Hall")],
+        [_s("Hall", 18.0, age=300.0)],  # five hours old
+        ac_rows=[("u9", 19.0, 200.0)],  # the unit has not reported for over three hours
+    )
+    assert out == {}
+
+
+@pytest.mark.asyncio
+async def test_a_sensor_in_a_merged_room_counts_for_the_other(monkeypatch):
+    out = await _temps(
+        monkeypatch,
+        [_room("gf", "Ground floor loo"), _room("dl", "Downstairs loo", merged_into="gf")],
+        [_s("Downstairs loo", 20.2)],
+    )
+    assert out == {"gf": {"room_c": 20.2, "from": "sensor"}}

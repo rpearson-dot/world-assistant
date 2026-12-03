@@ -32,10 +32,12 @@ details.sec a.own { font-size: .85em; margin-left: auto; }
 .room .nm { min-width: 9em; font-weight: 650; } .gone { opacity: .55; }
 .rs { width: min(100%, 440px); margin: 4px 0 2px; font-size: 13px; }
 .rs .st { color: var(--dim); font-size: 12px; margin-bottom: 2px; min-height: 1.2em; }
-.rs .area { position: relative; height: 54px; user-select: none; touch-action: none; margin: 0 10px; }
+.rs .area { position: relative; height: 74px; user-select: none; touch-action: none; margin: 0 10px; }
 .rs .trk { position: absolute; left: 0; right: 0; top: 30px; height: 8px; border-radius: 4px; background: var(--line); }
 .rs .band { position: absolute; top: 30px; height: 8px; border-radius: 4px; background: var(--good); opacity: .55; }
-.rs .now { position: absolute; top: 24px; width: 2px; height: 20px; background: var(--ink); }
+.rs .now { position: absolute; top: 24px; width: 2px; height: 20px; margin-left: -1px; background: var(--ink); opacity: .5; }
+.rs .nt { position: absolute; top: 46px; width: 0; height: 0; margin-left: -6px; border: 6px solid transparent; border-top: 0; border-bottom: 9px solid var(--ink); }
+.rs .nl { position: absolute; top: 56px; transform: translateX(-50%); white-space: nowrap; font-size: 12px; font-weight: 650; color: var(--ink); }
 .rs .hd { position: absolute; border-radius: 50%; margin-left: -9px; cursor: grab; background: var(--card); border: 2px solid var(--good); width: 18px; height: 18px; top: 25px; padding: 0; }
 .rs .hd.tg { background: var(--accent); border-color: var(--card); width: 22px; height: 22px; margin-left: -11px; top: 23px; }
 .rs .hd.dim { opacity: .45; }
@@ -141,8 +143,9 @@ function rangeSlider(o) {
   const mk = (k, aria) => { const h = el('div', null, 'hd ' + k); h.setAttribute('role', 'slider'); h.tabIndex = 0; h.setAttribute('aria-label', aria); return h; };
   const lo = mk('lo', 'Comfortable minimum'), tg = mk('tg', 'Target'), hi = mk('hi', 'Comfortable maximum');
   const lbl = (k) => el('div', null, 'lb ' + k), llo = lbl('rg'), ltg = lbl('tg'), lhi = lbl('rg');
-  const nowm = el('div', null, 'now'); nowm.hidden = o.now == null;
-  area.append(trk, band, nowm, lo, tg, hi, llo, ltg, lhi);
+  const nowm = el('div', null, 'now'), nowt = el('div', null, 'nt'), nowl = el('div', null, 'nl');
+  nowm.hidden = nowt.hidden = nowl.hidden = o.now == null;  // the room's temperature now: a pointer under the track, always visible
+  area.append(trk, band, nowm, nowt, nowl, lo, tg, hi, llo, ltg, lhi);
   const scale = el('div', null, 'scale'); for (const t of ['10°', '16°', '22°', '28°', '32°']) scale.append(el('span', t));
   const acts = el('div', null, 'acts'), bRange = el('button', 'Add comfortable range'), bClear = el('button', 'No target');
   bRange.type = bClear.type = 'button'; acts.append(bClear); if (o.range) acts.prepend(bRange);
@@ -158,9 +161,9 @@ function rangeSlider(o) {
       llo.textContent = S.lo.toFixed(1) + '°'; lhi.textContent = S.hi.toFixed(1) + '°';
       band.style.left = pct(S.lo) + '%'; band.style.width = (pct(S.hi) - pct(S.lo)) + '%';
     }
-    if (o.now != null) nowm.style.left = pct(clamp(o.now)) + '%';
+    if (o.now != null) { nowm.style.left = nowt.style.left = nowl.style.left = pct(clamp(o.now)) + '%'; nowl.textContent = 'Now ' + o.now.toFixed(1) + '°'; }
     bRange.textContent = r ? 'Remove range' : 'Add comfortable range'; bClear.hidden = S.tg == null;
-    const nowTxt = o.now != null ? 'Room now ' + o.now.toFixed(1) + '°. ' : 'No room reading. ';
+    const nowTxt = o.now != null ? 'Room now ' + o.now.toFixed(1) + '°' + (o.nowFrom ? ' (from the ' + o.nowFrom + ')' : '') + '. ' : 'No room reading. ';
     st.textContent = S.tg == null && !r ? nowTxt + 'No target: drag the track to set one.'
       : !r ? nowTxt + (S.tg != null ? 'Target ' + S.tg.toFixed(1) + '°.' : '')
       : nowTxt + (o.now == null ? '' : o.now < S.lo ? 'Below the range: a unit would warm it.' : o.now > S.hi ? 'Above the range: a unit would cool it.' : 'Inside the range: nothing happens.');
@@ -186,7 +189,7 @@ function rangeSlider(o) {
   paint();
   return { el: wrap, get: () => ({ target: S.tg, low: ranged() ? S.lo : null, high: ranged() ? S.hi : null }) };
 }
-function draw(rs, vmap, loads) {
+function draw(rs, vmap, loads, tmap) {
   const box = $('list'); box.replaceChildren();
   if (!rs.length) { box.append(el('p', 'No rooms yet. Press Update from Home Assistant.', 'dim')); return; }
   let floor = null, sec = null;
@@ -203,7 +206,8 @@ function draw(rs, vmap, loads) {
     const b = el('input'); b.type = 'time'; b.value = q.end || '';
     const save = el('button', 'Save'); save.type = 'button';
     const hasAc = (r.aircons || []).length > 0, rvn = vmap[r.area_id];
-    const sl = rangeSlider({ target: r.target_c, low: hasAc ? r.comfort_low_c : null, high: hasAc ? r.comfort_high_c : null, range: hasAc, now: rvn && rvn.room_c != null ? Number(rvn.room_c) : null });
+    const sl = rangeSlider({ target: r.target_c, low: hasAc ? r.comfort_low_c : null, high: hasAc ? r.comfort_high_c : null, range: hasAc, now: rvn && rvn.room_c != null ? Number(rvn.room_c) : tmap[r.area_id] ? Number(tmap[r.area_id].room_c) : null,
+      nowFrom: rvn && rvn.room_c != null ? '' : tmap[r.area_id] && tmap[r.area_id].from !== 'sensor' ? tmap[r.area_id].from : '' });
     const pb = el('input'); pb.type = 'time'; pb.value = r.comfort_by || '';
     save.onclick = async () => {
       note.textContent = '...';
@@ -262,10 +266,11 @@ async function load() {
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   msg.textContent = '';
   house().catch(e => msg.textContent = e.message);
-  let vmap = {}, loads = {};
+  let vmap = {}, loads = {}, tmap = {};
   try { for (const r of (await call('GET', '/v1/rooms/valves')).rooms) vmap[r.area_id] = r; } catch (e) {}
+  try { tmap = (await call('GET', '/v1/rooms/temperatures')).rooms || {}; } catch (e) {}  // every room, not only those with valves
   try { loads = await call('GET', '/v1/airstage/loads'); } catch (e) {}
-  try { draw((await call('GET', '/v1/rooms')).rooms, vmap, loads); } catch (e) { msg.textContent = e.message; }
+  try { draw((await call('GET', '/v1/rooms')).rooms, vmap, loads, tmap); } catch (e) { msg.textContent = e.message; }
   pre().catch(() => {});
 }
 $('go').onclick = load;
