@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.98.2] - 2026-12-03
+
 ### Fixed
 - **A Land Registry load carried on after a restart is no longer cut off after five minutes.** The resumed run got the worker's default timeout, not the four hours the daily run has, so it was stopped part-way every time and held the database busy while jobs such as the planner and Home Assistant sync timed out. It now gets the same four hours.
 
