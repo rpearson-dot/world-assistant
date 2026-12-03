@@ -18,8 +18,15 @@ from app.modules.graph import explore, store
 from app.modules.graph.build import rebuild
 from app.modules.graph.model import LABELS, TYPES
 from app.pagestyle import themed
+from app.ttlcache import TTLCache
 
 router = APIRouter(prefix="/v1/graph", tags=["graph"], dependencies=[Depends(require_token)])
+
+# The graph only changes when it is rebuilt (every 30 minutes, or on request), so the questions the Graph page asks
+# on every visit (counts, the overview, a preset, expanding a node) need not reach Neo4j each time. Two minutes keeps
+# a page open for a while from going stale and is long enough for a few clicks back and forth to be instant.
+CACHE_SECONDS = 120.0
+_answers = TTLCache(CACHE_SECONDS, limit=128)
 
 
 def _unavailable(exc: Exception) -> HTTPException:
@@ -39,15 +46,19 @@ async def about() -> dict[str, Any]:
 @router.get("/counts")
 async def counts() -> dict[str, Any]:
     """How many of each node and relationship the graph currently holds."""
+    if (hit := _answers.get(("counts",))) is not None:
+        return dict(hit)
     try:
         nodes = await store.run(store.COUNTS)
         rels = await store.run(store.REL_COUNTS)
     except store.GraphUnavailable as exc:
         raise _unavailable(exc) from exc
-    return {
+    out = {
         "nodes": {r["label"]: r["total"] for r in nodes},
         "relationships": {r["rel"]: r["total"] for r in rels},
     }
+    _answers.put(("counts",), out)
+    return out
 
 
 @router.get("/neighbours")
@@ -100,9 +111,11 @@ async def disruption(
 async def rebuild_now(request: Request) -> dict[str, Any]:
     """Rebuild the graph from Postgres now, rather than waiting for the scheduled run."""
     try:
-        return await rebuild(request.app.state.engine)
+        out = await rebuild(request.app.state.engine)
     except store.GraphUnavailable as exc:
         raise _unavailable(exc) from exc
+    _answers.clear()  # the next question sees the rebuilt graph
+    return out
 
 
 # --- exploring (the Graph page) -----------------------------------------------------------------------
@@ -113,9 +126,16 @@ class QueryIn(BaseModel):
     preset: str | None = None
 
 
-async def _view(cypher: str, **params: Any) -> dict[str, Any]:
+async def _view(cypher: str, *, cache: bool = False, **params: Any) -> dict[str, Any]:
+    """Run a read-only statement. `cache` is for the fixed questions the page asks again and again, never your own."""
+    key = (cypher, tuple(sorted(params.items()))) if cache else None
+    if key is not None and (hit := _answers.get(key)) is not None:
+        return dict(hit)
     try:
-        return await explore.read(cypher, **params)
+        out = await explore.read(cypher, **params)
+        if key is not None:
+            _answers.put(key, out)
+        return out
     except store.GraphUnavailable as exc:
         raise _unavailable(exc) from exc
     except explore.QueryRefused as exc:
@@ -135,7 +155,7 @@ async def overview(
 ) -> dict[str, Any]:
     """Your places, trips, vehicles and bus trackers, and what they connect to: up to `per` each, so every place
     shows, not only the busiest."""
-    return await _view(explore.OVERVIEW, limit=limit, per=per)
+    return await _view(explore.OVERVIEW, cache=True, limit=limit, per=per)
 
 
 @router.get("/search")
@@ -150,7 +170,7 @@ async def expand(id: str = Query(..., max_length=200), label: str | None = None,
     """One node and everything joined to it."""
     if label is not None and label not in LABELS:
         raise HTTPException(422, f"no label {label!r}")
-    return await _view(explore.EXPAND, id=id, label=label, limit=limit)
+    return await _view(explore.EXPAND, cache=True, id=id, label=label, limit=limit)
 
 
 @router.post("/query")
@@ -159,7 +179,7 @@ async def query(body: QueryIn) -> dict[str, Any]:
     if body.preset:
         if body.preset not in explore.PRESETS:
             raise HTTPException(404, "no such preset")
-        cypher = explore.PRESETS[body.preset][1]
+        return await _view(explore.PRESETS[body.preset][1], cache=True)
     else:
         try:
             cypher = explore.check(body.cypher)

@@ -18,9 +18,10 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import get_settings
+from app.db import make_engine
 from app.jobs import tracked
 from app.modules.gridserve.sources.gridserve import normalise as N
 from app.modules.gridserve.sources.gridserve.client import GridserveClient, GridserveError
@@ -149,7 +150,7 @@ async def gridserve_sync(ctx: dict[str, Any]) -> Any:
 
 
 async def _cli() -> int:
-    engine = create_async_engine(get_settings().database_url, pool_pre_ping=True)
+    engine = make_engine(get_settings().database_url)
     try:
         async with _client() as c:
             print(await sync(engine, c))

@@ -23,9 +23,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import get_settings
+from app.db import make_engine
 from app.jobs import tracked
 from app.modules.ukpn.sources.ukpn import normalise as N
 from app.modules.ukpn.sources.ukpn.client import UkpnClient, UkpnError, compact
@@ -268,7 +269,7 @@ ukpn_places = _job("ukpn_places", sync_places, needs_cover=False)
 
 
 async def _cli(what: str) -> int:
-    engine = create_async_engine(get_settings().database_url, pool_pre_ping=True)
+    engine = make_engine(get_settings().database_url)
     steps = {"places": sync_places, "faults": sync_faults, "works": lambda e, c: sync_works(e, c, "open"),
              "proposed": lambda e, c: sync_works(e, c, "proposed")}  # fmt: skip
     try:

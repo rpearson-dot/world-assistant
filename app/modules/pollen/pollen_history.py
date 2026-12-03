@@ -187,10 +187,11 @@ async def pollen_sync(ctx: dict[str, Any]) -> Any:
 
 async def _cli() -> int:
     from redis.asyncio import Redis
-    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.db import make_engine
 
     settings = get_settings()
-    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    engine = make_engine(settings.database_url)
     redis = Redis.from_url(settings.redis_dsn, decode_responses=True)
     try:
         print(await pollen_sync({"engine": engine, "redis": redis}))

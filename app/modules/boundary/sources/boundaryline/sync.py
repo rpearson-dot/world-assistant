@@ -27,9 +27,10 @@ from typing import Any
 
 import httpx
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import get_settings
+from app.db import make_engine
 from app.integrations import osgpkg
 from app.jobs import tracked
 
@@ -245,7 +246,7 @@ async def _cli(args: argparse.Namespace) -> int:
                 for row in describe(gpkg):
                     print(row)
             return 0
-        engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+        engine = make_engine(settings.database_url)
         try:
             if args.file:
                 with tempfile.TemporaryDirectory(prefix="boundary-") as tmp:

@@ -18,9 +18,10 @@ from typing import Any
 
 from redis.asyncio import Redis
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import get_settings
+from app.db import make_engine
 from app.jobs import tracked
 from app.modules.tfl.sources.tfl.client import TflClient, TflError
 from app.modules.tflstations.sources.tflstations.normalise import MODES, alerts, stations
@@ -161,7 +162,7 @@ async def _probe(c: TflClient) -> None:
 async def _cli(argv: list[str]) -> int:
     s = get_settings()
     redis = Redis.from_url(s.redis_dsn, decode_responses=True)
-    engine = create_async_engine(s.database_url, pool_pre_ping=True)
+    engine = make_engine(s.database_url)
     try:
         async with _client(redis) as c:
             if "--probe" in argv:

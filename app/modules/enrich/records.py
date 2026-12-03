@@ -105,14 +105,13 @@ async def counts(conn: Any) -> dict[str, int]:
 
 
 async def _cli(argv: list[str]) -> int:
-    from sqlalchemy.ext.asyncio import create_async_engine
-
     from app.config import get_settings
+    from app.db import make_engine
 
     if not argv:
         print("usage: python -m app.modules.enrich.records FILE.csv [leases|res_cov]")
         return 2
-    engine = create_async_engine(get_settings().database_url)
+    engine = make_engine(get_settings().database_url)
     try:
         print(await import_file(engine, argv[0], argv[1] if len(argv) > 1 else None))
         return 0

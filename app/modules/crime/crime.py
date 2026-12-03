@@ -28,13 +28,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app import clock
 from app.auth import require_token
+from app.ttlcache import BoundedDict
 
 log = logging.getLogger("wa.crime")
 router = APIRouter(prefix="/v1/crime", tags=["crime"], dependencies=[Depends(require_token)])
 BASE = "https://data.police.uk/api"
 ATTRIBUTION = "Contains public sector information from data.police.uk, licensed under the Open Government Licence v3.0"
 DAY, WEEK = 86400, 7 * 86400
-_cache: dict[tuple[Any, ...], tuple[float, Any]] = {}
+_cache: dict[tuple[Any, ...], tuple[float, Any]] = BoundedDict(256)  # keyed by place or route: capped so a long run cannot grow it for ever
 
 # outcome categories are many and wordy: grouped for the summary
 OUTCOME = (("under investigation|awaiting court", "still open"),

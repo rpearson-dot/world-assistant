@@ -29,13 +29,14 @@ from app.modules.tfl.sources.tfl.normalise import (
 from app.pagestyle import themed
 from app.places import check_slug
 from app.ratelimit import SlidingWindowLimiter
+from app.ttlcache import BoundedDict
 
 log = logging.getLogger("wa.tfl")
 router = APIRouter(prefix="/v1/tfl", tags=["tfl"], dependencies=[Depends(require_token)])
 page_router = APIRouter()
 
 CACHE_SECONDS = 30.0
-_cache: dict[str, tuple[float, Any]] = {}
+_cache: dict[str, tuple[float, Any]] = BoundedDict(256)  # keyed by place or route: capped so a long run cannot grow it for ever
 _ID = re.compile(r"^[A-Za-z0-9,-]{1,120}$")
 
 

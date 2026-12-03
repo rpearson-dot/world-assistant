@@ -15,9 +15,9 @@ import tempfile
 import zipfile
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import get_settings
+from app.db import make_engine
 from app.modules.bods.sources.bods.client import BodsError, box_around
 from app.modules.bus.sources.bus import bods_source, store
 from app.modules.tfwm.sources.tfwm.client import TfwmClient, TfwmError, stream_to
@@ -86,7 +86,7 @@ async def main(line: str, lat: float | None, lon: float | None) -> int:
         print("\n2. BODS GTFS: skipped, no bods_api_key")
 
     print(f"\n3. Matching line {line}'s stops (BODS timetable) with TfWM's live trips:")
-    engine = create_async_engine(s.database_url)
+    engine = make_engine(s.database_url)
     try:
         if lat is None or lon is None:
             async with engine.connect() as conn:

@@ -31,9 +31,10 @@ from typing import Any
 
 import httpx
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import get_settings
+from app.db import make_engine
 from app.jobs import tracked
 
 log = logging.getLogger("wa.codepoint")
@@ -173,7 +174,7 @@ async def codepoint_sync(ctx: dict[str, Any]) -> Any:
 
 async def _cli(args: argparse.Namespace) -> int:
     settings = get_settings()
-    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    engine = make_engine(settings.database_url)
     try:
         print(
             await load(engine, Path(args.file))

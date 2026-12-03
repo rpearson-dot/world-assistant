@@ -247,13 +247,12 @@ async def probe(lat: float, lon: float) -> None:
 
 
 def main() -> int:
-    from sqlalchemy.ext.asyncio import create_async_engine
-
     from app.config import get_settings
+    from app.db import make_engine
 
     async def run() -> int:
         place = sys.argv[1] if len(sys.argv) > 1 else None
-        engine = create_async_engine(get_settings().database_url)
+        engine = make_engine(get_settings().database_url)
         async with engine.connect() as conn:
             q = "SELECT lat, lon FROM place WHERE id = :p" if place else \
                 "SELECT lat, lon FROM place ORDER BY (kind = 'home') DESC, id LIMIT 1"  # fmt: skip

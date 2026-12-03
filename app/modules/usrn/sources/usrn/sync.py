@@ -22,9 +22,10 @@ from typing import Any
 
 import httpx
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import get_settings
+from app.db import make_engine
 from app.integrations import osgpkg
 from app.jobs import tracked
 from app.modules.boundary.sources.boundaryline.sync import download
@@ -145,7 +146,7 @@ async def _cli(args: argparse.Namespace) -> int:
                 gpkg = osgpkg.unpack(path, Path(tmp)) if zipfile.is_zipfile(path) else path
                 print(describe(gpkg))
             return 0
-        engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+        engine = make_engine(settings.database_url)
         try:
             if args.file:
                 with tempfile.TemporaryDirectory(prefix="usrn-") as tmp:

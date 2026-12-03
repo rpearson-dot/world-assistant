@@ -25,6 +25,8 @@ from typing import Any
 
 import httpx
 
+from app.ttlcache import BoundedDict
+
 UKAIR = "https://uk-air.defra.gov.uk/sos-ukair/api/v1"
 EA = "https://environment.data.gov.uk/flood-monitoring"
 USER_AGENT = "world-assistant (self-hosted)"
@@ -37,7 +39,7 @@ class EnvError(Exception):
     """A source could not be read or answered something unexpected."""
 
 
-_cache: dict[str, tuple[float, Any]] = {}
+_cache: dict[str, tuple[float, Any]] = BoundedDict(256)  # keyed by place or route: capped so a long run cannot grow it for ever
 
 
 def forget() -> None:

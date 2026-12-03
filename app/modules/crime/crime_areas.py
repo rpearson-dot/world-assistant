@@ -194,12 +194,11 @@ def _nth(n: int) -> str:
 if __name__ == "__main__":  # the live check's probe
     import sys
 
-    from sqlalchemy.ext.asyncio import create_async_engine
-
     from app.config import get_settings
+    from app.db import make_engine
 
     async def _main(lat: float, lon: float) -> None:
-        eng = create_async_engine(get_settings().database_url)
+        eng = make_engine(get_settings().database_url)
         try:
             got = await compare(eng, lat, lon)
         finally:

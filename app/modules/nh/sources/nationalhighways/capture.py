@@ -28,9 +28,10 @@ from typing import Any
 
 from redis.asyncio import Redis
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import Settings, get_settings
+from app.db import make_engine
 from app.jobs import tracked
 from app.logging import configure_logging
 from app.modules.nh.sources.nationalhighways.client import (
@@ -257,7 +258,7 @@ async def capture_job(ctx: dict[str, Any]) -> str:
 async def _cli(args: argparse.Namespace) -> int:
     settings = get_settings()
     configure_logging("WARNING")
-    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    engine = make_engine(settings.database_url)
     redis = Redis.from_url(settings.redis_dsn, decode_responses=True)
     try:
         run_id = args.run
