@@ -21,7 +21,8 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
 from sqlalchemy import text
 
 from app import clock
@@ -34,6 +35,8 @@ router = APIRouter(
 )
 FEED = "https://www.gov.uk/bank-holidays.json"
 KEY = "bank_holidays"
+DIVISION_KEY = "bank_holiday_division"
+DIVISIONS = {"england-and-wales": "England and Wales", "scotland": "Scotland", "northern-ireland": "Northern Ireland"}
 STALE = timedelta(days=7)
 MEMORY_S = 6 * 3600
 RETRY_S = 3600  # after a failed fetch, the next try waits this long
@@ -77,7 +80,7 @@ async def ensure(
     now = time.time()
     if not force and now - _loaded_at < MEMORY_S:
         return _days
-    division = get_settings().bank_holiday_division
+    division = await division_of(engine)
     stored: dict[str, Any] | None = None
     try:
         async with engine.connect() as conn:
@@ -113,6 +116,20 @@ async def ensure(
     return _days
 
 
+async def division_of(engine: Any) -> str:
+    """The part of the UK in use: the choice saved on the Modules page, else WA_BANK_HOLIDAY_DIVISION."""
+    try:
+        async with engine.connect() as conn:
+            v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": DIVISION_KEY})).scalar()
+        if isinstance(v, str) and v not in DIVISIONS:  # a raw JSON string, e.g. '"scotland"'
+            v = json.loads(v)
+        if v in DIVISIONS:
+            return str(v)
+    except Exception as exc:  # noqa: BLE001 - no database (yet): the environment's choice stands
+        log.debug("bank holidays: division not read (%s)", type(exc).__name__)
+    return get_settings().bank_holiday_division
+
+
 def forget() -> None:
     global _days, _loaded_at, _tried_at
     _days, _loaded_at, _tried_at = dict(BUILT_IN), 0.0, 0.0
@@ -120,10 +137,33 @@ def forget() -> None:
 
 @router.get("")
 async def upcoming(request: Request) -> dict[str, Any]:
-    """The next bank holidays (in the division set by WA_BANK_HOLIDAY_DIVISION), and whether today is one."""
+    """The next bank holidays (for the chosen part of the UK), and whether today is one."""
 
-    days = await ensure(request.app.state.engine)
+    engine = request.app.state.engine
+    days = await ensure(engine)
     today = clock.today()
     nxt = [{"date": d, "title": t} for d, t in sorted(days.items()) if d >= today.isoformat()][:8]
-    return {"division": get_settings().bank_holiday_division, "today": name_of(today), "next": nxt,
+    return {"division": await division_of(engine), "divisions": DIVISIONS, "today": name_of(today), "next": nxt,
             "source": "GOV.UK (Open Government Licence)"}  # fmt: skip
+
+
+class DivisionBody(BaseModel):
+    division: str | None = None  # None goes back to WA_BANK_HOLIDAY_DIVISION
+
+
+@router.put("/division")
+async def set_division(body: DivisionBody, request: Request) -> dict[str, Any]:
+    """Choose the part of the UK (england-and-wales, scotland or northern-ireland); null goes back to .env."""
+    if body.division is not None and body.division not in DIVISIONS:
+        raise HTTPException(422, "division must be one of: " + ", ".join(DIVISIONS))
+    engine = request.app.state.engine
+    async with engine.begin() as conn:
+        if body.division is None:
+            await conn.execute(text("DELETE FROM app_setting WHERE key = :k"), {"k": DIVISION_KEY})
+        else:
+            await conn.execute(text(
+                "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
+                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"),
+                {"k": DIVISION_KEY, "v": json.dumps(body.division)})  # fmt: skip
+    await ensure(engine, force=True)
+    return await upcoming(request)

@@ -168,6 +168,24 @@ function mMqttPanel() {
   api('/v1/settings/mqtt').then(show).catch(e => say(e.message, 'err'));
   return box;
 }
+// the part of the UK and the next bank holidays, in the Bank holidays row of the core list
+function mHolidayPanel() {
+  const box = el('div', 'mqf'), sel = document.createElement('select'), msg = el('span', 'dim'), list = el('ul', 'dim');
+  const l = el('label', null, 'Part of the UK '); l.append(sel);
+  const show = d => {
+    sel.replaceChildren(); for (const k in d.divisions) { const o = el('option', null, d.divisions[k]); o.value = k; sel.append(o); }
+    sel.value = d.division; list.replaceChildren();
+    for (const h of d.next.slice(0, 5)) list.append(el('li', null, h.date + '  ' + h.title));
+    if (!d.next.length) list.append(el('li', null, 'None listed.'));
+  };
+  sel.onchange = async () => {
+    try { show(await api('/v1/bank-holidays/division', { method: 'PUT', body: JSON.stringify({ division: sel.value }) })); msg.textContent = 'Saved.'; }
+    catch (e) { msg.textContent = e.message; }
+  };
+  box.append(l, msg, el('p', null, 'Next bank holidays'), list);
+  api('/v1/bank-holidays').then(show).catch(e => { msg.textContent = e.message; });
+  return box;
+}
 function mModRow(m) {
   const d = el('details', 'mod' + (m.enabled ? '' : ' dis')); d.open = mOpened.has(m.id);
   d.ontoggle = () => { if (d.open) mOpened.add(m.id); else mOpened.delete(m.id); };
@@ -193,6 +211,7 @@ function mModRow(m) {
   if (m.suggested) mFact(dl, 'Suggested', m.suggested);
   body.append(dl);
   if (m.id === 'mqtt') body.append(mMqttPanel());
+  if (m.id === 'bankholidays') body.append(mHolidayPanel());
   if (m.key_rows.length) {
     if (m.any_key) body.append(el('p', 'dim', 'One of these keys is enough.'));
     else if (m.key_optional) body.append(el('p', 'dim', 'Works without a key, better with one.'));
