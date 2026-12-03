@@ -154,7 +154,9 @@ async def resume_loads(ctx: dict[str, Any]) -> bool:
     value = (json.loads(row[0]) if isinstance(row[0], str) else row[0]) if row else None
     if not value:
         return False
-    queued = await ctx["redis"].enqueue_job("land_registry_sync", _job_id="wa:resume:land_registry_sync", _defer_by=60)
+    # The same four hours the daily run gets: a job queued by hand does not take the cron's timeout, and the worker's
+    # default (five minutes) cut every resume off part-way, over and over.
+    queued = await ctx["redis"].enqueue_job("land_registry_sync", _job_id="wa:resume:land_registry_sync", _defer_by=60, _job_timeout=14400)
     if queued:
         log.info("a Land Registry load was cut off (%s): carrying on", ", ".join(sorted(value)))
     return bool(queued)
