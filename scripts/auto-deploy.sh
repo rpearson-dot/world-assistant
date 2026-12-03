@@ -52,6 +52,12 @@ auto_deploy_main() {
 
   TOKEN="$(cat "$SECRETS/api_token.txt" 2>/dev/null || true)"
   [ -n "$TOKEN" ] || { log "No api_token.txt in $SECRETS; cannot talk to the api."; exit 1; }
+  # The updater's own token, when the api has made one (it can make only the updater's calls, and shows in the audit
+  # log as "Updater"). The main token stays the fallback, so a missing or stale file never stops an update.
+  UTOKEN="$(cat "$DATA/keys/updater_token.txt" 2>/dev/null || true)"
+  if [ -n "$UTOKEN" ] && curl -fsS --max-time 10 -H "Authorization: Bearer $UTOKEN" "$API/v1/auto-deploy" >/dev/null 2>&1; then
+    TOKEN="$UTOKEN"
+  fi
   call() { curl -fsS --max-time 20 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$@"; }
 
   report() { # result message [from] [to]

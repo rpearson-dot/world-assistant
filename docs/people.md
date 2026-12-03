@@ -12,8 +12,11 @@ because sign-in cannot depend on a module being on.
 - **Recovery.** The other admin clears someone's sign-in methods (`DELETE /v1/people/{id}/credentials`), and the person adds new ones. Nobody can clear their own this way.
 - **Shadow report** (`GET /v1/people/shadow`, shown on the page): each change that is critical to the household (the radiator valves, the inverter's charge windows, handing World Assistant control), core to World Assistant (keys, backups, updates, outside modules) or about people is recorded with whether the person held elevated rights (the list is in `app/people/classes.py`, with the test for what counts). **Nothing is refused yet**: it only says what would have needed admin mode. The last admin cannot be demoted or disabled.
 
+- **System accounts.** The updater has its own token (an `api_client` row with `system = true`, made by the API at start, written to `updater_token.txt` in the keys folder). It can make only the updater's calls (`app/people/system.py`), so the updater's reports are not guarded by admin mode: the request to update is. It shows in the audit log as "Updater". The updater falls back to the main token if its own is missing or refused.
+- **Break-glass account** (`app/people/breakglass.py`; People and access page): a generated username and password, shown once with Copy buttons, a slow hash kept. One power: clear a person's sign-in methods, from the home network only, with a five-try lockout, an alert to every admin and a log line. Making a new one replaces the old.
+
 ## What is planned
-Enforcing the rules once the shadow report reads right; per-person and per-item grants for a full user; a break-glass account that can only reset sign-in; the view levels (who may see what) applied at the data. The design lives outside this repository.
+Enforcing the rules once the shadow report reads right; per-person and per-item grants for a full user; a server console command to reset the owner's sign-in; the view levels (who may see what) applied at the data. The design lives outside this repository.
 
 ## For module authors
 A module may ask who is acting or not care, and never keeps user details of its own (see docs/module-sdk.md, rule 3).

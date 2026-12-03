@@ -47,6 +47,7 @@ class Client:
     name: str
     access: str
     paths: tuple[str, ...]
+    system: bool = False  # a system account (the updater): only the calls app/people/system.py lists
 
 
 def digest(token: str) -> str:
@@ -55,6 +56,10 @@ def digest(token: str) -> str:
 
 def allowed(c: Client, method: str, path: str) -> str | None:
     """None when the client may make this request, else why not."""
+    if c.system:
+        from app.people.system import permitted
+
+        return None if permitted(method, path) else f"{c.name} may only report on updates"
     if c.paths and not any(path == p or path.startswith(p.rstrip("/") + "/") for p in c.paths):
         return f"{c.name} may use only {', '.join(c.paths)}"
     if c.access == "full" or method.upper() in READ_METHODS:
@@ -88,10 +93,10 @@ async def lookup(engine: Any, token: str) -> Client | None:
         try:
             async with engine.connect() as conn:
                 row = (await conn.execute(text(
-                    "SELECT id, name, access, paths FROM api_client WHERE token_hash = :h AND revoked_at IS NULL"), {"h": h})).first()  # fmt: skip
+                    "SELECT id, name, access, paths, system FROM api_client WHERE token_hash = :h AND revoked_at IS NULL"), {"h": h})).first()  # fmt: skip
         except Exception:  # noqa: BLE001 - no table yet (before the migration): no clients
             row = None
-        c = Client(row[0], row[1], row[2], tuple(row[3] or ())) if row else None
+        c = Client(row[0], row[1], row[2], tuple(row[3] or ()), bool(row[4])) if row else None
         _cache[h] = (time.monotonic(), c)
     if c is not None and time.monotonic() - _touched.get(c.id, 0) > TOUCH_S:
         _touched[c.id] = time.monotonic()
@@ -190,7 +195,7 @@ async def list_clients(request: Request) -> dict[str, Any]:
     """Every client: name, access, paths, the token's last four characters, made, last used, revoked."""
     async with request.app.state.engine.connect() as conn:
         rows = (await conn.execute(text(
-            "SELECT id, name, hint, access, paths, created_at, last_used_at, revoked_at FROM api_client ORDER BY revoked_at NULLS FIRST, name"))).mappings().all()  # fmt: skip
+            "SELECT id, name, hint, access, paths, system, created_at, last_used_at, revoked_at FROM api_client ORDER BY revoked_at NULLS FIRST, name"))).mappings().all()  # fmt: skip
     return {"clients": [dict(r) for r in rows], "access": list(ACCESS)}
 
 

@@ -23,7 +23,28 @@ async def require_token(request: Request, authorization: str | None = Header(def
     await identify(request)
 
 
+async def _system_account(request: Request, supplied: str) -> bool:
+    """A system account's own token (the updater's) is recognised first, even from the home network, so the call is
+    recorded as that account and held to its short list. Any other token goes the usual way."""
+    if not supplied.startswith("wac_"):
+        return False
+    from app.clients import allowed, lookup
+
+    engine = getattr(request.app.state, "engine", None)
+    c = await lookup(engine, supplied) if engine is not None else None
+    if c is None or not c.system:
+        return False
+    request.state.client, request.state.client_access = c.name, c.access
+    why = allowed(c, request.method, request.url.path)
+    if why:
+        raise HTTPException(status_code=403, detail=why)
+    return True
+
+
 async def _check(request: Request, authorization: str | None) -> None:
+    scheme0, _, supplied0 = (authorization or "").partition(" ")
+    if scheme0.lower() == "bearer" and await _system_account(request, supplied0.strip()):
+        return
     if is_local(request, request.method) or tailnet_page_fetch(request, request.method):
         request.state.client, request.state.client_access = (
             ("home network" if is_local(request, request.method) else "web app (tailnet)"),
