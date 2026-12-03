@@ -39,6 +39,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.applog = asyncio.create_task(applog.run(app.state.engine))
     await jobs.mark_interrupted(app.state.engine)
     applog.event("api started")
+    try:
+        from app.people import system
+
+        await system.ensure_updater(app.state.engine)
+    except Exception:
+        log.warning("could not make the updater's own token", exc_info=True)
 
     if not settings.nh_primary_key:
         log.warning("nh_subscription_key is empty; National Highways calls will fail")
@@ -80,6 +86,11 @@ app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), na
 from app.people.routes import router as people_router
 
 app.include_router(people_router)  # the household's people (core, app/people)
+from app.people.breakglass import admin_router as breakglass_admin
+from app.people.breakglass import public_router as breakglass_public
+
+app.include_router(breakglass_admin)  # make or remove the break-glass account
+app.include_router(breakglass_public)  # use it: clear someone's sign-in methods, from the home network only
 from app.access_api import router as access_router
 from app.devices_api import router as devices_router
 from app.house import router as house_router

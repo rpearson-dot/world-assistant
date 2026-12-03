@@ -65,6 +65,25 @@ PAGE = r"""<!doctype html>
   <p class="dim">Lost an authenticator and passkey? The other admin clears them here; the person then adds new ones.</p>
   <table class="t" id="pplt"></table></div>
 
+<div class="card" id="bg" hidden><h2>Break-glass account</h2>
+  <p class="dim">For when every admin is locked out. One generated username and password, kept offline. Its only power is to
+  clear someone's sign-in methods, from the home network. Making a new one replaces the old one.</p>
+  <p class="dim" id="bgstate"></p>
+  <div class="row"><button id="bggen" class="primary" type="button">Generate break-glass account</button><span id="bgmsg" class="dim"></span></div>
+  <div id="bgbox" class="form" hidden>
+    <p class="dim">Shown only now. Copy both and keep them somewhere safe, offline.</p>
+    <div class="row"><label>Username <code class="k" id="bguser"></code></label><button id="bgcu" type="button">Copy</button></div>
+    <div class="row"><label>Password <code class="k" id="bgpass"></code></label><button id="bgcp" type="button">Copy</button></div>
+  </div></div>
+
+<div class="card" id="bgreset"><h2>Locked out? Use the break-glass account</h2>
+  <p class="dim">From the home network only. Clears the chosen person's sign-in methods so they can add new ones.</p>
+  <div class="form">
+    <div class="row"><label>Username<input id="bgru" autocomplete="off" style="width:220px"></label>
+    <label>Password<input id="bgrp" type="password" autocomplete="off" style="width:280px"></label></div>
+    <div class="row"><label>Person<select id="bgrw"></select></label>
+    <button id="bgrgo" type="button">Clear their sign-in methods</button><span id="bgrmsg" class="dim"></span></div></div></div>
+
 <div class="card" id="shadow"><h2>What would have needed admin mode</h2>
   <p class="dim" id="shsum"></p>
   <table class="t" id="sht"></table></div>
@@ -123,7 +142,7 @@ async function load() {
   if (!(me.credentials || []).length) ul.append(el('li', 'dim', 'None yet.'));
   $('left').textContent = (me.backup_codes_left || 0) + ' backup codes left.';
   paintAdmin();
-  loadPeople(); loadShadow();
+  loadPeople(); loadBreakGlass(); loadShadow();
 }
 async function loadPeople() {
   if (!me.person || me.person.role !== 'admin') { $('ppl').hidden = true; return; }
@@ -153,6 +172,52 @@ async function loadShadow() {
     });
   } catch (e) { $('shsum').textContent = ''; }
 }
+
+// --- break-glass account ------------------------------------------------------------------------------------
+async function copyText(text, msgEl) {
+  try { await navigator.clipboard.writeText(text); msgEl.textContent = 'Copied.'; return; } catch (e) {}
+  const ta = el('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.append(ta); ta.select();
+  try { document.execCommand('copy'); msgEl.textContent = 'Copied.'; } catch (e) { msgEl.textContent = 'Copy failed: select the text and copy it.'; }
+  ta.remove();
+}
+async function loadBreakGlass() {
+  if (!me.person || me.person.role !== 'admin') { $('bg').hidden = true; return; }
+  try {
+    const d = await api('/v1/people/break-glass');
+    $('bgstate').textContent = d.exists ? 'There is a break-glass account (' + d.username + '), made ' + new Date(d.created_at).toLocaleDateString() +
+      (d.last_used_at ? ', last used ' + new Date(d.last_used_at).toLocaleString() : ', never used') + '.' : 'There is no break-glass account yet.';
+    $('bg').hidden = false;
+  } catch (e) { $('bg').hidden = true; }
+}
+$('bggen').onclick = async () => {
+  $('bgmsg').textContent = '';
+  if (!$('bgbox').hidden || /^There is a break/.test($('bgstate').textContent)) { if (!confirm('This replaces the current break-glass account: its username and password will stop working. Continue?')) return; }
+  try {
+    const d = await api('/v1/people/break-glass', { method: 'POST' });
+    $('bguser').textContent = d.username; $('bgpass').textContent = d.password; $('bgbox').hidden = false;
+    loadBreakGlass();
+  } catch (e) { $('bgmsg').textContent = e.message; }
+};
+$('bgcu').onclick = () => copyText($('bguser').textContent, $('bgmsg'));
+$('bgcp').onclick = () => copyText($('bgpass').textContent, $('bgmsg'));
+async function loadResetPeople() {
+  try {
+    const d = await api('/v1/people'), s = $('bgrw'); s.textContent = '';
+    d.people.filter(p => !p.disabled_at).forEach(p => { const o = el('option', '', p.name + ' (' + p.role + ')'); o.value = p.id; s.append(o); });
+  } catch (e) {}
+}
+$('bgrgo').onclick = async () => {
+  $('bgrmsg').textContent = '';
+  if (!$('bgrw').value || !confirm('Clear all of this person\'s sign-in methods?')) return;
+  try {
+    const r = await fetch('/v1/break-glass/reset', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: $('bgru').value, password: $('bgrp').value, person_id: $('bgrw').value }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || r.status);
+    $('bgrmsg').textContent = 'Cleared ' + d.cleared + '. They can add new sign-in methods now.'; $('bgrp').value = '';
+  } catch (e) { $('bgrmsg').textContent = e.message; }
+};
+loadResetPeople();
 
 // --- admin mode -----------------------------------------------------------------------------------------------
 let pkOpts = null;

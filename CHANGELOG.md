@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.99.0] - 2026-12-03
+
+### Added
+- **A system account for the updater.** The updater now calls the API with a token of its own, not the main token. The API makes it at start (a client called "Updater", marked as a system account), keeps only its hash, and writes the token to the keys folder (`updater_token.txt`) for the updater to read. It can make only the updater's five calls (`GET /v1/auto-deploy`, `request/claim`, `available`, `progress`, `report`); anything else answers 403, even from the home network. The audit log and the admin-mode report now say "Updater" for those calls. Shadow first: if the file is missing or the API does not accept it, the updater falls back to the main token, so an update can never be stopped by it.
+- **A break-glass account.** On **People and access**, an admin can press **Generate break-glass account** to get a username and a long password, each with a Copy button. They are shown once; only a slow hash of the password is kept. Making a new one replaces the old one. Its single power is clearing a person's sign-in methods (**Locked out? Use the break-glass account**, `POST /v1/break-glass/reset`): from the home network only (never the tailnet, never with a token), five wrong tries lock it for five minutes, and using it tells every admin and is logged. It cannot change settings, read data or hold admin mode. `GET`/`POST`/`DELETE /v1/people/break-glass` manage it.
+
 ## [0.98.3] - 2026-12-03
 
 ### Changed
