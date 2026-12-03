@@ -672,6 +672,8 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/rooms/sync` | Refresh the rooms from Home Assistant (needs its address and token on the Home Assistant page). |
 | GET | `/v1/rooms/valves` | The radiator valves by room, with what each would be set to. Read-only; control is switched on separately. |
 | PUT | `/v1/rooms/{area_id}` | A room's settings: quiet hours (the plan never starts or changes its air conditioners in them; a unit's own quiet hours win), its target temperature (for the radiator valves) and its Automation switches. Only what is sent changes: quiet hours are replaced when either time is sent, the target when it is sent. |
+| DELETE | `/v1/rooms/{area_id}/merge` | Undo a merge: the room is its own again (its devices return at the next sync). |
+| POST | `/v1/rooms/{area_id}/merge` | Treat this room as part of another (Home Assistant has two areas for one room). Its devices and sensors count for the other room; Home Assistant is not changed. Undo with DELETE. |
 
 ## settings
 

@@ -62,8 +62,10 @@ async def sync(engine: Any) -> dict[str, Any]:
         await conn.execute(
             text("UPDATE room SET present = false WHERE area_id <> ALL(:ids)"), {"ids": ids}
         )
+        alias = dict((await conn.execute(text("SELECT area_id, merged_into FROM room WHERE merged_into IS NOT NULL"))).all())
         await conn.execute(text("DELETE FROM room_device"))
         for ident, area in got["devices"].items():
+            area = alias.get(area, area)
             await conn.execute(
                 text("INSERT INTO room_device (identifier, area_id) VALUES (:i, :a)"),
                 {"i": ident, "a": area},
@@ -75,7 +77,7 @@ async def listing(engine: Any) -> list[dict[str, Any]]:
     """Every room with its floor, quiet hours and the identifiers of World Assistant's devices in it."""
     async with engine.connect() as conn:
         rows = (await conn.execute(text(
-            "SELECT area_id, name, floor, level, quiet, target_c, present, automation, valves_automation, comfort_low_c, comfort_high_c, comfort_by FROM room "
+            "SELECT area_id, name, floor, level, quiet, target_c, present, automation, valves_automation, comfort_low_c, comfort_high_c, comfort_by, merged_into FROM room "
             "ORDER BY level NULLS LAST, floor, name"))).mappings().all()  # fmt: skip
         devs = (await conn.execute(text("SELECT identifier, area_id FROM room_device"))).all()
     out = []
@@ -84,6 +86,28 @@ async def listing(engine: Any) -> list[dict[str, Any]]:
         out.append({**dict(r), "quiet": json.loads(q) if isinstance(q, str) else (q or []),
                     "devices": [i for i, a in devs if a == r["area_id"]]})  # fmt: skip
     return out
+
+
+async def merge_into(engine: Any, area_id: str, into: str | None) -> None:
+    """Treat `area_id` as part of the room `into` (its devices move there at once), or undo it with None. Raises
+    ValueError for a room that does not exist, for itself, or for a target that is itself merged away."""
+    async with engine.begin() as conn:
+        have = {a: m for a, m in (await conn.execute(text("SELECT area_id, merged_into FROM room"))).all()}
+        if area_id not in have:
+            raise ValueError("No such room")
+        if into is None:
+            await conn.execute(text("UPDATE room SET merged_into = NULL, updated_at = now() WHERE area_id = :a"), {"a": area_id})
+            return  # its devices come back to it at the next sync
+        if into not in have:
+            raise ValueError("No such room to merge into")
+        if into == area_id:
+            raise ValueError("A room cannot be merged into itself.")
+        if have[into]:
+            raise ValueError("That room is itself merged into another; merge into that one.")
+        await conn.execute(text("UPDATE room SET merged_into = :i, updated_at = now() WHERE area_id = :a"), {"a": area_id, "i": into})
+        # rooms already merged into this one now belong to the new target
+        await conn.execute(text("UPDATE room SET merged_into = :i WHERE merged_into = :a"), {"a": area_id, "i": into})
+        await conn.execute(text("UPDATE room_device SET area_id = :i WHERE area_id = :a"), {"a": area_id, "i": into})
 
 
 async def quiet_by_device(engine: Any) -> dict[str, list[dict[str, Any]]]:

@@ -190,6 +190,7 @@ function draw(rs, vmap, loads) {
   const box = $('list'); box.replaceChildren();
   if (!rs.length) { box.append(el('p', 'No rooms yet. Press Update from Home Assistant.', 'dim')); return; }
   let floor = null, sec = null;
+  rs = rs.filter(x => !x.merged_into);
   for (const r of rs) {
     if (sec === null || r.floor !== floor) { floor = r.floor; sec = el('div', null, 'card floor'); sec.append(el('h2', floor || 'No floor')); box.append(sec); }
     const row = el('div', null, 'room' + (r.present ? '' : ' gone') + (r.automation === false ? ' off' : ''));

@@ -265,6 +265,11 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
   <ul id="checks" class="checks-list"></ul>
   <div class="row" id="resendbox" hidden><button id="resendgo" type="button">Send again</button><span id="resendmsg" class="dim"></span></div>
   <div class="row" id="areabox"><button id="areago" type="button">Put devices in their rooms</button><span id="areamsg" class="dim"></span></div>
+  <div id="mergebox" hidden><h3>Rooms that are the same room</h3>
+    <p class="dim">If Home Assistant has two areas for one room, merge one into the other: its devices, sensors and valves count for the room you keep. Home Assistant is not changed.</p>
+    <div class="row"><select id="mfrom"></select> <span class="dim">is part of</span> <select id="minto"></select>
+      <button id="mgo" type="button">Merge</button><span id="mmsg" class="dim"></span></div>
+    <ul id="mlist" class="checks-list"></ul></div>
   <div class="row" id="leftbox" hidden><button id="leftgo" type="button">Remove leftovers</button><span id="leftmsg" class="dim"></span></div>
   <details id="discmore"><summary>What was found</summary><div id="found" class="dim"></div></details>
   <div id="zonebox" hidden><h3>Zones and places</h3>
@@ -428,6 +433,7 @@ async function load() {
   const r = await fetch('/v1/ha/setup', { headers: hdr() });
   if (!r.ok) { $('msg').textContent = 'Request failed: ' + r.status; return; }
   data = await r.json();
+  rooms();
   $('ver').textContent = 'These files are from version ' + data.version + '. Copy again any marked as changed since your last copy.';
   $('mq').textContent = broker(data.mqtt);
   $('pk').replaceChildren(...data.files.filter(f => f.kind === 'package').map(f => row(f, true)));
@@ -633,6 +639,35 @@ $('smbcopy').onclick = async () => {
 };
 $('copylove').onclick = () => copyText($('lovelace').textContent).then(() => $('copylove').textContent = 'Copied');
 
+async function rooms() {
+  try {
+    const rr = await fetch('/v1/rooms', { headers: hdr() });
+    if (!rr.ok) return;
+    const all = (await rr.json()).rooms || [], free = all.filter(r => !r.merged_into);
+    $('mergebox').hidden = all.length < 2;
+    for (const [id, list] of [['mfrom', free], ['minto', free]]) {
+      const s = $(id); s.replaceChildren();
+      for (const r of list) { const o = document.createElement('option'); o.value = r.area_id; o.textContent = r.name + (r.floor ? ' (' + r.floor + ')' : ''); s.append(o); }
+    }
+    $('mlist').replaceChildren(...all.filter(r => r.merged_into).map(g => {
+      const li = document.createElement('li'), into = all.find(x => x.area_id === g.merged_into), b = document.createElement('button');
+      li.append(g.name + ' is part of ' + (into ? into.name : g.merged_into) + ' '); b.type = 'button'; b.textContent = 'Undo';
+      b.onclick = async () => {
+        const r = await fetch('/v1/rooms/' + encodeURIComponent(g.area_id) + '/merge', { method: 'DELETE', headers: hdr() });
+        $('mmsg').textContent = r.ok ? 'Undone.' : 'Could not undo: ' + r.status; rooms();
+      };
+      li.append(b); return li;
+    }));
+  } catch (e) { /* the Rooms module is off or unreachable: the box stays hidden */ }
+}
+$('mgo').onclick = async () => {
+  const a = $('mfrom').value, b = $('minto').value;
+  if (!a || a === b) { $('mmsg').textContent = 'Pick two different rooms.'; return; }
+  if (!confirm('Merge ' + $('mfrom').selectedOptions[0].textContent + ' into ' + $('minto').selectedOptions[0].textContent + '?')) return;
+  const r = await fetch('/v1/rooms/' + encodeURIComponent(a) + '/merge', { method: 'POST', headers: { ...hdr(), 'Content-Type': 'application/json' }, body: JSON.stringify({ into: b }) });
+  const d = await r.json().catch(() => ({}));
+  $('mmsg').textContent = r.ok ? 'Merged.' : (d.detail || r.status); rooms();
+};
 $('go').onclick = load;
 $('base').oninput = () => { baseTyped = true; secrets(); };
 $('areago').onclick = async () => {

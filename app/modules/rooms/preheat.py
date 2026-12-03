@@ -75,7 +75,7 @@ async def step(engine: Any, now: datetime | None = None) -> dict[str, Any]:
     async with engine.connect() as conn:
         rooms = (await conn.execute(text(
             "SELECT area_id, name, quiet, comfort_low_c, comfort_high_c, comfort_by FROM room "
-            "WHERE present AND automation AND comfort_by IS NOT NULL AND (comfort_low_c IS NOT NULL OR comfort_high_c IS NOT NULL)"))).mappings().all()
+            "WHERE present AND merged_into IS NULL AND automation AND comfort_by IS NOT NULL AND (comfort_low_c IS NOT NULL OR comfort_high_c IS NOT NULL)"))).mappings().all()
         devs = (await conn.execute(text("SELECT identifier, area_id FROM room_device WHERE identifier LIKE :p"), {"p": AC + "%"})).all()
         last = {r["unit"]: r["indoor_c"] for r in (await conn.execute(text(
             "SELECT DISTINCT ON (unit) unit, indoor_c FROM airstage_reading WHERE ok AND at > now() - interval '30 minutes' "
