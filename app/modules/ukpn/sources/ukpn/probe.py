@@ -13,9 +13,9 @@ import sys
 from datetime import UTC, datetime
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import get_settings
+from app.db import make_engine
 from app.modules.ukpn.sources.ukpn import normalise as N
 from app.modules.ukpn.sources.ukpn.client import TITLES, UkpnClient, UkpnError, compact
 
@@ -25,7 +25,7 @@ AREAS = ("boundary", "idno", "gsp", "primary", "secondary", "rota")
 async def main(lat: float | None, lon: float | None) -> int:
     s = get_settings()
     if lat is None or lon is None:
-        engine = create_async_engine(s.database_url)
+        engine = make_engine(s.database_url)
         async with engine.connect() as conn:
             row = (
                 await conn.execute(

@@ -748,9 +748,11 @@ pages themselves hold no data: each one calls these endpoints.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/v1/status` | Status |
+| GET | `/v1/status/database` | Postgres from the inside: connections by program and state, the cache hit rate, the biggest tables and, when the statistics extension is loaded, the statements that took the most time. |
 | GET | `/v1/status/events` | Live stored events, optionally only those tagged to a corridor. |
 | GET | `/v1/status/events/map` | Every live road event nationwide with where it is, for a client that filters by its own location (Home Assistant). Unplanned events always; planned only if they start soon. |
 | GET | `/v1/status/jobs` | Jobs |
+| GET | `/v1/status/memory` | What this process holds in memory: its size, how many Python objects of each kind, and the cache sizes. |
 
 ## stops
 

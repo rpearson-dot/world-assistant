@@ -93,14 +93,13 @@ async def loaded(engine: Any) -> dict[str, Any]:
 
 
 async def _cli(argv: list[str]) -> int:
-    from sqlalchemy.ext.asyncio import create_async_engine
-
     from app.config import get_settings
+    from app.db import make_engine
 
     if not argv:
         print("usage: python -m app.modules.enrich.sales FILE.csv")
         return 2
-    engine = create_async_engine(get_settings().database_url)
+    engine = make_engine(get_settings().database_url)
     try:
         print(await import_file(engine, argv[0]))
         return 0

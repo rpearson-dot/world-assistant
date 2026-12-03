@@ -14,9 +14,9 @@ import sys
 from collections import Counter
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import get_settings
+from app.db import make_engine
 from app.modules.bods.sources.bods.client import BodsError
 from app.modules.bods.sources.bods.disruptions import fetch, km, parse_situations
 from app.modules.bus.sources.bus import store
@@ -27,7 +27,7 @@ async def main(lat: float | None, lon: float | None, radius: float) -> int:
     if not s.bods_api_key:
         print("No bods_api_key set (Settings > Keys).")
         return 2
-    engine = create_async_engine(s.database_url)
+    engine = make_engine(s.database_url)
     try:
         if lat is None or lon is None:
             async with engine.connect() as conn:

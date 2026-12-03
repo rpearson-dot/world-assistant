@@ -15,9 +15,9 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from redis.asyncio import Redis
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import get_settings
+from app.db import make_engine
 from app.logging import configure_logging
 from app.modules import registry
 from app.modules.gate import ModuleGate
@@ -31,7 +31,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     configure_logging(settings.log_level)
 
-    app.state.engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    app.state.engine = make_engine(settings.database_url, long_lived=True)
     app.state.redis = Redis.from_url(settings.redis_dsn, decode_responses=True)
     from app import applog, jobs
 

@@ -17,9 +17,10 @@ from typing import Any
 
 from redis.asyncio import Redis
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import get_settings
+from app.db import make_engine
 from app.jobs import tracked
 from app.modules.tfl.sources.tfl.client import TflClient, TflError
 from app.modules.tflroads.sources.tflroads.normalise import parse_item
@@ -95,7 +96,7 @@ async def tflroads_poll(ctx: dict[str, Any]) -> Any:
 
 async def _cli() -> int:
     s = get_settings()
-    engine = create_async_engine(s.database_url, pool_pre_ping=True)
+    engine = make_engine(s.database_url)
     redis = Redis.from_url(s.redis_dsn, decode_responses=True)
     try:
         key = s.tfl_app_key

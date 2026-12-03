@@ -19,10 +19,11 @@ from typing import Any
 
 import httpx
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import get_settings
 from app.corridor import Corridor
+from app.db import make_engine
 from app.modules import registry
 
 Point = tuple[float, float]
@@ -224,7 +225,7 @@ async def build_trips(
 
 async def _cli(ids: list[str]) -> int:
     settings = get_settings()
-    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    engine = make_engine(settings.database_url)
     client = ValhallaClient(settings.valhalla_url)
     try:
         for item in await build_trips(engine, client, ids):

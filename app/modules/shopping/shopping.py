@@ -38,6 +38,7 @@ from sqlalchemy import text
 
 from app.auth import require_token
 from app.config import get_settings, read_secret
+from app.ttlcache import BoundedDict
 
 router = APIRouter(prefix="/v1/shopping", tags=["shopping"], dependencies=[Depends(require_token)])
 
@@ -722,7 +723,7 @@ async def forget_match(body: MatchIn, request: Request) -> dict[str, Any]:
     return {"item_key": body.item_key, "retailer": body.retailer, "product": None}
 
 
-_slots_cache: dict[str, tuple[datetime, dict[str, Any]]] = {}
+_slots_cache: dict[str, tuple[datetime, dict[str, Any]]] = BoundedDict(256)  # keyed by place or route: capped so a long run cannot grow it for ever
 
 
 @router.get("/slots")

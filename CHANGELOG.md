@@ -4,6 +4,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.101.0] - 2026-12-04
+
+### Added
+
+- **Settings > Status can show where memory and database time go.** `GET /v1/status/memory` reports the API's size, the Python objects it holds by kind and how full each cache is; open it twice a day apart and whatever grew is what is filling it. `GET /v1/status/database` reports connections by program and state, the cache hit rate, sorts that spilled to disk, the biggest tables and (once Postgres has restarted with the new settings) the ten statements that took the most time. Postgres now logs any statement over a second.
+
+### Changed
+
+- **Postgres is tuned for a home server.** It shipped with settings for a 1 GB machine. The compose file now starts it with 2 GB of shared buffers, a 6 GB cache estimate, 16 MB per sort, 256 MB for maintenance, compressed write-ahead log and a larger checkpoint window, plus 512 MB of shared memory. Commits still wait for the disk, so nothing is traded away for speed. Set `WA_PG_SHARED_BUFFERS`, `WA_PG_CACHE_SIZE`, `WA_PG_WORK_MEM` or `WA_PG_MAINTENANCE_MEM` in `.env` to change them (lower them on a machine with less than 16 GB). The database restarts once when the update is applied. `COMPOSE_REVISION` is unchanged: an older compose file simply keeps the old settings.
+- **Every process has a known number of database connections.** The 31 sync jobs and probes each built their own engine with SQLAlchemy's defaults (5 connections and 10 more on demand); they now hold at most 2 and 3 more, the API and worker 10 and 10, and none keeps a connection longer than half an hour. One new core module, `app.db`, makes them (module SDK 9).
+- **The Graph page remembers its fixed questions for two minutes**: the counts, the overview, a preset and expanding a node. A rebuild clears them. Your own Cypher and search are never remembered.
+- **Caches that were keyed by place or route can no longer grow for ever.** The TfL, crime, food, environment and shopping-slot caches keep their newest 256 entries (module SDK 9: `app.ttlcache`).
+
 ## [0.100.2] - 2026-12-03
 
 ### Added

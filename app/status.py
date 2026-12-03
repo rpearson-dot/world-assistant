@@ -6,12 +6,16 @@ worker heartbeat). It cannot see other containers or Unraid, and it never writes
 
 from __future__ import annotations
 
+import gc
 import logging
+import os
+from collections import Counter
 from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.auth import require_token
 from app.version import COMMIT, VERSION
@@ -225,3 +229,122 @@ async def events_map(
             "pts": [[round(a, 4), round(b, 4)] for a, b in _sample(pts)],
         })  # fmt: skip
     return {"count": len(out), "events": out}
+
+
+# --- where the memory and the database time go ---------------------------------------------------------
+
+
+def _rss_mb() -> float | None:
+    """This process's resident memory, from /proc (Linux), in MB."""
+    try:
+        with open("/proc/self/status") as f:
+            for line in f:
+                if line.startswith("VmRSS:"):
+                    return round(int(line.split()[1]) / 1024, 1)
+    except OSError:
+        pass
+    return None
+
+
+_CACHES = {
+    "tfl": ("app.modules.tfl.tfl", "_cache"),
+    "crime": ("app.modules.crime.crime", "_cache"),
+    "food": ("app.modules.food.food", "_cache"),
+    "environment": ("app.modules.environment.sources.environment.clients", "_cache"),
+    "shopping slots": ("app.modules.shopping.shopping", "_slots_cache"),
+    "graph answers": ("app.modules.graph.graph_routes", "_answers"),
+}
+
+
+@router.get("/memory")
+async def memory() -> dict[str, Any]:
+    """What this process holds in memory: its size, how many Python objects of each kind, and the cache sizes.
+
+    Open it twice, a day apart: whatever type has grown is what is filling the process. It walks every live object,
+    so it takes a second or two and is for diagnosing, not for polling.
+    """
+    import importlib
+
+    counts = Counter(type(o).__name__ for o in gc.get_objects())
+    caches: dict[str, int | str] = {}
+    for name, (mod, attr) in _CACHES.items():
+        try:
+            caches[name] = len(getattr(importlib.import_module(mod), attr))
+        except (ImportError, AttributeError, TypeError) as exc:  # a module that is switched off or renamed
+            caches[name] = f"unavailable: {type(exc).__name__}"
+    return {
+        "process_id": os.getpid(),
+        "rss_mb": _rss_mb(),
+        "objects": sum(counts.values()),
+        "top_object_types": [{"type": k, "count": v} for k, v in counts.most_common(15)],
+        "caches": caches,
+        "gc_counts": list(gc.get_count()),
+    }
+
+
+@router.get("/database")
+async def database(request: Request) -> dict[str, Any]:
+    """Postgres from the inside: connections by program and state, the cache hit rate, the biggest tables and, when
+    the statistics extension is loaded, the statements that took the most time."""
+    out: dict[str, Any] = {}
+    async with request.app.state.engine.connect() as conn:
+        out["connections"] = _rows(
+            await conn.execute(
+                text(
+                    "SELECT coalesce(nullif(application_name, ''), '(none)') AS program, state, count(*) AS n "
+                    "FROM pg_stat_activity WHERE datname = current_database() GROUP BY 1, 2 ORDER BY n DESC"
+                )
+            )
+        )
+        out["settings"] = {
+            r["name"]: r["setting"] + (r["unit"] or "")
+            for r in _rows(
+                await conn.execute(
+                    text(
+                        "SELECT name, setting, unit FROM pg_settings WHERE name IN "
+                        "('max_connections', 'shared_buffers', 'effective_cache_size', 'work_mem', "
+                        "'maintenance_work_mem', 'max_wal_size', 'random_page_cost')"
+                    )
+                )
+            )
+        }
+        row = (
+            await conn.execute(
+                text(
+                    "SELECT pg_database_size(current_database()) AS bytes, blks_hit, blks_read, "
+                    "xact_commit, xact_rollback, deadlocks, temp_files "
+                    "FROM pg_stat_database WHERE datname = current_database()"
+                )
+            )
+        ).mappings().first()
+        if row:
+            reads = (row["blks_hit"] or 0) + (row["blks_read"] or 0)
+            out["size_gb"] = round(row["bytes"] / 1e9, 2)
+            out["cache_hit_percent"] = round(100 * (row["blks_hit"] or 0) / reads, 2) if reads else None
+            out["deadlocks"] = row["deadlocks"]
+            out["temp_files"] = row["temp_files"]  # sorts or joins that spilled to disk: raise work_mem if this climbs
+        out["biggest_tables"] = _rows(
+            await conn.execute(
+                text(
+                    "SELECT relname AS table, round(pg_total_relation_size(c.oid) / 1e6) AS mb, "
+                    "c.reltuples::bigint AS rows_estimate FROM pg_class c "
+                    "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                    "WHERE c.relkind = 'r' AND n.nspname = 'public' ORDER BY pg_total_relation_size(c.oid) DESC LIMIT 10"
+                )
+            )
+        )
+    try:
+        async with request.app.state.engine.connect() as conn:
+            out["slowest_statements"] = _rows(
+                await conn.execute(
+                    text(
+                        "SELECT left(regexp_replace(query, '\\s+', ' ', 'g'), 160) AS statement, calls, "
+                        "round(total_exec_time::numeric) AS total_ms, round(mean_exec_time::numeric, 1) AS mean_ms, "
+                        "rows FROM pg_stat_statements WHERE dbid = (SELECT oid FROM pg_database "
+                        "WHERE datname = current_database()) ORDER BY total_exec_time DESC LIMIT 10"
+                    )
+                )
+            )
+    except SQLAlchemyError:  # the extension is not loaded: say so, do not fail the page
+        out["slowest_statements"] = "not available (Postgres was not started with pg_stat_statements)"
+    return out

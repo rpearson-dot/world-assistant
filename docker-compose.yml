@@ -143,6 +143,31 @@ services:
       TZ: ${TZ:-Europe/London}
     secrets:
       - postgres_password
+    # Postgres ships tuned for a 1 GB machine; these suit a home server with 16 GB or more and are safe on less (set
+    # them lower in .env). Nothing here trades away durability: commits still wait for the disk.
+    # pg_stat_statements keeps per-statement timings for Settings > Status > database; statements over a second are
+    # logged. random_page_cost stays at its default because the data is normally on spinning disks.
+    shm_size: 512mb
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${WA_PG_SHARED_BUFFERS:-2GB}
+      - -c
+      - effective_cache_size=${WA_PG_CACHE_SIZE:-6GB}
+      - -c
+      - work_mem=${WA_PG_WORK_MEM:-16MB}
+      - -c
+      - maintenance_work_mem=${WA_PG_MAINTENANCE_MEM:-256MB}
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - checkpoint_completion_target=0.9
+      - -c
+      - wal_compression=on
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - log_min_duration_statement=1000
     volumes:
       # Keep this on the cache pool (an SSD), not the parity-protected array.
       - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/${WA_PG_DIR:-pgdata}:${WA_PG_MOUNT:-/var/lib/postgresql/data}

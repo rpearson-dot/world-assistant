@@ -17,9 +17,10 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import get_settings
+from app.db import make_engine
 from app.modules.bus.sources.bus import store
 from app.modules.bus.sources.bus.config import TrackerConfig
 from app.modules.bus.sources.bus.poller import compute_hits
@@ -59,7 +60,7 @@ async def _cli(argv: list[str]) -> int:
     if not argv:
         print("usage: python -m app.modules.bus.sources.bus.backfill <tracker> [YYYY-MM-DD]")
         return 2
-    engine = create_async_engine(get_settings().database_url, pool_pre_ping=True)
+    engine = make_engine(get_settings().database_url)
     try:
         out = await backfill(
             engine, argv[0], date.fromisoformat(argv[1]) if len(argv) > 1 else None

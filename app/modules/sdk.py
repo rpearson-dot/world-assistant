@@ -20,7 +20,9 @@ from __future__ import annotations
 # 7: Module.required (does a working install need it set up, or is it optional).
 # 8: app.devices (Device, Range) and the device.describe and device.control points; app.house (house settings), app.access (view and change levels),
 # Module.access, Module.acts and Module.house.
-SDK_VERSION = 8
+# 9: app.db (make_engine: the one way a module makes its own database engine, with capped pools) and app.ttlcache
+# (BoundedDict, TTLCache: caches that cannot grow without limit).
+SDK_VERSION = 9
 
 # The core's published interface, by module. Anything not listed is the core's own business and may change.
 CORE: dict[str, str] = {
@@ -69,6 +71,8 @@ CORE: dict[str, str] = {
     "app.integrations": "shared clients: what3words, Ordnance Survey GeoPackage reading",
     "app.logging": "log formatting",
     "app.version": "the running version",
+    "app.db": "make_engine: a module's own database engine with small, capped connection pools",
+    "app.ttlcache": "BoundedDict and TTLCache: a cache that drops its oldest entries instead of growing for ever",
     "app.modules.model": "Module and Job, to declare a module",
     "app.modules.gate": "is_enabled: whether a module is switched on (for a websocket, which the gate does not cover)",
     "app.modules.registry": "import_string, and what other modules provide",

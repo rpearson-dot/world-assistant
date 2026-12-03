@@ -18,9 +18,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import get_settings
+from app.db import make_engine
 from app.jobs import tracked
 from app.modules.bods.sources.bods.client import BodsError
 from app.modules.bods.sources.bods.disruptions import Situation, fetch, km, parse_situations
@@ -139,7 +140,7 @@ async def bus_disruptions_poll(ctx: dict[str, Any]) -> Any:
 
 async def _cli() -> int:
     s = get_settings()
-    engine = create_async_engine(s.database_url, pool_pre_ping=True)
+    engine = make_engine(s.database_url)
     try:
         print(await sync(engine, s.bods_api_key))
         return 0

@@ -17,9 +17,10 @@ import asyncio
 import sys
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import get_settings
+from app.db import make_engine
 from app.modules.nh.sources.nationalhighways.match import Corridor
 from app.modules.nh.sources.nationalhighways.store import (
     load_corridors,
@@ -71,7 +72,7 @@ async def seed_draft(engine: AsyncEngine) -> int:
 
 
 async def _cli(args: argparse.Namespace) -> int:
-    engine = create_async_engine(get_settings().database_url)
+    engine = make_engine(get_settings().database_url)
     try:
         if args.command == "list":
             for c in await load_corridors(engine, only_enabled=False):

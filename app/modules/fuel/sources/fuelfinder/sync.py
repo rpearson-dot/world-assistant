@@ -19,9 +19,10 @@ from typing import Any
 
 from redis.asyncio import Redis
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import get_settings
+from app.db import make_engine
 from app.jobs import tracked
 from app.modules.fuel.sources.fuelfinder.client import (
     PRICES,
@@ -139,7 +140,7 @@ async def fuel_sync_prices(ctx: dict[str, Any]) -> Any:
 
 async def _cli(args: argparse.Namespace) -> int:
     settings = get_settings()
-    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    engine = make_engine(settings.database_url)
     redis = Redis.from_url(settings.redis_dsn, decode_responses=True)
     try:
         if args.from_capture:

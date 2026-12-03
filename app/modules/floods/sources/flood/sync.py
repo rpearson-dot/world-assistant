@@ -18,9 +18,10 @@ from typing import Any
 
 import httpx
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import get_settings
+from app.db import make_engine
 from app.jobs import tracked
 from app.modules.floods.sources.flood.normalise import geometry_of, parse_item
 
@@ -150,7 +151,7 @@ async def flood_poll(ctx: dict[str, Any]) -> Any:
 
 
 async def _cli() -> int:
-    engine = create_async_engine(get_settings().database_url, pool_pre_ping=True)
+    engine = make_engine(get_settings().database_url)
     try:
         print(await sync(engine))
         return 0

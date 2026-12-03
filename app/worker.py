@@ -12,10 +12,10 @@ from typing import Any, ClassVar
 from arq import cron
 from arq.connections import RedisSettings
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
 
 from app import applog, jobs
 from app.config import get_settings
+from app.db import make_engine
 from app.logging import configure_logging
 from app.modules import registry
 from app.modules.gate import gated
@@ -29,7 +29,7 @@ async def startup(ctx: dict[str, Any]) -> None:
     configure_logging(settings.log_level)
     jobs.PROCESS = "worker"
     applog.install("worker")
-    ctx["engine"] = create_async_engine(settings.database_url, pool_pre_ping=True)
+    ctx["engine"] = make_engine(settings.database_url, long_lived=True)
     ctx["applog"] = asyncio.create_task(applog.run(ctx["engine"]))
     ctx["started"] = time.monotonic()
     await _how_it_ended(ctx)

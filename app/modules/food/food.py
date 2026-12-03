@@ -24,6 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import text
 
 from app.auth import require_token
+from app.ttlcache import BoundedDict
 
 log = logging.getLogger("wa.food")
 router = APIRouter(prefix="/v1/food", tags=["food"], dependencies=[Depends(require_token)])
@@ -33,7 +34,7 @@ ATTRIBUTION = "Food Standards Agency data, licensed under the Open Government Li
 KEY = "food_alerts"  # app_setting: the last check, the alerts seen and the matches
 KEEP_DAYS = 60
 KINDS = {"AA": "Allergy alert", "PRIN": "Product recall", "FAFA": "Food alert for action"}
-_cache: dict[tuple[Any, ...], tuple[float, Any]] = {}
+_cache: dict[tuple[Any, ...], tuple[float, Any]] = BoundedDict(256)  # keyed by place or route: capped so a long run cannot grow it for ever
 STOP = {"and", "the", "with", "for", "pack", "packs", "of", "in", "a", "x", "g", "kg", "ml", "l", "free", "range", "organic",
         "fresh", "large", "small", "medium", "mini", "family", "size", "multipack", "each", "value"}  # fmt: skip
 
