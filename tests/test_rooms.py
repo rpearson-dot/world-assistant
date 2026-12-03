@@ -58,3 +58,56 @@ def test_room_quiet_holds_a_unit():
         False,
     )
     assert ld is not None and ld.quiet
+
+
+def test_valves_in_a_merged_room_count_for_the_other():
+    from app.modules.rooms.api import _by_area
+
+    vs = [{"area_id": "ds", "entity": "a"}, {"area_id": "gf", "entity": "b"}, {"area_id": "", "entity": "c"}]
+    got = _by_area(vs, {"ds": "gf"})
+    assert list(got) == ["gf"] and [v["entity"] for v in got["gf"]] == ["a", "b"]
+    assert list(_by_area(vs)) == ["ds", "gf"]
+
+
+async def test_merge_into_moves_devices_and_can_be_undone():
+    import os
+
+    import sqlalchemy as sa
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    url = os.environ.get("WA_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("WA_TEST_DATABASE_URL not set")
+    sync = sa.create_engine(url)
+    with sync.begin() as c:
+        c.execute(text("DROP TABLE IF EXISTS room_device"))
+        c.execute(text("DROP TABLE IF EXISTS room"))
+        c.execute(text("CREATE TABLE room (area_id text primary key, merged_into text, updated_at timestamptz)"))
+        c.execute(text("CREATE TABLE room_device (identifier text primary key, area_id text not null)"))
+        c.execute(text("INSERT INTO room (area_id) VALUES ('a'), ('b'), ('c')"))
+        c.execute(text("INSERT INTO room_device VALUES ('d1', 'a'), ('d2', 'b')"))
+    engine = create_async_engine(url, poolclass=NullPool)
+    try:
+        await rooms.merge_into(engine, "a", "b")
+        with sync.begin() as c:
+            assert {r[0]: r[1] for r in c.execute(text("SELECT identifier, area_id FROM room_device"))} == {"d1": "b", "d2": "b"}
+        with pytest.raises(ValueError, match="itself"):
+            await rooms.merge_into(engine, "b", "b")
+        with pytest.raises(ValueError, match="merged into another"):
+            await rooms.merge_into(engine, "c", "a")
+        with pytest.raises(ValueError, match="No such"):
+            await rooms.merge_into(engine, "zz", "b")
+        await rooms.merge_into(engine, "b", "c")  # b moves under c, and a (already under b) follows
+        with sync.begin() as c:
+            assert {r[0]: r[1] for r in c.execute(text("SELECT area_id, merged_into FROM room"))} == {"a": "c", "b": "c", "c": None}
+        await rooms.merge_into(engine, "a", None)
+        with sync.begin() as c:
+            assert c.execute(text("SELECT merged_into FROM room WHERE area_id = 'a'")).scalar() is None
+    finally:
+        await engine.dispose()
+        with sync.begin() as c:
+            c.execute(text("DROP TABLE IF EXISTS room_device"))
+            c.execute(text("DROP TABLE IF EXISTS room"))
+        sync.dispose()

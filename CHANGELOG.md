@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+
+- **Merge rooms.** When Home Assistant has two areas for one room (say Downstairs Loo and Ground floor Loo), each room on the Rooms page has "Same room as..." and Merge. The merged room's devices, sensors and valves count for the other; it is listed under Merged rooms with Undo. Home Assistant is not changed, and the merge survives updates from Home Assistant (`POST` / `DELETE /v1/rooms/{area_id}/merge`).
+
+
 ### Changed
 - **Bank holidays: choose the part of the UK on the Modules page.** The Bank holidays row in the Core list has an England and Wales / Scotland / Northern Ireland choice and shows the next five bank holidays. The choice is saved (`PUT /v1/bank-holidays/division`) and overrides `WA_BANK_HOLIDAY_DIVISION`; clearing it goes back to the environment's value.
 - **MQTT settings are in the MQTT row of the Core list** on the Modules tab of Settings (server, port, user, password, encryption, Test connection, Save, Use .env, Download ca.pem, and what it last sent), like the other modules' settings. MQTT is no longer on the Settings bar; `/mqtt`, the setup checklist and the first-run wizard now lead to the Modules tab.

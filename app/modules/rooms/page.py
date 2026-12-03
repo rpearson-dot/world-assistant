@@ -190,6 +190,9 @@ function draw(rs, vmap, loads) {
   const box = $('list'); box.replaceChildren();
   if (!rs.length) { box.append(el('p', 'No rooms yet. Press Update from Home Assistant.', 'dim')); return; }
   let floor = null, sec = null;
+  const gone = rs.filter(x => x.merged_into), all = rs;
+  rs = rs.filter(x => !x.merged_into);
+  const merge = async (id, into) => { await call(into ? 'POST' : 'DELETE', '/v1/rooms/' + encodeURIComponent(id) + '/merge', into ? { into } : undefined); await load(); };
   for (const r of rs) {
     if (sec === null || r.floor !== floor) { floor = r.floor; sec = el('div', null, 'card floor'); sec.append(el('h2', floor || 'No floor')); box.append(sec); }
     const row = el('div', null, 'room' + (r.present ? '' : ' gone') + (r.automation === false ? ' off' : ''));
@@ -245,7 +248,22 @@ function draw(rs, vmap, loads) {
       const [vl] = auto(!!r.valves_automation, async on => { await call('PUT', '/v1/rooms/' + encodeURIComponent(r.area_id), { valves_automation: on }); }, note);
       const vh = el('div', null, 'item'); vh.append(el('span', 'Radiator valves', 'nm2'), vl); row.append(vh);
     }
+    const mg = el('div', null, 'set'), ms = document.createElement('select'), mb = el('button', 'Merge'), mm = el('span', '', 'dim small');
+    ms.append(el('option', 'Same room as...')); ms.firstChild.value = '';
+    for (const o of rs) if (o.area_id !== r.area_id) { const op = el('option', o.name); op.value = o.area_id; ms.append(op); }
+    mb.type = 'button'; ms.hidden = mb.hidden = rs.length < 2;
+    mb.onclick = async () => { if (!ms.value) return; if (!confirm('Merge ' + r.name + ' into ' + ms.options[ms.selectedIndex].text + '? Its devices and sensors will count for that room. Home Assistant is not changed.')) return; try { await merge(r.area_id, ms.value); } catch (e) { mm.textContent = e.message; } };
+    mg.append(ms, mb, mm); row.append(mg);
     sec.append(row);
+  }
+  if (gone.length) {
+    const c = el('div', null, 'card floor'); c.append(el('h2', 'Merged rooms'));
+    for (const g of gone) {
+      const into = all.find(x => x.area_id === g.merged_into), line = el('div', null, 'item'), ub = el('button', 'Undo'); ub.type = 'button';
+      ub.onclick = async () => { try { await merge(g.area_id, null); } catch (e) { msg.textContent = e.message; } };
+      line.append(el('span', g.name + ' is part of ' + (into ? into.name : g.merged_into), 'nm2'), ub); c.append(line);
+    }
+    box.append(c);
   }
 }
 async function pre() {

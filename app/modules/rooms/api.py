@@ -61,6 +61,34 @@ async def sync(request: Request) -> dict[str, Any]:
         raise HTTPException(409, f"Could not read Home Assistant: {exc}"[:200]) from exc
 
 
+class MergeIn(BaseModel):
+    into: str = Field(..., max_length=200, description="the area_id of the room this one is part of")
+
+
+@router.post("/{area_id}/merge")
+async def merge_room(area_id: str, body: MergeIn, request: Request) -> dict[str, Any]:
+    """Treat this room as part of another (Home Assistant has two areas for one room). Its devices and sensors count
+    for the other room; Home Assistant is not changed. Undo with DELETE."""
+    try:
+        await rooms.merge_into(request.app.state.engine, area_id, body.into)
+    except ValueError as exc:
+        raise HTTPException(404 if "No such" in str(exc) else 422, str(exc)) from None
+    return {"area_id": area_id, "merged_into": body.into}
+
+
+@router.delete("/{area_id}/merge")
+async def unmerge_room(area_id: str, request: Request) -> dict[str, Any]:
+    """Undo a merge: the room is its own again (its devices return at the next sync)."""
+    try:
+        await rooms.merge_into(request.app.state.engine, area_id, None)
+        await rooms.sync(request.app.state.engine)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from None
+    except Exception:
+        log.info("rooms: unmerged; devices return at the next sync", exc_info=True)
+    return {"area_id": area_id, "merged_into": None}
+
+
 class RoomIn(BaseModel):
     quiet_from: str | None = Field(None, max_length=5)
     quiet_to: str | None = Field(None, max_length=5)
@@ -145,7 +173,13 @@ async def preview(engine: Any, cfg: dict[str, Any]) -> list[dict[str, Any]]:
     from app import ha_stats
 
     data = await ha_stats.radiators(engine)
-    rs = {r["area_id"]: r for r in await rooms.listing(engine) if r["present"]}
+    every = await rooms.listing(engine)
+    rs = {r["area_id"]: r for r in every if r["present"] and not r["merged_into"]}
+    alias = {r["area_id"]: r["merged_into"] for r in every if r["merged_into"]}
+    from_names: dict[str, set[str]] = {}
+    for r in every:
+        if r["merged_into"]:
+            from_names.setdefault(r["merged_into"], set()).add(r["name"])
     async with engine.connect() as conn:
         last = dict(
             (
@@ -156,11 +190,12 @@ async def preview(engine: Any, cfg: dict[str, Any]) -> list[dict[str, Any]]:
         )
     now = datetime.now(UTC)
     out = []
-    for area_id, vs in _by_area(data["valves"]).items():
+    for area_id, vs in _by_area(data["valves"], alias).items():
         room = rs.get(area_id)
         if room is None:
             continue
-        here = [s for s in data["sensors"] if s["area"] == room["name"]]
+        names = {room["name"]} | from_names.get(area_id, set())
+        here = [s for s in data["sensors"] if s["area"] in names]
         real = [s for s in here if not s.get("valve")]
         # the room's own sensors; only when it has none, the valves' own (they read warm, but it is something)
         used = real or [s for s in here if s.get("valve")]
@@ -181,11 +216,12 @@ async def preview(engine: Any, cfg: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-def _by_area(valves: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+def _by_area(valves: list[dict[str, Any]], alias: dict[str, str] | None = None) -> dict[str, list[dict[str, Any]]]:
+    """Valves by room; a valve in a room merged into another counts for that other room."""
     out: dict[str, list[dict[str, Any]]] = {}
     for v in valves:
         if v["area_id"]:
-            out.setdefault(v["area_id"], []).append(v)
+            out.setdefault((alias or {}).get(v["area_id"], v["area_id"]), []).append(v)
     return out
 
 
