@@ -21,7 +21,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import sys
+import time
 from typing import Any
 
 import httpx
@@ -158,15 +160,20 @@ async def overflows(request: Request, place: str | None = Query(None, descriptio
     }
 
 
-@router.get("/summary")
-async def summary(request: Request) -> dict[str, Any]:
-    """Home's air, rivers and rain; the air index for every place; a tide gauge for places within 10 km of one.
-    Each part that fails says so in its own `error` and the rest still come back."""
+SUMMARY_FRESH_S = 300.0  # an answer this young is served as it is
+SUMMARY_STALE_S = 3600.0  # up to an hour old it is still served at once, while one refresh runs behind it
+_summary: dict[str, Any] = {"at": 0.0, "data": None}
+_refresh: asyncio.Task[dict[str, Any]] | None = None
+log = logging.getLogger("wa.environment")
+
+
+async def _build_summary(request: Request) -> dict[str, Any]:
     async with request.app.state.engine.connect() as conn:
         rows = (
             await conn.execute(text("SELECT id, name, kind, lat, lon FROM place ORDER BY id"))
         ).all()
     home_id = await place_or_default(request, None)
+    watched = await watched_rivers(request)
     out: dict[str, Any] = {"home": home_id, "places": []}
     async with httpx.AsyncClient(timeout=TIMEOUT) as c:
 
@@ -176,24 +183,58 @@ async def summary(request: Request) -> dict[str, Any]:
             except C.EnvError as exc:
                 return {"error": str(exc)}
 
+        # Places one after another (they share stations, so the later ones are answered from the cache), but the
+        # independent sources for one place together: this used to be a single chain of up to a hundred requests.
         for pid, name, _kind, lat, lon in rows:
-            p: dict[str, Any] = {
-                "place": pid,
-                "name": name,
-                "air": await part(C.air_near, lat, lon),
-            }
-            tide = await part(C.tides_near, lat, lon, 10)
+            air, tide = await asyncio.gather(part(C.air_near, lat, lon), part(C.tides_near, lat, lon, 10))
+            p: dict[str, Any] = {"place": pid, "name": name, "air": air}
             if tide.get("gauge"):
                 p["tide"] = tide
             if pid == home_id:
-                p["rivers"] = await part(C.rivers_near, lat, lon)
-                p["rain"] = await part(C.rain_near, lat, lon)
-                p["flows"] = await part(C.flows_near, lat, lon)
-                p["overflows"] = await part(
-                    C.overflows_near, lat, lon, 3, await watched_rivers(request)
+                rivers, rain, flows, overflows = await asyncio.gather(
+                    part(C.rivers_near, lat, lon),
+                    part(C.rain_near, lat, lon),
+                    part(C.flows_near, lat, lon),
+                    part(C.overflows_near, lat, lon, 3, watched),
                 )
+                p.update(rivers=rivers, rain=rain, flows=flows, overflows=overflows)
             out["places"].append(p)
     return out
+
+
+async def _refreshed(request: Request) -> dict[str, Any]:
+    data = await _build_summary(request)
+    _summary.update(at=time.monotonic(), data=data)
+    return data
+
+
+def _start_refresh(request: Request) -> asyncio.Task[dict[str, Any]]:
+    """The refresh under way, or a new one: callers that arrive meanwhile share it instead of starting their own."""
+    global _refresh
+    if _refresh is None or _refresh.done():
+        _refresh = asyncio.create_task(_refreshed(request))
+        _refresh.add_done_callback(_refresh_done)
+    return _refresh
+
+
+def _refresh_done(task: asyncio.Task[dict[str, Any]]) -> None:
+    if not task.cancelled() and (exc := task.exception()) is not None:
+        log.warning("environment summary refresh failed: %s", exc)  # the last good answer keeps being served
+
+
+@router.get("/summary")
+async def summary(request: Request) -> dict[str, Any]:
+    """Home's air, rivers and rain; the air index for every place; a tide gauge for places within 10 km of one.
+    Each part that fails says so in its own `error` and the rest still come back.
+
+    The sources are slow and fail often, so the last answer is kept: up to five minutes old it is returned as it is, up
+    to an hour old it is returned at once while one refresh runs behind it, and only the very first call waits."""
+    age = time.monotonic() - _summary["at"]
+    if _summary["data"] is not None and age < SUMMARY_STALE_S:
+        if age >= SUMMARY_FRESH_S:
+            _start_refresh(request)
+        return dict(_summary["data"])
+    return dict(await asyncio.shield(_start_refresh(request)))
 
 
 async def probe(lat: float, lon: float) -> None:

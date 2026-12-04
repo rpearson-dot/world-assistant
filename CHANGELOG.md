@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Fixed
+
+- **The environment summary no longer takes minutes.** `GET /v1/environment/summary` (polled by the Home Assistant publisher and the pages) asked each air, river, rain, flow, tide and overflow source one after another, up to 20 seconds each, and every caller that arrived while the cache was cold started its own run: the slow-request log showed 14 to 458 seconds. The last good answer is now kept: up to five minutes old it is returned as it is, up to an hour old it is returned at once while a single refresh runs, and only the first call after a restart waits. The independent sources for a place are fetched together.
+- **The source cache keeps what has not expired.** It was capped at 256 entries (0.101.0), but one summary asks for hundreds of addresses, so it could drop answers it still needed. It is now capped at 2048 and forgets expired answers first.
+
 ## [0.101.1] - 2026-12-04
 
 ### Changed
