@@ -19,6 +19,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app import changes
 from app.config import Settings, get_settings
 from app.jobs import tracked
 from app.modules.nh.sources.nationalhighways.client import (
@@ -172,7 +173,10 @@ async def _run(
         ) as client:
             return await job(ctx["engine"], client, settings)  # type: ignore[no-any-return]
 
-    return await tracked(ctx["engine"], name, work)  # type: ignore[no-any-return]
+    result = await tracked(ctx["engine"], name, work)
+    if not isinstance(result, str):  # stored a fresh pull: trip conditions are worked out again
+        await changes.mark(ctx.get("redis"), "conditions")
+    return result  # type: ignore[no-any-return]
 
 
 async def poll_live(ctx: dict[str, Any]) -> dict[str, Any] | str:

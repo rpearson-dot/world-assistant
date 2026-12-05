@@ -214,6 +214,7 @@ async def put_trip(trip_id: str, body: TripIn, request: Request) -> dict[str, An
         raise HTTPException(
             422, "both places must exist, and each pair of places can have one trip"
         ) from exc
+    await _trips_changed(request)
     return {"id": trip_id, "name": name, "from_place": body.from_place,
             "to_place": body.to_place, "enabled": body.enabled}  # fmt: skip
 
@@ -226,7 +227,9 @@ async def build_route(trip_id: str, request: Request) -> dict[str, Any]:
 
     client = ValhallaClient(get_settings().valhalla_url)
     try:
-        return (await build_trips(request.app.state.engine, client, [trip_id]))[0]
+        built = (await build_trips(request.app.state.engine, client, [trip_id]))[0]
+        await _trips_changed(request)
+        return built
     except RoutingError as exc:
         status = 404 if str(exc).startswith("no trip") else 502
         raise HTTPException(status, str(exc)) from exc
@@ -240,6 +243,14 @@ async def delete_trip(trip_id: str, request: Request) -> None:
         result = await conn.execute(text("DELETE FROM trip WHERE id = :id"), {"id": trip_id})
     if not result.rowcount:
         raise HTTPException(404, "no such trip")
+    await _trips_changed(request)
+
+
+async def _trips_changed(request: Request) -> None:
+    """A trip or its route changed: kept trip conditions (and route lines) are dropped in every process."""
+    from app import changes
+
+    await changes.mark(getattr(request.app.state, "redis", None), "conditions")
 
 
 PAGE = """<!doctype html>

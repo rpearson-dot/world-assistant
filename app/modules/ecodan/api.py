@@ -56,8 +56,17 @@ async def settings(conn: Any) -> dict[str, Any]:
 
 async def latest(conn: Any) -> list[dict[str, Any]]:
     cols = ", ".join(COLS)
-    rows = (await conn.execute(text(
-        f"SELECT DISTINCT ON (device) device, at, {cols}, detail FROM ecodan_reading ORDER BY device, at DESC"))).mappings().all()  # fmt: skip
+    # each unit's newest reading, one index lookup per unit (DISTINCT ON read the whole table); cols are COLS above
+    rows = (await conn.execute(text(f"""
+        WITH RECURSIVE k(device) AS (
+            (SELECT device FROM ecodan_reading ORDER BY device LIMIT 1)
+            UNION ALL
+            SELECT (SELECT device FROM ecodan_reading WHERE device > k.device ORDER BY device LIMIT 1) FROM k WHERE k.device IS NOT NULL
+        )
+        SELECT r.* FROM k, LATERAL (
+            SELECT device, at, {cols}, detail FROM ecodan_reading WHERE device = k.device ORDER BY at DESC LIMIT 1
+        ) r WHERE k.device IS NOT NULL ORDER BY 1
+        """))).mappings().all()  # fmt: skip
     return [{**r, "detail": _json(r["detail"]) or {}} for r in rows]
 
 

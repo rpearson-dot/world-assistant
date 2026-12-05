@@ -325,3 +325,137 @@ async def test_raw_captures_are_purged_whether_capture_is_on_or_not() -> None:
     eng = Eng()
     assert await purge_captures(eng) == 40
     assert any(s.startswith("DELETE FROM raw_capture") and p["d"] == 3 for s, p in eng.sql)
+
+
+# --- the 0.102 caches ------------------------------------------------------------------------------
+
+
+class _Redis:
+    def __init__(self):
+        self.d = {}
+
+    async def incr(self, k):
+        self.d[k] = int(self.d.get(k, 0)) + 1
+
+    async def get(self, k):
+        return self.d.get(k)
+
+
+@pytest.mark.asyncio
+async def test_a_change_marker_moves_on_and_never_raises() -> None:
+    from app import changes
+
+    r = _Redis()
+    assert await changes.version(r, "conditions") == "0"
+    await changes.mark(r, "conditions")
+    assert await changes.version(r, "conditions") == "1"
+    assert await changes.version(None, "x") == "" and await changes.mark(None, "x") is None
+
+    class Broken:
+        async def get(self, k):
+            raise ConnectionError
+
+        async def incr(self, k):
+            raise ConnectionError
+
+    assert await changes.version(Broken(), "x") == ""
+    await changes.mark(Broken(), "x")
+
+
+@pytest.mark.asyncio
+async def test_trip_conditions_are_kept_until_a_poll_brings_news(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from app import changes
+    from app.modules.conditions import conditions as c
+
+    worked = []
+
+    async def work(request, trip_id, when, days, buffer_m):
+        worked.append(trip_id)
+        return {"trip": trip_id, "n": len(worked)}
+
+    monkeypatch.setattr(c, "_trip_conditions", work)
+    redis = _Redis()
+    req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(redis=redis)))
+    a = await c.trip_conditions(req, "home-work")
+    assert await c.trip_conditions(req, "home-work") == a and worked == ["home-work"]
+    await changes.mark(redis, "conditions")  # the road poll stored something new
+    assert (await c.trip_conditions(req, "home-work"))["n"] == 2
+    from datetime import UTC, datetime
+
+    await c.trip_conditions(req, "home-work", when=datetime(2026, 12, 6, 8, tzinfo=UTC))  # a set time: never kept
+    await c.trip_conditions(req, "home-work", when=datetime(2026, 12, 6, 8, tzinfo=UTC))
+    assert len(worked) == 4
+
+
+@pytest.mark.asyncio
+async def test_rates_are_read_once_until_new_ones_are_stored(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.modules.octopus import store
+
+    reads = []
+
+    async def load(engine, now):
+        reads.append(1)
+        return "AGILE", []
+
+    monkeypatch.setattr(store, "_load", load)
+    eng = object()
+    await store.load(eng)
+    await store.load(eng)
+    assert len(reads) == 1
+    store.forget()  # what save() does after storing
+    await store.load(eng)
+    assert len(reads) == 2
+
+
+@pytest.mark.skipif(not __import__("os").environ.get("WA_TEST_DATABASE_URL"), reason="needs WA_TEST_DATABASE_URL")
+def test_each_thermostat_and_inverter_newest_reading_is_found() -> None:
+    """The unit-by-unit lookups that replaced DISTINCT ON for the Nest and inverter readings."""
+    import asyncio
+    import importlib
+    import os
+
+    import sqlalchemy as sa
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.nest import api as nest
+    from app.modules.sunsynk import api as sunsynk
+
+    url = os.environ["WA_TEST_DATABASE_URL"]
+    sync = sa.create_engine(url)
+    tables = ("nest_reading", "nest_device", "sunsynk_reading", "sunsynk_config", "sunsynk_write")
+    with sync.begin() as conn:
+        for t in tables:
+            conn.execute(sa.text(f"DROP TABLE IF EXISTS {t} CASCADE"))
+        for name in ("0062_nest", "0072_sunsynk_reading", "0091_reading_device_index"):
+            mig = importlib.import_module(f"migrations.versions.{name}")
+            mig.op = Operations(MigrationContext.configure(conn))  # type: ignore[attr-defined]
+            mig.upgrade()
+        conn.execute(sa.text(
+            "INSERT INTO nest_reading (device, name, at, ambient_c) VALUES "
+            "('a', 'Hall', now() - interval '2 hours', 18), ('a', 'Hall', now() - interval '1 hour', 19), "
+            "('b', 'Lounge', now() - interval '3 hours', 21)"))
+        conn.execute(sa.text(
+            "INSERT INTO sunsynk_reading (inverter, at, soc) VALUES "
+            "('x', now() - interval '10 minutes', 50), ('x', now() - interval '5 minutes', 52)"))
+
+    async def go():
+        engine = create_async_engine(url)
+        try:
+            async with engine.connect() as conn:
+                return await nest.latest(conn), await sunsynk.latest(conn)
+        finally:
+            await engine.dispose()
+
+    try:
+        n, s = asyncio.run(go())
+    finally:
+        with sync.begin() as conn:
+            for t in tables:
+                conn.execute(sa.text(f"DROP TABLE IF EXISTS {t} CASCADE"))
+        sync.dispose()
+    assert [(r["device"], r["ambient_c"]) for r in n] == [("a", 19), ("b", 21)]
+    assert [(r["inverter"], r["soc"]) for r in s] == [("x", 52)]

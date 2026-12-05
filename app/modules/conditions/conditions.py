@@ -22,6 +22,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import text
 
+from app import changes
 from app.auth import require_token
 from app.modules.tflroads.sources.tflroads.normalise import rank
 from app.ttlcache import TTLCache
@@ -161,7 +162,10 @@ def sentence(name: str, now_items: list[dict[str, Any]], planned: list[dict[str,
 ROUTE = """
 route AS (SELECT ST_GeogFromText(:wkt) AS line)"""
 ROUTE_KEEP_S = 300.0  # a route is rebuilt from its points at most this often
-_routes = TTLCache(ROUTE_KEEP_S, 64)  # corridor id -> its line as text (or "" when it has under two points)
+_routes = TTLCache(ROUTE_KEEP_S, 64)
+ANSWER_KEEP_S = 900.0  # a trip's conditions "now" are kept this long at most, and dropped as soon as a poll brings news
+_answers = TTLCache(ANSWER_KEEP_S, 128)
+_seen: dict[str, str | None] = {"version": None}  # the change marker the caches above were filled under  # (trip, days, buffer, change marker) -> the answer  # corridor id -> its line as text (or "" when it has under two points)
 
 
 NH_SQL = """
@@ -253,6 +257,30 @@ async def trip_conditions(
     when: datetime | None = None,
     days: int = 7,
     buffer_m: float = BUFFER_M,
+) -> dict[str, Any]:
+    """A trip's conditions. "Now" (no departure time given) is kept until the road, TfL, flood or street-works poll stores
+    something new, or 15 minutes at most: Home Assistant and the pages asked for every trip every few minutes."""
+    if when is not None:
+        return await _trip_conditions(request, trip_id, when, days, buffer_m)
+    ver = await changes.version(getattr(request.app.state, "redis", None), "conditions")
+    if ver != _seen["version"]:  # news, or a trip's route rebuilt: route lines are read again too
+        _routes.clear()
+        _seen["version"] = ver
+    key = (trip_id, days, buffer_m, ver)
+    hit = _answers.get(key)
+    if hit is not None:
+        return hit  # type: ignore[no-any-return]
+    out = await _trip_conditions(request, trip_id, None, days, buffer_m)
+    _answers.put(key, out)
+    return out
+
+
+async def _trip_conditions(
+    request: Request,
+    trip_id: str,
+    when: datetime | None,
+    days: int,
+    buffer_m: float,
 ) -> dict[str, Any]:
     from app.config import get_settings
 
