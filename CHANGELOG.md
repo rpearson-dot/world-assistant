@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.101.3] - 2026-12-05
+
 ### Fixed
 
 - **The conditions check along a route is faster.** `/v1/conditions` and the trip checks built the route's line from its JSON points inside each of the three or four database statements a request runs (about a second each in the statement log). The line is now built once, kept for five minutes, and handed to each statement.
