@@ -287,3 +287,12 @@ async def test_the_settings_are_saved_and_read_back() -> None:
             await conn.execute(sa.text("DELETE FROM app_setting WHERE key = 'log_forwarding'"))
         await engine.dispose()
         sync.dispose()
+
+
+def test_tls_is_1_2_at_the_least_and_checks_the_server() -> None:
+    import ssl
+
+    ctx = logship.tls_context()
+    assert ctx.minimum_version >= ssl.TLSVersion.TLSv1_2
+    assert ctx.maximum_version in (ssl.TLSVersion.MAXIMUM_SUPPORTED, ssl.TLSVersion.TLSv1_3)  # 1.3 when offered
+    assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname

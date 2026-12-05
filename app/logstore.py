@@ -51,6 +51,17 @@ def sender_of(msg: bytes) -> str:
     return clean or "other"
 
 
+def writable(root: Path) -> bool:
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        probe = root / ".write-check"
+        probe.touch()
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
+
 class Store:
     def __init__(self, root: Path = ROOT) -> None:
         self.root = root
@@ -138,8 +149,10 @@ async def main() -> None:
     from app.logging import configure_logging
 
     configure_logging(os.environ.get("WA_LOG_LEVEL", "INFO"))
-    ROOT.mkdir(parents=True, exist_ok=True)
     store = Store()
+    while not writable(ROOT):  # a folder Docker made for root: say so and wait, rather than restart over and over
+        log.error("cannot write to %s: as root on the server, chown 10001:10001 the data folder's logs directory", ROOT)
+        await asyncio.sleep(300)
     loop = asyncio.get_running_loop()
     udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     udp.bind((BIND or "", PORT))  # "" is every address (bind takes it; asyncio's name lookup does not)

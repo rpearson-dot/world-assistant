@@ -6,7 +6,8 @@ listener) covers them all. Chosen on the Logs page and saved in `app_setting` (`
     mode      off (the default), bundled (the wa-logs container in this stack) or external
     host      external: the server's address
     port      external: its port (514 for UDP and TCP, 6514 for TLS, usually)
-    protocol  udp, tcp or tls (tls checks the server's certificate against the system's trusted roots, or `ca_file`)
+    protocol  udp, tcp or tls (tls: TLS 1.2 at the least and 1.3 when the server has it; the server's certificate is
+              checked against the system's trusted roots, or `ca_file`)
     level     the lowest level sent: DEBUG, INFO, WARNING or ERROR
     ca_file   tls only, optional: a CA certificate file inside the container (e.g. /keys/syslog-ca.pem)
 
@@ -146,6 +147,14 @@ def line(record: logging.LogRecord, body: str, app: str, hostname: str) -> bytes
 # --- sending -------------------------------------------------------------------------------------------------------
 
 
+def tls_context(ca_file: str = "") -> ssl.SSLContext:
+    """Checks the server's certificate and name; TLS 1.2 at the least, and TLS 1.3 whenever the server has it (the
+    newest both sides speak is always chosen)."""
+    ctx = ssl.create_default_context(cafile=ca_file or None)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    return ctx
+
+
 class Sender(logging.Handler):
     """Runs on the queue listener's thread: frames each line and sends it, reconnecting when needed."""
 
@@ -164,8 +173,7 @@ class Sender(logging.Handler):
             return s
         s = socket.create_connection((d.host, d.port), timeout=5)
         if d.protocol == "tls":
-            ctx = ssl.create_default_context(cafile=d.ca_file or None)
-            s = ctx.wrap_socket(s, server_hostname=d.host)
+            s = tls_context(d.ca_file).wrap_socket(s, server_hostname=d.host)
         s.settimeout(5)
         return s
 
