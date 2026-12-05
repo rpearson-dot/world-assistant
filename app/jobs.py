@@ -30,8 +30,25 @@ _tidied = float("-inf")  # when this process last cleared them (time.monotonic()
 _SKIPPED = {"disabled", "no key", "up to date"}
 
 
-async def tracked(engine: AsyncEngine, name: str, work: Callable[[], Awaitable[Any]]) -> Any:
-    """Run `work`, writing a job_run row before and after. Errors are re-raised."""
+QUIET = 900.0  # record_every for jobs that run every few minutes: a successful run is written at most this often
+_recorded: dict[str, float] = {}  # quiet jobs: when this process last wrote a run of each (time.monotonic())
+
+
+async def tracked(
+    engine: AsyncEngine,
+    name: str,
+    work: Callable[[], Awaitable[Any]],
+    *,
+    record_every: float | None = None,
+) -> Any:
+    """Run `work`, writing a job_run row before and after. Errors are re-raised.
+
+    record_every (seconds): for jobs that run every minute or two. The run is not written beforehand; a failure is always
+    written, a success only when none has been written for this long, and always the first success after a failure (so
+    "failed three times in a row" stays true). The pages and the watchdog still see the job running and failing; the
+    table just isn't given 1,440 identical rows a day."""
+    if record_every is not None:
+        return await _quiet(engine, name, work, record_every)
     global _tidied
     async with engine.begin() as conn:
         if time.monotonic() - _tidied >= TIDY_EVERY:
@@ -68,6 +85,45 @@ async def tracked(engine: AsyncEngine, name: str, work: Callable[[], Awaitable[A
     elif not skipped and took >= LONG_SECONDS:
         applog.event(f"job {name} finished in {round(took)} s: {_summary(result)}", module=module_of_job(name))
     return result
+
+
+async def _quiet(engine: AsyncEngine, name: str, work: Callable[[], Awaitable[Any]], every: float) -> Any:
+    t0 = time.monotonic()
+    token = _NAME.set(name)
+    try:
+        result = await work()
+    except Exception as exc:
+        _recorded[name] = float("-inf")  # the next success is written too
+        await _record(engine, name, "error", None, f"{type(exc).__name__}: {exc}", t0)
+        log.exception("job %s failed", name)
+        raise
+    finally:
+        _NAME.reset(token)
+    skipped = (isinstance(result, str) and result in _SKIPPED) or (
+        isinstance(result, dict) and bool(result.get("not_set_up"))
+    )
+    if (trouble := _trouble(result)) and not skipped:
+        log.warning("job %s finished with problems: %s", name, trouble)
+    if time.monotonic() - _recorded.get(name, float("-inf")) >= every:
+        _recorded[name] = time.monotonic()
+        await _record(engine, name, "skipped" if skipped else "ok", result, None, t0)
+    return result
+
+
+async def _record(engine: AsyncEngine, name: str, status: str, result: Any, error: str | None, t0: float) -> None:
+    """One finished run, written in one go (a quiet job's)."""
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "INSERT INTO job_run (job, process, started_at, finished_at, status, result, error) "
+                    "VALUES (:job, :p, now() - make_interval(secs => :took), now(), :status, CAST(:result AS jsonb), :error)"
+                ),
+                {"job": name, "p": PROCESS, "took": time.monotonic() - t0, "status": status,
+                 "result": json.dumps(result, default=str), "error": error},
+            )  # fmt: skip
+    except Exception:
+        log.exception("could not record job %s", name)
 
 
 _PROBLEM_KEYS = {"error", "errors", "problem", "problems", "failed", "recall_errors", "schoolrun_error", "ha_error"}

@@ -20,7 +20,7 @@ from sqlalchemy import text
 
 from app.auth import require_token
 from app.config import get_settings
-from app.jobs import tracked
+from app.jobs import QUIET, tracked
 from app.modules.network import store
 from app.modules.network.api import _label
 from app.modules.pihole import client as PH
@@ -299,7 +299,7 @@ async def network_pihole(ctx: dict[str, Any]) -> Any:
             )
         return {"lookups": len(evs)}
 
-    return await tracked(engine, "network_pihole", work)
+    return await tracked(engine, "network_pihole", work, record_every=QUIET)
 
 
 async def network_lists(ctx: dict[str, Any]) -> Any:

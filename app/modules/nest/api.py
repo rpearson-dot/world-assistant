@@ -18,7 +18,7 @@ from sqlalchemy import text
 
 from app.auth import require_token
 from app.config import get_settings, read_secret
-from app.jobs import tracked
+from app.jobs import QUIET, tracked
 from app.modules.nest import sdm
 from app.secretstore import clear_cache
 
@@ -384,4 +384,4 @@ async def ha_publish(engine: Any, readings: list[dict[str, Any]]) -> None:
 
 async def nest_sync(ctx: dict[str, Any]) -> Any:
     """Every few minutes: read the thermostat and keep it."""
-    return await tracked(ctx["engine"], "nest_sync", lambda: sync(ctx["engine"]))
+    return await tracked(ctx["engine"], "nest_sync", lambda: sync(ctx["engine"]), record_every=QUIET)

@@ -20,7 +20,7 @@ from sqlalchemy import text
 
 from app.auth import require_token
 from app.config import get_settings, read_secret
-from app.jobs import tracked
+from app.jobs import QUIET, tracked
 from app.modules.ecodan import melcloud
 
 log = logging.getLogger("wa.ecodan")
@@ -459,11 +459,11 @@ async def ha_publish(engine: Any, units: list[dict[str, Any]]) -> None:
 
 async def ecodan_sync(ctx: dict[str, Any]) -> Any:
     """Every ten minutes (MELCloud throttles): read the heat pump and keep it."""
-    return await tracked(ctx["engine"], "ecodan_sync", lambda: sync(ctx["engine"]))
+    return await tracked(ctx["engine"], "ecodan_sync", lambda: sync(ctx["engine"]), record_every=QUIET)
 
 
 async def ecodan_control(ctx: dict[str, Any]) -> Any:
     """Every ten minutes, a few minutes after the poll: decide the hot water (shadow unless switched on)."""
     from app.modules.ecodan import control
 
-    return await tracked(ctx["engine"], "ecodan_control", lambda: control.step(ctx["engine"]))
+    return await tracked(ctx["engine"], "ecodan_control", lambda: control.step(ctx["engine"]), record_every=QUIET)

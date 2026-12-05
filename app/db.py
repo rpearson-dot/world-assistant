@@ -25,3 +25,22 @@ def make_engine(url: URL | str, *, long_lived: bool = False, **extra: Any) -> As
     }
     options.update(extra)
     return create_async_engine(url, **options)
+
+
+SIZE_EVERY = 3600.0  # the database's size is measured at most this often
+_size: dict[str, float] = {"at": float("-inf"), "bytes": 0.0}
+
+
+async def database_size(conn: Any) -> int:
+    """The database's size in bytes, measured at most once an hour. pg_database_size looks at every file of the database
+    (about a quarter of a second at 21 GB), and the watchdog asked for it every few minutes."""
+    import time
+
+    from sqlalchemy import text
+
+    if time.monotonic() - _size["at"] >= SIZE_EVERY:
+        _size["bytes"] = float(
+            (await conn.execute(text("SELECT pg_database_size(current_database())"))).scalar() or 0
+        )
+        _size["at"] = time.monotonic()
+    return int(_size["bytes"])

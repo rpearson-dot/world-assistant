@@ -129,16 +129,59 @@ async def save_events(
     scope: str,
     seen: datetime,
 ) -> int:
-    """Upsert events and refresh their corridor tags. Returns events on any corridor."""
-    on_corridor = 0
+    """Store what changed and note when the rest was seen. Returns events on any corridor.
+
+    Every poll returns the same thousand-odd live events, nearly all unchanged. Rewriting each one in full, and deleting
+    and re-adding its corridor tags, came to about 186,000 statements a day. Now an event whose National Highways version
+    time is the same as the stored one (and which is still live, in the same scope) only has `last_seen` moved on, all in
+    one statement; new and changed events are written and re-tagged as before. An event with no version time is always
+    written, since there is nothing to compare."""
+    by_id = {e.record_id: e for e in events if e.record_id}
+    if not by_id:
+        return 0
     async with engine.begin() as conn:
-        for e in events:
-            if not e.record_id:
+        stored = {
+            r.record_id: r
+            for r in (
+                await conn.execute(
+                    text("SELECT record_id, scope, version_time, cleared_at FROM nh_event WHERE record_id = ANY(:ids)"),
+                    {"ids": list(by_id)},
+                )
+            ).all()
+        }  # fmt: skip
+        same = [
+            rid
+            for rid, e in by_id.items()
+            if (old := stored.get(rid)) is not None
+            and e.version_time is not None
+            and old.version_time == e.version_time
+            and old.scope == scope
+            and old.cleared_at is None
+        ]
+        if same:
+            await conn.execute(
+                text("UPDATE nh_event SET last_seen = :seen WHERE record_id = ANY(:ids)"),
+                {"seen": seen, "ids": same},
+            )
+        on_corridor = (
+            int(
+                (
+                    await conn.execute(
+                        text("SELECT count(DISTINCT record_id) FROM nh_event_corridor WHERE record_id = ANY(:ids)"),
+                        {"ids": same},
+                    )
+                ).scalar()
+                or 0
+            )
+            if same
+            else 0
+        )  # fmt: skip
+        unchanged = set(same)
+        for rid, e in by_id.items():
+            if rid in unchanged:
                 continue
             await conn.execute(_EVENT_UPSERT, _event_params(e, scope, seen))
-            await conn.execute(
-                text("DELETE FROM nh_event_corridor WHERE record_id = :r"), {"r": e.record_id}
-            )
+            await conn.execute(text("DELETE FROM nh_event_corridor WHERE record_id = :r"), {"r": rid})
             hits = [c.id for c in corridors if event_on_corridor(e, c)]
             on_corridor += bool(hits)
             for cid in hits:
@@ -147,9 +190,23 @@ async def save_events(
                         "INSERT INTO nh_event_corridor (record_id, corridor_id) VALUES (:r, :c) "
                         "ON CONFLICT DO NOTHING"
                     ),
-                    {"r": e.record_id, "c": cid},
+                    {"r": rid, "c": cid},
                 )
     return on_corridor
+
+
+CLEARED_KEEP_DAYS = 7  # a cleared event is kept this long, then deleted (nothing reads cleared events but a count)
+
+
+async def purge_cleared(engine: AsyncEngine, days: int = CLEARED_KEEP_DAYS) -> int:
+    """Delete events that were cleared more than `days` ago, with their corridor tags."""
+    async with engine.begin() as conn:
+        old = "SELECT record_id FROM nh_event WHERE cleared_at < now() - make_interval(days => :d)"
+        await conn.execute(text(f"DELETE FROM nh_event_corridor WHERE record_id IN ({old})"), {"d": days})
+        n = await conn.execute(
+            text("DELETE FROM nh_event WHERE cleared_at < now() - make_interval(days => :d)"), {"d": days}
+        )
+        return n.rowcount or 0
 
 
 async def clear_unseen(engine: AsyncEngine, scope: str, kind: str, seen: datetime) -> int:

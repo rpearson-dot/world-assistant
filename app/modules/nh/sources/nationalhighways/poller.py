@@ -34,6 +34,7 @@ from app.modules.nh.sources.nationalhighways.normalise import parse_events, pars
 from app.modules.nh.sources.nationalhighways.store import (
     clear_unseen,
     load_corridors,
+    purge_cleared,
     save_events,
     save_signs,
 )
@@ -149,6 +150,7 @@ async def poll_planned_with(
         engine, client, corridors, scope="planned", kind="speed", path=SPEED_MANAGED_AREAS,
         params={"speedRestrictionType": "planned", **window}, max_pages=settings.nh_planned_max_pages,
     )  # fmt: skip
+    result["purged"] = await purge_cleared(engine)  # events cleared over a week ago (this runs every two hours)
     return result
 
 

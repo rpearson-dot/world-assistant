@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app.auth import require_token
-from app.jobs import tracked
+from app.jobs import QUIET, tracked
 from app.modules.ocpp import bridge, protocol, server, store
 from app.modules.ocpp.state import car_state
 
@@ -344,7 +344,7 @@ async def ocpp_watch(ctx: dict[str, Any]) -> Any:
                 "ws://<this server>:8010/ocpp/<charge point ID> (see docs/ocpp.md)"
             }
 
-        return await tracked(engine, "ocpp_watch", nothing)
+        return await tracked(engine, "ocpp_watch", nothing, record_every=QUIET)
 
     async def work() -> dict[str, Any]:
         sent = 0
@@ -368,7 +368,7 @@ async def ocpp_watch(ctx: dict[str, Any]) -> Any:
                 sent += bool(res.get("sent"))
         return {"notified": sent}
 
-    return await tracked(engine, "ocpp_watch", work)
+    return await tracked(engine, "ocpp_watch", work, record_every=QUIET)
 
 
 async def ocpp_housekeep(ctx: dict[str, Any]) -> Any:

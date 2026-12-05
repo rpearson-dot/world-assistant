@@ -29,6 +29,7 @@ from app.modules.nh.sources.nationalhighways.poller import poll_live_with, vms_b
 from app.modules.nh.sources.nationalhighways.store import (
     clear_unseen,
     load_corridors,
+    purge_cleared,
     rematch_all,
     save_events,
     save_signs,
@@ -225,3 +226,38 @@ async def test_duplicate_corridor_tags_do_not_fail(engine: AsyncEngine) -> None:
     assert await rematch_all(engine) == 1
     assert await rematch_all(engine) == 1
     assert await _count(engine, "SELECT count(*) FROM nh_event_corridor") == 1
+
+
+async def test_an_unchanged_event_is_only_seen_again_and_a_changed_one_rewritten(engine: AsyncEngine) -> None:
+    """The poll returns the same events every ten minutes: only a new version is written and re-tagged."""
+    import dataclasses
+
+    await upsert_corridor(engine, NEAR)
+    v1 = datetime(2026, 12, 5, 8, 0, tzinfo=UTC)
+    a = dataclasses.replace(_event("a"), version_time=v1)
+    t0 = datetime.now(UTC)
+    assert await save_events(engine, [a], [NEAR], "unplanned", t0) == 1
+    async with engine.begin() as conn:  # a tag the poll would not make, to show unchanged events keep theirs
+        await conn.execute(text("UPDATE nh_event SET detail = 'stored' WHERE record_id = 'a'"))
+
+    t1 = t0 + timedelta(minutes=10)
+    assert await save_events(engine, [a], [NEAR], "unplanned", t1) == 1  # still counted as on a corridor
+    async with engine.connect() as conn:
+        detail, seen = (await conn.execute(text("SELECT detail, last_seen FROM nh_event WHERE record_id = 'a'"))).one()
+    assert detail == "stored" and seen == t1  # not rewritten, but seen
+    assert await clear_unseen(engine, "unplanned", "speed", t1) == 0
+
+    b = dataclasses.replace(a, version_time=v1 + timedelta(minutes=3))  # National Highways changed it
+    await save_events(engine, [b], [NEAR], "unplanned", t1 + timedelta(minutes=10))
+    assert await _count(engine, "SELECT count(*) FROM nh_event WHERE detail = 'stored'") == 0
+
+
+async def test_cleared_events_go_after_a_week(engine: AsyncEngine) -> None:
+    await upsert_corridor(engine, NEAR)
+    await save_events(engine, [_event("old"), _event("new"), _event("live")], [NEAR], "unplanned", datetime.now(UTC))
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE nh_event SET cleared_at = now() - interval '8 days' WHERE record_id = 'old'"))
+        await conn.execute(text("UPDATE nh_event SET cleared_at = now() - interval '6 days' WHERE record_id = 'new'"))
+    assert await purge_cleared(engine) == 1
+    assert await _count(engine, "SELECT count(*) FROM nh_event") == 2
+    assert await _count(engine, "SELECT count(*) FROM nh_event_corridor WHERE record_id = 'old'") == 0

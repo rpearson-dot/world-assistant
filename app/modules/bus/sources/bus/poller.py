@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from app.bankholidays import ensure as ensure_bank_holidays
 from app.bankholidays import is_bank_holiday
 from app.config import get_settings
-from app.jobs import tracked
+from app.jobs import QUIET, tracked
 from app.modules.bods.sources.bods.client import BodsError, Box, fetch_vehicles
 from app.modules.bus.sources.bus import bods_source, live, store
 from app.modules.bus.sources.bus.bods_source import BodsLineClient
@@ -406,4 +406,4 @@ async def poll_bus(ctx: dict[str, Any]) -> str:
                     results.append(f"{row['id']}: {type(exc).__name__}")
         return "; ".join(results)
 
-    return await tracked(engine, "bus_poll", work)
+    return await tracked(engine, "bus_poll", work, record_every=QUIET)

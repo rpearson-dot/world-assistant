@@ -181,7 +181,9 @@ async def check(engine: Any, redis: Any) -> dict[str, Any]:
                 text("SELECT value FROM app_setting WHERE key = :k"), {"k": RESTORE_KEY}
             )
         ).scalar()
-        size = (await conn.execute(text("SELECT pg_database_size(current_database())"))).scalar()
+        from app.db import database_size
+
+        size = await database_size(conn)
     restore = json.loads(v) if isinstance(v, str) else v
     problems += backup_problems(_newest_backup(), restore, now)
     return {"checked_at": now.isoformat(), "problems": problems, "database_gb": round((size or 0) / 1e9, 2),

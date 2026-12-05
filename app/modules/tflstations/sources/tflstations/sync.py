@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import get_settings
 from app.db import make_engine
-from app.jobs import tracked
+from app.jobs import QUIET, tracked
 from app.modules.tfl.sources.tfl.client import TflClient, TflError
 from app.modules.tflstations.sources.tflstations.normalise import MODES, alerts, stations
 from app.ratelimit import SlidingWindowLimiter
@@ -126,7 +126,7 @@ async def tfl_station_alerts(ctx: dict[str, Any]) -> Any:
             rows = alerts(await fetch_alerts(c), datetime.now(UTC))
         return await store_alerts(ctx["engine"], rows)
 
-    return await tracked(ctx["engine"], "tfl_station_alerts", run)
+    return await tracked(ctx["engine"], "tfl_station_alerts", run, record_every=QUIET)
 
 
 async def _probe(c: TflClient) -> None:
