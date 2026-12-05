@@ -30,7 +30,7 @@ async def overview(request: Request) -> dict[str, Any]:
             m = await store.metrics(conn, v)
             out.append({"id": v, "vehicle": (st.get("vehicles") or {}).get(v), **parse.summary(m),
                         "warnings": parse.warnings(m, datetime.now(UTC)), "notices": await store.notices(conn, v, 14, 10)})  # fmt: skip
-    return {"settings": st, "listening": listener.LISTENER.listening, "cars": out}
+    return {"settings": st, "listening": await listener.listening(request.app.state.redis), "cars": out}
 
 
 @router.get("/{vehicle}/metrics")
@@ -179,9 +179,9 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     }
     async with request.app.state.engine.begin() as conn:
         await store.save_settings(conn, st)
-    if listener.LISTENER.task is not None:  # listen again with the new prefix
-        await listener.LISTENER.stop()
-        await listener.LISTENER.start(request.app)
+    from app import changes
+
+    await changes.mark(request.app.state.redis, "ovms")  # the listener (its own process) listens again with the new prefix
     return st
 
 

@@ -459,3 +459,122 @@ def test_each_thermostat_and_inverter_newest_reading_is_found() -> None:
         sync.dispose()
     assert [(r["device"], r["ambient_c"]) for r in n] == [("a", 19), ("b", 21)]
     assert [(r["inverter"], r["soc"]) for r in s] == [("x", 52)]
+
+
+# --- 0.103: the listeners process ------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_the_api_listens_only_while_no_listeners_process_is_running(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    from app import listeners
+
+    up = {"alive": False}
+    calls = []
+
+    async def alive(redis):
+        return up["alive"]
+
+    async def start_all(app):
+        calls.append("start")
+        return []
+
+    async def stop_all():
+        calls.append("stop")
+
+    monkeypatch.setattr(listeners, "alive", alive)
+    monkeypatch.setattr(listeners, "start_all", start_all)
+    monkeypatch.setattr(listeners, "stop_all", stop_all)
+    monkeypatch.setattr(listeners, "ALIVE_S", 0.02)
+    monkeypatch.setattr(listeners, "FALLBACK_S", 0.05)
+    task = asyncio.create_task(listeners.fallback(SimpleNamespace(state=SimpleNamespace(redis=None))))
+    await asyncio.sleep(0.15)  # nobody alive for longer than FALLBACK_S: the api listens
+    assert calls == ["start"]
+    up["alive"] = True
+    await asyncio.sleep(0.05)  # the service is back: the api stops
+    assert calls == ["start", "stop"]
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_a_blocked_event_loop_is_counted_with_what_was_running(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+    import time
+
+    from app import loopwatch
+
+    monkeypatch.setattr(loopwatch, "stats", {"stalls": 0, "worst_ms": 0.0, "worst_what": None, "last_at": None})
+    task = asyncio.create_task(loopwatch.watch(tick=0.01, stall=0.05))
+    await asyncio.sleep(0.03)
+    key = loopwatch.begin("GET /v1/fuel/all")
+    time.sleep(0.15)  # noqa: ASYNC251 - blocking the loop on purpose, to be measured
+    await asyncio.sleep(0.03)
+    loopwatch.end(key)
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    assert loopwatch.stats["stalls"] >= 1 and loopwatch.stats["worst_ms"] >= 100
+    assert "GET /v1/fuel/all" in loopwatch.stats["worst_what"]
+
+
+def test_every_listener_is_offered_at_the_listen_point_not_started_in_the_api() -> None:
+    from app.modules import registry
+
+    listen = {m for m, _ in registry.provided("listen")}
+    startup = {m for m, _ in registry.provided("startup")}
+    assert {"ovms", "airstage", "nest", "ocpp"} <= listen
+    assert startup & {"ovms", "airstage", "nest"} == set()  # only the charger's own server starts in the api
+
+
+@pytest.mark.asyncio
+async def test_the_graph_is_rebuilt_only_when_its_sources_changed(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from app.modules.graph import build
+
+    written = [100]
+    built = []
+    now = [1000.0]
+
+    async def sources(engine):
+        return written[0]
+
+    async def rebuild(engine):
+        built.append(1)
+        return {"ok": True}
+
+    monkeypatch.setattr(build, "sources_written", sources)
+    monkeypatch.setattr(build, "rebuild", rebuild)
+    monkeypatch.setattr(build, "get_settings", lambda: SimpleNamespace(graph_enabled=True))
+    monkeypatch.setattr(build.time, "monotonic", lambda: now[0])
+    ctx = {"engine": object()}
+    await build.graph_build(ctx)
+    await build.graph_build(ctx)  # nothing written since: skipped
+    assert len(built) == 1
+    written[0] += 3  # a road event changed
+    await build.graph_build(ctx)
+    assert len(built) == 2
+    now[0] += build.FULL_EVERY_S  # six hours on, nothing written: rebuilt anyway (other modules' parts)
+    await build.graph_build(ctx)
+    assert len(built) == 3
+
+
+@pytest.mark.skipif(not __import__("os").environ.get("WA_TEST_DATABASE_URL"), reason="needs WA_TEST_DATABASE_URL")
+def test_the_graph_source_counter_reads_postgres_statistics() -> None:
+    import asyncio
+    import os
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.graph import build
+
+    async def go():
+        engine = create_async_engine(os.environ["WA_TEST_DATABASE_URL"])
+        try:
+            return await build.sources_written(engine)
+        finally:
+            await engine.dispose()
+
+    assert isinstance(asyncio.run(go()), int)

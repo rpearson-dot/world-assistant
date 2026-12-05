@@ -30,10 +30,16 @@ class PiholeError(Exception):
 class Pihole:
     def __init__(self, base: str, password: str, client: httpx.AsyncClient | None = None) -> None:
         self.base, self.password = base.rstrip("/"), password
+        self._own = client is None  # a client made here is closed here
         self.client = client or httpx.AsyncClient(timeout=30)
         self.sid: str | None = None
 
     async def __aenter__(self) -> Self:
+        return await self.login()
+
+    async def login(self) -> Self:
+        """Open a session (Pi-hole's app password). A kept client (the worker's) does this once and again only when
+        Pi-hole has ended the session."""
         r = await self.client.post(f"{self.base}/api/auth", json={"password": self.password})
         if r.status_code in (401, 403):
             raise PiholeError(
@@ -50,17 +56,28 @@ class Pihole:
         return self
 
     async def __aexit__(self, *exc: object) -> None:
+        await self.close()
+
+    async def close(self) -> None:
+        """End the session and, if this made its own HTTP client, close it (it used to be left open each time)."""
         try:
             if self.sid:
                 await self.client.delete(f"{self.base}/api/auth", headers=self._h())
         except httpx.HTTPError:
             pass
+        self.sid = None
+        if self._own:
+            await self.client.aclose()
 
     def _h(self) -> dict[str, str]:
         return {"X-FTL-SID": self.sid} if self.sid else {}
 
     async def _call(self, method: str, path: str, **kw: Any) -> Any:
         r = await self.client.request(method, f"{self.base}{path}", headers=self._h(), **kw)
+        if r.status_code == 401 and self.sid:  # the session ended (Pi-hole restarted, or it timed out): sign in again
+            self.sid = None
+            await self.login()
+            r = await self.client.request(method, f"{self.base}{path}", headers=self._h(), **kw)
         if r.status_code == 404 and method == "DELETE":
             return None
         if r.status_code >= 400:

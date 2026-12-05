@@ -13,7 +13,7 @@ from arq import cron
 from arq.connections import RedisSettings
 from sqlalchemy import text
 
-from app import applog, jobs
+from app import applog, jobs, loopwatch
 from app.config import get_settings
 from app.db import make_engine
 from app.logging import configure_logging
@@ -31,6 +31,7 @@ async def startup(ctx: dict[str, Any]) -> None:
     applog.install("worker")
     ctx["engine"] = make_engine(settings.database_url, long_lived=True)
     ctx["applog"] = asyncio.create_task(applog.run(ctx["engine"]))
+    ctx["loopwatch"] = loopwatch.start()  # logs when the worker's event loop is held up, with the jobs running
     ctx["started"] = time.monotonic()
     await _how_it_ended(ctx)
     await jobs.mark_interrupted(ctx["engine"])
@@ -92,6 +93,7 @@ async def _how_it_ended(ctx: dict[str, Any]) -> None:
 
 
 async def job_start(ctx: dict[str, Any]) -> None:
+    ctx["loopwatch_key"] = loopwatch.begin(str(ctx.get("job_id") or "job"))
     try:
         await ctx["redis"].hset("wa:worker:running", ctx["job_id"], int(time.time()))
     except Exception:
@@ -99,6 +101,7 @@ async def job_start(ctx: dict[str, Any]) -> None:
 
 
 async def job_end(ctx: dict[str, Any]) -> None:
+    loopwatch.end(ctx.pop("loopwatch_key", 0))
     try:
         await ctx["redis"].hdel("wa:worker:running", ctx["job_id"])
     except Exception:
@@ -169,6 +172,7 @@ async def shutdown(ctx: dict[str, Any]) -> None:
         "shutdown"
     ):  # modules' own connections (the graph's Neo4j driver)
         await close()
+    await loopwatch.stop(ctx.get("loopwatch"))
     log.info("world-assistant worker stopping")
     applog.event("worker stopping")
     try:

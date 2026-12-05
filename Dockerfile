@@ -27,9 +27,12 @@ LABEL org.opencontainers.image.title="world-assistant" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${COMMIT}"
 
+# MALLOC_ARENA_MAX: glibc gives each thread its own memory arena (up to 8 per CPU), so Python's thread pool holds far
+# more memory than it uses. Two arenas keep the API and worker small at no measurable cost in speed.
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    MALLOC_ARENA_MAX=2 \
     WA_VERSION=${VERSION} \
     WA_COMMIT=${COMMIT}
 

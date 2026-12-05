@@ -7,6 +7,8 @@
   gateway's own log (syslog). While it is off, the listener keeps nothing.
 - **Pi-hole** (`pihole`, `/v1/pihole`): each device's DNS lookups, your groups, suggested blocks and Add to Pi-hole.
   It also reads Pi-hole's own network table every ten minutes, so it names devices without the UniFi log.
+  The worker signs in to Pi-hole once and keeps the session (signing in again only when Pi-hole ends it), rather
+  than opening a new one every minute.
 
 Use either or both. They share the devices and this page (the `network` part, which comes on with either, and with
 Discovery). Nothing from them goes to Home Assistant.

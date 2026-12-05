@@ -129,13 +129,14 @@ async def save_events(
     scope: str,
     seen: datetime,
 ) -> int:
-    """Store what changed and note when the rest was seen. Returns events on any corridor.
+    """Store what changed and leave the rest alone. Returns events on any corridor.
 
     Every poll returns the same thousand-odd live events, nearly all unchanged. Rewriting each one in full, and deleting
     and re-adding its corridor tags, came to about 186,000 statements a day. Now an event whose National Highways version
-    time is the same as the stored one (and which is still live, in the same scope) only has `last_seen` moved on, all in
-    one statement; new and changed events are written and re-tagged as before. An event with no version time is always
-    written, since there is nothing to compare."""
+    time is the same as the stored one (and which is still live, in the same scope) is not touched at all: clear_unseen
+    is given the ids a complete pull returned, so it does not need a "last seen" time on each. New and changed events
+    are written and re-tagged as before. An event with no version time is always written, since there is nothing to
+    compare."""
     by_id = {e.record_id: e for e in events if e.record_id}
     if not by_id:
         return 0
@@ -158,11 +159,6 @@ async def save_events(
             and old.scope == scope
             and old.cleared_at is None
         ]
-        if same:
-            await conn.execute(
-                text("UPDATE nh_event SET last_seen = :seen WHERE record_id = ANY(:ids)"),
-                {"seen": seen, "ids": same},
-            )
         on_corridor = (
             int(
                 (
@@ -214,18 +210,34 @@ async def purge_cleared(engine: AsyncEngine, days: int = CLEARED_KEEP_DAYS) -> i
         return n.rowcount or 0
 
 
-async def clear_unseen(engine: AsyncEngine, scope: str, kind: str, seen: datetime) -> int:
-    """Mark events of a scope and kind that a complete fetch no longer returned as cleared."""
+async def clear_unseen(
+    engine: AsyncEngine, scope: str, kind: str, seen: datetime, ids: Sequence[str] | None = None
+) -> int:
+    """Mark events of a scope and kind that a complete fetch no longer returned as cleared.
+
+    ids: the record ids that fetch returned (the poller passes them). Without them, an event counts as returned when its
+    last_seen is this fetch's time, which only holds for events written by it."""
     async with engine.begin() as conn:
-        result = await conn.execute(
-            text(
-                """
-                UPDATE nh_event SET cleared_at = :seen
-                WHERE scope = :scope AND kind = :kind AND cleared_at IS NULL AND last_seen < :seen
-                """
-            ),
-            {"scope": scope, "kind": kind, "seen": seen},
-        )
+        if ids is not None:
+            result = await conn.execute(
+                text(
+                    """
+                    UPDATE nh_event SET cleared_at = :seen
+                    WHERE scope = :scope AND kind = :kind AND cleared_at IS NULL AND record_id <> ALL(:ids)
+                    """
+                ),
+                {"scope": scope, "kind": kind, "seen": seen, "ids": list(ids)},
+            )
+        else:
+            result = await conn.execute(
+                text(
+                    """
+                    UPDATE nh_event SET cleared_at = :seen
+                    WHERE scope = :scope AND kind = :kind AND cleared_at IS NULL AND last_seen < :seen
+                    """
+                ),
+                {"scope": scope, "kind": kind, "seen": seen},
+            )
         return result.rowcount or 0
 
 

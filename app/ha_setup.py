@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from app import ha_names as N
+from app import ha_options
 from app.auth import require_token
 from app.config import get_settings
 from app.localnet import is_local
@@ -38,7 +39,7 @@ ABOUT: dict[str, tuple[str, str]] = {
                                              "Needed by the Events and Manage dashboards.")),
     "packages/world_assistant_pollen.yaml": ("Pollen at home", ("Your home zone's pollen as sensors with history, "
                                              "for the Pollen dashboard's graph.")),
-    "packages/world_assistant_fuel.yaml": ("Fuel type", "The Petrol / Diesel dropdown on the Fuel dashboard."),
+    "packages/world_assistant_fuel.yaml": ("Fuel type", "The Petrol / Diesel dropdown on the Fuel dashboard. Needs fuel prices switched on (What is sent, above)."),
     "packages/world_assistant_manage.yaml": ("Manage places and routes", ("Add places and routes from Home Assistant. "
                                              "Needs the events package too.")),
     "packages/wa_energy_plan.yaml": ("Energy plan (battery charging)", (
@@ -48,7 +49,7 @@ ABOUT: dict[str, tuple[str, str]] = {
     "dashboards/home-charging.yaml": ("Home charging", (
         "Battery, solar, prices, free hours and Saving Sessions, the charge plan and its tuning. "
         "Needs the energy plan package.")),
-    "dashboards/fuel.yaml": ("Fuel", "Prices near each person, cheapest first."),
+    "dashboards/fuel.yaml": ("Fuel", "Prices near each person, cheapest first. Needs fuel prices switched on (What is sent, above)."),
     "dashboards/roads.yaml": ("Roads", "Closures and speed limits near each person, and your routes."),
     "dashboards/events.yaml": ("Events", "What is on near home and your extra places."),
     "dashboards/pollen.yaml": ("Pollen", "The pollen map, your own forecast and the home history."),
@@ -137,6 +138,10 @@ class InverterIn(BaseModel):
     name: str
 
 
+class PublishIn(BaseModel):
+    fuel: bool | None = None
+
+
 class NamesIn(BaseModel):
     names: dict[str, str]
 
@@ -193,9 +198,17 @@ async def setup(request: Request) -> dict[str, Any]:
     mqtt.update({"bundled": conf.bundled, "user": conf.user, "publish_port": s.mqtt_publish_port})
     listed = files()
     return {"version": VERSION, "local": is_local(request, request.method), "mqtt": mqtt, "files": listed,
+            "publish": await ha_options.load(request.app.state.engine) if hasattr(request.app.state, "engine") else dict(ha_options.DEFAULTS),
             "names": (names := await request_names(request)), "inverter": names["inverter"], "inverter_default": DEFAULT_INVERTER,
             "name_fields": [{"key": n.key, "label": n.label, "default": n.default, "hint": n.hint} for n in N.NAMES],
             "secret_paths": SECRET_PATHS, "lovelace_yaml": lovelace_yaml([f for f in listed if f["kind"] == "dashboard"])}  # fmt: skip
+
+
+@router.put("/publish")
+async def put_publish(body: PublishIn, request: Request) -> dict[str, bool]:
+    """What is sent beyond the essentials (app/ha_options.py). Switching something off removes its sensors from Home
+    Assistant at the next publish (within five minutes)."""
+    return await ha_options.save(request.app.state.engine, body.model_dump(exclude_none=True))
 
 
 @router.get("/token")
@@ -282,6 +295,13 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
       <label>Token<input id="hatok" type="password" size="24" autocomplete="new-password"></label></div>
     <div class="row" style="margin-top:8px"><button id="apisave" type="button">Save and test</button>
       <button id="apiforget" type="button">Forget</button><span id="apimsg" class="dim"></span></div></details></div>
+<div class="card"><h2>What is sent</h2>
+  <p class="dim">Home Assistant always gets the home, energy, trains, roads, trips, air and water, power and the rest.
+  These take more room, so they are sent only if you want them. Switching one off removes its sensors from Home
+  Assistant within five minutes.</p>
+  <label><input type="checkbox" id="pubfuel"> <b>Fuel prices</b>: every station in the UK with a price (petrol and
+  diesel), for the Fuel dashboard to show the cheapest near each person. Hundreds of sensors, refreshed every half hour.</label>
+  <span id="pubmsg" class="dim"></span></div>
 <div class="card"><h2>Names in your files</h2>
   <p class="dim">Your files are written with these names: every download and copy uses them. "Find my setup" fills in
   what it finds; check them and Save. An empty field puts the default back.</p>
@@ -442,6 +462,7 @@ async function load() {
   data.files.forEach(f => fetchFile(f).catch(() => {}));
   $('lovelace').textContent = data.lovelace_yaml;
   renderNames(null);
+  $('pubfuel').checked = !!(data.publish && data.publish.fuel);
   smbCall('', 'GET').then(smbShow).catch(() => {});
   apiCall('GET').then(apiShow).catch(() => {});
   fetch('/v1/ha/inventory', { headers: hdr() }).then(r => r.ok ? r.json() : {}).then(inv => { if (inv && inv.checks) showInventory(inv, false); }).catch(() => {});
@@ -477,6 +498,15 @@ function renderNames(names) {
 $('nameuse').onclick = () => {
   document.querySelectorAll('#names input').forEach(b => { const f = found && found[b.dataset.key]; if (f && f.found) b.value = f.found; });
   $('namemsg').textContent = 'Filled in: check them, then Save names.';
+};
+$('pubfuel').onchange = async () => {
+  const on = $('pubfuel').checked;
+  $('pubmsg').textContent = 'Saving...';
+  try {
+    const r = await fetch('/v1/ha/publish', { method: 'PUT', headers: { ...hdr(), 'Content-Type': 'application/json' }, body: JSON.stringify({ fuel: on }) });
+    if (!r.ok) throw new Error('Request failed: ' + r.status);
+    $('pubmsg').textContent = on ? ' Fuel prices are sent from the next publish.' : ' Fuel prices are no longer sent; their sensors are removed at the next publish.';
+  } catch (e) { $('pubfuel').checked = !on; $('pubmsg').textContent = ' ' + e.message; }
 };
 $('namesave').onclick = async () => {
   $('namemsg').textContent = 'Saving...';

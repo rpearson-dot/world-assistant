@@ -380,12 +380,46 @@ async def rebuild(engine: AsyncEngine) -> dict[str, Any]:
     return {"ok": True, "built": built, "seconds": took, **counts}
 
 
+# The tables the graph is read from (QUERIES and the statements above). Other modules' contributions
+# (graph.contribute) are picked up by the full rebuild at least every FULL_EVERY_S.
+SOURCE_TABLES = (
+    "boundary", "bus_stop", "bus_tracker", "ev_evse", "ev_site", "event_venue", "flood_area", "flood_warning",
+    "fuel_station", "ha_location", "local_event", "naptan_stop", "nh_corridor", "nh_event", "nh_event_corridor",
+    "place", "tfl_road_disruption", "tfl_station", "tfl_station_alert", "tfl_station_part", "trip", "ukpn_fault",
+    "ukpn_place_area", "ukpn_works", "vehicle",
+)  # fmt: skip
+FULL_EVERY_S = 6 * 3600.0
+
+
+async def sources_written(engine: AsyncEngine) -> int:
+    """How many rows have been written (inserted, updated or deleted) in the source tables, by Postgres's own counters.
+    Unchanged between two runs means nothing the graph is made from has changed."""
+    async with engine.connect() as conn:
+        n = (
+            await conn.execute(
+                text(
+                    "SELECT coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del), 0) FROM pg_stat_user_tables "
+                    "WHERE relname = ANY(:t)"
+                ),
+                {"t": list(SOURCE_TABLES)},
+            )
+        ).scalar()
+    return int(n or 0)
+
+
 async def graph_build(ctx: dict[str, Any]) -> dict[str, Any]:
-    """arq job."""
+    """arq job. Rebuilds only when a source table has been written since the last build, or FULL_EVERY_S has passed:
+    it used to read about twenty spatial joins and rewrite the whole graph every half hour regardless."""
     if not get_settings().graph_enabled:
         return {"ok": False, "message": "the knowledge graph is switched off"}
     try:
-        return await rebuild(ctx["engine"])
+        written = await sources_written(ctx["engine"])
+        last = ctx.get("graph_last")
+        if last and last[0] == written and time.monotonic() - last[1] < FULL_EVERY_S:
+            return {"ok": True, "message": "up to date: nothing it is built from has changed"}
+        out = await rebuild(ctx["engine"])
+        ctx["graph_last"] = (written, time.monotonic())
+        return out
     except store.GraphUnavailable as exc:
         log.warning("graph not rebuilt: %s", exc)
         return {"ok": False, "message": str(exc)}

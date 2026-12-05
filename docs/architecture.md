@@ -47,7 +47,8 @@ flowchart LR
 | Container | What it does |
 |---|---|
 | `wa-proxy` | The front door (Caddy) and the only published port (8010). Tailscale and Traefik point at it too. It passes each request to the api and says who connected (`X-WA-Peer`), which the api believes only from this container. During an update it moves requests to the new version ([staged updates](runbook.md#staged-updates-no-gap)). |
-| `api` | FastAPI. Serves the web pages and `/v1/*`, the assistant (`/v1/ask`, `/mcp`), settings, backups and updates. Answers from the database; asks a few live services (train boards, events, Here) when needed, with short caches. |
+| `api` | FastAPI. Serves the web pages and `/v1/*`, the assistant (`/v1/ask`, `/mcp`), settings, backups and updates, and the charger's built-in OCPP server. Answers from the database; asks a few live services (train boards, events, Here) when needed, with short caches. |
+| `wa-listeners` | The long-lived connections: the car (OVMS over MQTT), the charger's MQTT bridge (ocpp2mqtt) and the Home Assistant command topics for the air conditioners and the Nest ([app/listeners.py](../app/listeners.py)). On an event loop of its own, so page traffic cannot hold them up. Each listener takes a Redis lease; if this container is missing or stopped, the api listens itself after 90 seconds. The charger's built-in OCPP server stays in the api, because the charger connects to the api's port. |
 | `worker` | arq. Runs every scheduled job: polls the feeds that are stored, syncs Garmin rides, publishes Home Assistant sensors, sends notifications. The only writer of feed data. Records a heartbeat shown in Settings. |
 | `migrate` | One-shot Alembic job before the api and worker start. Migrations only add ([migrations](migrations.md)). |
 | `wa-db` | PostGIS Postgres, private to the stack. Anything with a position has an indexed geography column ([ADR 0007](adr/0007-postgis.md)). |
@@ -199,3 +200,21 @@ parsers are pure so they can be tested against small fixtures. Most have a **pro
   a CI job that updates the previous release in stages with requests running; and on the server, the same checks
   and a trial before a new version takes over.
 - **Decisions are written down** in [docs/adr](adr/).
+
+## Event loops
+
+The api, the worker and the listeners each run on one asyncio event loop. While any piece of code runs without
+pausing, nothing else in that process moves, so the rule is: wait on the network and the database, never compute
+for long on the loop. Large files are read in a thread (`asyncio.to_thread`), imports hand control back between
+batches, and answers are written to JSON by pydantic's compiled serialiser (every endpoint declares its return type,
+which is what selects it).
+
+`app/loopwatch.py` checks this in each process: a loop held up for more than 100 ms is logged as `the event loop was
+blocked for … ms; running: …`, naming the requests or jobs in progress, and counted under `event_loop` in
+`GET /v1/status/memory` (the api's own count). Each container sets `MALLOC_ARENA_MAX=2`, so the thread pool does not
+hold far more memory than it uses.
+
+Python suits this work: it waits on about sixty services and a database, and the heavy parts already run in compiled
+code (PostGIS, Postgres, pydantic-core, the csv module). See the efficiency review in the project docs for the areas
+considered for Rust and why none were moved.
+

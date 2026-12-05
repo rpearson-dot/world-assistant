@@ -264,6 +264,29 @@ async def pihole_test(request: Request) -> dict[str, Any]:
 # --- jobs ------------------------------------------------------------------------------------------------------------
 
 
+async def _kept(ctx: dict[str, Any], url: str, pw: str) -> PH.Pihole:
+    """The worker's one Pi-hole session: signed in once and kept, instead of a new sign-in (and a new connection)
+    every minute. A changed address or password starts a new one."""
+    held = ctx.get("pihole")
+    if held is not None and (held.base, held.password) == (url.rstrip("/"), pw):
+        return held  # type: ignore[no-any-return]
+    await _forget(ctx)
+    ph = PH.Pihole(url, pw)
+    try:
+        await ph.login()
+    except Exception:
+        await ph.close()
+        raise
+    ctx["pihole"] = ph
+    return ph
+
+
+async def _forget(ctx: dict[str, Any]) -> None:
+    held = ctx.pop("pihole", None)
+    if held is not None:
+        await held.close()
+
+
 async def network_pihole(ctx: dict[str, Any]) -> Any:
     """Every minute: Pi-hole's new lookups, each put against the device the router gave that address to."""
     engine, redis = ctx["engine"], ctx["redis"]
@@ -279,15 +302,19 @@ async def network_pihole(ctx: dict[str, Any]) -> Any:
         now = datetime.now(UTC)
         raw = await redis.get("wa:network:pihole:last")
         last_t, last_id = json.loads(raw) if raw else [(now - timedelta(minutes=10)).timestamp(), 0]
-        async with PH.Pihole(st["pihole_url"], pw) as ph:
+        ph = await _kept(ctx, st["pihole_url"], pw)
+        try:
             qs = await ph.queries(last_t - 5, now.timestamp(), int(last_id))
-            # the devices Pi-hole knows (its network table), every ten minutes: names and addresses without UniFi
-            seen = []
-            if now.minute % 10 == 0:
-                try:
-                    seen = PH.device_events(await ph.network_devices(), now)
-                except (PH.PiholeError, httpx.HTTPError):
-                    seen = []
+        except (PH.PiholeError, httpx.HTTPError):
+            await _forget(ctx)  # signed in afresh next minute
+            raise
+        # the devices Pi-hole knows (its network table), every ten minutes: names and addresses without UniFi
+        seen = []
+        if now.minute % 10 == 0:
+            try:
+                seen = PH.device_events(await ph.network_devices(), now)
+            except (PH.PiholeError, httpx.HTTPError):
+                seen = []
         evs = seen + PH.events(qs)
         if evs:
             async with engine.begin() as conn:

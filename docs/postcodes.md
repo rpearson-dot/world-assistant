@@ -23,7 +23,8 @@ Give coordinates instead of a postcode and nothing is looked up at all.
 ## How it is loaded
 
 The worker checks every day at 03:10. When the table is empty or a month old it downloads the file
-(about 25 MB), reads every data CSV in the zip, and upserts in batches. Rows from an earlier load are
+(about 25 MB), reads every data CSV in the zip, copies the postcodes into a temporary table (`COPY`) and merges
+them in one statement, all in one transaction. Rows from an earlier load are
 deleted at the end, but only when the file held at least a million postcodes, so a truncated download can
 add and update but never wipe. Postcodes the file marks as having no position are skipped.
 

@@ -22,6 +22,17 @@ The worker reads this service's own API every few minutes (so Home Assistant alw
 what the web pages show) and publishes retained messages to the broker. Home Assistant needs only
 its normal MQTT integration, pointed at the same broker.
 
+## What is sent
+
+Most of what World Assistant knows is always sent. Fuel prices are sent only when you switch them on, on the Home
+Assistant page under **What is sent** (`PUT /v1/ha/publish` with `{"fuel": true}`), because they are every station in
+the UK with a price: hundreds of sensors, refreshed every half hour, all kept by Home Assistant's recorder. They are
+off unless chosen. Switching them off removes the fuel sensors from Home Assistant at the next publish (within five
+minutes). The Fuel dashboard and the fuel package need them on.
+
+Each kind of sensor is asked for only as often as its source changes (from every five minutes for live readings to
+every six hours for pollen) and sent again unchanged in between, so Home Assistant always has a current value.
+
 ## Where you are, for each person (fuel, roads, pollen)
 
 World Assistant's "default place" belongs to its own web pages. Nothing sent to Home Assistant uses
@@ -40,7 +51,7 @@ How each kind of data gets there:
 
 | Data | How it gets to Home Assistant |
 |---|---|
-| **Fuel prices**, **road closures and speed restrictions**, **pollen** | Published nationwide over MQTT with positions. The dashboards filter by distance from the viewer's position (or the `zone` at the top of each card). Nothing to set up per person. Pollen is a grid of about 50 points across Britain, refreshed a few points at a time, twice a day. |
+| **Fuel prices**, **road closures and speed restrictions**, **pollen** | Published nationwide over MQTT with positions (fuel only when switched on: see [What is sent](#what-is-sent)). The dashboards filter by distance from the viewer's position (or the `zone` at the top of each card). Nothing to set up per person. Pollen is a grid of about 50 points across Britain, refreshed a few points at a time, twice a day. |
 | **Events** | Looked up for one point at a time, so Home Assistant fetches them itself for `zone.home` (hourly) and the dashboard shows what is on near home. Needs the one-off setup below. Events do not follow the viewer. |
 | **Trains** | Not location-based. Published over MQTT as they are. |
 

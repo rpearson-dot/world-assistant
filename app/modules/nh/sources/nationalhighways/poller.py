@@ -101,7 +101,8 @@ async def _poll_events(
     fetched = await fetch_all(client, path, params, max_pages)
     events = parse_events(fetched.payloads)
     on_corridor = await save_events(engine, events, corridors, scope, seen)
-    cleared = await clear_unseen(engine, scope, kind, seen) if fetched.complete else 0
+    returned = [e.record_id for e in events if e.record_id]
+    cleared = await clear_unseen(engine, scope, kind, seen, returned) if fetched.complete else 0
     log.info(
         "%s %s: %d records, %d on corridors, %d cleared, complete=%s",
         scope, kind, len(events), on_corridor, cleared, fetched.complete,

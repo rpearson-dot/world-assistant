@@ -587,7 +587,7 @@ async def test_bus_tracker_sensors_are_removed_from_home_assistant_once(monkeypa
         sent.extend(msgs)
         return True
 
-    async def collect(c, held=None):
+    async def collect(c, held=None, skip=frozenset()):
         return [Device("energy", "Energy", [Sensor("rate", "Rate", 1)])]
 
     async def record(ctx, ok, n):
@@ -606,3 +606,84 @@ async def test_bus_tracker_sensors_are_removed_from_home_assistant_once(monkeypa
     removed = [t for t, p, _ in sent if p == "" and "bus_main" in t and t.endswith("/config")]
     assert len(removed) == 2  # both sensors' discovery entries deleted
     assert "bus_main" not in json.loads(r.d[hp.HA_KEYS_KEY])
+
+
+async def test_fuel_is_sent_only_when_chosen_and_its_sensors_go_when_switched_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+    from types import SimpleNamespace
+
+    from app import ha_options
+    from app import ha_publish as hp
+    from app.ha import Device, Sensor
+
+    r = FakeRedis()
+    r.d[hp.HA_KEYS_KEY] = json.dumps({"fuel": ["national_e10", "tile_e10_1_2"], "energy": ["rate"]})
+    sent: list = []
+    asked: list = []
+
+    async def publish(msgs, conf):
+        sent.extend(msgs)
+        return True
+
+    async def collect(c, held=None, skip=frozenset()):
+        asked.append(set(skip))
+        return [Device("energy", "Energy", [Sensor("rate", "Rate", 1)])]
+
+    async def nothing(*a, **k):
+        return None
+
+    async def mqtt_load(engine):
+        return SimpleNamespace(active=True), "db"
+
+    async def options(engine):
+        return {"fuel": False}
+
+    monkeypatch.setattr(hp, "load", mqtt_load)
+    monkeypatch.setattr(hp, "get_settings", lambda: SimpleNamespace(
+        ha_publish=True, ha_api_url="http://api", api_token="t", ha_interval_min=5,
+        mqtt_topic_prefix="world_assistant", mqtt_discovery_prefix="homeassistant"))
+    monkeypatch.setattr(hp.mqtt, "publish", publish)
+    monkeypatch.setattr(hp, "collect", collect)
+    monkeypatch.setattr(hp, "record", nothing)
+    monkeypatch.setattr(hp.registry, "provider", lambda name: None)
+    monkeypatch.setattr(ha_options, "load", options)
+    await hp.ha_sync({"redis": r, "engine": object()})
+    assert asked == [{"fuel"}]  # not asked for
+    removed = [t for t, p, _ in sent if p == "" and "/fuel/" not in t and "fuel" in t and t.endswith("/config")]
+    assert len(removed) == 2
+    assert "fuel" not in json.loads(r.d[hp.HA_KEYS_KEY])
+
+
+def test_the_publish_options_default_to_fuel_off() -> None:
+    from app import ha_options
+
+    assert ha_options.DEFAULTS == {"fuel": False}
+    assert ha_options.off_domains({"fuel": False}) == {"fuel"} and ha_options.off_domains({"fuel": True}) == set()
+
+
+@pytest.mark.skipif(not __import__("os").environ.get("WA_TEST_DATABASE_URL"), reason="needs WA_TEST_DATABASE_URL")
+async def test_the_publish_options_are_saved_and_read_back() -> None:
+    import os
+
+    import sqlalchemy as sa
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app import ha_options
+
+    url = os.environ["WA_TEST_DATABASE_URL"]
+    sync = sa.create_engine(url)
+    with sync.begin() as conn:
+        conn.execute(sa.text("CREATE TABLE IF NOT EXISTS app_setting (key text PRIMARY KEY, value jsonb, updated_at timestamptz)"))
+        conn.execute(sa.text("DELETE FROM app_setting WHERE key = 'ha_publish_options'"))
+    engine = create_async_engine(url)
+    try:
+        assert await ha_options.load(engine) == {"fuel": False}
+        assert await ha_options.save(engine, {"fuel": True, "unknown": True}) == {"fuel": True}
+        assert await ha_options.load(engine) == {"fuel": True}
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(sa.text("DELETE FROM app_setting WHERE key = 'ha_publish_options'"))
+        await engine.dispose()
+        sync.dispose()

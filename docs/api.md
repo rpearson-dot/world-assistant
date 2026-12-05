@@ -398,6 +398,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/ha/locations/events` | Events near each place. Each search is cached for the refresh interval, so calling this often does not cost provider requests. |
 | DELETE | `/v1/ha/locations/{loc_id}` | Delete Location |
 | PUT | `/v1/ha/names` | Names to write the files with (any subset; an empty value puts the default back). Used in every copy and download of the files that name them. |
+| PUT | `/v1/ha/publish` | What is sent beyond the essentials (app/ha_options.py). Switching something off removes its sensors from Home Assistant at the next publish (within five minutes). |
 | POST | `/v1/ha/resend` | Ask each module that publishes to Home Assistant on its own to send its entities again now. |
 | GET | `/v1/ha/routes` | List Routes |
 | POST | `/v1/ha/routes` | Add Route |

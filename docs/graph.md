@@ -84,8 +84,10 @@ place itself or cross the corridor of one of its trips.
 
 ## Rebuilding
 
-The worker rebuilds at **:08 and :38** past each hour, so the graph is never more than half an hour
-behind Postgres. By hand:
+The worker checks at **:08 and :38** past each hour and rebuilds when anything the graph is made from has been
+written since the last build (Postgres's own per-table counters, `SOURCE_TABLES` in `app/modules/graph/build.py`),
+and at least every six hours whatever happened, for what other modules add. So the graph is never more than half an
+hour behind Postgres, and a quiet half hour costs one small query. By hand (always rebuilds):
 
 ```
 docker compose exec worker python -m app.modules.graph.build

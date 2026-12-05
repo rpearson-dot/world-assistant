@@ -121,6 +121,9 @@ with `deploy/unraid/render_icons.py`).
 | "routing engine unreachable" | Valhalla still building. `docker compose logs -f valhalla`; lower `WA_VALHALLA_THREADS` if it was killed for memory. |
 | API returns 401 | Wrong or missing token. 503 means no token is configured. |
 | Worker not running jobs | Heartbeat in Settings > System is stale: check the worker container and Redis reachability. |
+| Pages fail to load now and then ("NetworkError"), or the charger or car drops | Look in the logs for `the event loop was blocked for … ms; running: …`: it names the request or job that held up its process. `GET /v1/status/memory` shows how often the api's loop was held up (`event_loop`). |
+| The car's or charger bridge's readings stop | `docker compose ps wa-listeners` should be healthy; `docker compose logs wa-listeners` says which listeners started. If it is stopped, the api listens itself after 90 seconds and logs "no listeners service". |
+| The api or worker uses a lot of memory | `GET /v1/status/memory`, a day apart: whatever object type grew is what fills it. Containers run with `MALLOC_ARENA_MAX=2` (the image sets it). |
 
 ## Switches
 

@@ -299,7 +299,15 @@ async def memory() -> dict[str, Any]:
         "top_object_types": [{"type": k, "count": v} for k, v in counts.most_common(15)],
         "caches": caches,
         "gc_counts": list(gc.get_count()),
+        "event_loop": _loop_stats(),
     }
+
+
+def _loop_stats() -> dict[str, Any]:
+    """How often this process's event loop has been held up since it started (app/loopwatch.py)."""
+    from app import loopwatch
+
+    return {**loopwatch.stats, "stall_ms": round(loopwatch.STALL * 1000)}
 
 
 @router.get("/database")

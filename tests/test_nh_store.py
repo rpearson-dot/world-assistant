@@ -244,8 +244,9 @@ async def test_an_unchanged_event_is_only_seen_again_and_a_changed_one_rewritten
     assert await save_events(engine, [a], [NEAR], "unplanned", t1) == 1  # still counted as on a corridor
     async with engine.connect() as conn:
         detail, seen = (await conn.execute(text("SELECT detail, last_seen FROM nh_event WHERE record_id = 'a'"))).one()
-    assert detail == "stored" and seen == t1  # not rewritten, but seen
-    assert await clear_unseen(engine, "unplanned", "speed", t1) == 0
+    assert detail == "stored" and seen == t0  # not touched at all
+    assert await clear_unseen(engine, "unplanned", "speed", t1, ["a"]) == 0  # returned by the pull: still live
+    assert await clear_unseen(engine, "unplanned", "speed", t1, []) == 1  # not returned: cleared
 
     b = dataclasses.replace(a, version_time=v1 + timedelta(minutes=3))  # National Highways changed it
     await save_events(engine, [b], [NEAR], "unplanned", t1 + timedelta(minutes=10))

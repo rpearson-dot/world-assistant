@@ -14,7 +14,7 @@ How to use it: [docs/ovms.md](../../../docs/ovms.md).
 | Endpoints | `/v1/ovms` |
 | Scheduled jobs | `ovms_watch`, `ovms_housekeep` |
 | Assistant tools | `car_status` |
-| Plugs into | `assistant.tools`, `startup`, `shutdown` |
+| Plugs into | `assistant.tools`, `listen`, `unlisten` |
 
 ## Files
 

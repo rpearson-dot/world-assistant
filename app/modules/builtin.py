@@ -677,6 +677,8 @@ BUILTIN: tuple[Module, ...] = (
             "device.describe": "app.modules.ocpp.devices:describe",
             "startup": "app.modules.ocpp.lifecycle:startup",
             "shutdown": "app.modules.ocpp.lifecycle:shutdown",
+            "listen": "app.modules.ocpp.lifecycle:listen",
+            "unlisten": "app.modules.ocpp.lifecycle:unlisten",
         },
     ),
     Module(
@@ -704,8 +706,8 @@ BUILTIN: tuple[Module, ...] = (
         tools=("car_status",),
         provides={
             "assistant.tools": "app.modules.ovms.tools:TOOLS",
-            "startup": "app.modules.ovms.listener:startup",
-            "shutdown": "app.modules.ovms.listener:shutdown",
+            "listen": "app.modules.ovms.listener:startup",
+            "unlisten": "app.modules.ovms.listener:shutdown",
         },
     ),
     Module(
@@ -732,8 +734,8 @@ BUILTIN: tuple[Module, ...] = (
         tools=("aircon", "aircon_set"),
         provides={
             "assistant.tools": "app.modules.airstage.tools:TOOLS",
-            "startup": "app.modules.airstage.ha:startup",
-            "shutdown": "app.modules.airstage.ha:shutdown",
+            "listen": "app.modules.airstage.ha:startup",
+            "unlisten": "app.modules.airstage.ha:shutdown",
             "planner.loads": "app.modules.airstage.loads:provider",
             "house.temps": "app.modules.airstage.loads:house_temps",
             "ha.entities": "app.modules.airstage.ha:entities",
@@ -792,8 +794,8 @@ BUILTIN: tuple[Module, ...] = (
         tools=("nest_status",),
         provides={
             "assistant.tools": "app.modules.nest.tools:TOOLS",
-            "startup": "app.modules.nest.ha:startup",
-            "shutdown": "app.modules.nest.ha:shutdown",
+            "listen": "app.modules.nest.ha:startup",
+            "unlisten": "app.modules.nest.ha:shutdown",
             "ha.entities": "app.modules.nest.ha:entities",
             "ha.resend": "app.modules.nest.ha:resend",
             "ha.devices": "app.modules.nest.ha:devices",
