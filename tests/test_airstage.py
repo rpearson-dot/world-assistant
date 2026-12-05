@@ -295,8 +295,8 @@ def test_the_newest_reading_of_each_unit_wins_and_the_last_good_one_is_kept() ->
         try:
             async with engine.connect() as conn:
                 return (
-                    {r[0]: r for r in (await conn.execute(api._newest("unit, at, ok, error, raw"))).all()},
-                    {r[0]: r for r in (await conn.execute(api._newest("unit, at, raw", "ok"))).all()},
+                    {r[0]: r for r in (await conn.execute(api.NEWEST)).all()},
+                    {r[0]: r for r in (await conn.execute(api.NEWEST_OK)).all()},
                 )
         finally:
             await engine.dispose()

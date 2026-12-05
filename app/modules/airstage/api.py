@@ -46,30 +46,38 @@ def _state(uid: str, raw: Any) -> tuple[dict[str, Any] | None, str | None]:
         return None, f"its answer could not be read ({type(exc).__name__}: {exc})"[:200]
 
 
-def _newest(cols: str, where: str = "") -> Any:
-    """The newest reading of each unit. DISTINCT ON read the whole table; this steps from one unit to the next through the
-    (unit, at) index and takes one row of each, so it costs about one index lookup per unit. `where` is a fixed string
-    from this file (never a request value)."""
-    cond = f" AND {where}" if where else ""
-    return text(
-        f"""
-        WITH RECURSIVE u(unit) AS (
-            (SELECT unit FROM airstage_reading WHERE true{cond} ORDER BY unit LIMIT 1)
-            UNION ALL
-            SELECT (SELECT unit FROM airstage_reading WHERE unit > u.unit{cond} ORDER BY unit LIMIT 1)
-            FROM u WHERE u.unit IS NOT NULL
-        )
-        SELECT r.* FROM u, LATERAL (
-            SELECT {cols} FROM airstage_reading
-            WHERE unit = u.unit{cond} ORDER BY at DESC LIMIT 1
-        ) r WHERE u.unit IS NOT NULL ORDER BY r.unit
-        """
-    )  # fmt: skip
+# The newest reading of each unit. DISTINCT ON read the whole table; these step from one unit to the next through the
+# (unit, at) index and take one row of each, so the cost is about one index lookup per unit. Written out in full (the
+# second only asks for successful readings, which the partial index ix_airstage_reading_ok covers).
+NEWEST = text("""
+    WITH RECURSIVE u(unit) AS (
+        (SELECT unit FROM airstage_reading WHERE true ORDER BY unit LIMIT 1)
+        UNION ALL
+        SELECT (SELECT unit FROM airstage_reading WHERE unit > u.unit ORDER BY unit LIMIT 1)
+        FROM u WHERE u.unit IS NOT NULL
+    )
+    SELECT r.* FROM u, LATERAL (
+        SELECT unit, at, ok, error, raw FROM airstage_reading
+        WHERE unit = u.unit ORDER BY at DESC LIMIT 1
+    ) r WHERE u.unit IS NOT NULL ORDER BY r.unit
+    """)
+NEWEST_OK = text("""
+    WITH RECURSIVE u(unit) AS (
+        (SELECT unit FROM airstage_reading WHERE true AND ok ORDER BY unit LIMIT 1)
+        UNION ALL
+        SELECT (SELECT unit FROM airstage_reading WHERE unit > u.unit AND ok ORDER BY unit LIMIT 1)
+        FROM u WHERE u.unit IS NOT NULL
+    )
+    SELECT r.* FROM u, LATERAL (
+        SELECT unit, at, raw FROM airstage_reading
+        WHERE unit = u.unit AND ok ORDER BY at DESC LIMIT 1
+    ) r WHERE u.unit IS NOT NULL ORDER BY r.unit
+    """)
 
 
 async def latest(conn: Any) -> dict[str, dict[str, Any]]:
-    rows = (await conn.execute(_newest("unit, at, ok, error, raw"))).all()
-    good = {r[0]: (r[1], r[2]) for r in (await conn.execute(_newest("unit, at, raw", "ok"))).all()}
+    rows = (await conn.execute(NEWEST)).all()
+    good = {r[0]: (r[1], r[2]) for r in (await conn.execute(NEWEST_OK)).all()}
     out = {}
     for r in rows:
         st, why = _state(r[0], good[r[0]][1]) if r[0] in good else (None, None)
