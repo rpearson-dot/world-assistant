@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.102.0] - 2026-12-05
+
 ### Changed
 
 - **Home Assistant is sent the same sensors with far fewer questions.** Every five minutes the publisher asked the API about 35 questions for 16 kinds of sensor, though most change a few times a day; it caused most of the route and status queries in the statement log. Each kind now has its own interval (5 minutes for live readings and departures, 10 to 15 for roads, trips, air and water and power, up to an hour for fuel, chargers, events, the wishlist, outdoors, food alerts and vehicle checks, six hours for pollen) and its last answer is sent again in between. The year of power-cut history and a bus tracker's 30-day record are worked out once a day and once an hour.
