@@ -22,7 +22,7 @@ from __future__ import annotations
 # Module.access, Module.acts and Module.house.
 # 9: app.db (make_engine: the one way a module makes its own database engine, with capped pools) and app.ttlcache
 # (BoundedDict, TTLCache: caches that cannot grow without limit).
-SDK_VERSION = 10
+SDK_VERSION = 11
 
 # The core's published interface, by module. Anything not listed is the core's own business and may change.
 CORE: dict[str, str] = {
@@ -86,6 +86,8 @@ POINTS: dict[str, str] = {
     "setup.check": "async (settings) -> dict: a line on the Setup page's 'Your setup' list",
     "shutdown": "async () -> None: close the module's own connections when the api or worker stops",
     "startup": "async (app) -> None: start the module's long-lived work in the api (a charger's connection), once it is up",
+    "listen": "async (app) -> None: start a long-lived connection (MQTT subscriptions and the like) in the listeners process; take a Redis lease so only one copy listens",
+    "unlisten": "async () -> None: stop what listen started",
     "ha.entities": "async (engine) -> list of {entity_id, group, note}: entities the module publishes to Home Assistant itself, so Find my setup can check they arrived",
     "ha.devices": "async (engine) -> list of {identifier, name}: the module's Home Assistant devices (the MQTT device identifier and its name), so each can be put in the closest-named room",
     "device.describe": "async (engine) -> list of Device: the module's devices, each with its kind, capabilities (and the range of every level or target), warnings and what it serves (app.devices)",

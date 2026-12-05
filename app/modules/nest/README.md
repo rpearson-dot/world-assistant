@@ -14,7 +14,7 @@ A one-time Google Device Access setup ($5) mints the four keys for the Modules p
 | Endpoints | `/v1/nest`, `/nest` |
 | Scheduled jobs | `nest_sync` |
 | Assistant tools | `nest_status` |
-| Plugs into | `assistant.tools`, `startup`, `shutdown`, `ha.entities`, `ha.resend`, `ha.devices`, `device.describe`, `device.control`, `heating.controller` |
+| Plugs into | `assistant.tools`, `listen`, `unlisten`, `ha.entities`, `ha.resend`, `ha.devices`, `device.describe`, `device.control`, `heating.controller` |
 
 ## Files
 

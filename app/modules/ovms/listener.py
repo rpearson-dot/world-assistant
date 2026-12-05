@@ -17,11 +17,14 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from app import changes
 from app.modules.ovms import parse, store
 from app.mqtt_config import client, load
 
 log = logging.getLogger("wa.ovms")
 LEASE = "wa:ovms:listener"
+LISTENING = "wa:ovms:listening"  # set while subscribed, so the API (another process) can say so
+SETTINGS_CHECK_S = 15  # how often a saved change of settings is looked for
 LEASE_S = 60
 FLUSH_S = 10
 
@@ -70,13 +73,34 @@ class Listener:
                 if not st.get("enabled", True) or not conf.active:
                     await asyncio.sleep(60)
                     continue
-                await self._listen(conf, st["prefix"])
+                await self._listen_until_changed(conf, st["prefix"])
             except asyncio.CancelledError:
                 raise
             except Exception:
                 log.info("ovms: listener reconnecting", exc_info=True)
                 self.listening = False
                 await asyncio.sleep(30)
+
+    async def _listen_until_changed(self, conf: Any, prefix: str) -> None:
+        """Listen until the OVMS settings are saved again (the Car page; it may run in another process), then return so
+        the loop reads them afresh."""
+        seen = await changes.version(self.redis, "ovms")
+        listen = asyncio.create_task(self._listen(conf, prefix))
+
+        async def changed() -> None:
+            while await changes.version(self.redis, "ovms") == seen:
+                await asyncio.sleep(SETTINGS_CHECK_S)
+
+        watch = asyncio.create_task(changed())
+        try:
+            done, _ = await asyncio.wait({listen, watch}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for t in (listen, watch):
+                t.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await t
+        if listen in done:
+            listen.result()  # its error, if it failed, goes to the loop's reconnect
 
     async def _listen(self, conf: Any, prefix: str) -> None:
         base = prefix.rstrip("/") + "/"
@@ -87,12 +111,19 @@ class Listener:
                 await c.subscribe(base + "notify/#", qos=1)
                 await c.subscribe(base + "event", qos=0)
                 self.listening = True
+                await self._say_listening()
                 async for msg in c.messages:
                     await self._message(str(msg.topic), msg.payload, base)
         finally:
             self.listening = False
+            with contextlib.suppress(Exception):
+                await self.redis.delete(LISTENING)
             flusher.cancel()
             await self._flush()
+
+    async def _say_listening(self) -> None:
+        with contextlib.suppress(Exception):
+            await self.redis.set(LISTENING, self.me, ex=LEASE_S)
 
     async def _message(self, topic: str, payload: Any, prefix: str) -> None:
         got = parse.topic(topic, prefix)
@@ -137,6 +168,8 @@ class Listener:
             await asyncio.sleep(FLUSH_S)
             with contextlib.suppress(Exception):
                 await self.redis.set(LEASE, self.me, ex=LEASE_S)
+            if self.listening:
+                await self._say_listening()
             await self._flush()
 
     async def _flush(self) -> None:
@@ -196,6 +229,14 @@ async def check(engine: Any, vehicle: str) -> list[dict[str, Any]]:
 
 
 LISTENER = Listener()
+
+
+async def listening(redis: Any) -> bool:
+    """Whether a listener (in whichever process holds the lease) is subscribed now."""
+    try:
+        return bool(await redis.get(LISTENING))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 async def startup(app: Any) -> None:

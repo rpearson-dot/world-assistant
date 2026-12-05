@@ -4,6 +4,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+
+- **Choose whether fuel prices go to Home Assistant.** On the Home Assistant page, under **What is sent** (`PUT /v1/ha/publish`). Fuel prices are every station in the UK as hundreds of map-tile sensors every half hour, so they are now **off unless switched on**; switching them off removes the fuel sensors from Home Assistant at the next publish. The Fuel dashboard and package need them on.
+- **The listeners have their own container, `wa-listeners`.** The car (OVMS), the charger's MQTT bridge and the Home Assistant command topics for the air conditioners and the Nest ran inside the api, on the same event loop as every page, so a slow page could hold up a charger message. If the container is missing or stopped, the api listens itself after 90 seconds. The charger's built-in OCPP server stays in the api. Module SDK 11: the `listen` and `unlisten` points.
+- **A held-up event loop is logged.** The api, worker and listeners each note when their loop is blocked for over 100 ms, naming the requests or jobs running (`the event loop was blocked for … ms; running: …`); `GET /v1/status/memory` counts the api's.
+
+### Changed
+
+- **Containers use two memory arenas** (`MALLOC_ARENA_MAX=2` in the image), so the thread pool no longer keeps far more memory than it uses.
+- **The knowledge graph is rebuilt only when what it is made from has changed**, by Postgres's own write counters, and at least every six hours; it was rebuilt every half hour regardless.
+- **Unchanged road events are not touched at all.** Events a complete pull no longer returns are cleared by id, so the "last seen" time is no longer rewritten on every live event every ten minutes.
+- **Postcodes and bus stops load with COPY and one merge,** in one transaction, instead of about 425 batches of row writes.
+- **Pi-hole: one session, kept.** The minute job signed in afresh every minute and left an HTTP client open each time; it now signs in once and closes what it opens.
+
 ## [0.102.0] - 2026-12-05
 
 ### Changed

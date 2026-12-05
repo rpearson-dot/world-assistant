@@ -38,6 +38,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     applog.install("api")
     jobs.PROCESS = "api"
     app.state.applog = asyncio.create_task(applog.run(app.state.engine))
+    from app import loopwatch
+
+    app.state.loopwatch = loopwatch.start()  # logs when this process's event loop is held up (app/loopwatch.py)
     await jobs.mark_interrupted(app.state.engine)
     applog.event("api started")
     try:
@@ -67,12 +70,21 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from app import watchdog
 
     await watchdog.WATCH.start(app)
+    from app import listeners
+
+    # the car, charger-bridge and command listeners run in wa-listeners; this only steps in if that is not running
+    app.state.listen_fallback = asyncio.create_task(listeners.fallback(app), name="listen-fallback")
     log.info("world-assistant api started (env=%s)", settings.env)
     yield
 
+    app.state.listen_fallback.cancel()
+    await asyncio.gather(app.state.listen_fallback, return_exceptions=True)
     await watchdog.WATCH.stop()
     applog.event("api stopping")
     app.state.applog.cancel()
+    from app import loopwatch
+
+    await loopwatch.stop(getattr(app.state, "loopwatch", None))
     await asyncio.gather(app.state.applog, return_exceptions=True)
     for _, close in registry.provided("shutdown"):
         await close()
@@ -170,6 +182,9 @@ app.add_middleware(ErrorCount)
 from app.clients import Audit
 
 app.add_middleware(Audit)  # who changed what (app/clients.py)
+from app.loopwatch import Requests as _LoopRequests
+
+app.add_middleware(_LoopRequests)  # outermost: each request is noted while it runs, for the stall log
 
 
 @app.get("/healthz")

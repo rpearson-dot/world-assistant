@@ -39,21 +39,9 @@ from app.jobs import tracked
 
 log = logging.getLogger("wa.codepoint")
 
-BATCH = 4000
 MIN_POSTCODES = 1_000_000  # about 1.7 million exist
 REFRESH_DAYS = 30
 SHAPE = re.compile(r"^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$")
-
-UPSERT = text(
-    """
-    INSERT INTO postcode (pc, postcode, easting, northing, quality, country, district, ward, seen)
-    VALUES (:pc, :postcode, :easting, :northing, :quality, :country, :district, :ward, :seen)
-    ON CONFLICT (pc) DO UPDATE SET postcode = EXCLUDED.postcode, easting = EXCLUDED.easting,
-      northing = EXCLUDED.northing, quality = EXCLUDED.quality, country = EXCLUDED.country,
-      district = EXCLUDED.district, ward = EXCLUDED.ward, seen = EXCLUDED.seen
-    """
-)
-
 
 class IncompleteError(RuntimeError):
     """The download held too few postcodes to be the whole of Code-Point Open."""
@@ -95,35 +83,51 @@ def read_rows(path: Path) -> Iterator[dict[str, Any]]:
                         yield postcode
 
 
+STAGE = text(
+    "CREATE TEMP TABLE postcode_stage ON COMMIT DROP AS "
+    "SELECT pc, postcode, easting, northing, quality, country, district, ward FROM postcode WITH NO DATA"
+)
+COPY_STAGE = "COPY postcode_stage (pc, postcode, easting, northing, quality, country, district, ward) FROM STDIN"
+COLS = ("pc", "postcode", "easting", "northing", "quality", "country", "district", "ward")
+MERGE = text(
+    """
+    INSERT INTO postcode (pc, postcode, easting, northing, quality, country, district, ward, seen)
+    SELECT pc, postcode, easting, northing, quality, country, district, ward, :seen FROM postcode_stage
+    ON CONFLICT (pc) DO UPDATE SET postcode = EXCLUDED.postcode, easting = EXCLUDED.easting,
+      northing = EXCLUDED.northing, quality = EXCLUDED.quality, country = EXCLUDED.country,
+      district = EXCLUDED.district, ward = EXCLUDED.ward, seen = EXCLUDED.seen
+    """
+)
+YIELD_EVERY = 5000  # rows copied between pauses that let the rest of the worker run
+
+
 async def load(engine: AsyncEngine, path: Path, started: datetime | None = None) -> dict[str, int]:
+    """Every postcode in the file, in one transaction: copied into a temporary table (COPY, many times faster than
+    inserting in batches), merged into the table in one statement, and the postcodes the file no longer has removed.
+    A file too short to be the whole of Code-Point Open still adds what it has but removes nothing."""
     started = started or datetime.now(UTC)
     seen: set[str] = set()
-    batch: list[dict[str, Any]] = []
-
-    async def flush() -> None:
-        if batch:
-            async with engine.begin() as conn:
-                await conn.execute(UPSERT, batch)
-            batch.clear()
-            await asyncio.sleep(0)
-
-    for p in read_rows(path):
-        if p["pc"] in seen:
-            continue
-        seen.add(p["pc"])
-        batch.append({**p, "seen": started})
-        if len(batch) >= BATCH:
-            await flush()
-    await flush()
-
+    async with engine.begin() as conn:
+        await conn.execute(STAGE)
+        raw = await conn.get_raw_connection()
+        async with raw.driver_connection.cursor() as cur, cur.copy(COPY_STAGE) as cp:
+            for p in read_rows(path):
+                if p["pc"] in seen:
+                    continue
+                seen.add(p["pc"])
+                await cp.write_row(tuple(p[c] for c in COLS))
+                if len(seen) % YIELD_EVERY == 0:
+                    await asyncio.sleep(0)
+        await conn.execute(MERGE, {"seen": started})
+        removed = 0
+        if len(seen) >= MIN_POSTCODES:
+            removed = (
+                await conn.execute(text("DELETE FROM postcode WHERE seen < :s"), {"s": started})
+            ).rowcount
     if len(seen) < MIN_POSTCODES:
         raise IncompleteError(
             f"only {len(seen)} postcodes; kept what was there and removed nothing"
         )
-    async with engine.begin() as conn:
-        removed = (
-            await conn.execute(text("DELETE FROM postcode WHERE seen < :s"), {"s": started})
-        ).rowcount
     return {"postcodes": len(seen), "removed": removed}
 
 

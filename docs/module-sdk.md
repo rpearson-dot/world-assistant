@@ -23,6 +23,7 @@ log says to update World Assistant. Additions raise the version; nothing is take
 | 8 | 0.96.0 | Devices and who may do what. `app.devices` (`Device`, `Range`, `describe_all`, `control`) and the `device.describe` and `device.control` points: a module describes its devices (kind, capabilities with the range of every level or target, warnings, what it serves) and the core checks a request and passes it to the owner, honouring a device's Automation switch and quiet hours for automatic callers. `app.house` (house settings several modules read, `Module.house`). `app.access` and `Module.access`: who may view and who may change each tool, page, key and act (declared only, not enforced yet). `Module.acts`: what a module does on its own, with its switch and whether it starts in shadow or off |
 | 9 | 0.101.0 | `app.db` (`make_engine`: a module's own database engine with small, capped connection pools) and `app.ttlcache` (`BoundedDict`, `TTLCache`: caches that drop their oldest entries instead of growing for ever) in the published interface |
 | 10 | 0.102.0 | `app.changes` (`mark`, `version`): a job that stored new data marks its topic, and a cache keyed on the topic's version drops its old copy at once instead of waiting for its time limit. The `bus.nearest_slot` point is gone: bus trackers are no longer sent to Home Assistant |
+| 11 | 0.103.0 | The `listen` and `unlisten` points: long-lived connections run in their own process (`wa-listeners`), not in the api. `startup` is now for work that must be in the api |
 
 ## What a module does with data
 
@@ -98,7 +99,9 @@ A module plugs in with `provides={"<point>": "app.modules.<id>.<file>:<name>"}`.
 | `assistant.tools` | a list of `Tool`: its assistant tools (MCP and Siri) |
 | `key.test` | `async (settings) -> (ok, message)`: a live check that its key works |
 | `setup.check` | `async (settings) -> dict`: a line on the Setup page's "Your setup" list |
-| `startup` | `async (app) -> None`: start its long-lived work in the api once it is up (a charger's connection, an MQTT listener). Two api processes run during an update, so take a Redis lease if only one may run it |
+| `startup` | `async (app) -> None`: start work that must run in the api once it is up (a server the device connects to on the api's port). Two api processes run during an update, so take a Redis lease if only one may run it. A listener goes at `listen` instead |
+| `listen` | `async (app) -> None`: start a long-lived connection (an MQTT subscription and the like) in the `wa-listeners` process (`app.state.engine`, `app.state.redis`). Take a Redis lease so only one copy listens: the api starts the same listeners when that process is not running. State another process needs (whether it is connected) goes in Redis, and a settings change reaches it through `app.changes` |
+| `unlisten` | `async () -> None`: stop what `listen` started |
 | `shutdown` | `async () -> None`: close its own connections when the api or worker stops |
 | `ha.energy_device`, `ha.energy_retired` | the Home Assistant energy device, and the sensors it no longer publishes |
 | `ha.pollen_map` | `(points) -> svg`: the pollen map image for Home Assistant |

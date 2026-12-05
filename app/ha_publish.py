@@ -23,7 +23,7 @@ from typing import Any
 
 import httpx
 
-from app import ha, mqtt
+from app import ha, ha_options, mqtt
 from app.config import get_settings
 from app.ha import Device, Sensor, slug
 from app.modules import registry
@@ -541,7 +541,9 @@ EVERY: dict[str, float] = {
 SLOW_PATHS = 86400.0  # long histories (a year of power cuts) are asked once a day
 
 
-async def collect(c: httpx.AsyncClient, held: dict[str, Any] | None = None) -> list[Device]:
+async def collect(
+    c: httpx.AsyncClient, held: dict[str, Any] | None = None, skip: set[str] | frozenset[str] = frozenset()
+) -> list[Device]:
     """Ask the API for each domain. A domain that fails or isn't set up is skipped.
 
     held: kept between runs by the worker (ctx). With it, a domain asked less than EVERY[name] ago is not asked again:
@@ -562,6 +564,10 @@ async def collect(c: httpx.AsyncClient, held: dict[str, Any] | None = None) -> l
         return value
 
     async def attempt(name: str, build: Any) -> None:
+        if name in skip:  # switched off on the Home Assistant page (app/ha_options.py)
+            if held is not None:
+                held.pop(name, None)
+            return
         last = held.get(name) if held is not None else None
         if last is not None and now - last[0] < EVERY.get(name, 300):
             devices.extend(last[1])
@@ -740,7 +746,8 @@ async def ha_sync(ctx: dict[str, Any]) -> int:
     async with httpx.AsyncClient(
         base_url=s.ha_api_url, timeout=30, headers={"Authorization": f"Bearer {s.api_token}"}
     ) as c:
-        devices = await collect(c, ctx.setdefault("ha_held", {}))
+        off = ha_options.off_domains(await ha_options.load(ctx["engine"])) if "engine" in ctx else set()
+        devices = await collect(c, ctx.setdefault("ha_held", {}), off)
     if not devices:
         return 0
     fp = _fingerprint(devices)
@@ -772,9 +779,9 @@ async def ha_sync(ctx: dict[str, Any]) -> int:
         )
     if first and "power" in keys:
         gone += ha.clear(s.mqtt_topic_prefix, s.mqtt_discovery_prefix, "power", POWER_RETIRED)
-    if first:  # bus trackers are no longer published (0.102.0): their sensors are removed from Home Assistant
+    if first:  # devices no longer published (bus trackers, or a domain switched off): removed from Home Assistant
         for dev, old in (ctx.get("ha_keys") or {}).items():
-            if dev.startswith(RETIRED_DEVICE_PREFIXES) and dev not in keys:
+            if retired(dev, off) and dev not in keys:
                 gone += ha.clear(s.mqtt_topic_prefix, s.mqtt_discovery_prefix, dev, old)
     expire = max(1, s.ha_interval_min) * 60 * 3
     sent: dict[str, str] = ctx.setdefault("ha_images", {})
@@ -786,7 +793,7 @@ async def ha_sync(ctx: dict[str, Any]) -> int:
         ctx["ha_fingerprint"] = fp
         ctx["ha_keys"] = keys
         if first:
-            await save_published(ctx.get("redis"), devices)
+            await save_published(ctx.get("redis"), devices, off)
     else:
         ctx["ha_images"] = before  # not sent: try again next time
     sensors = sum(len(d.sensors) for d in devices)
@@ -802,7 +809,12 @@ HA_KEYS_KEY = (
 IMAGE_MARK = "image:"
 
 
-async def save_published(redis: Any, devices: list[Device]) -> None:
+def retired(device_id: str, off: set[str] | frozenset[str] = frozenset()) -> bool:
+    """A device no longer published: a bus tracker (from 0.102.0), or one whose domain is switched off."""
+    return device_id.startswith(RETIRED_DEVICE_PREFIXES) or device_id in off
+
+
+async def save_published(redis: Any, devices: list[Device], off: set[str] | frozenset[str] = frozenset()) -> None:
     """Record every sensor and image published, so a restart (or Find my setup) knows what is still provided."""
     if redis is None:
         return
@@ -811,7 +823,7 @@ async def save_published(redis: Any, devices: list[Device]) -> None:
     }
     # a device missing from this run (its source failed for now) keeps what it had: never offer working sensors for removal
     for dev, ks in (await published_keys(redis, marked=True) or {}).items():
-        if not dev.startswith(RETIRED_DEVICE_PREFIXES):  # retired devices were removed: forget them
+        if not retired(dev, off):  # retired devices were removed: forget them
             keys.setdefault(dev, ks)
     try:
         await redis.set(HA_KEYS_KEY, json.dumps(keys))

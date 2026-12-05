@@ -106,7 +106,9 @@ To use ocpp2mqtt:
    listens for commands on `<base>/<id>/cmd`.
 
 The command's answer comes back asynchronously over MQTT (shown in Logs → Charger as a command result), so the page
-reports that a command was sent rather than waiting for the charger's reply.
+reports that a command was sent rather than waiting for the charger's reply. World Assistant's side of the bridge (the
+subscription to the state topics) runs in the `wa-listeners` container, away from the web pages
+([architecture](architecture.md)); the built-in server above stays in the api.
 
 **How control works on this backend.** ocpp2mqtt is itself the central system, and it has its own `charging_enabled`
 gate (default OFF): it authorises a `StartTransaction` only while that gate is ON *and* the id tag is in

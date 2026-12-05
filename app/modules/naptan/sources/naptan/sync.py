@@ -36,22 +36,28 @@ from app.modules.naptan.sources.naptan.normalise import parse_row
 
 log = logging.getLogger("wa.naptan")
 
-BATCH = 5000
 REFRESH_DAYS = 7
 MIN_STOPS = 200_000  # Great Britain has about 400,000; far fewer means a truncated file
 
-UPSERT = text(
+STAGE = text(
+    "CREATE TEMP TABLE naptan_stage ON COMMIT DROP AS SELECT atco, naptan_code, name, street, indicator, locality, "
+    "stop_type, kind, lat, lon FROM naptan_stop WITH NO DATA"
+)
+COPY_STAGE = (
+    "COPY naptan_stage (atco, naptan_code, name, street, indicator, locality, stop_type, kind, lat, lon) FROM STDIN"
+)
+COLS = ("atco", "naptan_code", "name", "street", "indicator", "locality", "stop_type", "kind", "lat", "lon")
+MERGE = text(
     """
-    INSERT INTO naptan_stop (atco, naptan_code, name, street, indicator, locality, stop_type, kind,
-                             lat, lon, seen)
-    VALUES (:atco, :naptan_code, :name, :street, :indicator, :locality, :stop_type, :kind,
-            :lat, :lon, :seen)
+    INSERT INTO naptan_stop (atco, naptan_code, name, street, indicator, locality, stop_type, kind, lat, lon, seen)
+    SELECT atco, naptan_code, name, street, indicator, locality, stop_type, kind, lat, lon, :seen FROM naptan_stage
     ON CONFLICT (atco) DO UPDATE SET
       naptan_code = EXCLUDED.naptan_code, name = EXCLUDED.name, street = EXCLUDED.street,
       indicator = EXCLUDED.indicator, locality = EXCLUDED.locality, stop_type = EXCLUDED.stop_type,
       kind = EXCLUDED.kind, lat = EXCLUDED.lat, lon = EXCLUDED.lon, seen = EXCLUDED.seen
     """
 )
+YIELD_EVERY = 5000  # rows copied between pauses that let the rest of the worker run
 
 
 class IncompleteError(RuntimeError):
@@ -80,33 +86,30 @@ def _parse(handle: Any) -> Iterator[dict[str, Any]]:
 
 
 async def load(engine: AsyncEngine, path: Path, started: datetime | None = None) -> dict[str, int]:
-    """Upsert every stop in the file, then drop the ones the file no longer has."""
+    """Every stop in the file, in one transaction: copied into a temporary table (COPY), merged in one statement, and
+    the stops the file no longer has removed. A file too short to be the whole register adds what it has but removes
+    nothing."""
     started = started or datetime.now(UTC)
     seen: set[str] = set()
-    batch: list[dict[str, Any]] = []
-
-    async def flush() -> None:
-        if batch:
-            async with engine.begin() as conn:
-                await conn.execute(UPSERT, batch)
-            batch.clear()
-            await asyncio.sleep(0)  # let the worker breathe between batches
-
-    for stop in read_rows(path):
-        if stop["atco"] in seen:
-            continue  # a stop listed twice: the first wins, and one statement cannot hit a key twice
-        seen.add(stop["atco"])
-        batch.append({**stop, "seen": started})
-        if len(batch) >= BATCH:
-            await flush()
-    await flush()
-
+    async with engine.begin() as conn:
+        await conn.execute(STAGE)
+        raw = await conn.get_raw_connection()
+        async with raw.driver_connection.cursor() as cur, cur.copy(COPY_STAGE) as cp:
+            for stop in read_rows(path):
+                if stop["atco"] in seen:
+                    continue  # a stop listed twice: the first wins
+                seen.add(stop["atco"])
+                await cp.write_row(tuple(stop.get(c) for c in COLS))
+                if len(seen) % YIELD_EVERY == 0:
+                    await asyncio.sleep(0)
+        await conn.execute(MERGE, {"seen": started})
+        removed = 0
+        if len(seen) >= MIN_STOPS:
+            removed = (
+                await conn.execute(text("DELETE FROM naptan_stop WHERE seen < :s"), {"s": started})
+            ).rowcount
     if len(seen) < MIN_STOPS:
         raise IncompleteError(f"only {len(seen)} stops; kept what was there and removed nothing")
-    async with engine.begin() as conn:
-        removed = (
-            await conn.execute(text("DELETE FROM naptan_stop WHERE seen < :s"), {"s": started})
-        ).rowcount
     return {"stops": len(seen), "removed": removed}
 
 

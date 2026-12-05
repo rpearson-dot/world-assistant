@@ -280,6 +280,31 @@ services:
       retries: 3
       start_period: 20s
 
+  # The listeners (app/listeners.py): the long-lived connections to the car (OVMS), the charger's MQTT bridge and the
+  # Home Assistant command topics for the air conditioners and the Nest, on an event loop of their own so web traffic
+  # cannot hold them up. If this service is missing or stopped, the api listens itself after 90 seconds.
+  wa-listeners:
+    <<: *app
+    labels:
+      net.unraid.docker.icon: "http://127.0.0.1:${WA_API_PORT:-8010}/icons/worker.png"
+    command: ["python", "-m", "app.listeners"]
+    stop_grace_period: 20s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      wa-redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os, sys, tempfile, time; f = os.path.join(tempfile.gettempdir(), 'wa-listeners-alive'); sys.exit(0 if time.time() - os.path.getmtime(f) < 60 else 1)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
   # The module gate (app/outside/gate.py): the only part of World Assistant an outside module can reach. Outside
   # modules run in their own containers on the wa-modules network, which has no other way out; the gate answers their
   # API (what you agreed they may have) and is their only route to the internet and your home network (what they

@@ -459,3 +459,49 @@ def test_pihole_network_table_names_devices_without_unifi() -> None:
     assert (
         ev[1]["mac"] == "ip:10.0.2.7" and len(ev) == 2
     )  # another VLAN: kept by its address until UniFi names its MAC
+
+
+async def test_the_pihole_session_is_kept_and_renewed_only_when_it_ends() -> None:
+    import httpx
+
+    from app.modules.pihole import api as pihole_api
+
+    logins, ended = [], {"now": False}
+
+    def answer(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/auth" and req.method == "POST":
+            logins.append(1)
+            return httpx.Response(200, json={"session": {"valid": True, "sid": f"s{len(logins)}"}})
+        if req.url.path == "/api/queries":
+            if ended["now"]:
+                ended["now"] = False
+                return httpx.Response(401, json={"error": {"message": "unauthorized"}})
+            return httpx.Response(200, json={"queries": []})
+        return httpx.Response(200, json={})
+
+    real = pihole.Pihole
+
+    def made(base, pw, client=None):
+        return real(base, pw, httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+
+    ctx: dict = {}
+    pihole_api.PH.Pihole = made  # type: ignore[assignment]
+    try:
+        for _ in range(3):  # three minutes: one sign-in
+            ph = await pihole_api._kept(ctx, "http://pi.hole", "pw")
+            await ph.queries(0, 1)
+        assert len(logins) == 1
+        ended["now"] = True  # Pi-hole restarted: the next call signs in again by itself
+        await (await pihole_api._kept(ctx, "http://pi.hole", "pw")).queries(0, 1)
+        assert len(logins) == 2
+        await pihole_api._kept(ctx, "http://pi.hole", "other")  # a new password: a new session
+        assert len(logins) == 3
+    finally:
+        pihole_api.PH.Pihole = real  # type: ignore[assignment]
+        await pihole_api._forget(ctx)
+
+
+async def test_a_pihole_client_made_by_the_client_is_closed() -> None:
+    p = pihole.Pihole("http://pi.hole", "pw")
+    await p.close()
+    assert p.client.is_closed
