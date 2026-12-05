@@ -39,13 +39,23 @@ class EnvError(Exception):
     """A source could not be read or answered something unexpected."""
 
 
-_cache: dict[str, tuple[float, Any]] = BoundedDict(256)  # keyed by place or route: capped so a long run cannot grow it for ever
+# One summary asks for a few hundred addresses, so the ceiling is high; what keeps it small is dropping what has expired.
+_cache: dict[str, tuple[float, Any]] = BoundedDict(2048)
 
 
 def forget() -> None:
     _cache.clear()
     _ukair_stations.clear()
     _nrfa.clear()
+
+
+def _keep(key: str, data: Any) -> None:
+    """Remember an answer; once the cache is large, first forget what is older than it is kept for."""
+    now = time.monotonic()
+    if len(_cache) >= 256:
+        for k in [k for k, (at, _) in _cache.items() if now - at >= CACHE_S]:
+            del _cache[k]
+    _cache[key] = (now, data)
 
 
 async def _json(client: httpx.AsyncClient, url: str, params: dict[str, Any] | None = None) -> Any:
@@ -65,7 +75,7 @@ async def _json(client: httpx.AsyncClient, url: str, params: dict[str, Any] | No
         data = r.json()
     except ValueError as exc:
         raise EnvError(f"{_host(url)} did not send JSON") from exc
-    _cache[key] = (time.monotonic(), data)
+    _keep(key, data)
     return data
 
 
