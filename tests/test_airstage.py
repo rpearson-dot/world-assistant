@@ -263,3 +263,50 @@ def test_units_are_added_edited_renamed_and_removed() -> None:
         with sync.begin() as conn:
             conn.execute(sa.text("DROP TABLE IF EXISTS app_setting"))
         sync.dispose()
+
+
+@pytest.mark.skipif(not URL, reason="needs WA_TEST_DATABASE_URL")
+def test_the_newest_reading_of_each_unit_wins_and_the_last_good_one_is_kept() -> None:
+    """The unit-by-unit lookup that replaced DISTINCT ON: three units, several readings each, one with only failures."""
+    import importlib
+
+    import sqlalchemy as sa
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.airstage import api
+
+    sync = sa.create_engine(URL)  # type: ignore[arg-type]
+    with sync.begin() as conn:
+        conn.execute(sa.text("DROP TABLE IF EXISTS airstage_reading"))
+        for name in ("0051_airstage", "0090_airstage_latest_index"):
+            mig = importlib.import_module(f"migrations.versions.{name}")
+            mig.op = Operations(MigrationContext.configure(conn))  # type: ignore[attr-defined]
+            mig.upgrade()
+        conn.execute(sa.text(
+            "INSERT INTO airstage_reading (at, unit, ok, error, raw) VALUES "
+            "(now() - interval '3 hours', 'a', true, null, '{}'), (now() - interval '2 hours', 'a', true, null, '{}'), "
+            "(now() - interval '1 hour', 'a', false, 'down', '{}'), (now() - interval '1 hour', 'b', false, 'down', '{}'), "
+            "(now() - interval '5 hours', 'c', true, null, '{}'), (now() - interval '4 hours', 'c', true, null, '{}')"))  # fmt: skip
+
+    async def go() -> Any:
+        engine = create_async_engine(URL)  # type: ignore[arg-type]
+        try:
+            async with engine.connect() as conn:
+                return (
+                    {r[0]: r for r in (await conn.execute(api._newest("unit, at, ok, error, raw"))).all()},
+                    {r[0]: r for r in (await conn.execute(api._newest("unit, at, raw", "ok"))).all()},
+                )
+        finally:
+            await engine.dispose()
+
+    try:
+        newest, good = asyncio.run(go())
+    finally:
+        with sync.begin() as conn:
+            conn.execute(sa.text("DROP TABLE IF EXISTS airstage_reading"))
+        sync.dispose()
+    assert sorted(newest) == ["a", "b", "c"] and newest["a"][2] is False and newest["c"][2] is True
+    assert sorted(good) == ["a", "c"]  # b never had a good reading
+    assert good["a"][1] < newest["a"][1]  # a's last good reading is older than its newest (a failure)

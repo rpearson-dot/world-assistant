@@ -161,8 +161,8 @@ async def get_status(request: Request) -> dict[str, Any]:
             "enrich_org": int((await conn.execute(text("SELECT count(*) FROM enrich_org"))).scalar() or 0),
             "enrich_link": int((await conn.execute(text("SELECT count(*) FROM enrich_link"))).scalar() or 0),
             "enrich_change": int((await conn.execute(text("SELECT count(*) FROM enrich_change"))).scalar() or 0),
-            "enrich_title": int((await conn.execute(text("SELECT count(*) FROM enrich_title"))).scalar() or 0),
-            "enrich_sale": int((await conn.execute(text("SELECT count(*) FROM enrich_sale"))).scalar() or 0),
+            "enrich_title": await RC.size_of(conn, "enrich_title"),
+            "enrich_sale": await RC.size_of(conn, "enrich_sale"),
             **(await RC.counts(conn)),
             "enrich_press": int((await conn.execute(text("SELECT count(*) FROM enrich_press"))).scalar() or 0),
         }

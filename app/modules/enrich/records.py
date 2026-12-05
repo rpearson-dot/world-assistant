@@ -100,8 +100,25 @@ async def covenants_near(conn: Any, lat: float, lon: float, m: float, limit: int
     return n, [dict(r._mapping) for r in rows]
 
 
+BIG_TABLES = frozenset({"enrich_lease", "enrich_covenant", "enrich_sale", "enrich_title"})  # the national files: millions of rows
+
+
+async def size_of(conn: Any, table: str) -> int:
+    """How many rows a table holds, to within a few per cent, without reading it. Counting the national files took 40 seconds
+    each time; Postgres already keeps an estimate (pg_class.reltuples). A table it has never analysed shows -1: that is
+    analysed once (a sample, a few seconds) and the estimate read again. Only names from BIG_TABLES are used."""
+    if table not in BIG_TABLES:
+        return int((await conn.execute(text(f"SELECT count(*) FROM {table}"))).scalar() or 0)
+    q = text("SELECT reltuples::bigint FROM pg_class WHERE oid = to_regclass(:t)")
+    n = int((await conn.execute(q, {"t": table})).scalar() or 0)
+    if n < 0 and (await conn.execute(text(f"SELECT EXISTS (SELECT 1 FROM {table})"))).scalar():
+        await conn.execute(text(f"ANALYZE {table}"))
+        n = int((await conn.execute(q, {"t": table})).scalar() or 0)
+    return max(n, 0) or int(bool((await conn.execute(text(f"SELECT EXISTS (SELECT 1 FROM {table})"))).scalar()))
+
+
 async def counts(conn: Any) -> dict[str, int]:
-    return {t: int((await conn.execute(text(f"SELECT count(*) FROM {t}"))).scalar() or 0) for t in TABLE.values()}
+    return {t: await size_of(conn, t) for t in TABLE.values()}
 
 
 async def _cli(argv: list[str]) -> int:

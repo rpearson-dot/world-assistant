@@ -256,7 +256,9 @@ async def sales_summary(conn: Any, lat: float, lon: float, km: float, since_days
 
 
 async def sale_count(conn: Any) -> int:
-    return int((await conn.execute(text("SELECT count(*) FROM enrich_sale"))).scalar() or 0)
+    from app.modules.enrich import records  # (records imports nothing from here)
+
+    return await records.size_of(conn, "enrich_sale")
 
 
 # --- press ---------------------------------------------------------------------------------------------------------

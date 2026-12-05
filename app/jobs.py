@@ -25,16 +25,21 @@ LONG_SECONDS = 20  # a job that ran this long is put in the log when it ends (th
 SAY_EVERY = 300  # a long job's progress goes in the log at most this often
 
 KEEP_DAYS = 14
+TIDY_EVERY = 3600.0  # old job rows are cleared at most this often (it ran with every job, about once a minute)
+_tidied = float("-inf")  # when this process last cleared them (time.monotonic())
 _SKIPPED = {"disabled", "no key", "up to date"}
 
 
 async def tracked(engine: AsyncEngine, name: str, work: Callable[[], Awaitable[Any]]) -> Any:
     """Run `work`, writing a job_run row before and after. Errors are re-raised."""
+    global _tidied
     async with engine.begin() as conn:
-        await conn.execute(
-            text("DELETE FROM job_run WHERE started_at < now() - make_interval(days => :d)"),
-            {"d": KEEP_DAYS},
-        )
+        if time.monotonic() - _tidied >= TIDY_EVERY:
+            _tidied = time.monotonic()
+            await conn.execute(
+                text("DELETE FROM job_run WHERE started_at < now() - make_interval(days => :d)"),
+                {"d": KEEP_DAYS},
+            )
         run_id = (
             await conn.execute(
                 text("INSERT INTO job_run (job, process) VALUES (:job, :p) RETURNING id"),
