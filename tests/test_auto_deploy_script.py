@@ -42,6 +42,8 @@ done
 [ -z "${FAKE_API_DOWN:-}" ] || exit 7
 case "$url" in *"/request/claim") echo claimed >> "$T/claims"; [ -z "${FAKE_CLAIM_FAIL:-}" ]; exit ;; esac
 case "$url" in *"/progress"|*"/available") echo "$body" >> "$T/progress"; exit 0 ;; esac
+case "$url" in *"/auto-deploy/server") [ -z "${FAKE_SERVER_FAIL:-}" ] || exit 22
+  printf '{"compose":{"docker-compose.logging.yml":%s}}' "${LOGGING:-false}"; exit 0 ;; esac
 if [ "$method" = POST ]; then echo "$body" >> "$T/reports"; exit 0; fi
 [ -z "${FAKE_API_SLOW:-}" ] || { n=$(cat "$T/get_n" 2>/dev/null || echo 0); echo $((n+1)) > "$T/get_n"; [ "$n" -ne 1 ] || exit 7; }
 printf '{"enabled":%s,"hold":{"held":%s,"why":"the car is charging"},"running":{"version":"%s","commit":"x"},"last_run":null,"request":%s,"pending":%s}' "$SWITCH" "${HELD:-false}" "$RUNNING" "${REQUEST:-null}" "${PENDING:-false}"
@@ -74,6 +76,7 @@ class Box:
         shutil.copy(ROOT / "scripts" / "auto-deploy.sh", self.dir / "scripts")
         _exe(self.dir / "scripts" / "deploy.sh", FAKE_DEPLOY)
         shutil.copy(ROOT / "scripts" / "lib-git.sh", self.dir / "scripts")
+        shutil.copy(ROOT / "scripts" / "lib-env.sh", self.dir / "scripts")
         _exe(self.dir / "scripts" / "sync.sh", FAKE_SYNC)
         (self.dir / "COMPOSE_REVISION").write_text("1\n")
         self.data = tmp / "data"
@@ -473,3 +476,61 @@ def test_a_restore_asked_on_the_page_names_its_backup(box: Box) -> None:
     req = '{"asked":"x","claimed":null,"kind":"restore","backup":"wa-20261020-040000-v0.5.0.tar.gz"}'
     box.run("--if-requested", PENDING="true", REQUEST=req)
     assert any("backup restore wa-20261020-040000-v0.5.0.tar.gz" in c for c in box.calls)
+
+
+# --- "apply": settings chosen in the app that need the server's files (Logs > Sending) --------------------------
+
+APPLY = '{"asked":"2026-12-05T18:00:00+00:00","claimed":null,"kind":"apply","backup":null}'
+
+
+def _compose(box: Box) -> str:
+    return next((x.split("=", 1)[1] for x in box.dot_env_text.splitlines() if x.startswith("COMPOSE_FILE=")), "")
+
+
+def test_apply_switches_the_other_containers_logs_on_and_restarts_only_them(box: Box) -> None:
+    box.dot_env("COMPOSE_FILE=docker-compose.yml:docker-compose.mqtt.yml\n")
+    r = box.run("--if-requested", PENDING="true", REQUEST=APPLY, LOGGING="true", SWITCH="false")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _compose(box) == "docker-compose.yml:docker-compose.mqtt.yml:docker-compose.logging.yml"
+    up = [c for c in box.calls if c.startswith("docker compose up")]
+    assert up and up[0].endswith("wa-logs wa-db wa-redis wa-proxy")  # those, and nothing else, even with updates off
+    assert not any("deploy WA_IMAGE" in c or c.startswith("docker pull") for c in box.calls)
+    assert (box.data / "logs").is_dir()  # the provided server's folder, handed over too
+    assert box.progress[0] == {"kind": "apply", "state": "start"} and box.progress[-1]["note"] == "applied"
+
+
+def test_apply_switches_them_off_and_leaves_the_other_files_alone(box: Box) -> None:
+    box.dot_env("WA_X=1\nCOMPOSE_FILE=docker-compose.yml:docker-compose.logging.yml:docker-compose.graph.yml\n")
+    box.run("--if-requested", PENDING="true", REQUEST=APPLY, LOGGING="false")
+    assert _compose(box) == "docker-compose.yml:docker-compose.graph.yml"
+    assert "WA_X=1" in box.dot_env_text
+
+
+def test_apply_with_nothing_to_change_says_so(box: Box) -> None:
+    box.dot_env("COMPOSE_FILE=docker-compose.yml\n")
+    box.run("--if-requested", PENDING="true", REQUEST=APPLY, LOGGING="false")
+    assert _compose(box) == "docker-compose.yml"
+    assert any(p.get("note") == "already as chosen" for p in box.progress)
+
+
+def test_apply_changes_nothing_when_the_api_does_not_say_what(box: Box) -> None:
+    box.dot_env("COMPOSE_FILE=docker-compose.yml\n")
+    r = box.run("--if-requested", PENDING="true", REQUEST=APPLY, FAKE_SERVER_FAIL="1")
+    assert r.returncode != 0
+    assert _compose(box) == "docker-compose.yml"
+    assert not any(c.startswith("docker compose up") for c in box.calls)
+
+
+def test_compose_with_keeps_order_and_refuses_odd_names() -> None:
+    def cw(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["bash", "-c", f'. "{ROOT}/scripts/lib-env.sh"; compose_with "$@"', "_", *args],
+            capture_output=True, text=True, check=False,
+        )  # fmt: skip
+
+    assert cw("docker-compose.mqtt.yml:docker-compose.yml", "docker-compose.logging.yml", "on").stdout == (
+        "docker-compose.yml:docker-compose.mqtt.yml:docker-compose.logging.yml"
+    )
+    assert cw("", "docker-compose.logging.yml", "off").stdout == "docker-compose.yml"
+    for bad in ("../x.yml", "docker-compose.yml.bak", "evil", "docker-compose.a/b.yml"):
+        assert cw("docker-compose.yml", bad, "on").returncode == 2

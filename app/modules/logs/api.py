@@ -181,6 +181,7 @@ class ForwardingIn(BaseModel):
     protocol: str = Field("udp", description="udp, tcp or tls (external only; bundled is always TCP inside the stack)")
     level: str = Field("INFO", description="the lowest level sent: DEBUG, INFO, WARNING or ERROR")
     ca_file: str = Field("", max_length=300, description="tls: a CA certificate file inside the container, if needed")
+    containers: bool = Field(False, description="also the database, Redis and the front door (applied by the updater)")
 
 
 @router.get("/forwarding")

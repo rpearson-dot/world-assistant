@@ -75,7 +75,8 @@ token, no secret is ever in the repository or the image, and what runs is exactl
 
 Nothing is sent anywhere by default. When the Logs page sends the logs to a syslog server, they include postcodes,
 addresses, device names and the errors of outside services. The provided server (`wa-logs`) is reached inside the
-stack and on 127.0.0.1 only. For a server of your own on another machine, use TCP or TLS on your own network; UDP and
+stack and on 127.0.0.1 only. Switching the other containers' logs on or off is done by the updater, which changes only
+`COMPOSE_FILE` in `.env` (adding or removing `docker-compose.logging.yml`, nothing else) and restarts those containers. For a server of your own on another machine, use TCP or TLS on your own network; UDP and
 TCP are not encrypted.
 
 ## Supply chain

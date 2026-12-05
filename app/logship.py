@@ -10,6 +10,9 @@ listener) covers them all. Chosen on the Logs page and saved in `app_setting` (`
               checked against the system's trusted roots, or `ca_file`)
     level     the lowest level sent: DEBUG, INFO, WARNING or ERROR
     ca_file   tls only, optional: a CA certificate file inside the container (e.g. /keys/syslog-ca.pem)
+    containers  also the database, Redis and the front door: Docker sends their output to wa-logs over UDP on this
+              machine (docker-compose.logging.yml, switched by the updater's "apply" job; a log server that is down
+              can then never stop them starting), and wa-logs keeps it or passes it on to your server
 
 Each line is RFC 5424 (`<PRI>1 TIME HOST APP PROCID MODULE - MESSAGE`), the message being the same JSON line the
 process writes to its own output. TCP and TLS use octet counting (RFC 6587). Sending happens on a background thread
@@ -50,7 +53,9 @@ PROTOCOLS = ("udp", "tcp", "tls")
 MODES = ("off", "bundled", "external")
 FACILITY = 16  # local0
 SEVERITY = {"CRITICAL": 2, "ERROR": 3, "WARNING": 4, "INFO": 6, "DEBUG": 7}
-DEFAULTS: dict[str, Any] = {"mode": "off", "host": "", "port": 514, "protocol": "udp", "level": "INFO", "ca_file": ""}
+DEFAULTS: dict[str, Any] = {
+    "mode": "off", "host": "", "port": 514, "protocol": "udp", "level": "INFO", "ca_file": "", "containers": False,
+}  # fmt: skip
 
 log = logging.getLogger("wa.logship")
 stats: dict[str, Any] = {"sent": 0, "dropped": 0, "failed": 0, "last_error": None, "target": None}
@@ -86,6 +91,7 @@ def clean(raw: dict[str, Any] | None) -> dict[str, Any]:
         raise ValueError("port is a number") from exc
     if not 1 <= s["port"] <= 65535:
         raise ValueError("port is between 1 and 65535")
+    s["containers"] = bool(s["containers"]) and s["mode"] != "off"  # nothing to send them to when off
     if s["mode"] == "external" and not s["host"]:
         raise ValueError("an existing server needs its address")
     if any(c.isspace() for c in s["host"]):
@@ -182,15 +188,32 @@ class Sender(logging.Handler):
             stats["dropped"] += 1
             return
         try:
-            body = line(record, self.format(record), self.app, self.hostname)
-            if self.sock is None:
-                self.sock = self._connect()
-            if self.dest.protocol == "udp":
-                self.sock.send(body[:UDP_MAX])
-            else:
-                self.sock.sendall(str(len(body)).encode() + b" " + body)
-            stats["sent"] += 1
+            self.send_raw(line(record, self.format(record), self.app, self.hostname))
         except Exception as exc:  # noqa: BLE001 - never let sending logs fail the process; wait and try again
+            stats["failed"] += 1
+            stats["last_error"] = f"{type(exc).__name__}: {exc}"[:200]
+            self.close_socket()
+            self.retry_at = time.monotonic() + 30
+
+    def send_raw(self, body: bytes) -> None:
+        """One whole syslog message, framed for the protocol (raises when it cannot be sent)."""
+        if self.sock is None:
+            self.sock = self._connect()
+        if self.dest.protocol == "udp":
+            self.sock.send(body[:UDP_MAX])
+        else:
+            self.sock.sendall(str(len(body)).encode() + b" " + body)
+        stats["sent"] += 1
+
+    def relay(self, body: bytes) -> None:
+        """For wa-logs: pass a message on as it came; on failure wait 30 seconds before trying again (lines meanwhile
+        are dropped and counted)."""
+        if time.monotonic() < self.retry_at:
+            stats["dropped"] += 1
+            return
+        try:
+            self.send_raw(body)
+        except Exception as exc:  # noqa: BLE001
             stats["failed"] += 1
             stats["last_error"] = f"{type(exc).__name__}: {exc}"[:200]
             self.close_socket()

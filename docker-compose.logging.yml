@@ -1,28 +1,18 @@
-# Optional: send the other containers' logs (Postgres, Redis, the front door) to a syslog server too.
+# The database, Redis and the front door's logs, sent to the same place as World Assistant's own.
 #
-# World Assistant's own processes send theirs when the Logs page says so (app/logship.py). These containers do not run
-# World Assistant's code, so Docker sends their output instead, with its syslog log driver. Add this file to
-# COMPOSE_FILE in .env, for example:
+# Switched on and off from the app (Logs > Sending, "also the database, Redis and the front door"): the updater adds
+# this file to COMPOSE_FILE and restarts those containers. Nothing to edit by hand.
 #
-#   COMPOSE_FILE=docker-compose.yml:docker-compose.logging.yml
-#
-# By default it sends to the provided server (wa-logs) on this machine. For a server of your own, set
-# WA_LOG_DRIVER_ADDRESS in .env, e.g. udp://192.168.1.20:514 or tcp://logs.example.lan:514 (and set it too if you
-# changed WA_LOGS_PORT: the default here assumes 5515).
-#
-# Two things to know. Docker's driver connects from the server itself, not from inside the stack, which is why wa-logs
-# also listens on 127.0.0.1:${WA_LOGS_PORT:-5515}. And with tcp:// a container will not start while the log server is
-# unreachable, so udp:// (the default) is the safer choice. `docker compose logs` still works for these containers
-# (Docker keeps a local copy).
-#
-# Containers from the other compose files (wa-mqtt, wa-graph, valhalla, ...) can be added the same way: copy a block
-# below under their service name, in a file loaded after theirs.
+# They do not run World Assistant's code, so Docker sends their output, with its syslog log driver, to wa-logs on this
+# machine over UDP. UDP on the same machine means a log server that is down can never stop them starting (with TCP,
+# Docker refuses to start a container while its log server is unreachable). wa-logs keeps the lines, or passes them
+# on to your own server when the Logs page names one. `docker compose logs` still works for them.
 
 x-syslog: &syslog
   logging:
     driver: syslog
     options:
-      syslog-address: ${WA_LOG_DRIVER_ADDRESS:-udp://127.0.0.1:5515}
+      syslog-address: udp://127.0.0.1:${WA_LOGS_PORT:-5515}
       syslog-format: rfc5424micro
       tag: "{{.Name}}"
 
