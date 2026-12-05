@@ -53,6 +53,10 @@ chmod 770 "$BACKUPS" 2>/dev/null || true
 mkdir -p "$DATA/keys"
 chown 10001:10001 "$DATA/keys" 2>/dev/null || chmod 777 "$DATA/keys"
 chmod 700 "$DATA/keys" 2>/dev/null || true
+# The provided syslog server (wa-logs) keeps its daily files here.
+mkdir -p "$DATA/logs"
+chown 10001:10001 "$DATA/logs" 2>/dev/null || chmod 777 "$DATA/logs"
+chmod 750 "$DATA/logs" 2>/dev/null || true
 # The supermarket service (docker-compose.supermarket.yml) runs as uid 10001 too and keeps retailer logins here.
 case ":${COMPOSE_FILE:-}:" in
   *:docker-compose.supermarket.yml:*)

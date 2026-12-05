@@ -305,6 +305,34 @@ services:
       retries: 3
       start_period: 30s
 
+  # The provided syslog server (app/logstore.py): keeps the logs World Assistant sends it in daily files under
+  # ${WA_DATA_DIR}/logs, when the Logs page says to use it. Inside the stack on port 1514; also on this machine only
+  # (127.0.0.1:${WA_LOGS_PORT:-5515}, UDP and TCP) for Docker's syslog log driver (docker-compose.logging.yml).
+  wa-logs:
+    <<: *app
+    command: ["python", "-m", "app.logstore"]
+    secrets: []
+    environment:
+      TZ: ${TZ:-Europe/London}
+      WA_LOG_KEEP_DAYS: ${WA_LOG_KEEP_DAYS:-30}
+      WA_LOG_MAX_MB: ${WA_LOG_MAX_MB:-2048}
+    volumes:
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/logs:/logs
+    ports:
+      - "127.0.0.1:${WA_LOGS_PORT:-5515}:1514/udp"
+      - "127.0.0.1:${WA_LOGS_PORT:-5515}:1514/tcp"
+    depends_on: []
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import socket; socket.create_connection(('127.0.0.1', 1514), timeout=3).close()"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
   # The module gate (app/outside/gate.py): the only part of World Assistant an outside module can reach. Outside
   # modules run in their own containers on the wa-modules network, which has no other way out; the gate answers their
   # API (what you agreed they may have) and is their only route to the internet and your home network (what they

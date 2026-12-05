@@ -21,6 +21,11 @@ from typing import Any
 HA = "Home Assistant"
 
 FLOWS: dict[str, dict[str, Any]] = {
+    "logs": {
+        "role": "output",
+        "reads": (),
+        "gives": ("a syslog server, when chosen: every World Assistant process's log (the bundled wa-logs or yours)",),
+    },
     "nh": {
         "role": "source",
         "reads": ("National Highways road events and signs (API)",),

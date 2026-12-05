@@ -450,6 +450,9 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/logs/app/modules` | How many warnings and errors each module has logged lately (for the filter on the Problems page). |
 | GET | `/v1/logs/charger/{cid}` | The charger's own syslog (ocpp_log), newest first. Paged by `before` (the oldest id you already have). |
 | GET | `/v1/logs/chargers` | Every charger that has ever connected, newest first — for the picker on the charger and OCPP log pages. |
+| GET | `/v1/logs/forwarding` | Where the logs are sent, and how sending is going in this process (lines sent, dropped and failed). |
+| PUT | `/v1/logs/forwarding` | Save where the logs go. Every World Assistant process follows within a minute. |
+| POST | `/v1/logs/forwarding/test` | Send one test line with these settings (saved or not) and say whether it went. |
 | GET | `/v1/logs/network` | The network event stream (net_event) — DNS, firewall, clients joining and leaving, DHCP — newest first. |
 | GET | `/v1/logs/ocpp/{cid}` | The OCPP protocol frames either way (ocpp_message), newest first, exactly as they went. |
 

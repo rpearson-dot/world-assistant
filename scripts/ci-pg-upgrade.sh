@@ -41,8 +41,8 @@ trap cleanup EXIT
 fail() { echo "::error title=postgres upgrade::$*"; docker compose ps -a || true; docker compose logs --tail 40 wa-db api migrate || true; exit 1; }
 step() { printf "\n== %s\n" "$*"; }
 
-mkdir -p "$DATA/backups" "$DATA/keys"
-chmod 777 "$DATA/backups" "$DATA/keys"
+mkdir -p "$DATA/backups" "$DATA/keys" "$DATA/logs"
+chmod 777 "$DATA/backups" "$DATA/keys" "$DATA/logs"
 bash scripts/init-secrets.sh >/dev/null
 API="http://127.0.0.1:$PORT"
 TOKEN="$(cat "$WORK/secrets/api_token.txt")"

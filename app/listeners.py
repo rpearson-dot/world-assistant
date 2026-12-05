@@ -92,7 +92,7 @@ async def fallback(app: Any) -> None:
 async def main() -> None:
     from redis.asyncio import Redis
 
-    from app import applog, jobs, loopwatch
+    from app import applog, jobs, logship, loopwatch
     from app.config import get_settings
     from app.db import make_engine
     from app.logging import configure_logging
@@ -104,7 +104,7 @@ async def main() -> None:
     engine = make_engine(settings.database_url, long_lived=False, pool_size=4, max_overflow=4)
     redis = Redis.from_url(settings.redis_dsn, decode_responses=True)
     app = SimpleNamespace(state=SimpleNamespace(engine=engine, redis=redis))
-    tasks = [asyncio.create_task(applog.run(engine)), loopwatch.start()]
+    tasks = [asyncio.create_task(applog.run(engine)), loopwatch.start(), logship.start(engine, "wa-listeners")]
     stopping = asyncio.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         with contextlib.suppress(NotImplementedError):
@@ -124,6 +124,7 @@ async def main() -> None:
         with contextlib.suppress(Exception):
             await redis.delete(ALIVE)
         await loopwatch.stop(tasks[1])
+        await logship.stop(tasks[2])
         tasks[0].cancel()
         await asyncio.gather(tasks[0], return_exceptions=True)
         await redis.aclose()

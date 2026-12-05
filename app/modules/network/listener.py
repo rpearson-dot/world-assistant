@@ -198,16 +198,24 @@ async def main() -> None:
     from app.config import get_settings
 
     engine = create_async_engine(get_settings().database_url, pool_size=2, max_overflow=1)
+    from app import logship
+
+    shipping = logship.start(engine, "wa-syslog")  # its own log lines (not the devices' it receives), if chosen
     proto = Syslog()
     await asyncio.get_running_loop().create_datagram_endpoint(
         lambda: proto, local_addr=("0.0.0.0", PORT)
     )
     server = await asyncio.start_server(proto.handle_tcp, "0.0.0.0", PORT)
     log.info("listening for syslog on UDP and TCP %s", PORT)
-    async with server:
-        await flush(engine, proto)
+    try:
+        async with server:
+            await flush(engine, proto)
+    finally:
+        await logship.stop(shipping)
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    from app.logging import configure_logging
+
+    configure_logging("INFO")
     asyncio.run(main())

@@ -13,7 +13,7 @@ from arq import cron
 from arq.connections import RedisSettings
 from sqlalchemy import text
 
-from app import applog, jobs, loopwatch
+from app import applog, jobs, logship, loopwatch
 from app.config import get_settings
 from app.db import make_engine
 from app.logging import configure_logging
@@ -31,6 +31,7 @@ async def startup(ctx: dict[str, Any]) -> None:
     applog.install("worker")
     ctx["engine"] = make_engine(settings.database_url, long_lived=True)
     ctx["applog"] = asyncio.create_task(applog.run(ctx["engine"]))
+    ctx["logship"] = logship.start(ctx["engine"], "wa-worker")  # to a syslog server, if chosen (app/logship.py)
     ctx["loopwatch"] = loopwatch.start()  # logs when the worker's event loop is held up, with the jobs running
     ctx["started"] = time.monotonic()
     await _how_it_ended(ctx)
@@ -173,6 +174,7 @@ async def shutdown(ctx: dict[str, Any]) -> None:
     ):  # modules' own connections (the graph's Neo4j driver)
         await close()
     await loopwatch.stop(ctx.get("loopwatch"))
+    await logship.stop(ctx.get("logship"))
     log.info("world-assistant worker stopping")
     applog.event("worker stopping")
     try:

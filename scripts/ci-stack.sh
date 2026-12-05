@@ -26,6 +26,7 @@ export WA_PG_TAG=18-3.6 WA_PG_DIR=pg18 WA_PG_MOUNT=/var/lib/postgresql
 mkdir -p "$WA_DATA_DIR/backups" "$WA_DATA_DIR/$WA_PG_DIR"
 chmod 777 "$WA_DATA_DIR/backups"
 mkdir -p "$WA_DATA_DIR/keys" && chmod 777 "$WA_DATA_DIR/keys"
+mkdir -p "$WA_DATA_DIR/logs" && chmod 777 "$WA_DATA_DIR/logs"
 # init-secrets.sh sources .env if there is one; a stray one must not redirect the directory.
 [ -f .env ] && { echo ".env exists; this script is for a clean checkout (CI)"; exit 2; }
 bash scripts/init-secrets.sh >/dev/null

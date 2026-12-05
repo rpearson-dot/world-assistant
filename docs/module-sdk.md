@@ -24,6 +24,7 @@ log says to update World Assistant. Additions raise the version; nothing is take
 | 9 | 0.101.0 | `app.db` (`make_engine`: a module's own database engine with small, capped connection pools) and `app.ttlcache` (`BoundedDict`, `TTLCache`: caches that drop their oldest entries instead of growing for ever) in the published interface |
 | 10 | 0.102.0 | `app.changes` (`mark`, `version`): a job that stored new data marks its topic, and a cache keyed on the topic's version drops its old copy at once instead of waiting for its time limit. The `bus.nearest_slot` point is gone: bus trackers are no longer sent to Home Assistant |
 | 11 | 0.103.0 | The `listen` and `unlisten` points: long-lived connections run in their own process (`wa-listeners`), not in the api. `startup` is now for work that must be in the api |
+| 12 | 0.104.0 | `app.logship` (`load`, `save`, `clean`, `send_test`): where the logs are sent, a syslog server of your own or the bundled one |
 
 ## What a module does with data
 

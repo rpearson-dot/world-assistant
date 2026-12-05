@@ -1503,6 +1503,7 @@ BUILTIN: tuple[Module, ...] = (
             ("logs", "logs-charger", "/logs/charger", "Charger"),
             ("logs", "logs-ocpp", "/logs/ocpp", "OCPP messages"),
             ("logs", "logs-network", "/logs/network", "Network"),
+            ("logs", "logs-forwarding", "/logs/forwarding", "Sending"),
         ),
     ),
 )

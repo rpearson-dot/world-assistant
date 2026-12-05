@@ -79,6 +79,34 @@ itself" in Settings → Notifications). `GET /v1/health/watch` returns the same.
 
 The restore check needs room for a second copy of the backed-up tables while it runs.
 
+## Sending the logs to a syslog server
+
+Every World Assistant process (api, worker, listeners and the network listener) writes its log, from every module, to
+its own output (`docker compose logs`), and warnings and errors also to the Problems page. To keep them all in one
+place as well, choose where on **Logs → Sending** (`/logs/forwarding`, or `PUT /v1/logs/forwarding`):
+
+- **Nowhere** (the default).
+- **The provided server** (`wa-logs`, part of the stack): daily files in `${WA_DATA_DIR}/logs/<sender>/<date>.log`, one
+  folder per process (`wa-api`, `wa-worker`, ...). Files older than `WA_LOG_KEEP_DAYS` (30) are deleted, and the oldest
+  go first past `WA_LOG_MAX_MB` (2048). It is reached inside the stack, and on this machine only at
+  `127.0.0.1:${WA_LOGS_PORT:-5515}` (for Docker's log driver, below).
+- **A server you already have** (rsyslog, syslog-ng, Graylog, a NAS's own): its address, port and UDP, TCP or TLS
+  (TLS checks its certificate against the usual trusted roots, or a CA file you name, e.g. one in the keys folder:
+  `/keys/syslog-ca.pem`).
+
+Choose the lowest level to send (information and worse by default). **Send a test line** says whether it went (UDP
+cannot tell). Every process follows a change within a minute; nothing restarts. Lines are RFC 5424, the app name being
+the process and the message id the module, the message the same JSON line the process writes to its output. Sending
+never holds a process up: lines wait in a queue and are dropped (and counted on the page) if the server is away.
+
+Logs hold postcodes, addresses and device names: for a server on another machine, prefer TCP or TLS on your own
+network.
+
+**The other containers** (Postgres, Redis, the front door) do not run World Assistant's code. Add
+`docker-compose.logging.yml` to `COMPOSE_FILE` in `.env` and Docker sends their output to the provided server, or to
+`WA_LOG_DRIVER_ADDRESS` (e.g. `udp://192.168.1.20:514`). Keep it UDP unless the server is always up: with TCP, Docker
+will not start a container while the server is unreachable.
+
 ## First data load
 
 On a new install the worker loads fuel stations (with a Fuel Finder key), bus stops and stations, and

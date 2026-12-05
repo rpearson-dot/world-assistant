@@ -22,7 +22,7 @@ from __future__ import annotations
 # Module.access, Module.acts and Module.house.
 # 9: app.db (make_engine: the one way a module makes its own database engine, with capped pools) and app.ttlcache
 # (BoundedDict, TTLCache: caches that cannot grow without limit).
-SDK_VERSION = 11
+SDK_VERSION = 12
 
 # The core's published interface, by module. Anything not listed is the core's own business and may change.
 CORE: dict[str, str] = {
@@ -72,6 +72,7 @@ CORE: dict[str, str] = {
     "app.logging": "log formatting",
     "app.version": "the running version",
     "app.db": "make_engine: a module's own database engine with small, capped connection pools",
+    "app.logship": "load, save, clean, send_test: where World Assistant's logs are sent (a syslog server), for the Logs module",
     "app.changes": "mark and version: tell other processes that a topic's data changed, so their caches drop old copies",
     "app.ttlcache": "BoundedDict and TTLCache: a cache that drops its oldest entries instead of growing for ever",
     "app.modules.model": "Module and Job, to declare a module",
