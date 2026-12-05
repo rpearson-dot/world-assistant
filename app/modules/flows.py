@@ -111,7 +111,7 @@ FLOWS: dict[str, dict[str, Any]] = {
         "gives": ("street lines for road works",),
     },
     "codepoint": {"role": "source", "reads": ("OS Code-Point Open (a download)",)},
-    "bus": {"role": "processor", "reads": (), "gives": (f"{HA}: bus tracker",)},
+    "bus": {"role": "processor", "reads": (), "gives": ()},
     "buslog": {
         "role": "source",
         "reads": ("TfL arrivals", "Bus Open Data Service positions"),

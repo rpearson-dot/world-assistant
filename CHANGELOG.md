@@ -16,6 +16,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 - **Each heat pump's, thermostat's and inverter's newest reading is found by index,** one lookup per device, instead of reading every stored reading (the same change the air conditioners had in 0.101.3). A new index covers the heat pump and thermostat readings.
 - **The status page's job summary is kept for a minute.**
 
+- **Bus trackers are no longer sent to Home Assistant.** Their sensors are deleted from Home Assistant on the first publish after updating; the Bus page and API are unchanged. The trains device is now called "Trains". The `bus.nearest_slot` module point and the old bus-only MQTT helpers are gone.
+
 ### Fixed
 
 - **Cleared road events are deleted after 7 days.** They were never deleted: 544,000 rows (832 MB) against about 1,300 live.

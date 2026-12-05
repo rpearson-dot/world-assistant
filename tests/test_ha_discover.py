@@ -568,3 +568,41 @@ def test_expected_entity_matches_whatever_case_and_by_unique_id() -> None:
             raw, dict(N.DEFAULTS), {}, {}, {"host": "h", "port": 1883}, None, expected=[x]
         )
         assert next(c for c in inv["checks"] if c["what"] == "Thermostat")["level"] == "ok"
+
+
+async def test_bus_tracker_sensors_are_removed_from_home_assistant_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bus trackers are no longer published: the first run after updating deletes their entities, and they are not
+    remembered as still provided."""
+    import json
+    from types import SimpleNamespace
+
+    from app import ha_publish as hp
+    from app.ha import Device, Sensor
+
+    r = FakeRedis()
+    r.d[hp.HA_KEYS_KEY] = json.dumps({"bus_main": ["last_bus", "chance"], "energy": ["rate"]})
+    sent: list = []
+
+    async def publish(msgs, conf):
+        sent.extend(msgs)
+        return True
+
+    async def collect(c, held=None):
+        return [Device("energy", "Energy", [Sensor("rate", "Rate", 1)])]
+
+    async def record(ctx, ok, n):
+        return None
+
+    monkeypatch.setattr(hp, "load", None)
+    monkeypatch.setattr(hp, "from_env", lambda s: SimpleNamespace(active=True))
+    monkeypatch.setattr(hp, "get_settings", lambda: SimpleNamespace(
+        ha_publish=True, ha_api_url="http://api", api_token="t", ha_interval_min=5,
+        mqtt_topic_prefix="world_assistant", mqtt_discovery_prefix="homeassistant"))
+    monkeypatch.setattr(hp.mqtt, "publish", publish)
+    monkeypatch.setattr(hp, "collect", collect)
+    monkeypatch.setattr(hp, "record", record)
+    monkeypatch.setattr(hp.registry, "provider", lambda name: None)
+    await hp.ha_sync({"redis": r})
+    removed = [t for t, p, _ in sent if p == "" and "bus_main" in t and t.endswith("/config")]
+    assert len(removed) == 2  # both sensors' discovery entries deleted
+    assert "bus_main" not in json.loads(r.d[hp.HA_KEYS_KEY])

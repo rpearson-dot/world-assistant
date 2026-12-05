@@ -14,7 +14,7 @@ from app.modules.flows import FLOWS, flow
 ROOT = Path(__file__).resolve().parents[1] / "app" / "modules"
 MODULES = [m for m in registry.modules() if not m.core and m.source == "builtin"]
 # The core's own Home Assistant publisher (app/ha_publish.py) makes these modules' devices
-CORE_PUBLISHED = {"fuel", "pollen", "events", "tfl", "bus", "nh", "tflroads", "ukpn", "gridserve", "conditions", "wishlist",
+CORE_PUBLISHED = {"fuel", "pollen", "events", "tfl", "nh", "tflroads", "ukpn", "gridserve", "conditions", "wishlist",
                   "outdoors", "food", "vehiclechecks", "environment", "floods"}  # fmt: skip
 
 

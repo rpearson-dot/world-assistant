@@ -128,7 +128,7 @@ memory by newer ones. Repeating it is harmless.
 ## Changing the times
 
 The deadline (08:10 by default), the earliest departure and the time to stop showing the chance are
-settings, not fixed. Change them from Home Assistant (below), with `POST /v1/bus/settings` (any of
+settings, not fixed. Change them on the Bus page, or with `POST /v1/bus/settings` (any of
 `deadline`, `earliest`, `show_until`, as `HH:MM`, plus `tracker` when you have more than one) changes only those, without resetting the route, the
 timetable or the history; it answers `{"ok", "message"}`. Results already recorded keep the deadline they
 were recorded under, so after a change the chance mixes old and new days for a while.
@@ -151,30 +151,10 @@ Assistant, `chance` uses the departure nearest to the bus that is actually next 
 departure with no bus is logged as a failure 30 minutes after its scheduled time; until then it is
 pending. Success needs the bus to be confirmed at the target by the deadline, on either side of the road.
 
-## Home Assistant (MQTT)
+## Home Assistant
 
-The worker's Home Assistant publisher (every five minutes, with fuel, trains and the rest) turns each
-enabled tracker into a device "Bus tracker {id}", with discovery, so these sensors appear on their own.
-The day's answer comes from the stored results, so it is still there, and kept up to date, after the
-polling window closes. The next arrivals and buses being followed come from TfL's live feed on each publish, at any hour.
-
-| Sensor | State |
-| --- | --- |
-| `last_bus` | time the last bus reached the target before the deadline (`none` if not yet) |
-| `chance` | percent chance the next bus reaches the target by the deadline (unknown when not relevant: weekends, after `show_until`, or no history yet). Attributes: which bus, how many days it is based on, later buses |
-| `ended_early` | how many buses ended early today; attributes: today's list (time, kind, stop, where it next appeared) and the last week |
-| `record` | percent of scheduled buses over the last 30 days that made it; attributes: counts and the last week's results |
-| `hits_today`, `pending_slots` | buses confirmed, scheduled buses not yet seen |
-| `active_buses` | buses being followed (while polling) |
-| `summary` | one-sentence answer, good for voice |
-| `next_{stop key}` | minutes to the next bus at each stop of interest (attributes: next three; while polling) |
-
-Set the tracker's times (arrive by, earliest departure, show the chance until) on World Assistant's Bus page.
-
-Settings: `WA_MQTT_HOST`, `WA_MQTT_PORT`, `WA_MQTT_USER`, secret `mqtt_password`,
-`WA_MQTT_ENABLED`, `WA_MQTT_TOPIC_PREFIX` (default `world_assistant`),
-`WA_MQTT_DISCOVERY_PREFIX` (default `homeassistant`). If the broker is unreachable, publishing
-backs off for five minutes and polling carries on.
+Bus trackers are no longer sent to Home Assistant (from 0.102.0); the sensors they had are removed from Home Assistant on the
+first publish after updating. Everything they showed is on World Assistant's Bus page and in the API above.
 
 ## How buses are matched to timetable departures
 

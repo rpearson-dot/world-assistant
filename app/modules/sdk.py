@@ -98,7 +98,6 @@ POINTS: dict[str, str] = {
     "map.live_buses": "async (redis, lat, lon, radius_km) -> vehicles: the map's live buses layer",
     "fuel.canonical": "(text) -> fuel code or None: the map's fuel names",
     "naptan.station_types": "the stop types that count as stations on the national map",
-    "bus.nearest_slot": "(slots, minutes) -> slot: a bus tracker's timetable slot, for Home Assistant",
     "postcodes.local": "async (engine, postcode) -> Located or None: a local postcode table",
     "corridors.save": "async (engine, corridor, source) -> None: keep a routed trip's corridor",
     "corridors.rematch": "async (engine) -> None: match stored events to every corridor again",
