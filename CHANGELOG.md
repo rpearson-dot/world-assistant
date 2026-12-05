@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.103.0] - 2026-12-05
+
 ### Added
 
 - **Choose whether fuel prices go to Home Assistant.** On the Home Assistant page, under **What is sent** (`PUT /v1/ha/publish`). Fuel prices are every station in the UK as hundreds of map-tile sensors every half hour, so they are now **off unless switched on**; switching them off removes the fuel sensors from Home Assistant at the next publish. The Fuel dashboard and package need them on.
