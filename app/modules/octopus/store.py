@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.modules.octopus import rates as R
+from app.ttlcache import TTLCache
 
 UPSERT = text(
     """
@@ -28,12 +29,33 @@ async def save(engine: AsyncEngine, tariff: str, rows: list[dict[str, Any]]) -> 
         await conn.execute(
             text("DELETE FROM energy_rate WHERE valid_to < now() - interval '3 days'")
         )
+    forget()
     return len(rows)
+
+
+RATES_KEEP_S = 300.0  # the stored rates are read again at most this often (and at once after a sync in this process)
+_rates = TTLCache(RATES_KEEP_S, 4)
+
+
+def forget() -> None:
+    """New rates were stored: read them again next time."""
+    _rates.clear()
 
 
 async def load(
     engine: AsyncEngine, now: datetime | None = None
 ) -> tuple[str | None, list[R.Period]]:
+    """The tariff and every stored rate as periods. Kept for a few minutes: this read the whole rates table for every
+    price question (the planner every five minutes, Home Assistant, each page), and rates are published a day ahead."""
+    hit = _rates.get(id(engine))
+    if hit is not None:
+        return hit  # type: ignore[no-any-return]
+    out = await _load(engine, now)
+    _rates.put(id(engine), out)
+    return out
+
+
+async def _load(engine: AsyncEngine, now: datetime | None) -> tuple[str | None, list[R.Period]]:
     now = now or datetime.now(UTC)
     async with engine.connect() as conn:
         rows = (

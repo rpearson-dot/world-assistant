@@ -1,4 +1,4 @@
-"""Publish World Assistant data to Home Assistant: pollen, fuel, trains and buses, roads, and events.
+"""Publish World Assistant data to Home Assistant: pollen, fuel, trains, roads, events and the home.
 
 Nationwide data (pollen, fuel, roads) goes out with positions and Home Assistant filters it for
 whoever is looking; nothing here knows a location. Events for Home Assistant's home zone are fetched by Home Assistant
@@ -211,7 +211,7 @@ def trains_device(boards: list[tuple[dict[str, Any], dict[str, Any]]]) -> Device
         sensors.append(Sensor(f"{bid}_disrupted", f"{name}: delayed or cancelled", len(bad),
                               icon="mdi:train-variant", state_class="measurement",
                               attributes={"services": bad}))  # fmt: skip
-    return Device("trains", "Trains and buses", sensors)
+    return Device("trains", "Trains", sensors)
 
 
 def _local_hhmm(stamp: Any) -> str | None:
@@ -231,106 +231,6 @@ def _local_hhmm(stamp: Any) -> str | None:
 def _minutes_of_day(stamp: Any) -> int | None:
     hhmm = _local_hhmm(stamp)
     return None if hhmm is None else int(hhmm[:2]) * 60 + int(hhmm[3:])
-
-
-def bus_device(
-    tid: str, stops: list[dict[str, Any]], target: dict[str, Any] | None, live: dict[str, Any] | None,
-    log: dict[str, Any] | None = None, ended: dict[str, Any] | None = None,
-) -> Device:  # fmt: skip
-    """One bus tracker. The day's answer, the chance of making the deadline and the success/failure
-    record come from stored results (so they stay up to date outside the polling window); the buses
-    being followed and the next arrivals come from the live arrivals feed. Names match what the poller
-    used to publish itself, so existing entities carry on."""
-    nearest_slot = registry.provider("bus.nearest_slot") or (lambda slots, m: None)
-
-    sensors: list[Sensor] = []
-    nxt = (live or {}).get("next") or {}
-    if target is not None:
-        last = target.get("last_bus")
-        hhmm = _local_hhmm(last.get("arrive_at")) if last else None
-        sensors += [
-            Sensor("last_bus", "Last bus to target", hhmm or "none", icon="mdi:bus-clock",
-                   attributes={"deadline": target.get("deadline"), "earliest": target.get("earliest"),
-                               "day": target.get("day"), "tracking_now": target.get("tracking_now"),
-                               "last": last}),
-            Sensor("hits_today", "Buses reaching target today", len(target.get("hits") or []),
-                   icon="mdi:bus-multiple", state_class="measurement"),
-            Sensor("pending_slots", "Scheduled buses not yet seen", len(target.get("pending") or []),
-                   icon="mdi:bus-alert", state_class="measurement",
-                   attributes={"scheduled": target.get("scheduled"), "pending": target.get("pending")}),
-            Sensor("summary", "Target summary", (target.get("summary") or "")[:250], icon="mdi:text"),
-        ]  # fmt: skip
-        o = target.get("outlook") or {}
-        pick = (o.get("slots") or [None])[0]
-        board_rows = nxt.get(target.get("board")) or []
-        if (
-            o.get("relevant") and board_rows and board_rows[0].get("expected")
-        ):  # the bus that is actually next
-            m = _local_hhmm(board_rows[0]["expected"])
-            slot = nearest_slot([x["slot"] for x in o["slots"]], m) if m else None
-            pick = next((x for x in o["slots"] if x["slot"] == slot), pick)
-        sensors.append(Sensor(
-            "chance", f"Chance of reaching the target by {target.get('deadline')}",
-            pick["chance"] if o.get("relevant") and pick else None, icon="mdi:percent", unit="%",
-            state_class="measurement",
-            attributes={"relevant": o.get("relevant"), "reason": o.get("reason"), "bus": pick and pick["slot"],
-                        "based_on_days": pick and pick["days"], "based_on": pick and pick["basis"],
-                        "deadline": target.get("deadline"), "days_recorded": o.get("days_recorded"),
-                        "later_buses": (o.get("slots") or [])[1:5]},
-        ))  # fmt: skip
-    if log is not None:
-        recent = [
-            {
-                "date": d["date"],
-                "buses": [
-                    f"{b['slot']} {b['result']}"
-                    + (f" ({b['arrived']})" if b.get("arrived") else "")
-                    for b in d["buses"]
-                ],
-            }
-            for d in (log.get("days") or [])[:7]
-        ]
-        sensors.append(Sensor(
-            "record", "Target success rate", log.get("success_rate"), icon="mdi:chart-line", unit="%",
-            state_class="measurement",
-            attributes={"success": log.get("success"), "failure": log.get("failure"),
-                        "window_days": log.get("window_days"), "recent_days": recent},
-        ))  # fmt: skip
-    if ended is not None:
-        from zoneinfo import ZoneInfo
-
-        today = datetime.now(ZoneInfo(get_settings().local_tz)).date().isoformat()
-        days = ended.get("days") or []
-        todays = next((d for d in days if d["date"] == today), {"buses": [], "count": 0})
-
-        def line(b: dict[str, Any]) -> str:
-            where = b.get("stop") or "an unknown stop"
-            back = (
-                f", next seen at {b['resumed_at_stop']} {b['resumed_at_time']}"
-                if b.get("resumed_at_stop")
-                else ""
-            )
-            way = f" towards {b['towards']}" if b.get("towards") else ""
-            return f"{b['time']} {b['kind']} at {where}{way} ({b.get('stops_before_end')} stops short){back}"
-
-        sensors.append(Sensor(
-            "ended_early", "Buses that ended early today", todays["count"], icon="mdi:bus-alert",
-            state_class="measurement",
-            attributes={"today": [line(b) for b in todays["buses"]],
-                        "in_target_window_today": todays.get("in_target_window", 0),
-                        "recent_days": [{"date": d["date"], "count": d["count"], "buses": [line(b) for b in d["buses"]]}
-                                        for d in days[:7]]},
-        ))  # fmt: skip
-    active = (live or {}).get("active") or []
-    sensors.append(Sensor("active_buses", "Buses being followed", len(active), icon="mdi:bus",
-                          state_class="measurement", attributes={"buses": active}))  # fmt: skip
-    for st in stops:
-        rows = nxt.get(st.get("key")) or []
-        sensors.append(Sensor(
-            f"next_{st.get('key')}", f"Next bus: {st.get('label')}", rows[0].get("minutes") if rows else None,
-            icon="mdi:bus-stop", unit="min", state_class="measurement", attributes={"next": rows},
-        ))  # fmt: skip
-    return Device(f"bus_{tid}", f"Bus tracker {tid}", sensors)
 
 
 def roads_device(status: dict[str, Any], events: list[dict[str, Any]] | None = None) -> Device:
@@ -631,7 +531,7 @@ async def _get(c: httpx.AsyncClient, path: str, **params: Any) -> Any:
 # How often each domain is asked again (seconds). In between, the last answer is published as it was. Everything used
 # to be asked every five minutes (about 35 calls a run), though most of it changes a few times a day at most.
 EVERY: dict[str, float] = {
-    "home": 300, "energy": 300, "bus": 300, "trains": 300,  # live readings and departures
+    "home": 300, "energy": 300, "trains": 300,  # live readings and departures
     "roads": 600,  # National Highways is polled every 10 minutes
     "trips": 900, "environment": 900, "power": 900,  # their sources are polled every 10 to 30 minutes
     "fuel": 1800, "ev": 3600, "events": 3600,
@@ -639,7 +539,6 @@ EVERY: dict[str, float] = {
     "pollen": 21600,  # twice a day
 }  # fmt: skip
 SLOW_PATHS = 86400.0  # long histories (a year of power cuts) are asked once a day
-BUS_HISTORY = 3600.0  # a tracker's 30-day record and its 7 days of terminations
 
 
 async def collect(c: httpx.AsyncClient, held: dict[str, Any] | None = None) -> list[Device]:
@@ -713,36 +612,6 @@ async def collect(c: httpx.AsyncClient, held: dict[str, Any] | None = None) -> l
 
     async def events() -> Device:
         return events_device(await _get(c, "/v1/ha/locations/events"))
-
-    async def bus() -> list[Device]:
-        out: list[Device] = []
-        for t in await _get(c, "/v1/bus/trackers"):
-            if not t.get("enabled"):
-                continue
-            tid = t["id"]
-            try:
-                cfg = (await _get(c, f"/v1/bus/trackers/{tid}"))["config"]
-                target = (
-                    await _get(c, f"/v1/bus/trackers/{tid}/target") if cfg.get("target") else None
-                )
-                try:  # the arrivals feed is asked every time, so the next bus is there at any hour
-                    live = await _get(c, f"/v1/bus/trackers/{tid}/live")
-                except httpx.HTTPError:
-                    live = None
-                record = None
-                if target is not None:
-                    try:
-                        record = await get(f"/v1/bus/trackers/{tid}/log", BUS_HISTORY, days=30)
-                    except httpx.HTTPError:
-                        record = None
-                try:
-                    ended = await get(f"/v1/bus/trackers/{tid}/terminations", BUS_HISTORY, days=7)
-                except httpx.HTTPError:
-                    ended = None
-                out.append(bus_device(tid, cfg.get("stops") or [], target, live, record, ended))
-            except httpx.HTTPError as exc:  # one dead tracker must not hide the rest
-                log.info("home assistant: bus tracker %s skipped (%s)", tid, type(exc).__name__)
-        return out
 
     async def energy() -> Device:
         energy_device = registry.provider("ha.energy_device")
@@ -819,7 +688,6 @@ async def collect(c: httpx.AsyncClient, held: dict[str, Any] | None = None) -> l
         ("trains", trains),
         ("roads", roads),
         ("events", events),
-        ("bus", bus),
     ):
         await attempt(name, build)
     return devices
@@ -904,6 +772,10 @@ async def ha_sync(ctx: dict[str, Any]) -> int:
         )
     if first and "power" in keys:
         gone += ha.clear(s.mqtt_topic_prefix, s.mqtt_discovery_prefix, "power", POWER_RETIRED)
+    if first:  # bus trackers are no longer published (0.102.0): their sensors are removed from Home Assistant
+        for dev, old in (ctx.get("ha_keys") or {}).items():
+            if dev.startswith(RETIRED_DEVICE_PREFIXES) and dev not in keys:
+                gone += ha.clear(s.mqtt_topic_prefix, s.mqtt_discovery_prefix, dev, old)
     expire = max(1, s.ha_interval_min) * 60 * 3
     sent: dict[str, str] = ctx.setdefault("ha_images", {})
     before = dict(sent)
@@ -922,6 +794,7 @@ async def ha_sync(ctx: dict[str, Any]) -> int:
     return sensors if ok else 0
 
 
+RETIRED_DEVICE_PREFIXES = ("bus_",)  # devices no longer published; their old sensors are removed once
 HA_LAST_KEY = "wa:ha:last"
 HA_KEYS_KEY = (
     "wa:ha:published"  # {device: [sensor keys, and image keys marked IMAGE_MARK]}: kept, no expiry
@@ -938,7 +811,8 @@ async def save_published(redis: Any, devices: list[Device]) -> None:
     }
     # a device missing from this run (its source failed for now) keeps what it had: never offer working sensors for removal
     for dev, ks in (await published_keys(redis, marked=True) or {}).items():
-        keys.setdefault(dev, ks)
+        if not dev.startswith(RETIRED_DEVICE_PREFIXES):  # retired devices were removed: forget them
+            keys.setdefault(dev, ks)
     try:
         await redis.set(HA_KEYS_KEY, json.dumps(keys))
     except Exception:  # best effort

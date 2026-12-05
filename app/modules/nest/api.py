@@ -34,9 +34,17 @@ def _creds() -> dict[str, str]:
 
 
 async def latest(conn: Any) -> list[dict[str, Any]]:
-    rows = (await conn.execute(text(
-        "SELECT DISTINCT ON (device) device, name, at, ambient_c, humidity, setpoint_c, mode, hvac, eco, online "
-        "FROM nest_reading ORDER BY device, at DESC"))).mappings().all()  # fmt: skip
+    # each thermostat's newest reading, one index lookup per device (DISTINCT ON read the whole table)
+    rows = (await conn.execute(text("""
+        WITH RECURSIVE k(device) AS (
+            (SELECT device FROM nest_reading ORDER BY device LIMIT 1)
+            UNION ALL
+            SELECT (SELECT device FROM nest_reading WHERE device > k.device ORDER BY device LIMIT 1) FROM k WHERE k.device IS NOT NULL
+        )
+        SELECT r.* FROM k, LATERAL (
+            SELECT device, name, at, ambient_c, humidity, setpoint_c, mode, hvac, eco, online FROM nest_reading WHERE device = k.device ORDER BY at DESC LIMIT 1
+        ) r WHERE k.device IS NOT NULL ORDER BY 1
+        """))).mappings().all()  # fmt: skip
     return [dict(r) for r in rows]
 
 

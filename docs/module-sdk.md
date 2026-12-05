@@ -22,6 +22,7 @@ log says to update World Assistant. Additions raise the version; nothing is take
 | 7 | 0.95.0 | `Module.required`: whether a working install needs the module set up. Setup folds away the optional ones once the required are ready, and the command-line walk stops there |
 | 8 | 0.96.0 | Devices and who may do what. `app.devices` (`Device`, `Range`, `describe_all`, `control`) and the `device.describe` and `device.control` points: a module describes its devices (kind, capabilities with the range of every level or target, warnings, what it serves) and the core checks a request and passes it to the owner, honouring a device's Automation switch and quiet hours for automatic callers. `app.house` (house settings several modules read, `Module.house`). `app.access` and `Module.access`: who may view and who may change each tool, page, key and act (declared only, not enforced yet). `Module.acts`: what a module does on its own, with its switch and whether it starts in shadow or off |
 | 9 | 0.101.0 | `app.db` (`make_engine`: a module's own database engine with small, capped connection pools) and `app.ttlcache` (`BoundedDict`, `TTLCache`: caches that drop their oldest entries instead of growing for ever) in the published interface |
+| 10 | 0.102.0 | `app.changes` (`mark`, `version`): a job that stored new data marks its topic, and a cache keyed on the topic's version drops its old copy at once instead of waiting for its time limit. The `bus.nearest_slot` point is gone: bus trackers are no longer sent to Home Assistant |
 
 ## What a module does with data
 
@@ -104,7 +105,6 @@ A module plugs in with `provides={"<point>": "app.modules.<id>.<file>:<name>"}`.
 | `map.ev`, `map.live_buses` | the map's EV charger and live bus layers |
 | `fuel.canonical` | `(text) -> fuel code or None`, for the map's fuel names |
 | `naptan.station_types` | the stop types that count as stations on the national map |
-| `bus.nearest_slot` | a bus tracker's timetable slot, for Home Assistant |
 | `postcodes.local` | `async (engine, postcode) -> Located or None`: a local postcode table |
 | `corridors.save`, `corridors.rematch` | keep a routed trip's corridor, and match stored events to every corridor |
 | `events.search` | `async (request, name, lat, lon, ...) -> events`: what is on near a point |

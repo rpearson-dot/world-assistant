@@ -595,7 +595,6 @@ BUILTIN: tuple[Module, ...] = (
         ),
         provides={
             "assistant.tools": "app.modules.bus.tools:TOOLS",
-            "bus.nearest_slot": "app.modules.bus.sources.bus.events:nearest_slot",
         },
         uses=("bods", "tfl"),
     ),

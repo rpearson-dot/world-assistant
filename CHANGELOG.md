@@ -11,6 +11,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 - **Jobs that run every few minutes keep fewer history rows.** A failure is always recorded; a success at most every 15 minutes, and always the first one after a failure. The capture job no longer writes a row when capture is switched off.
 - **The watchdog measures the database's size once an hour,** not every few minutes.
 
+- **Trip conditions are kept until there is news.** The answer for a trip "now" is reused until the road, TfL, flood or street-works poll stores something new, a trip is edited or its route rebuilt (15 minutes at most). The pollers say so through `app.changes`, new in module SDK 10.
+- **Electricity rates are read from the database once every few minutes,** and again straight after a sync, instead of the whole rates table for every price question.
+- **Each heat pump's, thermostat's and inverter's newest reading is found by index,** one lookup per device, instead of reading every stored reading (the same change the air conditioners had in 0.101.3). A new index covers the heat pump and thermostat readings.
+- **The status page's job summary is kept for a minute.**
+
+- **Bus trackers are no longer sent to Home Assistant.** Their sensors are deleted from Home Assistant on the first publish after updating; the Bus page and API are unchanged. The trains device is now called "Trains". The `bus.nearest_slot` module point and the old bus-only MQTT helpers are gone.
+
 ### Fixed
 
 - **Cleared road events are deleted after 7 days.** They were never deleted: 544,000 rows (832 MB) against about 1,300 live.

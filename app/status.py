@@ -18,6 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.auth import require_token
+from app.ttlcache import TTLCache
 from app.version import COMMIT, VERSION
 
 log = logging.getLogger("wa.status")
@@ -29,33 +30,47 @@ def _rows(result: Any) -> list[dict[str, Any]]:
     return [dict(r._mapping) for r in result]
 
 
+JOBS_KEEP_S = 60.0
+_jobs = TTLCache(JOBS_KEEP_S, 1)
+
+
+async def _job_summary(conn: Any) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    out["jobs_latest"] = _rows(
+        await conn.execute(
+            text(
+                """
+                SELECT DISTINCT ON (job) job, started_at, finished_at, status, result, error,
+                       round(extract(epoch FROM finished_at - started_at)::numeric, 1) AS seconds
+                FROM job_run ORDER BY job, started_at DESC
+                """
+            )
+        )
+    )
+    out["jobs_last_24h"] = _rows(
+        await conn.execute(
+            text(
+                """
+                SELECT job, status, count(*) AS runs FROM job_run
+                WHERE started_at > now() - interval '24 hours' GROUP BY job, status
+                ORDER BY job, status
+                """
+            )
+        )
+    )
+    return out
+
+
 @router.get("")
 async def status(request: Request) -> dict[str, Any]:
     out: dict[str, Any] = {"time": datetime.now(UTC).isoformat(),
                            "version": VERSION, "commit": COMMIT}  # fmt: skip
     async with request.app.state.engine.connect() as conn:
-        out["jobs_latest"] = _rows(
-            await conn.execute(
-                text(
-                    """
-                    SELECT DISTINCT ON (job) job, started_at, finished_at, status, result, error,
-                           round(extract(epoch FROM finished_at - started_at)::numeric, 1) AS seconds
-                    FROM job_run ORDER BY job, started_at DESC
-                    """
-                )
-            )
-        )
-        out["jobs_last_24h"] = _rows(
-            await conn.execute(
-                text(
-                    """
-                    SELECT job, status, count(*) AS runs FROM job_run
-                    WHERE started_at > now() - interval '24 hours' GROUP BY job, status
-                    ORDER BY job, status
-                    """
-                )
-            )
-        )
+        jobs = _jobs.get("jobs")
+        if jobs is None:  # the two job summaries read the whole job history: kept for a minute
+            jobs = await _job_summary(conn)
+            _jobs.put("jobs", jobs)
+        out.update(jobs)
         out["events_live"] = _rows(
             await conn.execute(
                 text(

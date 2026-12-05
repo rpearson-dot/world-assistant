@@ -19,6 +19,7 @@ from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app import changes
 from app.config import get_settings
 from app.db import make_engine
 from app.jobs import tracked
@@ -91,7 +92,10 @@ async def tflroads_poll(ctx: dict[str, Any]) -> Any:
         async with TflClient(key, limiter=limiter, timeout=60.0) as client:
             return await sync(ctx["engine"], client)
 
-    return await tracked(ctx["engine"], "tflroads", run)
+    result = await tracked(ctx["engine"], "tflroads", run)
+    if not isinstance(result, str):  # trip conditions include TfL's road disruptions
+        await changes.mark(ctx.get("redis"), "conditions")
+    return result
 
 
 async def _cli() -> int:

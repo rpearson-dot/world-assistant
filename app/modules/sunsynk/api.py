@@ -66,9 +66,17 @@ def serials_from_key() -> list[str]:
 
 
 async def latest(conn: Any) -> list[dict[str, Any]]:
-    rows = (await conn.execute(text(
-        "SELECT DISTINCT ON (inverter) inverter, at, pv_w, grid_w, battery_w, load_w, inverter_w, soc, battery_v, battery_temp_c, pv_today_kwh, load_today_kwh, grid_import_today_kwh, grid_export_today_kwh, battery_charge_today_kwh, battery_discharge_today_kwh, grid_hz "
-        "FROM sunsynk_reading ORDER BY inverter, at DESC"))).mappings().all()  # fmt: skip
+    # each inverter's newest reading, one lookup per inverter through the primary key (DISTINCT ON read the whole table)
+    rows = (await conn.execute(text("""
+        WITH RECURSIVE k(inverter) AS (
+            (SELECT inverter FROM sunsynk_reading ORDER BY inverter LIMIT 1)
+            UNION ALL
+            SELECT (SELECT inverter FROM sunsynk_reading WHERE inverter > k.inverter ORDER BY inverter LIMIT 1) FROM k WHERE k.inverter IS NOT NULL
+        )
+        SELECT r.* FROM k, LATERAL (
+            SELECT inverter, at, pv_w, grid_w, battery_w, load_w, inverter_w, soc, battery_v, battery_temp_c, pv_today_kwh, load_today_kwh, grid_import_today_kwh, grid_export_today_kwh, battery_charge_today_kwh, battery_discharge_today_kwh, grid_hz FROM sunsynk_reading WHERE inverter = k.inverter ORDER BY at DESC LIMIT 1
+        ) r WHERE k.inverter IS NOT NULL ORDER BY 1
+        """))).mappings().all()  # fmt: skip
     return [dict(r) for r in rows]
 
 

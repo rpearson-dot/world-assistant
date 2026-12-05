@@ -22,7 +22,7 @@ from __future__ import annotations
 # Module.access, Module.acts and Module.house.
 # 9: app.db (make_engine: the one way a module makes its own database engine, with capped pools) and app.ttlcache
 # (BoundedDict, TTLCache: caches that cannot grow without limit).
-SDK_VERSION = 9
+SDK_VERSION = 10
 
 # The core's published interface, by module. Anything not listed is the core's own business and may change.
 CORE: dict[str, str] = {
@@ -72,6 +72,7 @@ CORE: dict[str, str] = {
     "app.logging": "log formatting",
     "app.version": "the running version",
     "app.db": "make_engine: a module's own database engine with small, capped connection pools",
+    "app.changes": "mark and version: tell other processes that a topic's data changed, so their caches drop old copies",
     "app.ttlcache": "BoundedDict and TTLCache: a cache that drops its oldest entries instead of growing for ever",
     "app.modules.model": "Module and Job, to declare a module",
     "app.modules.gate": "is_enabled: whether a module is switched on (for a websocket, which the gate does not cover)",
@@ -97,7 +98,6 @@ POINTS: dict[str, str] = {
     "map.live_buses": "async (redis, lat, lon, radius_km) -> vehicles: the map's live buses layer",
     "fuel.canonical": "(text) -> fuel code or None: the map's fuel names",
     "naptan.station_types": "the stop types that count as stations on the national map",
-    "bus.nearest_slot": "(slots, minutes) -> slot: a bus tracker's timetable slot, for Home Assistant",
     "postcodes.local": "async (engine, postcode) -> Located or None: a local postcode table",
     "corridors.save": "async (engine, corridor, source) -> None: keep a routed trip's corridor",
     "corridors.rematch": "async (engine) -> None: match stored events to every corridor again",

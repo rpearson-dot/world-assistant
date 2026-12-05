@@ -42,7 +42,7 @@ How each kind of data gets there:
 |---|---|
 | **Fuel prices**, **road closures and speed restrictions**, **pollen** | Published nationwide over MQTT with positions. The dashboards filter by distance from the viewer's position (or the `zone` at the top of each card). Nothing to set up per person. Pollen is a grid of about 50 points across Britain, refreshed a few points at a time, twice a day. |
 | **Events** | Looked up for one point at a time, so Home Assistant fetches them itself for `zone.home` (hourly) and the dashboard shows what is on near home. Needs the one-off setup below. Events do not follow the viewer. |
-| **Trains and buses** | Not location-based. Published over MQTT as they are. |
+| **Trains** | Not location-based. Published over MQTT as they are. |
 
 ## What appears
 
@@ -52,7 +52,7 @@ Over MQTT (retained, with discovery):
 |---|---|
 | **Fuel prices** | `<fuel>: national median` (with the cheapest station in attributes), and one `<fuel> tile` sensor per half-degree map square (roughly 55 by 35 km). A tile's state is how many stations it holds; its attributes list every station with price, brand, postcode and coordinates, cheapest first. Petrol (E10) and diesel. Prices up to 30 days old are published (`WA_HA_FUEL_MAX_AGE_H`), each with its age in hours (`age_h`), because most stations only report a price when it changes; a tile too big for Home Assistant's 16 KB attribute limit is split into `…_p2`, `…_p3`. The national median uses only prices under 48 hours old. The Fuel dashboard shows prices up to a week old within 16 km by default and marks ones older than two days with ⚠️; change `radius_km` and `max_age_h` at the top of the card. A dropdown at the top picks Petrol or Diesel (add `homeassistant/packages/world_assistant_fuel.yaml` to your packages folder; the choice is shared by everyone who opens the dashboard). |
 | **EV chargers** (GRIDSERVE module) | `EV chargers` (`sensor.wa_ev_summary`: how many sites, chargers working and free, and `my_connector`, the connector set for your electric vehicle on the Vehicles page), and one `EV chargers tile` sensor per degree square (`sensor.wa_ev_tile_<lat>_<lon>`) listing each site with its position, chargers working and free in all and by connector (`by`: [total, working, free, kW]), whether it is open now, the fastest, the price per kWh and how often one has been out of order lately (`broken`, a share of the last 30 days' readings). These are raw sensors for your own automations. |
-| **Trains and buses** | For each departure board you have set up: `<board>: next departure` (minutes; the next services are in attributes) and `<board>: delayed or cancelled` (a count). Bus tracker sensors keep their own device (see [bus.md](bus.md)). |
+| **Trains** | For each departure board you have set up: `<board>: next departure` (minutes; the next services are in attributes) and `<board>: delayed or cancelled` (a count). Bus trackers are not sent to Home Assistant (from 0.102.0). |
 | **Roads** | `Live road events`, one `<corridor>: active works` sensor per enabled National Highways corridor, and one `Road events tile` sensor per half-degree map square that has any. A tile's attributes list its closures and speed restrictions (unplanned ones, plus planned works starting within a week) with road, direction, description, times and positions. |
 | **Trips** | For each trip with a route: `<trip>: conditions` (clear, minor, disrupted or severe, with the summary and the items behind it as attributes) and `<trip>: planned works` (a count; the next start in attributes). See [trip-conditions.md](trip-conditions.md). |
 
@@ -179,8 +179,8 @@ Neither needs any per-person setup, and neither package writes a secret into its
    wa_locations_delete_url: "http://192.168.1.10:8010/v1/ha/locations/delete"
    wa_authorization: "Bearer <contents of api_token.txt>"
    ```
-   and, for the optional packages, `wa_routes_url` (`…/v1/ha/routes`), `wa_routes_delete_url`
-   (`…/v1/ha/routes/delete`) and `wa_bus_settings_url` (`…/v1/bus/settings`) in the same way. Home Assistant
+   and, for the optional packages, `wa_routes_url` (`…/v1/ha/routes`) and `wa_routes_delete_url`
+   (`…/v1/ha/routes/delete`) in the same way. Home Assistant
    will not start a config with a missing secret, so add every secret a package you copied refers to.
 4. Developer tools > YAML > Check configuration, then Restart Home Assistant.
 5. Add the dashboards (below).
@@ -196,7 +196,7 @@ use any saved place. Pollen is answered from the stored grid, so the pollen prov
 |---|---|---|
 | `WA_MQTT_HOST`, `WA_MQTT_PORT`, `WA_MQTT_USER`, secret `mqtt_password` | empty | The broker. Empty: nothing is published. `wa-mqtt`: the bundled broker. |
 | `WA_MQTT_PUBLISH_PORT` | `1883` | The bundled broker's port on this server (shown on `/ha`). |
-| `WA_MQTT_ENABLED` | `true` | Turns all MQTT publishing off, including the bus tracker. |
+| `WA_MQTT_ENABLED` | `true` | Turns all MQTT publishing off. |
 | `WA_HA_PUBLISH` | `true` | Turns off just these sensors. |
 | `WA_HA_INTERVAL_MIN` | `5` | How often the worker publishes. |
 | `WA_POLLEN_DAILY_LIMIT`, `WA_POLLEN_GRID_CALLS_PER_RUN`, `WA_POLLEN_RESERVE_CALLS` | `36`, `12`, `6` | The pollen request budget (above). |
@@ -328,7 +328,7 @@ action:
 
 ## Privacy
 
-MQTT messages carry station names and postcodes, road names, and bus and train services. Fuel
+MQTT messages carry station names and postcodes, road names, and train services. Fuel
 stations and road events come with their (public) positions. Your own coordinates are never
 published, and World Assistant never learns your Home Assistant zones. It receives the point (your home zone, or
 your phone's position when you are away) only as the `lat`/`lon` of the events requests

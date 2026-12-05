@@ -25,6 +25,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app import changes
 from app.config import get_settings
 from app.db import make_engine
 from app.jobs import tracked
@@ -248,7 +249,10 @@ def _job(name: str, run: Any, needs_cover: bool = True) -> Any:
             async with _client() as c:
                 return await run(ctx["engine"], c)
 
-        return await tracked(ctx["engine"], name, go)
+        result = await tracked(ctx["engine"], name, go)
+        if name == "ukpn_works" and not isinstance(result, str):  # trip conditions include street works
+            await changes.mark(ctx.get("redis"), "conditions")
+        return result
 
     job.__name__ = f"ukpn_{name.removeprefix('ukpn_')}"
     return job

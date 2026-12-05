@@ -20,6 +20,7 @@ import httpx
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app import changes
 from app.config import get_settings
 from app.db import make_engine
 from app.jobs import tracked
@@ -147,7 +148,10 @@ async def flood_poll(ctx: dict[str, Any]) -> Any:
             return "disabled"
         return await sync(ctx["engine"])
 
-    return await tracked(ctx["engine"], "flood", run)
+    result = await tracked(ctx["engine"], "flood", run)
+    if not isinstance(result, str):  # trip conditions include flood warnings
+        await changes.mark(ctx.get("redis"), "conditions")
+    return result
 
 
 async def _cli() -> int:
