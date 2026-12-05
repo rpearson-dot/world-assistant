@@ -4,6 +4,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Fixed
+
+- **The conditions check along a route is faster.** `/v1/conditions` and the trip checks built the route's line from its JSON points inside each of the three or four database statements a request runs (about a second each in the statement log). The line is now built once, kept for five minutes, and handed to each statement.
+- **The air-conditioner status reads one row per unit.** Finding each unit's newest reading, and newest successful one, read the whole readings table each time (about 200 ms, two thousand times a day). It now steps from unit to unit through the index; a new partial index covers the successful readings.
+- **The Modules page no longer counts the national Land Registry files.** Counting `enrich_sale` and `enrich_covenant` took about 40 seconds each. It now uses Postgres's own estimate (and analyses a table once if it never has been), exact for small tables. The road-events total on the status page does the same.
+- **Old job-history rows are cleared hourly, not with every job.** The delete ran about once a minute.
+
 ## [0.101.2] - 2026-12-05
 
 ### Fixed

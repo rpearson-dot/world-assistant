@@ -46,11 +46,38 @@ def _state(uid: str, raw: Any) -> tuple[dict[str, Any] | None, str | None]:
         return None, f"its answer could not be read ({type(exc).__name__}: {exc})"[:200]
 
 
+# The newest reading of each unit. DISTINCT ON read the whole table; these step from one unit to the next through the
+# (unit, at) index and take one row of each, so the cost is about one index lookup per unit. Written out in full (the
+# second only asks for successful readings, which the partial index ix_airstage_reading_ok covers).
+NEWEST = text("""
+    WITH RECURSIVE u(unit) AS (
+        (SELECT unit FROM airstage_reading WHERE true ORDER BY unit LIMIT 1)
+        UNION ALL
+        SELECT (SELECT unit FROM airstage_reading WHERE unit > u.unit ORDER BY unit LIMIT 1)
+        FROM u WHERE u.unit IS NOT NULL
+    )
+    SELECT r.* FROM u, LATERAL (
+        SELECT unit, at, ok, error, raw FROM airstage_reading
+        WHERE unit = u.unit ORDER BY at DESC LIMIT 1
+    ) r WHERE u.unit IS NOT NULL ORDER BY r.unit
+    """)
+NEWEST_OK = text("""
+    WITH RECURSIVE u(unit) AS (
+        (SELECT unit FROM airstage_reading WHERE true AND ok ORDER BY unit LIMIT 1)
+        UNION ALL
+        SELECT (SELECT unit FROM airstage_reading WHERE unit > u.unit AND ok ORDER BY unit LIMIT 1)
+        FROM u WHERE u.unit IS NOT NULL
+    )
+    SELECT r.* FROM u, LATERAL (
+        SELECT unit, at, raw FROM airstage_reading
+        WHERE unit = u.unit AND ok ORDER BY at DESC LIMIT 1
+    ) r WHERE u.unit IS NOT NULL ORDER BY r.unit
+    """)
+
+
 async def latest(conn: Any) -> dict[str, dict[str, Any]]:
-    rows = (await conn.execute(text(
-        "SELECT DISTINCT ON (unit) unit, at, ok, error, raw FROM airstage_reading ORDER BY unit, at DESC"))).all()  # fmt: skip
-    good = {r[0]: (r[1], r[2]) for r in (await conn.execute(text(
-        "SELECT DISTINCT ON (unit) unit, at, raw FROM airstage_reading WHERE ok ORDER BY unit, at DESC"))).all()}  # fmt: skip
+    rows = (await conn.execute(NEWEST)).all()
+    good = {r[0]: (r[1], r[2]) for r in (await conn.execute(NEWEST_OK)).all()}
     out = {}
     for r in rows:
         st, why = _state(r[0], good[r[0]][1]) if r[0] in good else (None, None)

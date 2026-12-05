@@ -24,6 +24,7 @@ from sqlalchemy import text
 
 from app.auth import require_token
 from app.modules.tflroads.sources.tflroads.normalise import rank
+from app.ttlcache import TTLCache
 
 router = APIRouter(prefix="/v1", tags=["conditions"], dependencies=[Depends(require_token)])
 
@@ -158,13 +159,11 @@ def sentence(name: str, now_items: list[dict[str, Any]], planned: list[dict[str,
 # --- asking the database --------------------------------------------------------------------------
 
 ROUTE = """
-route AS (
-  SELECT ST_MakeLine(ARRAY(
-           SELECT ST_SetSRID(ST_MakePoint((p.v->>1)::float8, (p.v->>0)::float8), 4326)
-           FROM jsonb_array_elements(c.centreline) WITH ORDINALITY AS p(v, n) ORDER BY p.n
-         ))::geography AS line
-  FROM nh_corridor c WHERE c.id = :corridor AND jsonb_array_length(c.centreline) > 1
-)"""
+route AS (SELECT ST_GeogFromText(:wkt) AS line)"""
+ROUTE_KEEP_S = 300.0  # a route is rebuilt from its points at most this often
+_routes = TTLCache(ROUTE_KEEP_S, 64)  # corridor id -> its line as text (or "" when it has under two points)
+
+
 NH_SQL = """
 SELECT e.record_id, e.scope, e.kind, e.status, e.start_time, e.end_time, e.limit_mph, e.detail, e.cause, e.roads,
        e.segments -> 0 ->> 'description' AS description
@@ -199,6 +198,26 @@ TRIP_SQL = (
 )
 
 
+async def route_wkt(conn: Any, corridor: str) -> str:
+    """The corridor's centreline as a line the database can read. It used to be put together from its JSON points inside
+    every one of the three or four statements a request runs (about a second each); now it is built once here and kept
+    for a few minutes. "" when the corridor has fewer than two points or does not exist."""
+    hit = _routes.get(corridor)
+    if hit is not None:
+        return str(hit)
+    pts = (
+        await conn.execute(text("SELECT centreline FROM nh_corridor WHERE id = :c"), {"c": corridor})
+    ).scalar()
+    pts = pts if isinstance(pts, list) else []
+    line = (
+        "SRID=4326;LINESTRING(" + ",".join(f"{float(p[1])} {float(p[0])}" for p in pts) + ")"
+        if len(pts) > 1
+        else ""
+    )  # the points are [lat, lon]; the line wants x (lon) first
+    _routes.put(corridor, line)
+    return line
+
+
 async def gather(
     engine: Any,
     corridor: str,
@@ -212,23 +231,19 @@ async def gather(
     items: list[dict[str, Any]] = []
     async with engine.connect() as conn:
         items += [nh_item(r) for r in (await conn.execute(text(NH_SQL), p)).all()]
-        items += [
-            tfl_item(r)
-            for r in (await conn.execute(text(TFL_SQL), {**p, "buffer": buffer_m})).all()
-            if counts(r)
-        ]
+        wkt = await route_wkt(conn, corridor)
+        if not wkt:  # no line to measure from: nothing can be near it
+            return items
+        q = {**p, "wkt": wkt, "buffer": buffer_m}
+        items += [tfl_item(r) for r in (await conn.execute(text(TFL_SQL), q)).all() if counts(r)]
         if floods:
             items += [
-                flood_item(r)
-                for r in (await conn.execute(text(FLOOD_SQL), {"corridor": corridor})).all()
+                flood_item(r) for r in (await conn.execute(text(FLOOD_SQL), {"wkt": wkt})).all()
             ]
         if (
             await conn.execute(text("SELECT to_regclass('ukpn_works')"))
         ).scalar():  # UK Power Networks' street works
-            items += [
-                ukpn_item(r)
-                for r in (await conn.execute(text(UKPN_SQL), {**p, "buffer": buffer_m})).all()
-            ]
+            items += [ukpn_item(r) for r in (await conn.execute(text(UKPN_SQL), q)).all()]
     return items
 
 

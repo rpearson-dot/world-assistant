@@ -14,7 +14,7 @@ from sqlalchemy import text
 
 from app.auth import require_token
 from app.config import get_settings
-from app.modules.conditions.conditions import ROUTE, TRIP_SQL
+from app.modules.conditions.conditions import ROUTE, TRIP_SQL, route_wkt
 from app.modules.gridserve.sources.gridserve import normalise as N
 from app.places import place_or_default
 
@@ -228,11 +228,12 @@ async def along_trip(
                 409,
                 f"{trip.name} has no route yet: build it first (POST /v1/trips/{trip_id}/route)",
             )
-        rows = (await conn.execute(text(
+        wkt = await route_wkt(conn, trip.corridor_id)  # "" when the route has under two points
+        rows = [] if not wkt else (await conn.execute(text(
             f"WITH {ROUTE} SELECT {SITE_COLS}, ST_Distance(s.geog, r.line) / 1000.0 AS off_km, "
             "ST_LineLocatePoint(r.line::geometry, s.geog::geometry) AS along "
             "FROM ev_site s, route r WHERE ST_DWithin(s.geog, r.line, :m) ORDER BY along"),
-            {"corridor": trip.corridor_id, "m": within_km * 1000})).all()  # fmt: skip
+            {"wkt": wkt, "m": within_km * 1000})).all()  # fmt: skip
         by, prices = await _details(conn, [r.id for r in rows])
     items = []
     for r in rows:

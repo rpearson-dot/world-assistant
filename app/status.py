@@ -66,8 +66,13 @@ async def status(request: Request) -> dict[str, Any]:
                 )
             )
         )
-        out["events_total"] = (
-            await conn.execute(text("SELECT count(*) FROM nh_event"))
+        out["events_total"] = (  # the planner's estimate once it has one (a full count each visit added up)
+            await conn.execute(
+                text(
+                    "SELECT CASE WHEN reltuples > 0 THEN reltuples::bigint ELSE (SELECT count(*) FROM nh_event) END "
+                    "FROM pg_class WHERE oid = 'nh_event'::regclass"
+                )
+            )
         ).scalar_one()
         out["corridors"] = _rows(
             await conn.execute(

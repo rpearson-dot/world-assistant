@@ -86,3 +86,123 @@ def test_the_memory_page_reports_size_and_caches(monkeypatch: pytest.MonkeyPatch
     assert body["objects"] > 0 and body["top_object_types"]
     assert set(body["caches"]) >= {"tfl", "crime", "food", "graph answers"}
     assert all(isinstance(v, int) for v in body["caches"].values())
+
+
+# --- the 0.101.3 query changes ---------------------------------------------------------------------
+
+
+class _Res:
+    def __init__(self, v):
+        self.v = v
+
+    def scalar(self):
+        return self.v
+
+    def scalar_one(self):
+        return self.v
+
+
+class _Conn:
+    """Stands in for a connection: records each statement and answers from `answers` (matched on a word in the SQL)."""
+
+    def __init__(self, answers):
+        self.answers, self.sql = answers, []
+
+    async def execute(self, stmt, params=None):
+        text_ = str(stmt)
+        self.sql.append(text_)
+        for key, val in self.answers.items():
+            if key in text_:
+                return _Res(val(text_) if callable(val) else val)
+        return _Res(None)
+
+
+@pytest.mark.asyncio
+async def test_a_corridor_line_is_built_once_in_the_right_order_and_remembered() -> None:
+    from app.modules.conditions import conditions as c
+
+    c._routes.clear()
+    conn = _Conn({"nh_corridor": [[51.5, -0.13], [51.51, -0.11]]})
+    wkt = await c.route_wkt(conn, "trip-1")
+    assert wkt == "SRID=4326;LINESTRING(-0.13 51.5,-0.11 51.51)"  # [lat, lon] in; x (lon) first out
+    assert await c.route_wkt(conn, "trip-1") == wkt and len(conn.sql) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_corridor_with_under_two_points_has_no_line() -> None:
+    from app.modules.conditions import conditions as c
+
+    c._routes.clear()
+    assert await c.route_wkt(_Conn({"nh_corridor": [[51.5, -0.13]]}), "a") == ""
+    assert await c.route_wkt(_Conn({"nh_corridor": None}), "b") == ""
+
+
+@pytest.mark.asyncio
+async def test_old_job_rows_are_cleared_at_most_once_an_hour(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app import jobs
+
+    deletes = []
+
+    class _Engine:
+        def begin(self):
+            engine = self
+
+            class Ctx:
+                async def __aenter__(self):
+                    return engine
+
+                async def __aexit__(self, *a):
+                    return False
+
+            return Ctx()
+
+        async def execute(self, stmt, params=None):
+            if str(stmt).startswith("DELETE"):
+                deletes.append(1)
+            return _Res(7)
+
+    async def work():
+        return {"ok": 1}
+
+    async def finish(*a, **k):
+        return None
+
+    now = [10_000.0]
+    monkeypatch.setattr(jobs, "_finish", finish)
+    monkeypatch.setattr(jobs.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(jobs, "_tidied", float("-inf"))
+    for _ in range(5):  # five runs in five minutes
+        await jobs.tracked(_Engine(), "j", work)
+        now[0] += 60
+    assert len(deletes) == 1
+    now[0] += 3600
+    await jobs.tracked(_Engine(), "j", work)
+    assert len(deletes) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_big_table_is_sized_from_its_estimate_not_counted() -> None:
+    from app.modules.enrich import records
+
+    conn = _Conn({"reltuples": 7_738_337})
+    assert await records.size_of(conn, "enrich_lease") == 7_738_337
+    assert not any("count(*)" in s for s in conn.sql)
+
+
+@pytest.mark.asyncio
+async def test_a_table_never_analysed_is_analysed_once_then_estimated() -> None:
+    from app.modules.enrich import records
+
+    seen = iter([-1, 4_628_148])
+    conn = _Conn({"reltuples": lambda s: next(seen), "EXISTS": True})
+    assert await records.size_of(conn, "enrich_title") == 4_628_148
+    assert sum(s.startswith("ANALYZE") for s in conn.sql) == 1
+
+
+@pytest.mark.asyncio
+async def test_an_empty_big_table_is_zero_and_a_small_one_is_counted() -> None:
+    from app.modules.enrich import records
+
+    assert await records.size_of(_Conn({"reltuples": -1, "EXISTS": False}), "enrich_sale") == 0
+    small = _Conn({"count(*)": 12})
+    assert await records.size_of(small, "enrich_org") == 12
