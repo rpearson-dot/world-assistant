@@ -15,7 +15,7 @@ export WA_NH_POLL_ENABLED=false WA_NH_CAPTURE_ENABLED=false WA_FUEL_POLL_ENABLED
 export WA_PG_TAG=18-3.6 WA_PG_DIR=pg18 WA_PG_MOUNT=/var/lib/postgresql
 export WA_CANARY_S=20 WA_KEEP_S=20 WA_WATCH_EVERY_S=5 WA_CHECK_OLD=1 WA_NO_PULL=1 CI="${CI:-1}"
 unset WA_REDIS_URL COMPOSE_PROFILES
-mkdir -p "$WA_DATA_DIR/backups" "$WA_DATA_DIR/$WA_PG_DIR" "$WA_DATA_DIR/keys" && chmod 777 "$WA_DATA_DIR/backups" "$WA_DATA_DIR/keys"
+mkdir -p "$WA_DATA_DIR/backups" "$WA_DATA_DIR/$WA_PG_DIR" "$WA_DATA_DIR/keys" "$WA_DATA_DIR/logs" && chmod 777 "$WA_DATA_DIR/backups" "$WA_DATA_DIR/keys" "$WA_DATA_DIR/logs"
 [ -f .env ] && { echo ".env exists; this script is for a clean checkout (CI)"; exit 2; }
 bash scripts/init-secrets.sh >/dev/null
 API="http://127.0.0.1:$WA_API_PORT"

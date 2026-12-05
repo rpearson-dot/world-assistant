@@ -43,8 +43,10 @@ _TOKENBAR = """<div class="bar"><input id="t" type="password" placeholder="API t
 _API = """
 const $ = id => document.getElementById(id), tok = $('t'), msg = $('msg');
 try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
-async function api(path) {
-  const r = await fetch(path, { headers: { Authorization: 'Bearer ' + tok.value } });
+async function api(path, method, body) {
+  const opts = { headers: { Authorization: 'Bearer ' + tok.value } };
+  if (method) { opts.method = method; opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body || {}); }
+  const r = await fetch(path, opts);
   if (!r.ok) { let d = r.status; try { d = (await r.json()).detail; } catch (e) {} throw new Error(typeof d === 'string' ? d : JSON.stringify(d)); }
   return r.json();
 }
@@ -67,6 +69,9 @@ been switched off — which is often when you need them.</p>
   <a href="/logs/charger"><div class="loglink"><div><div class="t">Charger</div><div class="d">The charger's own syslog: plugging in, charging, faults, Wi-Fi drops — whatever its firmware sends.</div></div><div class="dim">›</div></div></a>
   <a href="/logs/ocpp"><div class="loglink"><div><div class="t">OCPP messages</div><div class="d">Every OCPP 1.6J frame to and from the charger, exactly as it went. Protocol-level.</div></div><div class="dim">›</div></div></a>
   <a href="/logs/network"><div class="loglink"><div><div class="t">Network</div><div class="d">The network event stream — DNS, firewall decisions, devices joining and leaving, DHCP.</div></div><div class="dim">›</div></div></a>
+</div>
+<div class="card logcard">
+  <a href="/logs/forwarding"><div class="loglink"><div><div class="t">Send logs to a syslog server</div><div class="d">Every module's log, from every World Assistant process, to the server provided with World Assistant or to one you already have.</div></div><div class="dim">›</div></div></a>
 </div>
 <p class="dim small">The charger log needs the charger pointed at this machine's syslog server (UDP 5514, WA_SYSLOG_PORT).
 Lines are matched to a charger by the address it last connected from, and by the charge-point ID it names itself.</p>
@@ -227,7 +232,7 @@ PROBLEMS = (
 <div class="controls">
   <label>Show <select id="level"><option value="warning" selected>warnings and errors</option><option value="error">errors only</option><option value="all">everything, with starts and stops</option></select></label>
   <label>Module <select id="module"><option value="">all</option></select></label>
-  <label>Process <select id="proc"><option value="">both</option><option>api</option><option>worker</option></select></label>
+  <label>Process <select id="proc"><option value="">all</option><option>api</option><option>worker</option><option>listeners</option></select></label>
   <label>Last <select id="hours"><option value="6">6 hours</option><option value="24">day</option><option value="72" selected>3 days</option><option value="720">30 days</option></select></label>
 </div>
 <div class="card"><div class="feed" id="feed"></div><p id="empty" class="dim" hidden></p>
@@ -276,6 +281,77 @@ mods().then(() => { if (want) { const o = el('option', want); o.value = want; if
 setInterval(() => { if (!document.hidden && oldest != null) load(false); }, 20000);
 </script></main></body></html>"""
 )
+
+
+FORWARDING = (
+    _HEAD
+    + """<h1>Send logs to a syslog server</h1>
+<p class="dim">Every World Assistant process (the api, the worker, the listeners and the network listener) can send its
+log, from every module, to a syslog server. The Problems page keeps working either way.</p>
+"""
+    + _TOKENBAR
+    + """
+<div class="card">
+  <h2>Where</h2>
+  <label><input type="radio" name="mode" value="off"> <b>Nowhere</b>: logs stay in each container's output and on the Problems page.</label><br>
+  <label><input type="radio" name="mode" value="bundled"> <b>The provided server</b> (<code>wa-logs</code>): daily files in your
+  data folder (<code>logs/</code>), kept for <code>WA_LOG_KEEP_DAYS</code> days (30 unless set).</label><br>
+  <label><input type="radio" name="mode" value="external"> <b>A server you already have</b> (rsyslog, syslog-ng, Graylog, a NAS's own, ...)</label>
+  <div id="ext" class="row" hidden>
+    <label>Address <input id="host" size="24" placeholder="e.g. 192.168.1.20 or logs.example.lan" autocomplete="off"></label>
+    <label>Port <input id="port" type="number" min="1" max="65535" size="6" value="514"></label>
+    <label>Protocol <select id="protocol"><option value="udp">UDP</option><option value="tcp">TCP</option><option value="tls">TLS</option></select></label>
+    <label id="cabox" hidden>CA file (optional) <input id="ca" size="24" placeholder="/keys/syslog-ca.pem"></label>
+  </div>
+  <div class="row"><label>Send <select id="level"><option value="DEBUG">everything, including debug</option><option value="INFO" selected>information and worse</option><option value="WARNING">warnings and errors</option><option value="ERROR">errors only</option></select></label></div>
+  <p class="dim small">Logs include postcodes, addresses and device names. UDP sends them as they are and cannot say whether
+  they arrived; for a server on another machine, TCP or TLS is better. The provided server is reached inside the stack
+  only.</p>
+  <div class="row"><button id="save" class="primary" type="button">Save</button>
+    <button id="test" type="button">Send a test line</button><span id="out" class="dim"></span></div>
+</div>
+<div class="card"><h2>How it is going (this page's process)</h2><p id="stats" class="dim">Load to see.</p></div>
+<div class="card"><h2>The other containers</h2>
+  <p class="dim">Postgres, Redis and the front door do not run World Assistant's code. To send their logs to the same place,
+  add <code>docker-compose.logging.yml</code> to <code>COMPOSE_FILE</code> in <code>.env</code> (see the runbook).</p></div>
+<script>"""
+    + _API
+    + """
+const mode = () => (document.querySelector('input[name=mode]:checked') || {}).value || 'off';
+function show() { $('ext').hidden = mode() !== 'external'; $('cabox').hidden = $('protocol').value !== 'tls'; }
+document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = show); $('protocol').onchange = show;
+function body() { return { mode: mode(), host: $('host').value.trim(), port: Number($('port').value || 514), protocol: $('protocol').value, level: $('level').value, ca_file: $('ca').value.trim() }; }
+async function load() {
+  try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
+  msg.textContent = '';
+  try {
+    const d = await api('/v1/logs/forwarding'), s = d.settings;
+    document.querySelectorAll('input[name=mode]').forEach(r => { r.checked = r.value === s.mode; });
+    $('host').value = s.host; $('port').value = s.port; $('protocol').value = s.protocol; $('level').value = s.level; $('ca').value = s.ca_file;
+    const t = d.stats;
+    $('stats').textContent = t.target ? 'Sending to ' + t.target + ': ' + t.sent + ' lines sent, ' + t.dropped + ' dropped, ' + t.failed + ' failed' + (t.last_error ? ' (last problem: ' + t.last_error + ')' : '') + '.' : 'Not sending.';
+    show();
+  } catch (e) { msg.textContent = e.message; }
+}
+$('save').onclick = async () => {
+  $('out').textContent = ' Saving...';
+  try { await api('/v1/logs/forwarding', 'PUT', body()); $('out').textContent = ' Saved. Every process follows within a minute.'; }
+  catch (e) { $('out').textContent = ' ' + e.message; }
+};
+$('test').onclick = async () => {
+  $('out').textContent = ' Sending...';
+  try { const r = await api('/v1/logs/forwarding/test', 'POST', body()); $('out').textContent = ' ' + (r.ok ? 'Sent: ' : 'Not sent: ') + r.message.replace(/^(sent|not sent): ?/, ''); }
+  catch (e) { $('out').textContent = ' ' + e.message; }
+};
+$('go').onclick = load;
+if (tok.value) load();
+</script></main></body></html>"""
+)
+
+
+@page_router.get("/logs/forwarding", response_class=HTMLResponse, include_in_schema=False)
+async def logs_forwarding(request: Request) -> str:
+    return themed(FORWARDING, "logs-forwarding", request)
 
 
 @page_router.get("/logs", response_class=HTMLResponse, include_in_schema=False)

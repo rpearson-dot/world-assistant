@@ -71,6 +71,13 @@ token, no secret is ever in the repository or the image, and what runs is exactl
   (who connected, and which forwarding headers the request arrived with) only when the connection comes from that
   container. So the home-network and tailnet rules apply to the real client, and a client cannot claim to be at home.
 
+## Logs leaving the server
+
+Nothing is sent anywhere by default. When the Logs page sends the logs to a syslog server, they include postcodes,
+addresses, device names and the errors of outside services. The provided server (`wa-logs`) is reached inside the
+stack and on 127.0.0.1 only. For a server of your own on another machine, use TCP or TLS on your own network; UDP and
+TCP are not encrypted.
+
 ## Supply chain
 
 | Control | Where |

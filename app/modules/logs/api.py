@@ -1,12 +1,14 @@
 """The Logs API (/v1/logs): the raw diagnostic feeds, read straight from their tables. This module is core and never
 switched off, so the logs stay readable even when the feature they belong to has been turned off — which is often
-exactly when you need them, having turned a module off over a fault. Reading only; nothing here changes anything."""
+exactly when you need them, having turned a module off over a fault. Reading only, except where the logs are sent
+(a syslog server, app/logship.py)."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app.auth import require_token
@@ -128,7 +130,7 @@ async def app_log(
     request: Request,
     level: str = Query("warning", pattern="^(error|warning|all)$", description="error, warning (and worse) or all"),
     module: str | None = Query(None, max_length=60),
-    process: str | None = Query(None, pattern="^(api|worker)$"),
+    process: str | None = Query(None, pattern="^(api|worker|listeners)$"),
     hours: int = Query(72, ge=1, le=720),
     limit: int = Query(200, ge=1, le=1000),
     before: int | None = Query(None, description="only lines older than this id (for paging)"),
@@ -167,3 +169,49 @@ async def app_log_modules(request: Request, hours: int = Query(24, ge=1, le=720)
             )
         ).mappings().all()  # fmt: skip
     return {"modules": [dict(r) for r in rows]}
+
+
+# --- sending the logs to a syslog server (app/logship.py) -------------------------------------------------------------
+
+
+class ForwardingIn(BaseModel):
+    mode: str = Field("off", description="off, bundled (the wa-logs container) or external")
+    host: str = Field("", max_length=253)
+    port: int = 514
+    protocol: str = Field("udp", description="udp, tcp or tls (external only; bundled is always TCP inside the stack)")
+    level: str = Field("INFO", description="the lowest level sent: DEBUG, INFO, WARNING or ERROR")
+    ca_file: str = Field("", max_length=300, description="tls: a CA certificate file inside the container, if needed")
+
+
+@router.get("/forwarding")
+async def get_forwarding(request: Request) -> dict[str, Any]:
+    """Where the logs are sent, and how sending is going in this process (lines sent, dropped and failed)."""
+    from app import logship
+
+    return {"settings": await logship.load(request.app.state.engine), "stats": dict(logship.stats),
+            "bundled": {"host": logship.BUNDLED_HOST, "port": logship.BUNDLED_PORT}}  # fmt: skip
+
+
+@router.put("/forwarding")
+async def put_forwarding(body: ForwardingIn, request: Request) -> dict[str, Any]:
+    """Save where the logs go. Every World Assistant process follows within a minute."""
+    from app import logship
+
+    try:
+        return {"settings": await logship.save(request.app.state.engine, body.model_dump())}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/forwarding/test")
+async def test_forwarding(body: ForwardingIn) -> dict[str, Any]:
+    """Send one test line with these settings (saved or not) and say whether it went."""
+    import asyncio
+
+    from app import logship
+
+    try:
+        logship.clean(body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return await asyncio.to_thread(logship.send_test, body.model_dump())

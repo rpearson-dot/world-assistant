@@ -53,6 +53,14 @@ chmod 770 "$BACKUPS" 2>/dev/null || true
 mkdir -p "$DATA/keys"
 chown 10001:10001 "$DATA/keys" 2>/dev/null || chmod 777 "$DATA/keys"
 chmod 700 "$DATA/keys" 2>/dev/null || true
+# The provided syslog server (wa-logs) keeps its daily files here. Not a reason to stop an update: if the folder
+# cannot be handed over (Docker made it, and this runs without root), wa-logs says so in its log and keeps nothing.
+mkdir -p "$DATA/logs" 2>/dev/null || true
+if chown 10001:10001 "$DATA/logs" 2>/dev/null || chmod 777 "$DATA/logs" 2>/dev/null; then
+  chmod 750 "$DATA/logs" 2>/dev/null || true
+else
+  echo "Could not make $DATA/logs writable for World Assistant; as root: chown 10001:10001 $DATA/logs"
+fi
 # The supermarket service (docker-compose.supermarket.yml) runs as uid 10001 too and keeps retailer logins here.
 case ":${COMPOSE_FILE:-}:" in
   *:docker-compose.supermarket.yml:*)

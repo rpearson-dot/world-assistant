@@ -41,6 +41,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from app import loopwatch
 
     app.state.loopwatch = loopwatch.start()  # logs when this process's event loop is held up (app/loopwatch.py)
+    from app import logship
+
+    app.state.logship = logship.start(app.state.engine, "wa-api")  # to a syslog server, if chosen (app/logship.py)
     await jobs.mark_interrupted(app.state.engine)
     applog.event("api started")
     try:
@@ -85,6 +88,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from app import loopwatch
 
     await loopwatch.stop(getattr(app.state, "loopwatch", None))
+    from app import logship
+
+    await logship.stop(getattr(app.state, "logship", None))
     await asyncio.gather(app.state.applog, return_exceptions=True)
     for _, close in registry.provided("shutdown"):
         await close()

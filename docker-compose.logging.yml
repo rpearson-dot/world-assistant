@@ -1,0 +1,35 @@
+# Optional: send the other containers' logs (Postgres, Redis, the front door) to a syslog server too.
+#
+# World Assistant's own processes send theirs when the Logs page says so (app/logship.py). These containers do not run
+# World Assistant's code, so Docker sends their output instead, with its syslog log driver. Add this file to
+# COMPOSE_FILE in .env, for example:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.logging.yml
+#
+# By default it sends to the provided server (wa-logs) on this machine. For a server of your own, set
+# WA_LOG_DRIVER_ADDRESS in .env, e.g. udp://192.168.1.20:514 or tcp://logs.example.lan:514 (and set it too if you
+# changed WA_LOGS_PORT: the default here assumes 5515).
+#
+# Two things to know. Docker's driver connects from the server itself, not from inside the stack, which is why wa-logs
+# also listens on 127.0.0.1:${WA_LOGS_PORT:-5515}. And with tcp:// a container will not start while the log server is
+# unreachable, so udp:// (the default) is the safer choice. `docker compose logs` still works for these containers
+# (Docker keeps a local copy).
+#
+# Containers from the other compose files (wa-mqtt, wa-graph, valhalla, ...) can be added the same way: copy a block
+# below under their service name, in a file loaded after theirs.
+
+x-syslog: &syslog
+  logging:
+    driver: syslog
+    options:
+      syslog-address: ${WA_LOG_DRIVER_ADDRESS:-udp://127.0.0.1:5515}
+      syslog-format: rfc5424micro
+      tag: "{{.Name}}"
+
+services:
+  wa-db:
+    <<: *syslog
+  wa-redis:
+    <<: *syslog
+  wa-proxy:
+    <<: *syslog
