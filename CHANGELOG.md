@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.104.0] - 2026-12-05
+
 ### Added
 
 - **Send the logs to a syslog server.** On **Logs → Sending**: nowhere (the default), the provided server, or one you already have (address, port, UDP, TCP or TLS, and the lowest level). Every World Assistant process (api, worker, listeners, network listener) sends every module's log, as RFC 5424 with the process as the app name and the module as the message id (TLS: 1.2 at the least, 1.3 when the server has it); changes apply within a minute, and a slow or absent server never holds a process up. **Send a test line** checks it. `GET`/`PUT /v1/logs/forwarding`, `POST /v1/logs/forwarding/test`. Module SDK 12 (`app.logship`).
