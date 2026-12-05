@@ -24,7 +24,7 @@ import httpx
 
 from app import bankholidays
 from app.config import get_settings
-from app.jobs import tracked
+from app.jobs import QUIET, tracked
 from app.modules.buslog import parse, store
 from app.modules.buslog.schedule import recording
 from app.ratelimit import SlidingWindowLimiter
@@ -313,7 +313,7 @@ async def buslog_minute(ctx: dict[str, Any]) -> Any:
             out["why"] = why
             return out
 
-        result = await tracked(engine, "buslog", work)
+        result = await tracked(engine, "buslog", work, record_every=QUIET)
     # taken once a day; a route that could not be read is tried again next minute
     if not prepared and any(
         isinstance(v, int) and v for v in (result.get("prepared") or {}).values()

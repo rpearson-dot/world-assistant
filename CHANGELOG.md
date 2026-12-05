@@ -4,6 +4,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Changed
+
+- **Home Assistant is sent the same sensors with far fewer questions.** Every five minutes the publisher asked the API about 35 questions for 16 kinds of sensor, though most change a few times a day; it caused most of the route and status queries in the statement log. Each kind now has its own interval (5 minutes for live readings and departures, 10 to 15 for roads, trips, air and water and power, up to an hour for fuel, chargers, events, the wishlist, outdoors, food alerts and vehicle checks, six hours for pollen) and its last answer is sent again in between. The year of power-cut history and a bus tracker's 30-day record are worked out once a day and once an hour.
+- **Road events are only written when they change.** Each poll rewrote every live event in full and re-tagged its corridors (about 186,000 statements a day). An event whose version is unchanged now just has its "last seen" time moved on, in one statement.
+- **Jobs that run every few minutes keep fewer history rows.** A failure is always recorded; a success at most every 15 minutes, and always the first one after a failure. The capture job no longer writes a row when capture is switched off.
+- **The watchdog measures the database's size once an hour,** not every few minutes.
+
+### Fixed
+
+- **Cleared road events are deleted after 7 days.** They were never deleted: 544,000 rows (832 MB) against about 1,300 live.
+- **Saved raw responses are deleted after a few days even when capture is switched off.** The clean-up ran only inside the capture job, so old captures (754 MB) were never removed.
+
 ## [0.101.3] - 2026-12-05
 
 ### Fixed

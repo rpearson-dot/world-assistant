@@ -15,7 +15,7 @@ from sqlalchemy import text
 from app import radiators as R
 from app import rooms
 from app.auth import require_token
-from app.jobs import tracked
+from app.jobs import QUIET, tracked
 from app.modules.rooms import warmup as preheat
 
 log = logging.getLogger("wa.rooms")
@@ -374,4 +374,4 @@ async def step(engine: Any) -> dict[str, Any]:
 
 
 async def rooms_step(ctx: dict[str, Any]) -> Any:
-    return await tracked(ctx["engine"], "rooms_step", lambda: step(ctx["engine"]))
+    return await tracked(ctx["engine"], "rooms_step", lambda: step(ctx["engine"]), record_every=QUIET)

@@ -237,10 +237,10 @@ async def export_run(engine: AsyncEngine, run_id: str, directory: Path) -> int:
 async def capture_job(ctx: dict[str, Any]) -> str:
     """arq job: one capture run, then purge old rows. Needs ctx['engine'] and ctx['limiter']."""
     settings = get_settings()
+    if not settings.nh_capture_enabled:
+        return "disabled"  # not a run: this is checked 72 times a day and is almost always off
 
     async def work() -> str:
-        if not settings.nh_capture_enabled:
-            return "disabled"
         key = settings.nh_primary_key
         if not key:
             log.warning("nh_subscription_key is empty; skipping capture")

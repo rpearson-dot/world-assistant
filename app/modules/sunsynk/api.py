@@ -19,7 +19,7 @@ from sqlalchemy import text
 
 from app.auth import require_token
 from app.config import get_settings, read_secret
-from app.jobs import tracked
+from app.jobs import QUIET, tracked
 from app.modules.sunsynk import cloud
 
 log = logging.getLogger("wa.sunsynk")
@@ -431,4 +431,4 @@ async def ha_publish(engine: Any, got: dict[str, dict[str, Any]]) -> None:
 
 async def sunsynk_sync(ctx: dict[str, Any]) -> Any:
     """Every five minutes (the cloud refreshes about that often): read the inverter and keep it."""
-    return await tracked(ctx["engine"], "sunsynk_sync", lambda: sync(ctx["engine"]))
+    return await tracked(ctx["engine"], "sunsynk_sync", lambda: sync(ctx["engine"]), record_every=QUIET)

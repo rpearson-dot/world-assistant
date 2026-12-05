@@ -17,6 +17,7 @@ import logging
 import math
 import re
 import statistics
+import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -627,15 +628,54 @@ async def _get(c: httpx.AsyncClient, path: str, **params: Any) -> Any:
     return r.json()
 
 
-async def collect(c: httpx.AsyncClient) -> list[Device]:
-    """Ask the API for each domain. A domain that fails or isn't set up is skipped."""
+# How often each domain is asked again (seconds). In between, the last answer is published as it was. Everything used
+# to be asked every five minutes (about 35 calls a run), though most of it changes a few times a day at most.
+EVERY: dict[str, float] = {
+    "home": 300, "energy": 300, "bus": 300, "trains": 300,  # live readings and departures
+    "roads": 600,  # National Highways is polled every 10 minutes
+    "trips": 900, "environment": 900, "power": 900,  # their sources are polled every 10 to 30 minutes
+    "fuel": 1800, "ev": 3600, "events": 3600,
+    "wishlist": 3600, "outdoors": 3600, "food": 3600, "vehicle_checks": 3600,  # checked once or twice a day
+    "pollen": 21600,  # twice a day
+}  # fmt: skip
+SLOW_PATHS = 86400.0  # long histories (a year of power cuts) are asked once a day
+BUS_HISTORY = 3600.0  # a tracker's 30-day record and its 7 days of terminations
+
+
+async def collect(c: httpx.AsyncClient, held: dict[str, Any] | None = None) -> list[Device]:
+    """Ask the API for each domain. A domain that fails or isn't set up is skipped.
+
+    held: kept between runs by the worker (ctx). With it, a domain asked less than EVERY[name] ago is not asked again:
+    its last devices are published as they were. Without it (tests, one-off calls) everything is asked."""
     devices: list[Device] = []
+    now = time.monotonic()
+    paths: dict[str, tuple[float, Any]] = held.setdefault("_paths", {}) if held is not None else {}
+
+    async def get(path: str, keep: float, **params: Any) -> Any:
+        """_get, remembering the answer for `keep` seconds when held is given."""
+        key = path + "?" + repr(sorted(params.items()))
+        hit = paths.get(key)
+        if held is not None and hit and now - hit[0] < keep:
+            return hit[1]
+        value = await _get(c, path, **params)
+        if held is not None:
+            paths[key] = (now, value)
+        return value
 
     async def attempt(name: str, build: Any) -> None:
+        last = held.get(name) if held is not None else None
+        if last is not None and now - last[0] < EVERY.get(name, 300):
+            devices.extend(last[1])
+            return
         try:
             built = await build()
-            devices.extend(built if isinstance(built, list) else [built])
+            got = built if isinstance(built, list) else [built]
+            devices.extend(got)
+            if held is not None:
+                held[name] = (now, got)
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            if held is not None:
+                held.pop(name, None)  # switched off or failing: its sensors go, as before
             log.info("home assistant: skipping %s (%s: %s)", name, type(exc).__name__, exc)
 
     async def pollen() -> Device:
@@ -692,11 +732,11 @@ async def collect(c: httpx.AsyncClient) -> list[Device]:
                 record = None
                 if target is not None:
                     try:
-                        record = await _get(c, f"/v1/bus/trackers/{tid}/log", days=30)
+                        record = await get(f"/v1/bus/trackers/{tid}/log", BUS_HISTORY, days=30)
                     except httpx.HTTPError:
                         record = None
                 try:
-                    ended = await _get(c, f"/v1/bus/trackers/{tid}/terminations", days=7)
+                    ended = await get(f"/v1/bus/trackers/{tid}/terminations", BUS_HISTORY, days=7)
                 except httpx.HTTPError:
                     ended = None
                 out.append(bus_device(tid, cfg.get("stops") or [], target, live, record, ended))
@@ -727,7 +767,7 @@ async def collect(c: httpx.AsyncClient) -> list[Device]:
         if not supply.get("on_network"):
             raise ValueError("home is not on UK Power Networks' network (or not looked up yet)")
         return power_device(supply, await _get(c, "/v1/power/cuts"), await _get(c, "/v1/power/works"),
-                            await _get(c, "/v1/power/history", days=365))  # fmt: skip
+                            await get("/v1/power/history", SLOW_PATHS, days=365))  # fmt: skip
 
     async def ev() -> Device:
         data = await _get(c, "/v1/ev/all")
@@ -832,7 +872,7 @@ async def ha_sync(ctx: dict[str, Any]) -> int:
     async with httpx.AsyncClient(
         base_url=s.ha_api_url, timeout=30, headers={"Authorization": f"Bearer {s.api_token}"}
     ) as c:
-        devices = await collect(c)
+        devices = await collect(c, ctx.setdefault("ha_held", {}))
     if not devices:
         return 0
     fp = _fingerprint(devices)

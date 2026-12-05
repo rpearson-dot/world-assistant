@@ -206,3 +206,122 @@ async def test_an_empty_big_table_is_zero_and_a_small_one_is_counted() -> None:
     assert await records.size_of(_Conn({"reltuples": -1, "EXISTS": False}), "enrich_sale") == 0
     small = _Conn({"count(*)": 12})
     assert await records.size_of(small, "enrich_org") == 12
+
+
+# --- the 0.102 background changes ------------------------------------------------------------------
+
+
+class _JobEngine:
+    """Stands in for the database under tracked(): records each statement."""
+
+    def __init__(self):
+        self.sql = []
+
+    def begin(self):
+        engine = self
+
+        class Ctx:
+            async def __aenter__(self):
+                return engine
+
+            async def __aexit__(self, *a):
+                return False
+
+        return Ctx()
+
+    async def execute(self, stmt, params=None):
+        self.sql.append((str(stmt), params))
+        return _Res(1)
+
+
+@pytest.mark.asyncio
+async def test_a_quiet_job_writes_failures_and_a_success_at_most_every_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app import jobs
+
+    now = [1000.0]
+    monkeypatch.setattr(jobs.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(jobs, "_recorded", {})
+    eng = _JobEngine()
+    fail = [False]
+
+    async def work():
+        if fail[0]:
+            raise RuntimeError("down")
+        return {"lookups": 3}
+
+    def written():
+        return [p["status"] for s, p in eng.sql if s.startswith("INSERT INTO job_run")]
+
+    for _ in range(10):  # ten minutes of runs: one row
+        await jobs.tracked(eng, "j", work, record_every=900)
+        now[0] += 60
+    assert written() == ["ok"]
+    fail[0] = True
+    with pytest.raises(RuntimeError):
+        await jobs.tracked(eng, "j", work, record_every=900)
+    fail[0] = False
+    await jobs.tracked(eng, "j", work, record_every=900)  # the first success after a failure is written
+    await jobs.tracked(eng, "j", work, record_every=900)
+    assert written() == ["ok", "error", "ok"]
+    now[0] += 900
+    await jobs.tracked(eng, "j", work, record_every=900)
+    assert written() == ["ok", "error", "ok", "ok"]
+
+
+@pytest.mark.asyncio
+async def test_the_database_size_is_measured_once_an_hour(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = [5000.0]
+    monkeypatch.setattr("time.monotonic", lambda: now[0])
+    monkeypatch.setattr(db, "_size", {"at": float("-inf"), "bytes": 0.0})
+    conn = _Conn({"pg_database_size": 21_000_000_000})
+    assert await db.database_size(conn) == 21_000_000_000
+    now[0] += 600
+    await db.database_size(conn)
+    assert len(conn.sql) == 1
+    now[0] += 3600
+    await db.database_size(conn)
+    assert len(conn.sql) == 2
+
+
+@pytest.mark.asyncio
+async def test_home_assistant_asks_each_domain_only_when_it_is_due(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    from app import ha_publish as hp
+
+    asked = []
+
+    def answer(req: httpx.Request) -> httpx.Response:
+        asked.append(req.url.path)
+        if req.url.path == "/v1/wishlist":
+            return httpx.Response(200, json={"items": []})
+        return httpx.Response(404, json={"detail": "off"})
+
+    built = []
+    monkeypatch.setattr(hp, "wishlist_device", lambda data: built.append(data) or hp.Device("wishlist", "Wishlist", []))
+    now = [100.0]
+    monkeypatch.setattr(hp.time, "monotonic", lambda: now[0])
+    held: dict = {}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer), base_url="http://api") as c:
+        first = await hp.collect(c, held)
+        now[0] += 300  # the next run, five minutes on: the wishlist (hourly) is not asked again
+        second = await hp.collect(c, held)
+        now[0] += 3600
+        await hp.collect(c, held)
+    assert asked.count("/v1/wishlist") == 2
+    assert [d.id for d in first] == [d.id for d in second] == ["wishlist"]  # still published in between
+    assert asked.count("/v1/pollen/grid") == 3  # off (404): asked each run, as before
+
+
+@pytest.mark.asyncio
+async def test_raw_captures_are_purged_whether_capture_is_on_or_not() -> None:
+    from app.clients import purge_captures
+
+    class Eng(_JobEngine):
+        async def execute(self, stmt, params=None):
+            self.sql.append((str(stmt), params))
+            return _Res("raw_capture") if "to_regclass" in str(stmt) else type("R", (), {"rowcount": 40})()
+
+    eng = Eng()
+    assert await purge_captures(eng) == 40
+    assert any(s.startswith("DELETE FROM raw_capture") and p["d"] == 3 for s, p in eng.sql)

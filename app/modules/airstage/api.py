@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app.auth import require_token
-from app.jobs import tracked
+from app.jobs import QUIET, tracked
 from app.modules.airstage import ha, unit
 
 log = logging.getLogger("wa.airstage")
@@ -395,7 +395,7 @@ async def airstage_poll(ctx: dict[str, Any]) -> Any:
                 "not_set_up": "No units added yet: add each one's address and device id on the Air conditioning page"
             }
 
-        return await tracked(engine, "airstage_poll", nothing)
+        return await tracked(engine, "airstage_poll", nothing, record_every=QUIET)
 
     async def work() -> dict[str, Any]:
         states, failed = {}, 0
@@ -429,7 +429,7 @@ async def airstage_poll(ctx: dict[str, Any]) -> Any:
                                   "The air conditioner has never answered: check its address and device id.", click="/aircon")  # fmt: skip
         return {"units": len(us), "failed": failed}
 
-    return await tracked(engine, "airstage_poll", work)
+    return await tracked(engine, "airstage_poll", work, record_every=QUIET)
 
 
 async def airstage_housekeep(ctx: dict[str, Any]) -> Any:

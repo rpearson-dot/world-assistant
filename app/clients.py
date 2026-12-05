@@ -260,6 +260,22 @@ async def audit(
     return {"entries": [dict(r) for r in rows]}
 
 
+async def purge_captures(engine: Any) -> int:
+    """Raw responses saved while learning a source's format (National Highways, Fuel Finder), deleted after a few days.
+    This used to run only inside the National Highways capture job, so with capture switched off nothing was ever
+    deleted. Nothing when the table does not exist."""
+    from app.config import get_settings
+
+    async with engine.begin() as conn:
+        if not (await conn.execute(text("SELECT to_regclass('raw_capture')"))).scalar():
+            return 0
+        n = await conn.execute(
+            text("DELETE FROM raw_capture WHERE captured_at < now() - make_interval(days => :d)"),
+            {"d": get_settings().nh_capture_retention_days},
+        )
+        return n.rowcount or 0
+
+
 async def audit_housekeep(ctx: dict[str, Any]) -> Any:
     from app.jobs import tracked
 
@@ -273,6 +289,7 @@ async def audit_housekeep(ctx: dict[str, Any]) -> Any:
             ).rowcount
         from app import applog
 
-        return {"deleted": n, "log_deleted": await applog.prune(ctx["engine"])}
+        return {"deleted": n, "log_deleted": await applog.prune(ctx["engine"]),
+                "captures_deleted": await purge_captures(ctx["engine"])}  # fmt: skip
 
     return await tracked(ctx["engine"], "audit_housekeep", work)

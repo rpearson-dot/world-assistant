@@ -18,7 +18,7 @@ from sqlalchemy import text
 
 from app import loads as L
 from app.config import get_settings
-from app.jobs import tracked
+from app.jobs import QUIET, tracked
 from app.modules.rooms import warmup as P
 
 log = logging.getLogger("wa.rooms.preheat")
@@ -129,4 +129,4 @@ async def step(engine: Any, now: datetime | None = None) -> dict[str, Any]:
 
 
 async def rooms_preheat(ctx: dict[str, Any]) -> Any:
-    return await tracked(ctx["engine"], "rooms_preheat", lambda: step(ctx["engine"]))
+    return await tracked(ctx["engine"], "rooms_preheat", lambda: step(ctx["engine"]), record_every=QUIET)
