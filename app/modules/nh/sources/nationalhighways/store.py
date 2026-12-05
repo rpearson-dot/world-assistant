@@ -201,8 +201,13 @@ CLEARED_KEEP_DAYS = 7  # a cleared event is kept this long, then deleted (nothin
 async def purge_cleared(engine: AsyncEngine, days: int = CLEARED_KEEP_DAYS) -> int:
     """Delete events that were cleared more than `days` ago, with their corridor tags."""
     async with engine.begin() as conn:
-        old = "SELECT record_id FROM nh_event WHERE cleared_at < now() - make_interval(days => :d)"
-        await conn.execute(text(f"DELETE FROM nh_event_corridor WHERE record_id IN ({old})"), {"d": days})
+        await conn.execute(
+            text(
+                "DELETE FROM nh_event_corridor WHERE record_id IN "
+                "(SELECT record_id FROM nh_event WHERE cleared_at < now() - make_interval(days => :d))"
+            ),
+            {"d": days},
+        )
         n = await conn.execute(
             text("DELETE FROM nh_event WHERE cleared_at < now() - make_interval(days => :d)"), {"d": days}
         )
