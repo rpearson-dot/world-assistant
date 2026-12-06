@@ -212,7 +212,8 @@ def build(sid: str, kind: str, name: str, findings: list[dict[str, Any]], *, sub
 
 
 # who does the job now, said first: an office's holder, a company's chief executive and chair, a place's leaders
-LEAD = ("held by:", "chief executive:", "chair:", "director or manager:", "head of government:", "head of state:")
+LEAD = ("held by:", "chief executive:", "chair:", "director or manager:", "head of government:", "head of state:",
+        "member of parliament for", "member of the house of lords", "party:", "government post:", "opposition post:")
 
 
 def summary(name: str, kind: str, findings: list[dict[str, Any]], problems: list[str]) -> str:
