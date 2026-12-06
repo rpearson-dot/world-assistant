@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.105.0] - 2026-12-06
+
 ### Fixed
 
 - **The car charged to 100% overnight on the ocpp2mqtt backend.** Home Assistant's charging switch was never listened to on that backend, so the plan's stop at the target went nowhere and the charge ran on until the car was full. The bridge now listens for `switch.wa_ocpp_charging` and `select.wa_ocpp_mode` and acts on them.
