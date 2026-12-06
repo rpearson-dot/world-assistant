@@ -1,4 +1,4 @@
-# Logs (`logs`)
+# Logging (`logs`)
 
 One place for the raw diagnostic feeds — the problems modules report, the charger's own syslog, the OCPP protocol frames and the network event stream. Always available, so a module's logs can be read even after it has been switched off over a fault.
 

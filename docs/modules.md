@@ -23,9 +23,15 @@ Open **Settings > Modules** (`/settings#modules`; `/modules` goes there). Each m
 The same from the API (token needed): `GET /v1/modules`, `PUT /v1/modules {"mode": "only", "on": ["bus"]}`,
 `POST /v1/modules/{id}/enable`, `POST /v1/modules/{id}/disable`, `POST /v1/modules/{id}/test`, `DELETE /v1/modules`.
 
+## The core rows
+
+The Modules page ends with **Core (always on)**: the parts every module relies on, shown as rows like the others but
+never switched off. Among them **Secrets (keys)** (where keys are kept, below) and **Logging** (where every process's
+log goes, set on Logs → Sending), beside MQTT, Notifications, People and access, and Bank holidays.
+
 ## Where your keys are kept
 
-Set up by `scripts/setup.sh`, and shown on the Modules page: files in the secrets folder (default), the bundled
+Set up by `scripts/setup.sh`, and shown on the Modules page under **Core (always on) → Secrets (keys)**: files in the secrets folder (default), the bundled
 OpenBao (`bash scripts/openbao.sh setup`), a Vault or OpenBao you already run, or your own key manager through a
 command (1Password, Bitwarden, pass, sops, AWS, Azure, Google). Details: [secrets](secrets.md).
 
