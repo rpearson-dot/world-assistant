@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.112.0] - 2026-12-06
+
 ### Added
 
 - **Rooms: a plan of each floor.** A new Plan tab on Rooms shows each floor's plan with its rooms coloured: by heating (each room's temperature against its target or comfortable range) or by Home and life jobs (overdue, due today, coming up). Tap a room for its details and links. Edit adds the floor's picture, exported from a floor plan app (SVG, PNG, JPEG or WebP, up to 4 MB): by default it is tidied in the browser to just its walls and rooms (door, window and furniture symbols and the grid removed, doorways closed), and the rooms are found from its walls, so each only needs tapping to say which room it is. Where none is found, drag a rectangle; a room of several parts is drawn as one. Merged rooms count as one. The picture is only ever shown as an image, so an SVG's scripts cannot run. `/v1/rooms/plans`.
