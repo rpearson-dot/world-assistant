@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.109.0] - 2026-12-06
+
 ### Added
 
 - **Home and life, a new module (`household`).** Inside → Home and life: the household's recurring jobs in one place, daily to yearly, from vacuuming and the bed linen to the tax return. Each job repeats from when it was last done or on a schedule (every other Tuesday, the last day of the month, 31 January each year), shows in Overdue / Today / Coming up / Later, can be shared or taken in turns by people from the People page, reminds on the day (and optionally ahead), and is ticked off with who did it and when ("someone" when that cannot be told), skipped, taken back, with its history. A starter library adds common jobs in one go. A car's MOT expiry and tax due date join by themselves from Tax and MOT. Assistant tools `household_due` and `household_done`. See docs/household.md.
