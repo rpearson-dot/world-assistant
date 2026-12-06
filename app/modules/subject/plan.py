@@ -28,6 +28,26 @@ def conf_of(c: Any) -> dict[str, Any] | None:
     return {"level": str(c), "score": 0, "reasons": []} if c in ("low", "medium", "high") else None
 
 
+def subject_of(it: dict[str, Any]) -> str | None:
+    """The subject an item is, when it can be told about in turn: a company from its register link, a business from its
+    lookup link (name, postcode and position)."""
+    from urllib.parse import parse_qs, urlsplit
+
+    if it.get("subject"):
+        return str(it["subject"])
+    more = str(it.get("more") or "")
+    if more.startswith("/v1/enrich/company/"):
+        sid = "ch:" + more.rsplit("/", 1)[-1].upper()
+        return sid if R.CH.match(sid) else None
+    if more.startswith("/v1/enrich/lookup?"):
+        q = {k: v[0] for k, v in parse_qs(urlsplit(more).query).items()}
+        try:
+            return R.biz_id(q.get("name", ""), q.get("postcode"), float(q["lat"]), float(q["lon"]))
+        except (KeyError, ValueError):
+            return None
+    return None
+
+
 def from_sections(
     source: str, sections: list[dict[str, Any]], *, per_section: int = 8
 ) -> list[dict[str, Any]]:
@@ -39,7 +59,8 @@ def from_sections(
         out.append(G.finding(source, s["title"], s.get("graph_text") or s.get("text") or "", conf=conf_of(s.get("conf"))))  # a section can word itself differently here: its own text may point at a card the graph does not have
         for it in (s.get("items") or [])[:per_section]:
             out.append(G.finding(source, f"{it.get('label') or ''}".strip() or s["title"], it.get("text") or "",
-                                 conf=conf_of(it.get("conf")) or conf_of(s.get("conf")), url=it.get("url"), under=s["title"]))  # fmt: skip
+                                 conf=conf_of(it.get("conf")) or conf_of(s.get("conf")), url=it.get("url"), under=s["title"],
+                                 subject=subject_of(it)))  # fmt: skip
     return out
 
 
@@ -138,6 +159,18 @@ async def about_company(
         found,
         [],
     )
+
+
+async def about_business(
+    request: Any, lat: float, lon: float, name: str, postcode: str, clients: Any
+) -> tuple[str, dict[str, Any], list[dict[str, Any]], list[str]]:
+    """A business near a place (a food hygiene entry): who is behind it, as the Here page's lookup finds it from its name
+    and postcode (its Companies House entry, who owns the premises, a charity entry, the press)."""
+    from app.modules.enrich import profile as P
+
+    d = await P.business_lookup(request.app.state.engine, clients, name, postcode or None, lat, lon, None)
+    props = {"lat": lat, "lon": lon, **({"postcode": postcode} if postcode else {})}
+    return name, props, from_sections("enrich", d.get("sections") or []), list(d.get("problems") or [])
 
 
 async def about_charity(
@@ -342,6 +375,9 @@ async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = No
     elif typ == "cc":
         kind = "organisation"
         name, props, found, problems = await about_charity(val, clients)
+    elif typ == "biz":
+        kind = "organisation"
+        name, props, found, problems = await about_business(request, *val, clients)
     else:
         name, kind, props, found, problems = await about_item(wd, val, site)
         if kind == "private":
@@ -359,6 +395,7 @@ async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = No
             more, p2 = await about_point(request, props["lat"], props["lon"], clients)
             found += more
             problems += p2
+    found = G.merge_same(found)  # the same thing from two sources is one finding, the stronger for it
     linked = await existing(sid, typ, val) if typ in ("ch", "cc") else None
     g = G.build(sid, kind, name, found, subject_props=props, linked=linked)
     return {

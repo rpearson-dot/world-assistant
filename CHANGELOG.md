@@ -7,8 +7,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 ### Fixed
 
 - **A Land Registry load could wipe a table.** Files are staged in an UNLOGGED table, which Postgres empties after any unclean stop, while the "carry on from row N" record survives. The next run skipped the rows it thought were staged and swapped in only what came after, so the live table lost them (the restrictive covenants were left empty). A load now checks the staged rows are really there before carrying on, starts the file again if not, and refuses to swap in fewer rows than it read. The morning job also loads a file again when its table holds under half the rows recorded for it, so the covenants come back by themselves at the next run.
+### Added
+
+- **Tell me about follows connections.** Selecting a business near the place, or a company that owns land there, tells about it and adds what is known to that node, as if it had been asked about. Direct connections are gathered in the background as soon as they appear; their connections when selected; nothing more than two steps out (those offer a fresh start instead). A business near a place is a subject of its own (`biz:` ids).
+
 ### Changed
 
+- **Tell me about says each thing once, and says when sources agree.** Duplicates (the same website or menu link however spelled, the same page linked twice, the same branch from the company's site and from OpenStreetMap) are one finding; one that different sources agree on names them ("confirmed by: website, openstreetmap") and is trusted a level more.
 - **Tell me about: a heading's items are its own nodes, shown when you ask.** Each lease under "Registered leases here", each title under "Company-owned land nearby" and so on is a node joined to its heading (`LISTS`, up to 8 each), not a loose node on the place. Select the heading and press **Show the N listed** to bring them out, each to select. The same address in different capitals is no longer two nodes; two leases at one address stay two.
 
 ## [0.106.1] - 2026-12-06

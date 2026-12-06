@@ -4,7 +4,8 @@ A subject id says what it is, so the same words never silently become the wrong 
   place:LAT,LON:Label   a place (a saved place or a Nominatim result)
   ch:NUMBER             a company (Companies House)
   cc:NUMBER             a charity (Charity Commission)
-  wd:Qn                 a Wikidata item (an organisation, a place or a public figure with an English Wikipedia article)"""
+  wd:Qn                 a Wikidata item (an organisation, a place or a public figure with an English Wikipedia article)
+  biz:LAT,LON:Name|PC   a business at a point (a food hygiene entry near a place): who is behind it, from its name and postcode"""
 
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ PLACE = re.compile(r"^place:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?):(.{1,120})$")
 CH = re.compile(r"^ch:([0-9A-Z]{8})$")
 CC = re.compile(r"^cc:(\d{1,9})$")
 WD = re.compile(r"^wd:(Q\d{1,12})$")
+BIZ = re.compile(r"^biz:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?):([^|]{2,100})\|([A-Z0-9 ]{0,8})$")
 
 
 # words that say what kind of thing it is, not what it is called: "the ivy restaurant" is "the ivy"
@@ -44,7 +46,17 @@ def parse(sid: str) -> tuple[str, Any] | None:
         return "cc", m[1]
     if m := WD.match(sid):
         return "wd", m[1]
+    if m := BIZ.match(sid):
+        lat, lon = float(m[1]), float(m[2])
+        return ("biz", (lat, lon, m[3].strip(), m[4].strip())) if -90 <= lat <= 90 and -180 <= lon <= 180 else None
     return None
+
+
+def biz_id(name: str, postcode: str | None, lat: float, lon: float) -> str | None:
+    """A business near a place as a subject of its own, or None when its name will not do."""
+    name = " ".join(str(name or "").replace("|", " ").split())[:100]
+    pc = "".join(c for c in str(postcode or "").upper() if c.isalnum() or c == " ")[:8]
+    return f"biz:{lat:.5f},{lon:.5f}:{name}|{pc}" if len(name) >= 2 else None
 
 
 def candidate(
