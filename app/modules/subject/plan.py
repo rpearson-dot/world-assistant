@@ -173,6 +173,26 @@ async def about_business(
     return name, props, from_sections("enrich", d.get("sections") or []), list(d.get("problems") or [])
 
 
+async def register_of(request: Any, number: str, clients: Any) -> list[dict[str, Any]]:
+    """An organisation found on Wikidata with a Companies House number: who runs it and who controls it, from the
+    register (its current directors and officers, and its people with significant control), and the number itself as a
+    connection to follow. Wikidata names few company leaders; the register names them all. Directors are listed as the
+    register lists them, not followed as people: private individuals are not profiled."""
+    sid = "ch:" + number
+    if not R.CH.match(sid):
+        return []
+    out = [G.finding("wikidata", f"Companies House number: {number}", "Recorded on Wikidata; select it for the register entry.",
+                     conf=rate([(3, "a statement on Wikidata")]), subject=sid)]  # fmt: skip
+    if not clients.ch:
+        return out
+    try:
+        _, _, found, _ = await about_company(request, number, clients)
+    except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+        log.info("subject: register entry not read: %s", exc)
+        return out
+    return out + [f for f in found if not f["title"].startswith("Near its registered office")]
+
+
 async def about_charity(
     number: str, clients: Any
 ) -> tuple[str, dict[str, Any], list[dict[str, Any]], list[str]]:
@@ -327,9 +347,9 @@ async def about_item(
         except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
             log.info("subject: summary failed: %s", exc)
     for f in WN.facts(ent, kind, labels):
-        found.append(
-            G.finding("wikidata", f"{f['what']}: {f['value']}", f["when"], conf=rate(base))
-        )
+        when = f["when"] + (" (as recorded on Wikidata)" if f["what"] == "held by" else "")
+        found.append(G.finding("wikidata", f"{f['what']}: {f['value']}", when.strip(), conf=rate(base),
+                               subject=("wd:" + f["qid"]) if f.get("qid") else None))  # fmt: skip
     types = [labels.get(q, q) for q in ent["instance_of"][:5]]
     if kind == "organisation" and types:
         found.insert(0, G.finding("wikidata", "Is a: " + ", ".join(types), "", conf=rate(base)))
@@ -353,6 +373,8 @@ async def about_item(
     props: dict[str, Any] = {"url": url} if url else {}
     if ent.get("coords"):
         props["lat"], props["lon"] = ent["coords"]
+    if kind == "organisation" and (num := WN.ch_number(ent)):
+        props["ch_number"] = num  # build() adds the register's directors and controllers (it has the clients)
     return name, kind, props, found, []
 
 
@@ -380,6 +402,8 @@ async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = No
         name, props, found, problems = await about_business(request, *val, clients)
     else:
         name, kind, props, found, problems = await about_item(wd, val, site)
+        if kind == "organisation" and (num := props.pop("ch_number", None)):
+            found += await register_of(request, num, clients)
         if kind == "private":
             return {
                 "id": sid,

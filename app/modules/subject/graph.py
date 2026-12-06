@@ -211,6 +211,10 @@ def build(sid: str, kind: str, name: str, findings: list[dict[str, Any]], *, sub
     return {"nodes": nodes, "edges": edges}
 
 
+# who does the job now, said first: an office's holder, a company's chief executive and chair, a place's leaders
+LEAD = ("held by:", "chief executive:", "chair:", "director or manager:", "head of government:", "head of state:")
+
+
 def summary(name: str, kind: str, findings: list[dict[str, Any]], problems: list[str]) -> str:
     if not findings:
         return f"Nothing found about {name}." + (" " + " ".join(problems) if problems else "")
@@ -221,6 +225,10 @@ def summary(name: str, kind: str, findings: list[dict[str, Any]], problems: list
     parts = ", ".join(f"{n} from {s}" for s, n in sorted(by.items()))
     low = sum(1 for f in findings if level_of(f) in ("low", "unrated"))
     out = f"{name} ({kind}): {len(findings)} finding(s): {parts}."
+    lead = [f for f in findings if not f.get("under") and f["title"].lower().startswith(LEAD)]
+    lead = lead or [f for f in findings if not f.get("under")][:3]
+    if lead:  # what it is, in words, not only how many things were found (6 Dec: the Prime Minister's name was missing)
+        out += " " + "; ".join(f["title"] + (f" ({f['text']})" if f.get("text") and len(f["text"]) < 60 else "") for f in lead) + "."
     both = sum(1 for f in findings if len(f.get("sources") or []) > 1)
     if both:
         out += f" {both} confirmed by more than one source."
