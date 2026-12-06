@@ -56,6 +56,7 @@ PAGE = """<!doctype html>
   <div class="planwrap"><div class="planbox" id="box"><div class="empty" id="empty">Loading…</div></div>
     <div class="editbar" id="editbar" hidden>
       <div class="row"><label>Plan picture <input id="file" type="file" accept=".svg,.png,.jpg,.jpeg,.webp,image/*"></label>
+        <label class="small"><input id="tidy" type="checkbox" checked> Remove door and window symbols (keep the walls and rooms)</label>
         <button id="delplan" type="button">Remove this floor's plan</button></div>
       <div class="row"><label>Draw for <select id="room"></select></label>
         <span class="dim small">Drag a rectangle over the room. An L-shaped room takes two.</span></div>
@@ -226,10 +227,37 @@ $('save').onclick = async () => { try { await call('PUT', '/v1/rooms/plans/' + e
   cur.shapes = draft.map(s => ({ area_id: s.area_id, points: s.points })); $('emsg').textContent = 'Saved.'; } catch (e) { $('emsg').textContent = e.message; } };
 $('delplan').onclick = async () => { if (!cur || !cur.image || !confirm('Remove the plan of ' + cur.floor + ' and its room shapes?')) return;
   try { await call('DELETE', '/v1/rooms/plans/' + encodeURIComponent(cur.floor)); await load(); } catch (e) { $('emsg').textContent = e.message; } };
+// A plan app draws walls in a strong colour, rooms in a pale tint, and doors, windows, furniture and the grid in grey.
+// Tidying keeps only the first two: each pixel is a wall, a room or the background, and anything else (grey ink and its
+// soft edges) takes whichever of room or background is nearest. Short breaks in a wall (where a junction marker was) are
+// closed. Done here in the browser; what is uploaded is the tidied picture.
+function tidy(img, w, h) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(img, 0, 0, w, h);
+  const id = cx.getImageData(0, 0, w, h), d = id.data, n = w * h, lab = new Uint8Array(n);  // 0 unknown, 1 room, 2 background, 3 wall
+  const count = [new Map(), new Map(), new Map(), new Map()];
+  for (let i = 0; i < n; i++) { const r = d[4 * i], g = d[4 * i + 1], b = d[4 * i + 2], hi = Math.max(r, g, b), lo = Math.min(r, g, b), s = hi - lo;
+    const L = s > 60 ? 3 : s >= 12 && lo > 200 ? 1 : lo >= 246 ? 2 : 0; lab[i] = L;
+    if (L) { const k = (r << 16) | (g << 8) | b, m = count[L]; m.set(k, (m.get(k) || 0) + 1); } }
+  const top = (m, dflt) => { let best = dflt, c = -1; for (const [k, v] of m) if (v > c) { c = v; best = k; } return best; };
+  const col = [0, top(count[1], 0xe6f3fb), top(count[2], 0xffffff), top(count[3], 0x1c9cd6)];
+  const near = new Uint8Array(n), q = new Int32Array(n); let qh = 0, qt = 0;  // nearest room or background, breadth first
+  for (let i = 0; i < n; i++) if (lab[i] === 1 || lab[i] === 2) { near[i] = lab[i]; q[qt++] = i; }
+  while (qh < qt) { const i = q[qh++], x = i % w;
+    for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && !near[j]) { near[j] = near[i]; q[qt++] = j; } }
+  const wall = new Uint8Array(n); for (let i = 0; i < n; i++) wall[i] = lab[i] === 3 ? 1 : 0;
+  const GAP = 8;
+  for (let y = 0; y < h; y++) { let last = -1; for (let x = 0; x < w; x++) if (lab[y * w + x] === 3) { if (last >= 0 && x - last > 1 && x - last <= GAP) for (let k = last + 1; k < x; k++) wall[y * w + k] = 1; last = x; } }
+  for (let x = 0; x < w; x++) { let last = -1; for (let y = 0; y < h; y++) if (lab[y * w + x] === 3) { if (last >= 0 && y - last > 1 && y - last <= GAP) for (let k = last + 1; k < y; k++) wall[k * w + x] = 1; last = y; } }
+  for (let i = 0; i < n; i++) { const c = col[wall[i] ? 3 : (near[i] || 2)]; d[4 * i] = c >> 16; d[4 * i + 1] = (c >> 8) & 255; d[4 * i + 2] = c & 255; d[4 * i + 3] = 255; }
+  cx.putImageData(id, 0, 0); return cv.toDataURL('image/png');
+}
 $('file').onchange = () => { const f = $('file').files[0]; if (!f) return;
   const rd = new FileReader();
-  rd.onload = () => { const data = String(rd.result), probe = new Image();
+  rd.onload = () => { let data = String(rd.result); const probe = new Image();
     probe.onload = async () => { const w = probe.naturalWidth || 800, h = probe.naturalHeight || 600;
+      if ($('tidy').checked) { if (w * h > 12e6) { $('emsg').textContent = 'That picture is too big to tidy: untick the box to keep it as it is.'; return; }
+        try { data = tidy(probe, w, h); } catch (e) { $('emsg').textContent = 'The picture could not be tidied: untick the box to keep it as it is.'; return; } }
       try { await call('PUT', '/v1/rooms/plans/' + encodeURIComponent(cur.floor) + '/image', { data, width: w, height: h });
         $('emsg').textContent = 'Picture saved: now draw the rooms.'; const keep = cur.floor; await load(); await pick(keep); $('editbtn').click(); }
       catch (e) { $('emsg').textContent = e.message; } };
