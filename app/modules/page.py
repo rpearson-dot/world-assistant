@@ -53,14 +53,14 @@ MODULES_HTML = """<section data-pane="modules" hidden>
     <p id="xmsg" class="dim"></p>
     <div id="xlist"></div>
     <div id="xkeys"></div></div>
-  <div class="card"><h2>Where your keys are kept</h2><p id="msecretsnow" class="dim" style="margin:0"></p><div class="mchoices" id="mchoices"></div>
+  <div hidden><div id="msecrets" class="mqf"><p class="dim">Where your keys are kept</p><p id="msecretsnow" class="dim" style="margin:0"></p><div class="mchoices" id="mchoices"></div>
     <p id="kwarn" class="note" hidden></p>
     <div id="tovault" class="keycard" hidden><div class="name">Move the keys into the vault</div>
       <p class="dim" id="tvtext"></p>
       <label>Vault token
         <div class="field"><input id="tvtoken" type="password" autocomplete="off" placeholder="Paste the token">
         <button id="tvgo" class="primary" type="button">Copy to the vault</button></div></label>
-      <span class="dim" id="tvmsg"></span></div></div>
+      <span class="dim" id="tvmsg"></span></div></div></div>
 </section>"""
 
 MODULES_JS = """const MSTATE = { ready: ['ready', 'ok'], limited: ['works, better with a key', 'warn'], waiting: ['set up, no run yet', ''], off: ['poll switched off', 'warn'], missing: ['needs a key', 'bad'], failing: ['last run failed', 'bad'] };
@@ -168,6 +168,19 @@ function mMqttPanel() {
   api('/v1/settings/mqtt').then(show).catch(e => say(e.message, 'err'));
   return box;
 }
+// where the logs go, in the Logging row of the core list (set on Logs → Sending)
+function mLogPanel() {
+  const box = el('div', 'mqf'), now = el('p', 'dim', 'Reading...');
+  const a = el('a', null, 'Change where they go (Logs → Sending)'); a.href = '/logs/forwarding';
+  box.append(now, a);
+  const WHERE = { off: 'Not sent anywhere: each process keeps its own log, and problems are on the Logs page.', bundled: 'Sent to the provided server (wa-logs), kept in daily files.' };
+  api('/v1/logs/forwarding').then(d => {
+    const s = d.settings || {};
+    now.textContent = (WHERE[s.mode] || 'Sent to your server ' + s.host + ':' + s.port + ' over ' + String(s.protocol || '').toUpperCase() + '.')
+      + (s.mode !== 'off' ? ' Lowest level: ' + s.level + '.' + (s.containers ? ' The database, Redis and the front door too.' : '') : '');
+  }).catch(e => { now.textContent = e.message; now.className = 'err'; });
+  return box;
+}
 // the part of the UK and the next bank holidays, in the Bank holidays row of the core list
 function mHolidayPanel() {
   const box = el('div', 'mqf'), sel = document.createElement('select'), msg = el('span', 'dim'), list = el('ul', 'dim');
@@ -212,6 +225,8 @@ function mModRow(m) {
   body.append(dl);
   if (m.id === 'mqtt') body.append(mMqttPanel());
   if (m.id === 'bankholidays') body.append(mHolidayPanel());
+  if (m.id === 'logs') body.append(mLogPanel());
+  if (m.id === 'secrets') body.append($('msecrets'));  // the keys card's own controls, moved into the row
   if (m.key_rows.length) {
     if (m.any_key) body.append(el('p', 'dim', 'One of these keys is enough.'));
     else if (m.key_optional) body.append(el('p', 'dim', 'Works without a key, better with one.'));

@@ -160,7 +160,7 @@ def test_all_but_and_only_modes_and_the_core_stays_on() -> None:
     only = selection.enabled_ids(
         mods(), selection.Selection("only", on=frozenset({"bus"}), chosen=True)
     )
-    assert only == {"core", "bankholidays", "logs", "mqtt", "notifications", "people", "bus"}  # every core module stays on
+    assert only == {"core", "bankholidays", "logs", "mqtt", "notifications", "people", "secrets", "bus"}  # every core module stays on
 
 
 def test_what_a_module_needs_comes_with_it() -> None:
@@ -388,7 +388,7 @@ def test_choose_switch_and_reset_through_the_api(
 
         only = c.put("/v1/modules", headers=H, json={"mode": "only", "on": ["bus"]}).json()
         on = {m["id"] for m in only["modules"] if m["enabled"]}
-        assert only["chosen"] and on == {"core", "bankholidays", "logs", "mqtt", "notifications", "people", "bus"}
+        assert only["chosen"] and on == {"core", "bankholidays", "logs", "mqtt", "notifications", "people", "secrets", "bus"}
         assert (
             c.get("/v1/fuel/near", headers=H).status_code == 404
         )  # off, and nothing needed a restart
@@ -402,6 +402,7 @@ def test_choose_switch_and_reset_through_the_api(
             "mqtt",
             "notifications",
             "people",
+            "secrets",
             "bus",
             "fuel",
         }

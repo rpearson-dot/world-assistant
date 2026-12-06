@@ -21,6 +21,7 @@ from typing import Any
 HA = "Home Assistant"
 
 FLOWS: dict[str, dict[str, Any]] = {
+    "secrets": {"role": "processor", "reads": ("the secrets folder, or the vault or command you chose",)},
     "logs": {
         "role": "output",
         "reads": (),

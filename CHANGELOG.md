@@ -9,6 +9,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 - **Here left out "Who is behind this place" (the Land Registry).** The place profile counted every Land Registry title row by row on each request (tens of seconds on the national file), so Here gave up on the whole part. It now uses Postgres's own estimate, reads the titles, sales and leases/covenants side by side, and gives the planning and food hygiene lookups 10 seconds each, so a slow one no longer hides the land figures.
 - **The `here` tool said nothing about a part that did not answer.** It now ends with the parts that gave no answer in time ("No answer in time from: …; ask again for those") instead of leaving them out as if there were nothing there.
 
+### Changed
+
+- **Secrets and logging are in the Modules page's core list.** **Secrets (keys)** is a core row holding what was the "Where your keys are kept" card; the Logs module is now **Logging**, and its row says where the logs go, with a link to Logs → Sending.
+
 ## [0.105.0] - 2026-12-06
 
 ### Fixed

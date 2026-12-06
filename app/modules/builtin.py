@@ -1494,8 +1494,17 @@ BUILTIN: tuple[Module, ...] = (
         prefixes=("/v1/notify", "/notifications"),
     ),
     Module(
+        "secrets",
+        "Secrets (keys)",
+        "Where the keys and passwords modules use are kept: the secrets folder, a vault such as OpenBao, or a command of "
+        "your own. Every module reads its keys through it",
+        category="service",
+        core=True,
+        listed=False,
+    ),
+    Module(
         "logs",
-        "Logs",
+        "Logging",
         "One place for the raw diagnostic feeds — the problems modules report, the charger's own syslog, the OCPP protocol "
         "frames and the network event stream. Always available, so a module's logs can be read even after it has "
         "been switched off over a fault.",
