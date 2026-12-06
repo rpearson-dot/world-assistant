@@ -288,3 +288,24 @@ def test_a_module_adds_a_part_through_the_registry_and_cannot_replace_one() -> N
 def test_a_part_a_module_adds_says_itself_when_it_has_nothing_to_show() -> None:
     assert H._blank("enrich", {"blank": True}) and not H._blank("enrich", {"text": "x"})
     assert H.words("enrich", {"text": "Words from the endpoint."}) == "Words from the endpoint."
+
+
+async def test_the_tool_names_a_part_that_did_not_answer_rather_than_leaving_it_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """6 Dec: "Who is behind this place" (the Land Registry) timed out and the answer simply had no land in it."""
+    from app.geo import Located
+    from app.modules.codepoint import postcodes
+    from app.modules.here import tools as M
+
+    async def find(engine: Any, value: str) -> Located | None:
+        return Located("KT17 1AA", 51.3343, -0.2678)
+
+    monkeypatch.setattr(postcodes, "local_postcode", find)
+    monkeypatch.setattr(H, "PART_S", 0.2)
+    seen: list[tuple[str, dict[str, str]]] = []
+    req: Any = SimpleNamespace(app=fake_app(seen, hang="/v1/fuel/near"))
+    req.app.state.engine = None
+    r = await M.here_tool(req, {"postcode": "KT17 1AA", "about": "air,fuel"})
+    assert r["text"].endswith("No answer in time from: Fuel (E10); ask again for those.")
+    assert "Air quality: Index 3" in r["text"]

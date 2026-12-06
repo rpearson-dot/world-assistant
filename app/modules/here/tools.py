@@ -62,7 +62,10 @@ async def here_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     parts = [
         p for p in d["parts"] if p["ok"] and not p.get("blank") and (not want or p["part"] in want)
     ]
-    return {"text": head + ". " + " ".join(f"{p['title']}: {p['text']}" for p in parts),
+    # a part that did not answer (too slow, failed) is named, not left out as if there were nothing there
+    missed = [p["title"] for p in d["parts"] if not p["ok"] and not p.get("off") and (not want or p["part"] in want)]
+    tail = f" No answer in time from: {', '.join(missed)}; ask again for those." if missed else ""
+    return {"text": head + ". " + " ".join(f"{p['title']}: {p['text']}" for p in parts) + tail,
             "data": {k: v for k, v in d.items() if k != "parts"} | {"parts": [{k: p[k] for k in ("part", "title", "ok", "text")} for p in d["parts"]]}}  # fmt: skip
 
 

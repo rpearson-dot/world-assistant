@@ -32,6 +32,7 @@ log = logging.getLogger("wa.enrich")
 
 CARD_TTL_S = 6 * 3600
 PLANNING_TTL_S = 7 * 86400
+SOURCE_S = 10.0  # an outside source (planning, food hygiene) gets this long; the Land Registry part is shown without it
 PRESS_TTL_S = 14 * 86400
 PRESS_RETRY_S = 6 * 3600  # a press look-up that failed is not tried again for this long (GDELT allows few requests: retrying every run kept it refusing)
 CHARITY_WORDS = ("trust", "church", "society", "foundation", "hospice", "association", "community", "charity", "fund", "scouts", "guides")
@@ -329,30 +330,44 @@ async def place_profile(engine: Any, clients: Clients, lat: float, lon: float, p
         if clients.planning is None:
             return
         try:
-            got, _ = await _cached(engine, f"plan:{lat:.4f},{lon:.4f}", PLANNING_TTL_S, lambda: clients.planning.constraints(lat, lon))
+            got, _ = await asyncio.wait_for(
+                _cached(engine, f"plan:{lat:.4f},{lon:.4f}", PLANNING_TTL_S, lambda: clients.planning.constraints(lat, lon)),
+                SOURCE_S)
             out["constraints"] = got
+        except TimeoutError:
+            problems.append(f"planning.data.gov.uk did not answer within {SOURCE_S:.0f} seconds")
         except Exception as exc:  # noqa: BLE001
             log.warning("enrich: the planning constraints lookup failed: %s", exc)
             problems.append(str(exc))
 
-    async def local() -> None:
+    # the Land Registry files, each on its own connection so they are read side by side
+    async def titles() -> None:
         async with engine.connect() as conn:
             out["titles"] = await S.titles_near(conn, lat, lon, 0.12, 8)
             out["changes"] = await S.changes_near(conn, lat, lon, 0.6, 180, 8)
             out["titles_loaded"] = await S.title_count(conn)
-            days = SALES_YEARS * 366
+
+    async def sales() -> None:
+        days = SALES_YEARS * 366
+        async with engine.connect() as conn:
             out["sales"] = await S.sales_near(conn, lat, lon, SALES_M / 1000, days, 10)
             out["sales_summary"] = await S.sales_summary(conn, lat, lon, SALES_M / 1000, days)
             out["sales_loaded"] = await S.sale_count(conn)
+
+    async def records() -> None:
+        async with engine.connect() as conn:
             out["lease_n"], out["leases"] = await RC.leases_near(conn, lat, lon, RECORDS_M, 8)
             out["covenant_n"], out["covenants"] = await RC.covenants_near(conn, lat, lon, RECORDS_M, 8)
             held = await RC.counts(conn)
             out["leases_loaded"], out["covenants_loaded"] = held["enrich_lease"], held["enrich_covenant"]
 
     async def businesses() -> None:
-        out["businesses"] = (await nearby_businesses(lat, lon))[:6]
+        try:
+            out["businesses"] = (await asyncio.wait_for(nearby_businesses(lat, lon), SOURCE_S))[:6]
+        except TimeoutError:
+            problems.append(f"the food hygiene register did not answer within {SOURCE_S:.0f} seconds")
 
-    await asyncio.gather(constraints(), local(), businesses())
+    await asyncio.gather(constraints(), titles(), sales(), records(), businesses())
     out["sections"] = place_sections(out)
     out["text"] = place_words(out)
     out["blank"] = not (out["sections"])
