@@ -260,3 +260,82 @@ def test_a_section_can_word_itself_for_the_graph() -> None:
     out = PL.from_sections("enrich", secs)
     assert out[0]["text"] == "Type one into Tell me about." and "Tap one" not in out[0]["text"]
     assert PL.from_sections("enrich", [{"title": "T", "text": "plain", "items": []}])[0]["text"] == "plain"
+
+
+def test_a_heading_lists_its_items_one_node_each_and_only_the_same_item_is_merged() -> None:
+    """6 Dec: each lease hung off the place beside "Registered leases here" (which showed 1 connection), and one address
+    appeared twice in different capitals. Each lease is now its own node under its heading."""
+    from app.modules.subject.plan import from_sections
+
+    secs = [
+        {"title": "Registered leases here (Land Registry)", "text": "6 registered leases within 120 m.", "conf": "medium",
+         "items": [{"label": "110 UPPER THAMES STREET, LONDON", "text": "dated 2019, 125 years"},
+                   {"label": "110 UPPER THAMES STREET, LONDON", "text": "dated 2021, 10 years"},
+                   {"label": "Upper Deck, Fishmongers Chambers", "text": "dated 2020, 15 years"},
+                   {"label": "UPPER DECK, FISHMONGERS CHAMBERS", "text": "Dated 2020, 15 years."}]},
+        {"title": "Company-owned land nearby (Land Registry)", "text": "", "items": [{"label": "1 Fish Hill", "text": "Freehold"}]},
+    ]  # fmt: skip
+    g = G.build("place:1", "place", "London Bridge", from_sections("enrich", secs))
+    heads = {n["name"]: n["key"] for n in g["nodes"] if any(e["from"] == n["key"] and e["type"] == "ABOUT" for e in g["edges"])}
+    assert set(heads) == {"Registered leases here (Land Registry)", "Company-owned land nearby (Land Registry)"}
+    under_leases = [e["to"] for e in g["edges"] if e["type"] == "LISTS" and e["from"] == heads["Registered leases here (Land Registry)"]]
+    assert len(under_leases) == 3  # two leases at one address stay two; the same lease in capitals is one
+    assert not any(e["type"] == "ABOUT" and e["from"] in under_leases for e in g["edges"])  # items hang off their heading only
+    keys = {n["key"] for n in g["nodes"]}
+    assert all(e["from"] in keys and e["to"] in keys for e in g["edges"])
+
+
+def test_the_same_thing_twice_is_one_finding_and_two_sources_agreeing_say_so() -> None:
+    """6 Dec, The Ivy: the same website and menu links came back several times. Duplicates are one finding; the same
+    thing from two different sources is one finding that names both and is trusted a level more."""
+    from app.confidence import rate
+
+    own = rate([(2, "a link on the company's own website")])
+    fs = [
+        G.finding("wikidata", "official website: https://www.theivy.com/", "", conf=rate([(3, "a statement on Wikidata")])),
+        G.finding("wikidata", "official website: http://theivy.com", ""),
+        G.finding("website", "Menu or services: Menus", "A link on the company's own website.", conf=own, url="https://theivy.com/menus/"),
+        G.finding("website", "Menu or services: Our menus", "A link on the company's own website.", conf=own, url="https://www.theivy.com/menus#top"),
+        G.finding("website", "Location: The Ivy Canary Wharf, London", "1 Wharf Road", conf=own, url="/here?lat=51.50540&lon=-0.01900"),
+        G.finding("openstreetmap", "Location: The Ivy, Canary Wharf", "restaurant", conf={"level": "low", "reasons": []}, url="/here?lat=51.50550&lon=-0.01910"),
+        G.finding("openstreetmap", "Location: The Ivy, Kensington", "restaurant", url="/here?lat=51.50100&lon=-0.19300"),
+    ]  # fmt: skip
+    m = G.merge_same(fs)
+    assert len(m) == 4  # one website, one menu page, Canary Wharf once, Kensington
+    wharf = next(f for f in m if "Canary Wharf" in f["title"])
+    assert wharf["sources"] == ["website", "openstreetmap"] and wharf["conf"]["level"] == "high"
+    assert "confirmed by 2 sources: website, openstreetmap" in wharf["conf"]["reasons"]
+    menus = next(f for f in m if f["title"].startswith("Menu"))
+    assert menus["sources"] == ["website"] and "confirmed by" not in " ".join(menus["conf"]["reasons"])
+    g = G.build("wd:Q1", "organisation", "The Ivy", m)
+    node = next(n for n in g["nodes"] if n["name"] == wharf["title"])
+    assert node["props"]["confirmed by"] == "website, openstreetmap"
+    assert "1 confirmed by more than one source" in G.summary("The Ivy", "organisation", m, [])
+
+
+def test_a_business_near_a_place_is_a_subject_of_its_own() -> None:
+    from app.modules.subject import plan as PL
+    from app.modules.subject import resolve as R
+
+    sid = PL.subject_of({"more": "/v1/enrich/lookup?name=Costa+Coffee&postcode=EC4R+3TE&lat=51.5098&lon=-0.0877"})
+    assert sid == "biz:51.50980,-0.08770:Costa Coffee|EC4R 3TE"
+    assert R.parse(sid) == ("biz", (51.5098, -0.0877, "Costa Coffee", "EC4R 3TE"))
+    assert PL.subject_of({"more": "/v1/enrich/company/01234567"}) == "ch:01234567"
+    assert PL.subject_of({"label": "110 Upper Thames Street"}) is None  # a lease is not a subject
+    fs = PL.from_sections("enrich", [{"title": "Who is behind the businesses nearby", "text": "", "items": [
+        {"label": "Costa Coffee", "text": "Coffee shop", "more": "/v1/enrich/lookup?name=Costa+Coffee&postcode=EC4R+3TE&lat=51.5098&lon=-0.0877"}]}])  # fmt: skip
+    g = G.build("place:1,1:X", "place", "X", fs)
+    assert any(n.get("subject") == sid for n in g["nodes"])  # the page tells about it when it is selected
+
+
+def test_the_graph_page_script_compiles() -> None:
+    import subprocess
+    import tempfile
+
+    from app.modules.graph.graph_page import PAGE
+
+    for js in (part.split("</script>", 1)[0] for part in PAGE.split("<script>")[1:]):  # the page's own scripts, as written
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
+            f.write(js)
+        subprocess.run(["node", "--check", f.name], check=True)
+    assert "MAX_STEPS = 2" in PAGE and "Show the ' + kids.nodes.length + ' listed" in PAGE

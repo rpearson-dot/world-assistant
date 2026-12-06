@@ -143,8 +143,15 @@ class Site:
                 menus += N.menus_in_ld(more["ld"]) + N.pick_links(more["links"], loc_final)["menus"]
             except SiteError:
                 pass  # the home page was read; the locations page was not
-        seen: set[str] = set()
-        uniq = [m for m in menus if not (m["url"] in seen or seen.add(m["url"]))][:6]
+        seen: set[str] = set()  # the same link however spelled (/menus, /menus/, http or https, #top) is listed once
+
+        def same(u: str) -> str:
+            from urllib.parse import urlsplit
+
+            p = urlsplit(u)
+            return (p.hostname or "").lower().removeprefix("www.") + p.path.rstrip("/").lower() + ("?" + p.query if p.query else "")
+
+        uniq = [m for m in menus if not (same(m["url"]) in seen or seen.add(same(m["url"])))][:6]
         out = {"url": final, "pages": pages, "branches": branches[:200], "locations_page": picks["locations"], "menus": uniq}
         if self._redis is not None:
             try:

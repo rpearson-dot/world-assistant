@@ -8,6 +8,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 - **A Land Registry load could wipe a table.** Files are staged in an UNLOGGED table, which Postgres empties after any unclean stop, while the "carry on from row N" record survives. The next run skipped the rows it thought were staged and swapped in only what came after, so the live table lost them (the restrictive covenants were left empty). A load now checks the staged rows are really there before carrying on, starts the file again if not, and refuses to swap in fewer rows than it read. The morning job also loads a file again when its table holds under half the rows recorded for it, so the covenants come back by themselves at the next run.
 
+### Added
+
+- **Tell me about follows connections.** Selecting a business near the place, or a company that owns land there, tells about it and adds what is known to that node, as if it had been asked about. Direct connections are gathered in the background as soon as they appear; their connections when selected; nothing more than two steps out (those offer a fresh start instead). A business near a place is a subject of its own (`biz:` ids).
+
+### Changed
+
+- **Tell me about says each thing once, and says when sources agree.** Duplicates (the same website or menu link however spelled, the same page linked twice, the same branch from the company's site and from OpenStreetMap) are one finding; one that different sources agree on names them ("confirmed by: website, openstreetmap") and is trusted a level more.
+- **Tell me about: a heading's items are its own nodes, shown when you ask.** Each lease under "Registered leases here", each title under "Company-owned land nearby" and so on is a node joined to its heading (`LISTS`, up to 8 each), not a loose node on the place. Select the heading and press **Show the N listed** to bring them out, each to select. The same address in different capitals is no longer two nodes; two leases at one address stay two.
+
 ## [0.106.1] - 2026-12-06
 
 ### Fixed
@@ -2248,6 +2257,7 @@ with a room-temperature tolerance), each first in shadow mode with its own enabl
 - **Bus disruptions module (BODS, optional, off by default)**: every 10 minutes, the bus, tram and ferry disruptions local authorities publish to BODS (SIRI-SX) that are current and within 25 km of a saved place, at `GET /v1/bus-disruptions`. Only some authorities publish (Greater Manchester, West of England, South and West Yorkshire, Merseyside, Cornwall, Devon, Hampshire and a few more; not London or the Midlands), so it is suggested on the Modules page only there and needs `WA_BUS_DISRUPTIONS_POLL_ENABLED=true`. Open-ended ones older than 90 days are dropped as left over. Migration 0032. [docs/bus-disruptions.md](docs/bus-disruptions.md).
 
 - **Octopus Free Electricity sessions are back**, from Octopus's official query (per account and import meter, found from the account or `WA_OCTOPUS_MPAN`), read with the Saving Sessions every 30 minutes: on the Energy tab's Octopus sessions card, Home Assistant "Free electricity now" and "Next free electricity starts", and the assistant's electricity answer. Power Up events in the Saving Sessions feed (which say whether you joined, and were stored but never shown) are Free Electricity too; a session in both places is shown once, joined if either says so. The energy probe shows them, and lists only the past week's and upcoming Saving Sessions.
+
 ### Changed
 - **Graph page: "Customise the view" is a panel beside the graph**, on the left, with the details on the right; **Hide** gives the graph the room (remembered, **Customise** brings it back). The Graph page now uses the window's full width. On a phone the panel sits below the graph.
 
