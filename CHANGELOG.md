@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.107.0] - 2026-12-06
+
 ### Fixed
 
 - **A Land Registry load could wipe a table.** Files are staged in an UNLOGGED table, which Postgres empties after any unclean stop, while the "carry on from row N" record survives. The next run skipped the rows it thought were staged and swapped in only what came after, so the live table lost them (the restrictive covenants were left empty). A load now checks the staged rows are really there before carrying on, starts the file again if not, and refuses to swap in fewer rows than it read. The morning job also loads a file again when its table holds under half the rows recorded for it, so the covenants come back by themselves at the next run.
