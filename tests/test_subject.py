@@ -260,3 +260,26 @@ def test_a_section_can_word_itself_for_the_graph() -> None:
     out = PL.from_sections("enrich", secs)
     assert out[0]["text"] == "Type one into Tell me about." and "Tap one" not in out[0]["text"]
     assert PL.from_sections("enrich", [{"title": "T", "text": "plain", "items": []}])[0]["text"] == "plain"
+
+
+def test_a_heading_lists_its_items_one_node_each_and_only_the_same_item_is_merged() -> None:
+    """6 Dec: each lease hung off the place beside "Registered leases here" (which showed 1 connection), and one address
+    appeared twice in different capitals. Each lease is now its own node under its heading."""
+    from app.modules.subject.plan import from_sections
+
+    secs = [
+        {"title": "Registered leases here (Land Registry)", "text": "6 registered leases within 120 m.", "conf": "medium",
+         "items": [{"label": "110 UPPER THAMES STREET, LONDON", "text": "dated 2019, 125 years"},
+                   {"label": "110 UPPER THAMES STREET, LONDON", "text": "dated 2021, 10 years"},
+                   {"label": "Upper Deck, Fishmongers Chambers", "text": "dated 2020, 15 years"},
+                   {"label": "UPPER DECK, FISHMONGERS CHAMBERS", "text": "Dated 2020, 15 years."}]},
+        {"title": "Company-owned land nearby (Land Registry)", "text": "", "items": [{"label": "1 Fish Hill", "text": "Freehold"}]},
+    ]  # fmt: skip
+    g = G.build("place:1", "place", "London Bridge", from_sections("enrich", secs))
+    heads = {n["name"]: n["key"] for n in g["nodes"] if any(e["from"] == n["key"] and e["type"] == "ABOUT" for e in g["edges"])}
+    assert set(heads) == {"Registered leases here (Land Registry)", "Company-owned land nearby (Land Registry)"}
+    under_leases = [e["to"] for e in g["edges"] if e["type"] == "LISTS" and e["from"] == heads["Registered leases here (Land Registry)"]]
+    assert len(under_leases) == 3  # two leases at one address stay two; the same lease in capitals is one
+    assert not any(e["type"] == "ABOUT" and e["from"] in under_leases for e in g["edges"])  # items hang off their heading only
+    keys = {n["key"] for n in g["nodes"]}
+    assert all(e["from"] in keys and e["to"] in keys for e in g["edges"])

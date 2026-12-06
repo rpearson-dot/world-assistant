@@ -1,7 +1,9 @@
 """Findings about a subject as a small graph, in the shape the graph page draws.
 
 A subject becomes one node, each finding a node linked to it, and the link carries how sure we are (`level`) and where
-it came from. Nothing here reads a source: `plan.py` gathers findings and this only shapes them."""
+it came from. A finding listed under another (an address under "Registered leases here") hangs off that one instead
+(LISTS), one node each (every lease under "Registered leases here", so each can be selected); only the very same item
+said twice (the same name and the same words, in any case) is one node. Nothing here reads a source: `plan.py` gathers findings and this only shapes them."""
 
 from __future__ import annotations
 
@@ -13,7 +15,7 @@ SUBJECT_LABELS = {
     "person": "Person",
     "topic": "Topic",
 }
-MAX_FINDINGS = 40
+MAX_FINDINGS = 80  # headings and the items listed under them
 
 
 def finding(
@@ -23,9 +25,16 @@ def finding(
     *,
     conf: dict[str, Any] | None = None,
     url: str | None = None,
+    under: str | None = None,
 ) -> dict[str, Any]:
-    """One thing found: where from, a short title, a sentence or two, how sure (a `confidence.rate` dict or None) and a link."""
-    return {"source": source, "title": title[:90], "text": text[:400], "conf": conf, "url": url}
+    """One thing found: where from, a short title, a sentence or two, how sure (a `confidence.rate` dict or None), a link,
+    and the title of the finding it is listed under, if any."""
+    return {"source": source, "title": title[:90], "text": text[:400], "conf": conf, "url": url, "under": under}
+
+
+def _same(name: str) -> str:
+    """One spelling: case, spaces and stray punctuation do not make a second node of the same item."""
+    return " ".join("".join(c for c in name.casefold() if c.isalnum() or c.isspace()).split())
 
 
 def level_of(f: dict[str, Any]) -> str:
@@ -50,10 +59,27 @@ def build(sid: str, kind: str, name: str, findings: list[dict[str, Any]], *, sub
     top = subject_node(sid, kind, name, subject_props)
     nodes = [top]
     edges: list[dict[str, Any]] = []
+    heads: dict[tuple[str, str], str] = {}  # (source, title) -> the node of a finding others are listed under
+    items: dict[str, dict[str, Any]] = {}  # one spelling of a listed item -> its node
     for i, f in enumerate(findings[:MAX_FINDINGS]):
-        key = f"s:{sid}:f{i}"
         props = {"source": f["source"], "text": f["text"], "confidence": level_of(f), "url": f.get("url"),
                  "why": "; ".join(str(r) for r in (f.get("conf") or {}).get("reasons", []))}  # fmt: skip
+        head = heads.get((f["source"], f.get("under") or "")) if f.get("under") else None
+        if head:
+            same = (_same(f["title"]) + "|" + _same(f["text"])).strip("|") or f"f{i}"
+            node = items.get(same)
+            if node is None:
+                node = {"key": f"s:{sid}:i{len(items)}", "label": "Finding", "id": f"s:{sid}:i{len(items)}", "name": f["title"],
+                        "props": {k: v for k, v in props.items() if v}}  # fmt: skip
+                items[same] = node
+                nodes.append(node)
+            edge = f"{head}:lists:{node['key']}"
+            if not any(e["key"] == edge for e in edges):
+                edges.append({"key": edge, "type": "LISTS", "from": head, "to": node["key"],
+                              "props": {"level": level_of(f), "source": f["source"]}})  # fmt: skip
+            continue
+        key = f"s:{sid}:f{i}"
+        heads.setdefault((f["source"], f["title"]), key)
         nodes.append(
             {
                 "key": key,

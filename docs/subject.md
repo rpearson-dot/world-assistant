@@ -2,6 +2,8 @@
 
 A self-contained module. On the graph page, a "Tell me about" row takes some words, offers typed candidates to pick from, and draws the choice as a new subject node with its findings around it. The existing graph is cleared for it; only things directly related (a company's linked places and changes) are brought in. Also `GET /v1/subject/resolve?q=` and `GET /v1/subject/graph?id=`, and the assistant tool `tell_me_about`.
 
+A finding that lists things ("Registered leases here", "Company-owned land nearby") has each of them as its own node joined to it (`LISTS`), up to 8 each: every lease, every title. They wait until you select the heading: its details then offer **Show the N listed**, which brings them out around it, each one to select. Two leases at one address stay two nodes; only the very same item said twice (in different capitals, say) is one.
+
 ## What it can be about
 - **A place** (a saved place or an OpenStreetMap result): who is behind it and what constrains it (Who is behind a place), social chatter, and the official signals around it (bus disruptions, roads, floods, power, events, storm overflows, air quality).
 - **An organisation**: a company (Companies House) or charity (Charity Commission): register card, control, charges, changes, and chatter near its registered office.

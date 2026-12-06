@@ -126,8 +126,18 @@ function showPane(on) {  // the Customise panel beside the graph; hidden gives t
 }
 $('paneClose').onclick = () => showPane(false); $('paneOpen').onclick = () => showPane(true);
 { let on = true; try { on = localStorage.getItem('wa_graph_pane') !== '0'; } catch (e) {} showPane(on); }
-function merge(g, around) {
+// what a heading lists (each lease under "Registered leases here") waits until the heading is selected: Show the N listed
+const held = new Map();  // heading key -> { nodes, edges }
+function merge(g, around, all) {
   const c = around || { x: 0, y: 0 };
+  if (!all) {
+    const lists = g.edges.filter(e => e.type === 'LISTS'), kids = new Set(lists.map(e => e.to));
+    for (const e of lists) {
+      const h = held.get(e.from) || { nodes: [], edges: [] }; held.set(e.from, h);
+      const kid = g.nodes.find(n => n.key === e.to); if (kid && !h.nodes.includes(kid)) h.nodes.push(kid); h.edges.push(e);
+    }
+    g = { nodes: g.nodes.filter(n => !kids.has(n.key)), edges: g.edges.filter(e => e.type !== 'LISTS') };
+  }
   for (const n of g.nodes) {
     if (!nodes.has(n.key)) { const a = Math.random() * 6.283, d = 40 + Math.random() * 60;
       nodes.set(n.key, Object.assign({ x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d, vx: 0, vy: 0 }, n)); }
@@ -263,6 +273,11 @@ function select(n) {
   const p = document.createElement('p'); p.className = 'dim'; p.textContent = links + ' connection(s) shown.';
   const row = document.createElement('div'); row.className = 'row';
   const ex = document.createElement('button'); ex.className = 'primary'; ex.type = 'button'; ex.textContent = 'Expand'; ex.onclick = () => expand(n); ex.hidden = ANSWER.includes(n.label);
+  const kids = held.get(n.key);
+  if (kids && kids.nodes.length) {  // a heading's own items, each a node to select
+    ex.hidden = false; ex.textContent = 'Show the ' + kids.nodes.length + ' listed';
+    ex.onclick = () => { held.delete(n.key); merge(kids, n, true); select(nodes.get(n.key)); };
+  }
   const hide = document.createElement('button'); hide.type = 'button'; hide.textContent = 'Hide'; hide.onclick = () => remove(n);
   row.append(ex, hide); d.append(tbl, p, row);
 }
@@ -291,7 +306,7 @@ function legend() {
     s.querySelector('i').style.background = color(l); s.append(l); return s; }));
 }
 // --- the view settings: what is shown, how it looks ---------------------------------------------------
-const TYPES_LIST = ['ABOUT', 'IS', 'FROM', 'TO', 'USES', 'AFFECTS', 'ALONG', 'NEAR', 'DRIVES', 'CALLS_AT', 'COVERS', 'CROSSES', 'IN'];
+const TYPES_LIST = ['ABOUT', 'LISTS', 'IS', 'FROM', 'TO', 'USES', 'AFFECTS', 'ALONG', 'NEAR', 'DRIVES', 'CALLS_AT', 'COVERS', 'CROSSES', 'IN'];
 function toggle(list, v, on) { const i = list.indexOf(v); if (on && i >= 0) list.splice(i, 1); else if (!on && i < 0) list.push(v); }
 function buildView(labels) {
   $('vLabels').replaceChildren(...labels.map(l => {
@@ -338,7 +353,7 @@ async function aboutPick(c) {
   try {
     const g = await api('/v1/subject/graph?id=' + encodeURIComponent(c.id));
     if (!g.nodes.length) { $('msg').textContent = g.text; return; }
-    nodes.clear(); edges.clear(); merge(g); $('msg').textContent = '';
+    nodes.clear(); edges.clear(); held.clear(); merge(g); $('msg').textContent = '';
     const top = nodes.get('s:' + g.id); select(top);
     const d = $('detail'), p = document.createElement('p'); p.textContent = g.text; d.append(p);
     const note = document.createElement('p'); note.className = 'dim';
@@ -360,7 +375,7 @@ $('about').onkeydown = ev => { if (ev.key === 'Enter') aboutAsk(); };
 api('/v1/subject/resolve?q=').then(() => { $('aboutRow').hidden = false; }, e => { if (e.status !== 404) $('aboutRow').hidden = false; });
 $('preset').onchange = () => { const v = $('preset').value; if (v) show(api('/v1/graph/query', { method: 'POST', body: JSON.stringify({ preset: v }) })); };
 $('overview').onclick = () => show(api('/v1/graph/overview'));
-$('clear').onclick = () => { nodes.clear(); edges.clear(); select(null); legend(); draw(); };
+$('clear').onclick = () => { nodes.clear(); edges.clear(); held.clear(); select(null); legend(); draw(); };
 $('run').onclick = async () => {
   $('cymsg').textContent = 'Running...';
   try {

@@ -29,7 +29,7 @@ def conf_of(c: Any) -> dict[str, Any] | None:
 
 
 def from_sections(
-    source: str, sections: list[dict[str, Any]], *, per_section: int = 4
+    source: str, sections: list[dict[str, Any]], *, per_section: int = 8
 ) -> list[dict[str, Any]]:
     """Enrich-style sections ({title, text, items, conf}) as findings: the section, then each of its items."""
     out: list[dict[str, Any]] = []
@@ -39,7 +39,7 @@ def from_sections(
         out.append(G.finding(source, s["title"], s.get("graph_text") or s.get("text") or "", conf=conf_of(s.get("conf"))))  # a section can word itself differently here: its own text may point at a card the graph does not have
         for it in (s.get("items") or [])[:per_section]:
             out.append(G.finding(source, f"{it.get('label') or ''}".strip() or s["title"], it.get("text") or "",
-                                 conf=conf_of(it.get("conf")) or conf_of(s.get("conf")), url=it.get("url")))  # fmt: skip
+                                 conf=conf_of(it.get("conf")) or conf_of(s.get("conf")), url=it.get("url"), under=s["title"]))  # fmt: skip
     return out
 
 
