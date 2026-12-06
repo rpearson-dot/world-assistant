@@ -89,7 +89,7 @@ async def test_one_request_at_a_time_with_an_identifying_user_agent_and_a_429_is
             await GZ.search(r, {"categorycode": "16"}, c)  # waits for the slot first: the first request still holds it
     assert r.refused >= 1  # the second waited its turn
     assert float(r.d[GZ.WAIT_KEY]) > 0  # and nothing is sent until Retry-After has passed
-    assert seen[0].headers["User-Agent"].startswith("WorldAssistant/") and "github.com" in seen[0].headers["User-Agent"]
+    assert seen[0].headers["User-Agent"] == GZ.UA and GZ.UA.startswith("WorldAssistant/") and GZ.UA.endswith("world-assistant)")
     assert seen[0].url.path == "/all-notices/notice/data.json" and seen[0].url.params["sort-by"] == "latest-date"
 
 
