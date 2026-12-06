@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.110.0] - 2026-12-06
+
 ### Added
 
 - **Home and life: rooms.** A job can belong to a room (Home Assistant's areas). The new Rooms card gives each room its people, who do and are reminded of its jobs unless a job names someone else (a child's bedroom to that child), and adds its cleaning jobs in one go (tidy, vacuum, dust, mop, bed linen, toilet and basin, surfaces, bins, windows, skirting boards, wardrobe), the ones that suit the room ticked already, each with how often. Filter the list by room. Rooms merged on the Rooms page are one room here too (a job or people given to an area before it was merged follow it), and the merged-in names count when suggesting cleaning (a "Downstairs loo" gets the toilet).
