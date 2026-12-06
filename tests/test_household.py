@@ -1,0 +1,193 @@
+"""Home and life: jobs added, ticked off with who did it (or "someone"), taking turns, taken back, skipped; jobs other
+modules know (a car's MOT) joining by themselves; and reminders going to each assigned person's own topic."""
+
+from __future__ import annotations
+
+import asyncio
+import importlib
+import os
+from datetime import UTC, date, datetime
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+import sqlalchemy as sa
+from fastapi import HTTPException
+from sqlalchemy import text
+
+from app.modules.household import api as A
+
+URL = os.environ.get("WA_TEST_DATABASE_URL")
+pytestmark = pytest.mark.skipif(not URL, reason="needs WA_TEST_DATABASE_URL")
+TODAY = date(2026, 12, 6)
+
+
+@pytest.fixture
+def db() -> Any:
+    mig = importlib.import_module("migrations.versions.0093_household")
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    sync = sa.create_engine(URL)  # type: ignore[arg-type]
+    with sync.begin() as conn:
+        conn.execute(text("DROP TABLE IF EXISTS household_done, household_job, person CASCADE"))
+        conn.execute(text("CREATE TABLE IF NOT EXISTS app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"))
+        conn.execute(text("DELETE FROM app_setting WHERE key = 'household.settings'"))
+        conn.execute(text("CREATE TABLE person (id text primary key, name text, role text, login text, created_at timestamptz default now(), disabled_at timestamptz)"))
+        conn.execute(text("INSERT INTO person (id, name, role) VALUES ('pa', 'Person A', 'admin'), ('pb', 'Person B', 'user')"))
+        mig.op = Operations(MigrationContext.configure(conn))  # type: ignore[attr-defined]
+        mig.upgrade()
+    yield URL
+    with sync.begin() as conn:
+        conn.execute(text("DROP TABLE IF EXISTS household_done, household_job, person CASCADE"))
+    sync.dispose()
+
+
+def _setup(monkeypatch: pytest.MonkeyPatch, who: dict[str, Any], offered: list[dict[str, Any]] | None = None) -> None:
+    from app import people
+    from app.modules import registry
+
+    async def current(request: Any) -> Any:
+        return people.Person(who["id"], "x", "user") if who.get("id") else None
+
+    async def mot(engine: Any) -> list[dict[str, Any]]:
+        return list(offered or [])
+
+    monkeypatch.setattr(people, "current_person", current)
+    monkeypatch.setattr(registry, "provided", lambda point: [("vehiclechecks", mot)] if point == "household.due" else [])
+    monkeypatch.setattr(A, "_today", lambda: TODAY)
+
+
+def test_a_job_is_ticked_off_by_whoever_is_acting_and_comes_round_again(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    who: dict[str, Any] = {"id": "pa"}
+    _setup(monkeypatch, who)
+
+    async def go() -> dict[str, Any]:
+        engine = create_async_engine(db)
+        req: Any = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=engine)))
+        try:
+            out: dict[str, Any] = {}
+            j = await A.add_job(req, A.JobIn(title="Vacuum", rule={"every": 1, "unit": "week"}, assignees=["pa"]))
+            out["new"] = j
+            out["done"] = await A.done(req, j["id"], A.DoneIn(note="upstairs too"))
+            out["undone"] = await A.undo(req, j["id"])
+            who["id"] = None  # not signed in: "someone"
+            out["someone"] = await A.done(req, j["id"])
+            bins = await A.add_job(req, A.JobIn(title="Bins", rule={"every": 1, "unit": "week", "from": "schedule", "start": "2026-12-01", "weekdays": [1]},
+                                                assignees=["pa", "pb"], rotate=True))  # fmt: skip
+            out["bins"] = bins
+            who["id"] = "pa"
+            out["bins_done"] = await A.done(req, bins["id"])
+            out["bins_skip"] = await A.skip(req, bins["id"], A.DoneIn(note="bank holiday"))
+            with pytest.raises(HTTPException):
+                await A.add_job(req, A.JobIn(title="X", rule={"every": 1, "unit": "week"}, assignees=["nobody"]))
+            with pytest.raises(HTTPException):
+                await A.add_job(req, A.JobIn(title="X", rule={"every": 1, "unit": "fortnight"}))
+            out["history"] = (await A.history(req, bins["id"]))["history"]
+            return out
+        finally:
+            await engine.dispose()
+
+    o = asyncio.run(go())
+    assert o["new"]["status"] == "today" and o["new"]["now_for"] == [{"id": "pa", "name": "Person A"}]  # never done: due now
+    assert o["done"]["last"]["by_name"] == "Person A" and o["done"]["last"]["note"] == "upstairs too" and o["done"]["status"] == "later"
+    assert o["done"]["due"] == "2026-12-13" and o["undone"]["last"] is None and o["undone"]["status"] == "today"
+    assert o["someone"]["last"]["by_name"] == "someone" and o["someone"]["last"]["by"] is None
+    assert o["bins"]["status"] == "overdue" and o["bins"]["due"] == "2026-12-01" and o["bins"]["now_for"][0]["name"] == "Person A"
+    assert o["bins_done"]["due"] == "2026-12-08" and o["bins_done"]["now_for"][0]["name"] == "Person B"  # the next one's turn
+    assert o["bins_skip"]["due"] == "2026-12-15" and o["bins_skip"]["last"]["skipped"]
+    assert [h["skipped"] for h in o["history"]] == [True, False]
+
+
+def test_a_car_s_mot_joins_by_itself_can_be_ticked_and_comes_back_when_the_date_moves(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    offered = [{"key": "car:mot", "title": "Book Car's MOT (it runs out 2027-01-10)", "area": "car", "due": "2027-01-10", "lead_days": 42, "link": "/vehicles"}]
+    _setup(monkeypatch, {"id": "pb"}, offered)
+
+    async def go() -> tuple[Any, ...]:
+        engine = create_async_engine(db)
+        req: Any = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=engine)))
+        try:
+            first = (await A.overview(engine, TODAY))["jobs"]
+            mot = first[0]
+            ticked = await A.done(req, mot["id"], A.DoneIn(note="booked for 2 Jan"))
+            with pytest.raises(HTTPException):
+                await A.delete_job(req, mot["id"])  # it is the module's, not ours to delete
+            offered[0].update(due="2028-01-10", title="Book Car's MOT (it runs out 2028-01-10)")  # the MOT was passed: a new date
+            moved = (await A.overview(engine, TODAY))["jobs"][0]
+            offered.clear()
+            gone = (await A.overview(engine, TODAY))["jobs"][0]
+            return mot, ticked, moved, gone
+        finally:
+            await engine.dispose()
+
+    mot, ticked, moved, gone = asyncio.run(go())
+    assert mot["source"] == "vehiclechecks" and mot["status"] == "soon" and mot["days"] == 35 and mot["link"] == "/vehicles"
+    assert ticked["status"] == "done" and ticked["last"]["by_name"] == "Person B"
+    assert moved["status"] == "later" and moved["due"] == "2028-01-10"  # due again, for the new date
+    assert gone["active"] is False
+
+
+def test_reminders_go_once_each_to_the_assigned_person_s_own_topic(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app import notify
+
+    _setup(monkeypatch, {"id": "pa"})
+    sent: list[dict[str, Any]] = []
+
+    async def send(engine: Any, kind: str, key: str, title: str, body: str, **kw: Any) -> dict[str, Any]:
+        sent.append({"kind": kind, "key": key, "title": title, "body": body, "person": kw.get("person")})
+        return {"sent": True}
+
+    monkeypatch.setattr(notify, "send", send)
+    monkeypatch.setattr(A, "notify_link", lambda: None)
+
+    async def go() -> Any:
+        engine = create_async_engine(db)
+        req: Any = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=engine)))
+        try:
+            await A.add_job(req, A.JobIn(title="Wash the bed linen", rule={"every": 1, "unit": "week"}, assignees=["pa", "pb"]))
+            await A.add_job(req, A.JobIn(title="Bins", rule={"every": 1, "unit": "week", "from": "schedule", "start": "2026-12-01", "weekdays": [1]}))
+            await A.add_job(req, A.JobIn(title="Tax return", rule={"once": "2026-12-09"}, lead_days=3, notify="lead"))
+            await A.add_job(req, A.JobIn(title="Quiet one", rule={"every": 1, "unit": "week"}, notify="none"))
+            early = await A.remind(engine, datetime(2026, 12, 6, 7, 30, tzinfo=UTC))
+            on_time = await A.remind(engine, datetime(2026, 12, 6, 8, 7, tzinfo=UTC))
+            return early, on_time
+        finally:
+            await engine.dispose()
+
+    early, on_time = asyncio.run(go())
+    assert "not_yet" in early and on_time["sent"] == 4
+    by = {(s["title"], s["person"]) for s in sent}
+    assert by == {("Wash the bed linen", "pa"), ("Wash the bed linen", "pb"), ("Bins", None), ("Tax return", None)}
+    bins = next(s for s in sent if s["title"] == "Bins")
+    assert "overdue since Tue 1 Dec" in bins["body"] and bins["key"].endswith(":2026-12-06")  # once a day while overdue
+    assert next(s for s in sent if s["title"] == "Tax return")["body"].startswith("Tax return: due Wed 9 Dec, in 3 days")
+    assert all(s["kind"] == "household" for s in sent)
+
+
+def test_the_starter_library_adds_concrete_rules_once(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    _setup(monkeypatch, {"id": "pa"})
+
+    async def go() -> Any:
+        engine = create_async_engine(db)
+        req: Any = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=engine)))
+        try:
+            first = await A.add_starters(req, A.StartersIn(keys=["tax_return", "bins", "smoke", "vacuum"], assignees=["pb"]))
+            again = await A.add_starters(req, A.StartersIn(keys=["vacuum"]))
+            return first, again, (await A.overview(engine, TODAY))["jobs"], (await A.starters(req))["starters"]
+        finally:
+            await engine.dispose()
+
+    first, again, jobs, lib = asyncio.run(go())
+    assert first["added"] == 4 and again["added"] == 0
+    tax = next(j for j in jobs if j["title"].startswith("Self Assessment"))
+    assert tax["due"] == "2027-01-31" and tax["rule_words"] == "every year on 31 January" and tax["assignees"][0]["name"] == "Person B"
+    assert next(j for j in jobs if j["title"] == "Test the smoke and CO alarms")["due"] == "2027-01-01"
+    assert next(s for s in lib if s["key"] == "vacuum")["added"]

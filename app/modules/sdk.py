@@ -23,7 +23,8 @@ from __future__ import annotations
 # 9: app.db (make_engine: the one way a module makes its own database engine, with capped pools) and app.ttlcache
 # (BoundedDict, TTLCache: caches that cannot grow without limit).
 # 13: the subject.sections extension point (a module adds what it knows to "Tell me about").
-SDK_VERSION = 13
+# 14: the household.due point; app.people.everyone (the household's people); app.notify.send(person=...).
+SDK_VERSION = 14
 
 # The core's published interface, by module. Anything not listed is the core's own business and may change.
 CORE: dict[str, str] = {
@@ -45,9 +46,9 @@ CORE: dict[str, str] = {
     "app.jobs": "recording a worker job's run (Settings shows when it last worked)",
     "app.secretstore": "reading a secret (keys)",
     "app.keys": "the Modules page's view of a secret",
-    "app.people": "Person and current_person: who is acting (an opaque id, a name, admin or user). A module may ask or not care, and never keeps its own user details",
+    "app.people": "Person, current_person and everyone: who is acting, and the household's people (an opaque id, a name, admin or user). A module may ask or not care, and never keeps its own user details",
     "app.confidence": "rate, at_least, from_match: low/medium/high with the reasons, the same shape for every module",
-    "app.notify": "phone notifications: send, sent, settings",
+    "app.notify": "phone notifications: send (to the household's topic, or with person= to that person's own), sent, settings",
     "app.notify_jobs": "send_many and page_link, for several notifications in one message",
     "app.mqtt": "publish (and Message): send to the MQTT broker Home Assistant reads",
     "app.mqtt_config": "the MQTT broker as set in Settings (load) and a client for it (client), for a module that listens",
@@ -117,6 +118,7 @@ POINTS: dict[str, str] = {
     "rail.stations": "async (engine, name, ref) -> stations: National Rail stations by name, nearest to ref first",
     "rail.stations_near": "async (engine, lat, lon, limit, max_km) -> stations: the National Rail stations nearest a point, nearest first, each with km",
     "graph.contribute": "async (engine, ctx) -> {nodes, rels}: nodes and relationships a module adds to the knowledge graph (ctx has near_m); each node {label, id, props}, each relationship {type, start: (label, id), end: (label, id), props}, joined only to what the graph holds",
+    "household.due": "async (engine) -> list of {key, title, area, due (YYYY-MM-DD), lead_days, link}: dates a module knows something must be done by (a car's MOT), shown on Home and life to assign, remind and tick off",
     "subject.sections": "async (request, kind, about) -> list of sections {title, text, items: [{label, text, url}], conf}: what a module knows about a Tell me about subject; about has name, and ch_number for a company, or lat, lon (and postcode) for a place",
     "here.parts": "a list of (part, title, path, extra query): parts a module adds to Here, each answered by an endpoint that returns {text, blank, sections}",
     "events.search": "async (request, name, lat, lon, ...) -> events: what is on near a point",

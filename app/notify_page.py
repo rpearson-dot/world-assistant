@@ -36,6 +36,7 @@ PAGE = r"""<!doctype html>
     <ol id="nfhow" class="small"></ol>
     <label class="row" style="font-weight:600"><input id="nfon" type="checkbox" style="width:auto"> Send notifications</label>
     <div id="nfkinds"></div>
+    <div id="nfpeople" class="small"></div>
     <div class="row"><label>Quiet from <input id="nfqf" type="time"></label><label>until <input id="nfqt" type="time"></label></div>
     <p class="dim small">In quiet hours notifications wait until they end (a severe flood warning does not). Each is sent once.</p>
     <div class="row"><button id="nfsave" class="primary" type="button">Save</button><button id="nftest" type="button">Send a test</button><button id="nfcheck" type="button">Check each step</button>
@@ -66,6 +67,11 @@ function nfShow(d) {
   if (d.server) for (const [t, code] of [['Install the ntfy app (App Store or Google Play) on a phone that is on your tailnet.', null],
       ['In the app: Settings, Default server: ', d.server], ['Subscribe to the topic: ', d.topic], ['Or open on the phone: ', d.subscribe], ['Then press "Send a test" here.', null]]) {
     const li = el('li', null, t); if (code) li.append(el('code', null, code)); how.append(li); }
+  const pp = $('nfpeople'); pp.replaceChildren();
+  if ((d.people || []).length) {  // what is meant for one person (a household job) goes to their own topic
+    pp.append(el('p', 'dim', 'Each person\'s own topic, for what is meant for them alone (their household jobs). Subscribe on their own phone:'));
+    for (const p of d.people) { const r = el('div'); r.append(el('b', null, p.name + ': '), el('code', null, p.subscribe || p.topic)); pp.append(r); }
+  }
   $('nfkinds').replaceChildren(...Object.entries(d.kind_names).map(([k, name]) => { const l = el('label', 'row'), c = el('input'); c.type = 'checkbox'; c.style.width = 'auto';
     c.checked = !!d.kinds[k]; c.dataset.kind = k; l.append(c, document.createTextNode(' ' + name)); return l; }));
 }

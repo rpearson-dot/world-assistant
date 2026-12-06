@@ -15,7 +15,7 @@ How to use it: [docs/data-sources.md](../../../docs/data-sources.md).
 | Endpoints | `/v1/vehicle-checks` |
 | Scheduled jobs | `vehicle_check` |
 | Assistant tools | `vehicle_checks` |
-| Plugs into | `assistant.tools` |
+| Plugs into | `assistant.tools`, `household.due` |
 
 ## Files
 

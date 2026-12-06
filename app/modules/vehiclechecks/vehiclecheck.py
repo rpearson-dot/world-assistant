@@ -285,6 +285,24 @@ async def _vehicles(engine: Any) -> list[dict[str, Any]]:
         ]
 
 
+async def household_due(engine: Any) -> list[dict[str, Any]]:
+    """For the Home and life page (the household.due point): each vehicle's MOT expiry and tax due, as DVLA and DVSA
+    last said, to book or renew before the date."""
+    out = []
+    for v in await _vehicles(engine):
+        if not v.get("registration") or not v.get("checks"):
+            continue
+        s = view(v)
+        name = v.get("name") or v["registration"]
+        if s.get("mot_due"):
+            out.append({"key": f"{v['id']}:mot", "title": f"Book {name}'s MOT (it runs out {s['mot_due']})", "area": "car",
+                        "due": str(s["mot_due"])[:10], "lead_days": 42, "link": "/vehicles"})  # fmt: skip
+        if s.get("tax_due"):
+            out.append({"key": f"{v['id']}:tax", "title": f"Tax {name} (due {s['tax_due']})", "area": "car",
+                        "due": str(s["tax_due"])[:10], "lead_days": 14, "link": "/vehicles"})  # fmt: skip
+    return out
+
+
 async def check_all(engine: Any, only: str | None = None) -> list[dict[str, Any]]:
     out = []
     for v in await _vehicles(engine):

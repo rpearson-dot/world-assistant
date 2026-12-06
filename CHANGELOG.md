@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+
+- **Home and life, a new module (`household`).** Inside → Home and life: the household's recurring jobs in one place, daily to yearly, from vacuuming and the bed linen to the tax return. Each job repeats from when it was last done or on a schedule (every other Tuesday, the last day of the month, 31 January each year), shows in Overdue / Today / Coming up / Later, can be shared or taken in turns by people from the People page, reminds on the day (and optionally ahead), and is ticked off with who did it and when ("someone" when that cannot be told), skipped, taken back, with its history. A starter library adds common jobs in one go. A car's MOT expiry and tax due date join by themselves from Tax and MOT. Assistant tools `household_due` and `household_done`. See docs/household.md.
+- **Notifications to each person's own topic.** What is meant for one person (their household jobs) goes to their own ntfy topic, listed on the Notifications page to subscribe to on their own phone; a new kind, Household jobs.
+- **Module SDK 14:** the `household.due` point (a module offers dates something must be done by), `app.people.everyone` (the household's people) and `app.notify.send(person=...)`.
+
 ## [0.108.0] - 2026-12-06
 
 ### Added

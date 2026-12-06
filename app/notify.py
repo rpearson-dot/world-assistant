@@ -41,8 +41,9 @@ KINDS = {"bikes": "Bike batteries and parts due", "firmware": "Firmware changes"
          "modules": "3rd party modules that need your attention (an update held, falling behind, a limit reached)",
          "network": "A new device on your network",
          "buses": "Bus log news (when BODS starts saying how full the buses are)",
-         "chatter": "Social chatter (an area has read its history; an alert for areas and trips you switch on)"}  # fmt: skip
-DEFAULTS: dict[str, Any] = {"enabled": True, "kinds": {"bikes": True, "firmware": False, "environment": True, "home": True, "health": True, "system": False, "modules": True, "network": True, "buses": True, "chatter": True},
+         "chatter": "Social chatter (an area has read its history; an alert for areas and trips you switch on)",
+         "household": "Household jobs due (each to the person it is assigned to, on their own topic)"}  # fmt: skip
+DEFAULTS: dict[str, Any] = {"enabled": True, "kinds": {"bikes": True, "firmware": False, "environment": True, "home": True, "health": True, "system": False, "modules": True, "network": True, "buses": True, "chatter": True, "household": True},
                             "quiet_from": "22:00", "quiet_to": "07:00", "topic": None}  # fmt: skip
 
 
@@ -61,9 +62,24 @@ async def settings(engine: AsyncEngine) -> dict[str, Any]:
         "kinds": {**DEFAULTS["kinds"], **((v or {}).get("kinds") or {})},
     }
     if not out.get("topic"):
-        out["topic"] = "wa-" + secrets.token_urlsafe(18).replace("_", "x").replace("-", "y")
+        out["topic"] = _new_topic()
         await _save(engine, out)
     return out
+
+
+def _new_topic() -> str:
+    return "wa-" + secrets.token_urlsafe(18).replace("_", "x").replace("-", "y")
+
+
+async def person_topic(engine: AsyncEngine, person: str) -> str:
+    """A person's own topic (made the first time): what is sent for them goes there, so each phone gets only its own."""
+    st = await settings(engine)
+    topics = dict(st.get("people_topics") or {})
+    if not topics.get(person):
+        topics[person] = _new_topic()
+        st["people_topics"] = topics
+        await _save(engine, st)
+    return str(topics[person])
 
 
 async def _save(engine: AsyncEngine, v: dict[str, Any]) -> None:
@@ -107,8 +123,10 @@ async def sent(engine: AsyncEngine, key: str) -> bool:
 
 async def send(engine: AsyncEngine, kind: str, key: str, title: str, body: str, *, priority: int = 3,
                tags: list[str] | None = None, click: str | None = None, urgent: bool = False,
-               client: httpx.AsyncClient | None = None, now: datetime | None = None, force: bool = False) -> dict[str, Any]:  # fmt: skip
-    """Send one notification, unless it is switched off or was sent before (by `key`). What happened."""
+               client: httpx.AsyncClient | None = None, now: datetime | None = None, force: bool = False,
+               person: str | None = None) -> dict[str, Any]:  # fmt: skip
+    """Send one notification, unless it is switched off or was sent before (by `key`). What happened. With `person` (an
+    opaque Person.id) it goes to that person's own topic instead of the household's."""
     now = now or datetime.now(UTC)
     st = await settings(engine)
     if not force and (not st["enabled"] or not st["kinds"].get(kind, False)):
@@ -133,8 +151,9 @@ async def send(engine: AsyncEngine, kind: str, key: str, title: str, body: str, 
     client = client or httpx.AsyncClient(timeout=15)
     ok, err = False, None
     try:
+        topic = await person_topic(engine, person) if person else st["topic"]
         r = await client.post(
-            f"{url.rstrip('/')}/{st['topic']}", content=body.encode("utf-8"), headers=headers
+            f"{url.rstrip('/')}/{topic}", content=body.encode("utf-8"), headers=headers
         )
         ok = r.status_code < 300
         err = None if ok else f"ntfy answered HTTP {r.status_code}: {r.text[:200]}"
@@ -174,9 +193,27 @@ class NotifyIn(BaseModel):
     new_topic: bool = Field(False, description="make a new topic (the phone must subscribe again)")
 
 
+async def _people_topics(engine: AsyncEngine, st: dict[str, Any]) -> list[dict[str, Any]]:
+    """Each person's own topic (to subscribe to on their own phone), for the people who have one."""
+    from app.people import everyone
+
+    server = get_settings().ntfy_public_url or None
+    topics = st.get("people_topics") or {}
+    if not topics:
+        return []
+    try:
+        people = await everyone(engine)
+    except Exception:  # the people table missing or unreadable: no personal topics to show
+        log.warning("notify: the people with their own topics could not be read", exc_info=True)
+        return []
+    return [{"person": p.id, "name": p.name, "topic": topics[p.id], "subscribe": f"{server}/{topics[p.id]}" if server else None}
+            for p in people if topics.get(p.id)]  # fmt: skip
+
+
 @router.get("/settings")
 async def get_notify(request: Request) -> dict[str, Any]:
-    return _view(await settings(request.app.state.engine))
+    st = await settings(request.app.state.engine)
+    return {**_view(st), "people": await _people_topics(request.app.state.engine, st)}
 
 
 @router.put("/settings")
@@ -199,7 +236,8 @@ async def put_notify(request: Request, body: NotifyIn) -> dict[str, Any]:
     if body.new_topic:
         st["topic"] = None
     await _save(request.app.state.engine, st)
-    return _view(await settings(request.app.state.engine))
+    st = await settings(request.app.state.engine)
+    return {**_view(st), "people": await _people_topics(request.app.state.engine, st)}
 
 
 @router.post("/test")

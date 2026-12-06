@@ -25,6 +25,7 @@ log says to update World Assistant. Additions raise the version; nothing is take
 | 10 | 0.102.0 | `app.changes` (`mark`, `version`): a job that stored new data marks its topic, and a cache keyed on the topic's version drops its old copy at once instead of waiting for its time limit. The `bus.nearest_slot` point is gone: bus trackers are no longer sent to Home Assistant |
 | 11 | 0.103.0 | The `listen` and `unlisten` points: long-lived connections run in their own process (`wa-listeners`), not in the api. `startup` is now for work that must be in the api |
 | 12 | 0.104.0 | `app.logship` (`load`, `save`, `clean`, `send_test`): where the logs are sent, a syslog server of your own or the bundled one |
+| 14 | 0.109.0 | The `household.due` point (a module offers dates something must be done by, for Home and life); `app.people.everyone` (the household's people: id, name, role) and `app.notify.send(person=...)` (to that person's own topic) |
 | 13 | 0.108.0 | The `subject.sections` point: a module adds what it knows about a "Tell me about" subject (a company by its Companies House number, or a place by its position) as sections, shown as findings with their items under them |
 
 ## What a module does with data
