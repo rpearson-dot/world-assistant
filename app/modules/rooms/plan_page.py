@@ -30,6 +30,7 @@ PAGE = """<!doctype html>
 .planbox svg.edit { cursor: crosshair; }
 .shape { fill-opacity: .42; stroke-width: 2; cursor: pointer; vector-effect: non-scaling-stroke; }
 .shape.sel { stroke-width: 4; fill-opacity: .6; }
+.shape.free { fill-opacity: .12; stroke-dasharray: 6 4; }
 .room { opacity: .45; } .room .shape { fill-opacity: 1; stroke: none; } .room.sel { opacity: .62; }
 .outline { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; } .outline.sel { stroke-width: 4; }
 .lbl { font: 600 13px system-ui, sans-serif; fill: var(--ink); paint-order: stroke; stroke: var(--card); stroke-width: 3px; pointer-events: none; }
@@ -58,8 +59,9 @@ PAGE = """<!doctype html>
       <div class="row"><label>Plan picture <input id="file" type="file" accept=".svg,.png,.jpg,.jpeg,.webp,image/*"></label>
         <label class="small"><input id="tidy" type="checkbox" checked> Remove door and window symbols (keep the walls and rooms)</label>
         <button id="delplan" type="button">Remove this floor's plan</button></div>
-      <div class="row"><label>Draw for <select id="room"></select></label>
-        <span class="dim small">Drag a rectangle over the room. An L-shaped room takes two.</span></div>
+      <div class="row"><label>Room <select id="room"></select></label>
+        <span class="dim small">Choose a room, then tap its area on the plan (found from the plan's walls). Where none was
+        found, drag a rectangle over it.</span> <button id="findbtn" type="button">Find the rooms again</button></div>
       <div class="row"><button id="delshape" type="button">Delete the selected shape</button>
         <button id="save" type="button" class="primary">Save shapes</button><button id="cancel" type="button">Cancel</button>
         <span id="emsg" class="dim small"></span></div>
@@ -121,12 +123,14 @@ function draw() {
   svg.setAttribute('class', editing ? 'edit' : '');
   const shapes = editing ? draft : cur.shapes;
   const byRoom = {};
-  shapes.forEach((s, i) => { (byRoom[s.area_id] = byRoom[s.area_id] || []).push(i); });
-  if (editing) shapes.forEach((s, i) => {  // each rectangle on its own, to pick and delete
-    const L = look(s.area_id), poly = sv('polygon', { points: s.points.map(p => p.join(',')).join(' ') });
-    poly.setAttribute('class', 'shape' + (sel === i ? ' sel' : ''));
-    poly.style.fill = shade(L.c); poly.style.stroke = shade(L.c);
-    poly.addEventListener('pointerdown', ev => { ev.stopPropagation(); sel = i; draw(); });
+  shapes.forEach((s, i) => { const k = s.area_id || ('?' + s.group); (byRoom[k] = byRoom[k] || []).push(i); });
+  if (editing) shapes.forEach((s, i) => {  // each rectangle on its own, to pick and delete; a found area waits for its room
+    const free = !s.area_id, L = free ? { c: 'dim' } : look(s.area_id), poly = sv('polygon', { points: s.points.map(p => p.join(',')).join(' ') });
+    poly.setAttribute('class', 'shape' + (free ? ' free' : '') + (sel === i ? ' sel' : ''));
+    poly.style.fill = shade(L.c); poly.style.stroke = 'none';  // the outline is drawn per room or found area, below
+    poly.addEventListener('pointerdown', ev => { ev.stopPropagation(); const room = $('room').value;
+      if (s.group != null && room) { for (const t of draft) if (t.group === s.group) t.area_id = room; $('emsg').textContent = 'Not saved yet.'; }
+      sel = i; draw(); });
     svg.append(poly); });
   else for (const [a, idx] of Object.entries(byRoom)) {  // a room as one: no line where two of its rectangles meet
     const L = look(a), g = sv('g'), on = idx.includes(sel); g.setAttribute('class', 'room' + (on ? ' sel' : '')); g.style.fill = shade(L.c);
@@ -135,10 +139,16 @@ function draw() {
     svg.append(g);
     const line = sv('path', { d: outline(idx.map(i => shapes[i].points)) }); line.setAttribute('class', 'outline' + (on ? ' sel' : '')); line.style.stroke = shade(L.c); svg.append(line);
   }
+  if (editing) for (const [a, idx] of Object.entries(byRoom)) {  // each room or found area as one outline; the selected rectangle on its own
+    const free = a.startsWith('?'), line = sv('path', { d: outline(idx.map(i => shapes[i].points)) });
+    line.setAttribute('class', 'outline'); line.style.stroke = shade(free ? 'dim' : look(a).c); if (free) line.style.strokeDasharray = '6 4'; svg.append(line); }
+  if (editing && sel != null && shapes[sel]) { const p = sv('polygon', { points: shapes[sel].points.map(q => q.join(',')).join(' ') });
+    p.setAttribute('class', 'outline sel'); p.style.stroke = shade('ink'); svg.append(p); }
   for (const [a, idx] of Object.entries(byRoom)) {  // one label per room, in its biggest shape
     const s = idx.map(i => shapes[i]).sort((p, q) => area(q.points) - area(p.points))[0];
-    const [cx, cy] = centre(s.points), r = ROOMS[a], L = look(a), k = cur.width / Math.max(1, box.clientWidth);  // plan units per screen pixel
-    const t1 = sv('text', { x: cx, y: cy - 2 * k, 'text-anchor': 'middle' }); t1.setAttribute('class', 'lbl'); t1.style.fontSize = (13 * k) + 'px'; t1.textContent = r ? r.name : a;
+    const free = a.startsWith('?'), [cx, cy] = centre(s.points), r = ROOMS[a], L = free ? {} : look(a), k = cur.width / Math.max(1, box.clientWidth);  // plan units per screen pixel
+    const t1 = sv('text', { x: cx, y: cy - 2 * k, 'text-anchor': 'middle' }); t1.setAttribute('class', 'lbl'); t1.style.fontSize = (13 * k) + 'px';
+    t1.textContent = free ? 'Which room?' : r ? r.name : a;
     svg.append(t1);
     if (L.v) { const t2 = sv('text', { x: cx, y: cy + 13 * k, 'text-anchor': 'middle' }); t2.setAttribute('class', 'lbl v'); t2.style.fontSize = (12 * k) + 'px'; t2.textContent = L.v; svg.append(t2); }
   }
@@ -223,8 +233,10 @@ $('editbtn').onclick = () => { if (!cur) return; editing = !editing; $('editbar'
   draft = cur.shapes.map(s => ({ area_id: s.area_id, points: s.points.map(p => p.slice()) })); sel = null; $('emsg').textContent = ''; draw(); };
 $('cancel').onclick = () => { editing = false; $('editbar').hidden = true; $('editbtn').textContent = 'Edit'; sel = null; draw(); };
 $('delshape').onclick = () => { if (sel == null) { $('emsg').textContent = 'Tap a shape first.'; return; } draft.splice(sel, 1); sel = null; $('emsg').textContent = 'Not saved yet.'; draw(); };
-$('save').onclick = async () => { try { await call('PUT', '/v1/rooms/plans/' + encodeURIComponent(cur.floor) + '/shapes', { shapes: draft });
-  cur.shapes = draft.map(s => ({ area_id: s.area_id, points: s.points })); $('emsg').textContent = 'Saved.'; } catch (e) { $('emsg').textContent = e.message; } };
+$('save').onclick = async () => { const keep = draft.filter(s => s.area_id).map(s => ({ area_id: s.area_id, points: s.points }));
+  try { await call('PUT', '/v1/rooms/plans/' + encodeURIComponent(cur.floor) + '/shapes', { shapes: keep });
+    cur.shapes = keep; const left = new Set(draft.filter(s => !s.area_id).map(s => s.group)).size;
+    $('emsg').textContent = 'Saved.' + (left ? ' ' + left + ' area' + (left === 1 ? '' : 's') + ' not given a room (left off).' : ''); } catch (e) { $('emsg').textContent = e.message; } };
 $('delplan').onclick = async () => { if (!cur || !cur.image || !confirm('Remove the plan of ' + cur.floor + ' and its room shapes?')) return;
   try { await call('DELETE', '/v1/rooms/plans/' + encodeURIComponent(cur.floor)); await load(); } catch (e) { $('emsg').textContent = e.message; } };
 // A plan app draws walls in a strong colour, rooms in a pale tint, and doors, windows, furniture and the grid in grey.
@@ -233,11 +245,11 @@ $('delplan').onclick = async () => { if (!cur || !cur.image || !confirm('Remove 
 // closed. Done here in the browser; what is uploaded is the tidied picture.
 function tidy(img, w, h) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(img, 0, 0, w, h);
+  const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, w, h);
   const id = cx.getImageData(0, 0, w, h), d = id.data, n = w * h, lab = new Uint8Array(n);  // 0 unknown, 1 room, 2 background, 3 wall
   const count = [new Map(), new Map(), new Map(), new Map()];
   for (let i = 0; i < n; i++) { const r = d[4 * i], g = d[4 * i + 1], b = d[4 * i + 2], hi = Math.max(r, g, b), lo = Math.min(r, g, b), s = hi - lo;
-    const L = s > 60 ? 3 : s >= 12 && lo > 200 ? 1 : lo >= 246 ? 2 : 0; lab[i] = L;
+    const L = d[4 * i + 3] < 128 ? 2 : s > 60 ? 3 : s >= 12 && lo > 200 ? 1 : lo >= 246 ? 2 : 0; lab[i] = L;  // see-through is background
     if (L) { const k = (r << 16) | (g << 8) | b, m = count[L]; m.set(k, (m.get(k) || 0) + 1); } }
   const top = (m, dflt) => { let best = dflt, c = -1; for (const [k, v] of m) if (v > c) { c = v; best = k; } return best; };
   const col = [0, top(count[1], 0xe6f3fb), top(count[2], 0xffffff), top(count[3], 0x1c9cd6)];
@@ -246,20 +258,68 @@ function tidy(img, w, h) {
   while (qh < qt) { const i = q[qh++], x = i % w;
     for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && !near[j]) { near[j] = near[i]; q[qt++] = j; } }
   const wall = new Uint8Array(n); for (let i = 0; i < n; i++) wall[i] = lab[i] === 3 ? 1 : 0;
-  const GAP = 8;
-  for (let y = 0; y < h; y++) { let last = -1; for (let x = 0; x < w; x++) if (lab[y * w + x] === 3) { if (last >= 0 && x - last > 1 && x - last <= GAP) for (let k = last + 1; k < x; k++) wall[y * w + k] = 1; last = x; } }
-  for (let x = 0; x < w; x++) { let last = -1; for (let y = 0; y < h; y++) if (lab[y * w + x] === 3) { if (last >= 0 && y - last > 1 && y - last <= GAP) for (let k = last + 1; k < y; k++) wall[k * w + x] = 1; last = y; } }
-  for (let i = 0; i < n; i++) { const c = col[wall[i] ? 3 : (near[i] || 2)]; d[4 * i] = c >> 16; d[4 * i + 1] = (c >> 8) & 255; d[4 * i + 2] = c & 255; d[4 * i + 3] = 255; }
-  cx.putImageData(id, 0, 0); return cv.toDataURL('image/png');
+  // a break in a straight wall (a doorway, or where a junction marker was) is closed: a gap of up to GAP with a wall
+  // running along the same line for RUN pixels on at least one side (so a wall meets the wall it runs into; a room's
+  // width, between two walls that only cross the line, is never filled)
+  const GAP = Math.max(12, Math.round(Math.max(w, h) / 12)), RUN = 6;
+  const isW = (x, y) => x >= 0 && y >= 0 && x < w && y < h && wall[y * w + x] === 1;  // what is already mended counts
+  const along = (x, y, dx, dy) => { for (let k = 0; k < RUN; k++) if (!isW(x + k * dx, y + k * dy)) return false; return true; };
+  for (let pass = 0; pass < 2; pass++) {  // across, then down, twice: a junction marker can hide both walls
+    for (let y = 0; y < h; y++) { let last = -1; for (let x = 0; x < w; x++) if (wall[y * w + x]) {
+      if (last >= 0 && x - last > 1 && x - last <= GAP && (along(last, y, -1, 0) || along(x, y, 1, 0))) for (let k = last + 1; k < x; k++) wall[y * w + k] = 1; last = x; } }
+    for (let x = 0; x < w; x++) { let last = -1; for (let y = 0; y < h; y++) if (wall[y * w + x]) {
+      if (last >= 0 && y - last > 1 && y - last <= GAP && (along(x, last, 0, -1) || along(x, y, 0, 1))) for (let k = last + 1; k < y; k++) wall[k * w + x] = 1; last = y; } } }
+  const cls = new Uint8Array(n);
+  for (let i = 0; i < n; i++) { cls[i] = wall[i] ? 3 : (near[i] || 2); const c = col[cls[i]]; d[4 * i] = c >> 16; d[4 * i + 1] = (c >> 8) & 255; d[4 * i + 2] = c & 255; d[4 * i + 3] = 255; }
+  cx.putImageData(id, 0, 0); return { data: cv.toDataURL('image/png'), cls };
 }
+// The rooms in a plan: each area of room colour closed in by walls, as rectangles (rows with the same runs make one
+// rectangle), grown a pixel to meet the wall. Tiny ones (a cupboard, a gap) are left out.
+function regions(cls, w, h) {
+  const n = w * h, comp = new Int32Array(n).fill(-1), q = new Int32Array(n), out = [], min = Math.max(60, n * 0.002);
+  for (let s = 0; s < n; s++) { if (cls[s] !== 1 || comp[s] >= 0) continue;
+    const k = out.length; let qh = 0, qt = 0; q[qt++] = s; comp[s] = k; const cells = [];
+    while (qh < qt) { const i = q[qh++], x = i % w; cells.push(i);
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && cls[j] === 1 && comp[j] < 0) { comp[j] = k; q[qt++] = j; } }
+    out.push(cells); }
+  const rooms = [];
+  out.forEach((cells, k) => { if (cells.length < min) return;
+    let x0 = w, x1 = 0, y0 = h, y1 = 0; for (const i of cells) { const x = i % w, y = (i - x) / w; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    if (Math.min(x1 - x0, y1 - y0) < 10 || cells.length < 0.3 * (x1 - x0 + 1) * (y1 - y0 + 1)) return;  // a sliver along a wall's soft edge
+    const rows = new Map(); for (const i of cells) { const y = Math.floor(i / w); (rows.get(y) || rows.set(y, []).get(y)).push(i % w); }
+    const runsOf = xs => { xs.sort((a, b) => a - b); const r = []; let a = xs[0], p = xs[0]; for (const x of xs.slice(1)) { if (x !== p + 1) { r.push([a, p]); a = x; } p = x; } r.push([a, p]); return r; };
+    const ys = [...rows.keys()].sort((a, b) => a - b), rects = []; let open = [];
+    for (const y of ys) { const runs = runsOf(rows.get(y)), next = [];
+      for (const [a, b] of runs) { const o = open.find(t => t.a === a && t.b === b && t.y1 === y - 1); if (o) { o.y1 = y; next.push(o); } else next.push({ a, b, y0: y, y1: y }); }
+      for (const o of open) if (!next.includes(o)) rects.push(o); open = next; }
+    rects.push(...open);
+    const big = rects.filter(r => (r.b - r.a + 1) * (r.y1 - r.y0 + 1) >= 12).map(r => [[r.a - 1, r.y0 - 1], [r.b + 2, r.y0 - 1], [r.b + 2, r.y1 + 2], [r.a - 1, r.y1 + 2]]
+      .map(([x, y]) => [Math.max(0, Math.min(w, x)), Math.max(0, Math.min(h, y))]));
+    if (big.length) rooms.push(big); });
+  return rooms;
+}
+function unassigned(found) {  // what was found, waiting to be told which room it is
+  const g0 = draft.reduce((m, s) => Math.max(m, s.group == null ? -1 : s.group), -1) + 1;
+  found.forEach((rects, k) => rects.forEach(points => draft.push({ area_id: '', group: g0 + k, points })));
+}
+let pending = null;
+$('findbtn').onclick = () => { if (!cur || !img) return; const im = new Image();
+  im.onload = () => { try { const r = regions(tidy(im, cur.width, cur.height).cls, cur.width, cur.height);
+      draft = draft.filter(s => s.area_id); unassigned(r); sel = null;
+      $('emsg').textContent = r.length + ' areas found: choose a room above, then tap its area.'; draw(); }
+    catch (e) { $('emsg').textContent = 'The rooms could not be found in this picture.'; } };
+  im.src = img; };
 $('file').onchange = () => { const f = $('file').files[0]; if (!f) return;
   const rd = new FileReader();
   rd.onload = () => { let data = String(rd.result); const probe = new Image();
     probe.onload = async () => { const w = probe.naturalWidth || 800, h = probe.naturalHeight || 600;
       if ($('tidy').checked) { if (w * h > 12e6) { $('emsg').textContent = 'That picture is too big to tidy: untick the box to keep it as it is.'; return; }
-        try { data = tidy(probe, w, h); } catch (e) { $('emsg').textContent = 'The picture could not be tidied: untick the box to keep it as it is.'; return; } }
+        try { const t = tidy(probe, w, h); data = t.data; pending = regions(t.cls, w, h); }
+        catch (e) { $('emsg').textContent = 'The picture could not be tidied: untick the box to keep it as it is.'; return; } }
       try { await call('PUT', '/v1/rooms/plans/' + encodeURIComponent(cur.floor) + '/image', { data, width: w, height: h });
-        $('emsg').textContent = 'Picture saved: now draw the rooms.'; const keep = cur.floor; await load(); await pick(keep); $('editbtn').click(); }
+        const keep = cur.floor, found = pending; pending = null; await load(); await pick(keep); $('editbtn').click();
+        if (found) { unassigned(found); draw(); }
+        $('emsg').textContent = found ? found.length + ' areas found: choose a room above, then tap its area. Then Save.' : 'Picture saved: drag a rectangle over each room.'; }
       catch (e) { $('emsg').textContent = e.message; } };
     probe.onerror = () => { $('emsg').textContent = 'That picture could not be opened.'; };
     probe.src = data; };
