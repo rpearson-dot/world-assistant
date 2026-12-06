@@ -9,7 +9,7 @@ and for the web app in a browser on your tailnet, no token is needed ([security]
 pages themselves hold no data: each one calls these endpoints.
 
 
-**Areas:** [access](#access) · [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [break-glass](#break-glass) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [buzz](#buzz) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [devices](#devices) · [discovery](#discovery) · [ecodan](#ecodan) · [elevate](#elevate) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [gazette](#gazette) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [house](#house) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [me](#me) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [people](#people) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [rooms](#rooms) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [subject](#subject) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
+**Areas:** [access](#access) · [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [break-glass](#break-glass) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [buzz](#buzz) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [devices](#devices) · [discovery](#discovery) · [ecodan](#ecodan) · [elevate](#elevate) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [gazette](#gazette) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [house](#house) · [household](#household) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [me](#me) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [people](#people) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [rooms](#rooms) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [subject](#subject) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
 
 
 ## access
@@ -443,6 +443,23 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/house` | The house settings with their values, labels and access levels. |
 | PUT | `/v1/house/{key}` | Change one house setting. |
 
+## household
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/v1/household` | Get Overview |
+| POST | `/v1/household/jobs` | Add Job |
+| DELETE | `/v1/household/jobs/{job_id}` | Delete Job |
+| PUT | `/v1/household/jobs/{job_id}` | Change Job |
+| POST | `/v1/household/jobs/{job_id}/done` | Ticked off by whoever is acting; "someone" when that cannot be told. |
+| GET | `/v1/household/jobs/{job_id}/history` | History |
+| POST | `/v1/household/jobs/{job_id}/skip` | Skip |
+| POST | `/v1/household/jobs/{job_id}/undo` | Undo |
+| GET | `/v1/household/settings` | Get Settings  |
+| PUT | `/v1/household/settings` | Put Settings |
+| GET | `/v1/household/starters` | Starters |
+| POST | `/v1/household/starters` | Add Starters |
+
 ## live-buses
 
 | Method | Path | What it does |
@@ -727,6 +744,7 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/shopping/logout/{retailer}` | Logout |
 | DELETE | `/v1/shopping/match` | Forget Match |
 | PUT | `/v1/shopping/match` | Set Match |
+| GET | `/v1/shopping/menu` | Get Menu |
 | GET | `/v1/shopping/orders/{retailer}` | Recent orders at a retailer (Sainsbury's: upcoming ones too; Ocado: delivered ones only), each with the list items it covers, ready to tick off. Needs that retailer's login. |
 | GET | `/v1/shopping/price` | Last Price |
 | POST | `/v1/shopping/price` | Price the list at each chosen retailer: best match or your usual per item, totals, and the cheaper one. |

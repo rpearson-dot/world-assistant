@@ -89,6 +89,14 @@ async def _elevated(request: Any, engine: Any, p: Person) -> bool:
         return await elevation.current(c, p.id, token) is not None
 
 
+async def everyone(engine: Any) -> list[Person]:
+    """The household's people who are not switched off (id, name, role), by name: for a module that assigns things to
+    people or shows who did something. It keeps only the id."""
+    async with engine.connect() as conn:
+        rows = await store.all_people(conn)
+    return [Person(r["id"], r["name"], r["role"]) for r in rows if not r["disabled_at"]]
+
+
 async def current_person(request: Any) -> Person | None:
     """For a module that wants to know who is acting (declare Module(people="aware")). None means unknown: treat as
     you would have before people existed."""

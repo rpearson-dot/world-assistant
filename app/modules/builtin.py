@@ -1166,7 +1166,11 @@ BUILTIN: tuple[Module, ...] = (
             ),
         ),
         tools=("vehicle_checks",),
-        provides={"assistant.tools": "app.modules.vehiclechecks.tools:TOOLS"},
+        provides={
+            "assistant.tools": "app.modules.vehiclechecks.tools:TOOLS",
+            "household.due": "app.modules.vehiclechecks.vehiclecheck:household_due",
+        },
+        sdk=14,
     ),
     Module(
         "shopping",
@@ -1179,6 +1183,7 @@ BUILTIN: tuple[Module, ...] = (
         services=("docker-compose.kitchenowl.yml", "docker-compose.supermarket.yml"),
         routers=(
             "app.modules.shopping.shopping:router",
+            "app.modules.shopping.menu:router",
             "app.modules.shopping.shopping_page:page_router",
         ),
         prefixes=("/v1/shopping", "/shopping"),
@@ -1191,7 +1196,11 @@ BUILTIN: tuple[Module, ...] = (
             "tick_off_order",
             "clear_list",
         ),
-        provides={"assistant.tools": "app.modules.shopping.tools:TOOLS"},
+        provides={
+            "assistant.tools": "app.modules.shopping.tools:TOOLS",
+            "household.checks": "app.modules.shopping.menu:CHECKS",
+        },
+        sdk=14,
     ),
     Module(
         "bankholidays",
@@ -1324,6 +1333,30 @@ BUILTIN: tuple[Module, ...] = (
         },
         uses=("food", "codepoint"),
         sdk=4,
+    ),
+    Module(
+        "household",
+        "Home and life",
+        "The household's recurring jobs in one place: daily, weekly, monthly and yearly, from vacuuming and the bed "
+        "linen to the tax return and a car's MOT, each assigned to someone, reminded on their own phone, and ticked off "
+        "with who did it",
+        category="home",
+        jobs=("household_remind",),
+        note="People are the ones on the People page (add children or others there, without a login). Reminders go "
+        "through Notifications (Household jobs), each to the assigned person's own topic.",
+        routers=("app.modules.household.api:router", "app.modules.household.page:page_router"),
+        prefixes=("/v1/household", "/household"),
+        worker=(
+            Job(
+                "app.modules.household.api:household_remind",
+                {"minute": {7}, "timeout": 300, "max_tries": 1},
+            ),
+        ),
+        tools=("household_due", "household_done"),
+        provides={"assistant.tools": "app.modules.household.tools:TOOLS"},
+        uses=("vehiclechecks", "shopping"),
+        people="aware",
+        sdk=14,
     ),
     Module(
         "gazette",

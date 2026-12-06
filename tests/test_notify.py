@@ -91,6 +91,7 @@ def test_settings_send_once_and_quiet_hours(tables: Any, monkeypatch: pytest.Mon
             "network": True,
             "buses": True,
             "chatter": True,
+            "household": True,
         }
     )
     assert (
@@ -345,3 +346,33 @@ def test_each_step_to_the_phone_is_checked_and_the_first_failure_named(
         next(s for s in out["steps"] if s["ok"] is False)["step"]
         == "The server's own address matches"
     )
+
+
+@pytest.mark.skipif(not DB, reason="WA_TEST_DATABASE_URL not set")
+def test_what_is_meant_for_one_person_goes_to_their_own_topic(tables: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A household job for one person reaches only their phone: their own topic, made the first time."""
+    monkeypatch.setattr(N, "get_settings", lambda: type("S", (), {"ntfy_url": "http://ntfy:80", "ntfy_public_url": None, "local_tz": "Europe/London"})())
+    sent: list[str] = []
+
+    def answer(req: httpx.Request) -> httpx.Response:
+        sent.append(req.url.path)
+        return httpx.Response(200)
+
+    async def go() -> tuple[str, str]:
+        from sqlalchemy.ext.asyncio import create_async_engine
+
+        engine = create_async_engine(DB)  # type: ignore[arg-type]
+        try:
+            async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as c:
+                await N.send(engine, "household", "job:1:2026-12-06", "Vacuum", "Due today", client=c, person="p1",
+                             now=datetime(2026, 12, 6, 12, 0, tzinfo=UTC))
+                await N.send(engine, "household", "job:2:2026-12-06", "Bins", "Due today", client=c,
+                             now=datetime(2026, 12, 6, 12, 0, tzinfo=UTC))
+            st = await N.settings(engine)
+            return st["people_topics"]["p1"], st["topic"]
+        finally:
+            await engine.dispose()
+
+    own, household = asyncio.run(go())
+    assert own.startswith("wa-") and own != household
+    assert sent == ["/" + own, "/" + household]

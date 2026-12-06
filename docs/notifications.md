@@ -56,3 +56,9 @@ Several of the same kind from one sync go in one message.
 delivers it then. A severe flood warning is not held.
 
 The last 30 notifications sent, with any failures, are under **Sent lately**.
+
+## Each person's own topic
+
+What is meant for one person (their Home and life jobs) goes to that person's own topic, made the first time it is
+needed. The Notifications page lists each person's topic: subscribe to it on their own phone, as well as (or instead of)
+the household's. The household's topic still gets everything else, and any job nobody is assigned to.

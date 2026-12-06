@@ -277,6 +277,11 @@ FLOWS: dict[str, dict[str, Any]] = {
     "subject": {"role": "output", "reads": ("Wikidata and Wikipedia (public figures, organisations, places)", "Who is behind a place", "Social chatter", "Here")},
     "enrich": {"role": "source", "reads": ("Companies House (API)", "Charity Commission (API)", "planning.data.gov.uk", "The Guardian Open Platform", "GDELT")},
     "crime": {"role": "source", "reads": ("data.police.uk", "Nomis (populations)")},
+    "household": {
+        "role": "processor",
+        "reads": ("the dates other modules know (a car's MOT and tax)", "who is acting (app.people)"),
+        "gives": ("notifications: household jobs due, to each person's own topic",),
+    },
     "gazette": {
         "role": "source",
         "reads": ("The Gazette: company and place notices (Open Government Licence; never notices about people)",),
