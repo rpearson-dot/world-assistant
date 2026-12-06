@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Added
 
-- **Rooms: a plan of each floor.** A new Plan tab on Rooms shows each floor's plan with its rooms coloured: by heating (each room's temperature against its target or comfortable range) or by Home and life jobs (overdue, due today, coming up). Tap a room for its details and links. Edit adds the floor's picture, exported from a floor plan app (SVG, PNG, JPEG or WebP, up to 4 MB), and draws each room on it as one or more rectangles (an L-shaped room takes two); merged rooms count as one. The picture is only ever shown as an image, so an SVG's scripts cannot run. `/v1/rooms/plans`.
+- **Rooms: a plan of each floor.** A new Plan tab on Rooms shows each floor's plan with its rooms coloured: by heating (each room's temperature against its target or comfortable range) or by Home and life jobs (overdue, due today, coming up). Tap a room for its details and links. Edit adds the floor's picture, exported from a floor plan app (SVG, PNG, JPEG or WebP, up to 4 MB), and draws each room on it as one or more rectangles (an L-shaped room takes two, drawn as one room with no line where they meet); merged rooms count as one. The picture is only ever shown as an image, so an SVG's scripts cannot run. `/v1/rooms/plans`.
 
 ## [0.111.0] - 2026-12-06
 

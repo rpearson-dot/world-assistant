@@ -30,6 +30,8 @@ PAGE = """<!doctype html>
 .planbox svg.edit { cursor: crosshair; }
 .shape { fill-opacity: .42; stroke-width: 2; cursor: pointer; vector-effect: non-scaling-stroke; }
 .shape.sel { stroke-width: 4; fill-opacity: .6; }
+.room { opacity: .45; } .room .shape { fill-opacity: 1; stroke: none; } .room.sel { opacity: .62; }
+.outline { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; } .outline.sel { stroke-width: 4; }
 .lbl { font: 600 13px system-ui, sans-serif; fill: var(--ink); paint-order: stroke; stroke: var(--card); stroke-width: 3px; pointer-events: none; }
 .lbl.v { font-weight: 400; font-size: 12px; }
 .side h3 { margin: 0 0 6px; color: var(--ink); font-size: 16px; }
@@ -118,12 +120,20 @@ function draw() {
   svg.setAttribute('class', editing ? 'edit' : '');
   const shapes = editing ? draft : cur.shapes;
   const byRoom = {};
-  shapes.forEach((s, i) => { (byRoom[s.area_id] = byRoom[s.area_id] || []).push(i);
+  shapes.forEach((s, i) => { (byRoom[s.area_id] = byRoom[s.area_id] || []).push(i); });
+  if (editing) shapes.forEach((s, i) => {  // each rectangle on its own, to pick and delete
     const L = look(s.area_id), poly = sv('polygon', { points: s.points.map(p => p.join(',')).join(' ') });
     poly.setAttribute('class', 'shape' + (sel === i ? ' sel' : ''));
     poly.style.fill = shade(L.c); poly.style.stroke = shade(L.c);
-    poly.addEventListener('pointerdown', ev => { ev.stopPropagation(); sel = i; if (!editing) detail(s.area_id); draw(); });
+    poly.addEventListener('pointerdown', ev => { ev.stopPropagation(); sel = i; draw(); });
     svg.append(poly); });
+  else for (const [a, idx] of Object.entries(byRoom)) {  // a room as one: no line where two of its rectangles meet
+    const L = look(a), g = sv('g'), on = idx.includes(sel); g.setAttribute('class', 'room' + (on ? ' sel' : '')); g.style.fill = shade(L.c);
+    for (const i of idx) { const poly = sv('polygon', { points: shapes[i].points.map(p => p.join(',')).join(' ') }); poly.setAttribute('class', 'shape');
+      poly.addEventListener('pointerdown', ev => { ev.stopPropagation(); sel = i; detail(a); draw(); }); g.append(poly); }
+    svg.append(g);
+    const line = sv('path', { d: outline(idx.map(i => shapes[i].points)) }); line.setAttribute('class', 'outline' + (on ? ' sel' : '')); line.style.stroke = shade(L.c); svg.append(line);
+  }
   for (const [a, idx] of Object.entries(byRoom)) {  // one label per room, in its biggest shape
     const s = idx.map(i => shapes[i]).sort((p, q) => area(q.points) - area(p.points))[0];
     const [cx, cy] = centre(s.points), r = ROOMS[a], L = look(a), k = cur.width / Math.max(1, box.clientWidth);  // plan units per screen pixel
@@ -133,6 +143,22 @@ function draw() {
   }
   if (editing) rubber(svg);
   box.append(svg);
+}
+function isRect(p) { return p.length === 4 && new Set(p.map(q => q[0])).size === 2 && new Set(p.map(q => q[1])).size === 2; }
+function outline(polys) {  // the outside edge of a room's shapes: for rectangles, only the edges with the room on one side
+  const rects = polys.filter(isRect), other = polys.filter(p => !isRect(p));
+  let d = other.map(p => 'M' + p.map(q => q.join(',')).join('L') + 'Z').join('');
+  if (!rects.length) return d;
+  const xs = [...new Set(rects.flatMap(p => p.map(q => q[0])))].sort((a, b) => a - b), ys = [...new Set(rects.flatMap(p => p.map(q => q[1])))].sort((a, b) => a - b);
+  const box = p => [Math.min(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[0])), Math.max(...p.map(q => q[1]))];
+  const B = rects.map(box), inside = (i, j) => { if (i < 0 || j < 0 || i >= xs.length - 1 || j >= ys.length - 1) return false;
+    const cx = (xs[i] + xs[i + 1]) / 2, cy = (ys[j] + ys[j + 1]) / 2; return B.some(b => cx > b[0] && cx < b[2] && cy > b[1] && cy < b[3]); };
+  for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < ys.length - 1; j++) { if (!inside(i, j)) continue;
+    if (!inside(i, j - 1)) d += 'M' + xs[i] + ',' + ys[j] + 'H' + xs[i + 1];
+    if (!inside(i, j + 1)) d += 'M' + xs[i] + ',' + ys[j + 1] + 'H' + xs[i + 1];
+    if (!inside(i - 1, j)) d += 'M' + xs[i] + ',' + ys[j] + 'V' + ys[j + 1];
+    if (!inside(i + 1, j)) d += 'M' + xs[i + 1] + ',' + ys[j] + 'V' + ys[j + 1]; }
+  return d;
 }
 function area(p) { const xs = p.map(q => q[0]), ys = p.map(q => q[1]); return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)); }
 function centre(p) { const xs = p.map(q => q[0]), ys = p.map(q => q[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; }
