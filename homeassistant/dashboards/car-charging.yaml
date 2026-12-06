@@ -1,0 +1,114 @@
+# World Assistant "Car charging" dashboard for Home Assistant. Built-in cards only (no HACS).
+#
+# Install: from World Assistant's Home Assistant page (/ha). Either copy it over Samba (a YAML-mode dashboard that
+# updates on every copy), or Settings > Dashboards > Add dashboard > New dashboard from scratch, name it
+# "Car charging", open it, then the pencil > three dots > Raw configuration editor, paste this whole file, Save.
+#
+# Needs: World Assistant 0.105 or later publishing to Home Assistant over MQTT (the Car charging and charger devices)
+# and the car charging package (packages/world_assistant_car.yaml). World Assistant decides when to charge; the
+# controls here steer it (target, boost, the low level) or override it (the charger's Off, On, Auto).
+
+title: Car charging
+views:
+  - title: Car charging
+    path: car-charging
+    icon: mdi:ev-station
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Now
+          - type: gauge
+            entity: sensor.wa_car_battery
+            name: Car
+            min: 0
+            max: 100
+            needle: true
+            severity:
+              red: 0
+              yellow: 20
+              green: 40
+          - type: tile
+            entity: sensor.wa_car_charging_summary
+            name: Charging
+            grid_options:
+              columns: 12
+          - type: markdown
+            content: |
+              {% set why = state_attr('sensor.wa_car_charging_decision', 'why') %}
+              {% set acting = state_attr('sensor.wa_car_charging_decision', 'acting') %}
+              **World Assistant:** {{ states('sensor.wa_car_charging_decision') }}{% if why %}, because {{ why }}{% endif %}.
+              {% if not acting %}It is in shadow: it decides but does not start or stop the charger (Planner page, "act").{% endif %}
+          - type: tile
+            entity: sensor.wa_ocpp_status
+            name: Charger
+          - type: tile
+            entity: sensor.wa_ocpp_power
+            name: Power
+          - type: tile
+            entity: sensor.wa_ocpp_session_energy
+            name: Added this session
+          - type: tile
+            entity: binary_sensor.wa_ocpp_connected
+            name: Charger online
+      - type: grid
+        cards:
+          - type: heading
+            heading: Settings
+          - type: tile
+            entity: select.wa_ocpp_mode
+            name: Charger
+            features:
+              - type: select-options
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.wa_car_charge_target
+            name: Charge to
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.wa_car_boost
+            name: Boost to 100% (clears when full)
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.wa_car_charge_when_low
+            name: Charge whatever the price when low
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.wa_car_low_level
+            name: Low means below
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+          - type: markdown
+            content: |
+              **Auto** lets World Assistant choose: cheap hours, Free Electricity sessions you joined, and solar
+              to spare, never past the target. **On** charges whenever the car is plugged in. **Off** never charges.
+      - type: grid
+        cards:
+          - type: heading
+            heading: Last two days
+          - type: history-graph
+            title: Car and charger
+            hours_to_show: 48
+            entities:
+              - entity: sensor.wa_car_battery
+                name: Car %
+              - entity: sensor.wa_ocpp_power
+                name: Charger kW
+          - type: history-graph
+            title: Decisions
+            hours_to_show: 48
+            entities:
+              - entity: sensor.wa_car_charging_decision
+                name: World Assistant

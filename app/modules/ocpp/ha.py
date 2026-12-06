@@ -40,13 +40,30 @@ SENSORS: list[tuple[str, str, dict[str, Any]]] = [
 ]  # fmt: skip
 _tasks: dict[str, asyncio.Task[Any]] = {}
 _pending: set[str] = set()
+_control_sent: dict[str, bool] = {}  # charger -> the ha_control its discovery was last published with
+REFUSED = "not done, Home Assistant may not start or stop charging (Charger page)"
+
+
+async def control_on(engine: Any) -> bool:
+    """Whether Home Assistant may act on the charger (the Charger page's setting; off by default)."""
+    from app.modules.ocpp import store
+
+    async with engine.connect() as conn:
+        return bool((await store.settings(conn)).get("ha_control"))
+
+
+def ha_base() -> str:
+    """Where Home Assistant's charger entities live: <prefix>/ocpp/<cid>/..."""
+    return f"{get_settings().mqtt_topic_prefix}/ocpp"
 
 
 def _topic(cid: str, what: str) -> str:
-    return f"{get_settings().mqtt_topic_prefix}/ocpp/{cid}/{what}"
+    return f"{ha_base()}/{cid}/{what}"
 
 
-def discovery(cid: str) -> list[tuple[str, str, bool]]:
+def discovery(cid: str, control: bool = True) -> list[tuple[str, str, bool]]:
+    """The entities' discovery configs. Without control the charging switch is removed (an empty config), so Home
+    Assistant cannot start or stop a charge; the Off/On/Auto select stays, as a manual override."""
     s = get_settings()
     dev = {
         "identifiers": [f"world_assistant_ocpp_{cid}"],
@@ -69,10 +86,13 @@ def discovery(cid: str) -> list[tuple[str, str, bool]]:
         "name": "Charger connected", "unique_id": uid, "default_entity_id": "binary_sensor.wa_ocpp_connected", "device": dev,
         "state_topic": _topic(cid, "online"), "payload_on": "online", "payload_off": "offline", "device_class": "connectivity"}), True))  # fmt: skip
     uid = f"wa_ocpp_{cid.lower()}_charging"
-    out.append((f"{s.mqtt_discovery_prefix}/switch/{uid}/config", json.dumps({
-        "name": "Charger charging", "unique_id": uid, "default_entity_id": "switch.wa_ocpp_charging", "device": dev,
-        "state_topic": _topic(cid, "state"), "value_template": "{{ 'ON' if value_json.session else 'OFF' }}",
-        "command_topic": _topic(cid, "charging/set"), "icon": "mdi:ev-plug-type2", **avail}), True))  # fmt: skip
+    if not control:
+        out.append((f"{s.mqtt_discovery_prefix}/switch/{uid}/config", "", True))
+    else:
+        out.append((f"{s.mqtt_discovery_prefix}/switch/{uid}/config", json.dumps({
+            "name": "Charger charging", "unique_id": uid, "default_entity_id": "switch.wa_ocpp_charging", "device": dev,
+            "state_topic": _topic(cid, "state"), "value_template": "{{ 'ON' if value_json.session else 'OFF' }}",
+            "command_topic": _topic(cid, "charging/set"), "icon": "mdi:ev-plug-type2", **avail}), True))  # fmt: skip
     uid = f"wa_ocpp_{cid.lower()}_mode"
     out.append((f"{s.mqtt_discovery_prefix}/select/{uid}/config", json.dumps({
         "name": "Charger mode", "unique_id": uid, "default_entity_id": "select.wa_ocpp_mode", "device": dev,
@@ -125,18 +145,24 @@ async def _publish(hub: Hub, cid: str, with_discovery: bool) -> None:
     async with hub.engine.connect() as conn:
         from app.modules.ocpp import store
 
-        if not (await store.settings(conn)).get("publish_ha", True):
-            return
+        st_ = await store.settings(conn)
+    if not st_.get("publish_ha", True):
+        return
     conf, _ = await load(hub.engine)
     if not conf.active:
         return
+    control = bool(st_.get("ha_control"))
+    if _control_sent.get(cid) != control:  # the setting changed (or first publish here): the entities follow it
+        with_discovery = True
     st, online = await _snapshot(hub, cid)
-    msgs = discovery(cid) if with_discovery else []
+    msgs = discovery(cid, control) if with_discovery else []
     msgs += [
         (_topic(cid, "state"), json.dumps(st), True),
         (_topic(cid, "online"), "online" if online else "offline", True),
     ]
     await publish(msgs, conf)
+    if with_discovery:
+        _control_sent[cid] = control
 
 
 def changed(hub: Hub, cid: str, with_discovery: bool = False) -> None:
@@ -186,6 +212,9 @@ async def _listen(hub: Hub, cid: str) -> None:
                         else str(msg.payload).upper()
                     )
                     link = hub.links[cid]
+                    if not str(msg.topic).endswith("/mode/set") and not await control_on(hub.engine):
+                        await hub.keep(cid, events=[("command", f"Home Assistant asked to {want.lower()}: {REFUSED}", {})])
+                        continue
                     if str(msg.topic).endswith("/mode/set"):
                         from app.modules.ocpp import server, store
 
@@ -223,6 +252,14 @@ async def _listen(hub: Hub, cid: str) -> None:
                             ],
                         )
                         continue
+                    if want == "ON":
+                        from app.modules.ocpp import guard
+
+                        if why := await guard.refuse_start(hub.engine):
+                            await hub.want(cid, False)
+                            await hub.keep(cid, events=[("command", f"Home Assistant asked to charge: {why}", {})])
+                            changed(hub, cid)
+                            continue
                     try:
                         if want in ("ON", "OFF"):
                             await hub.want(

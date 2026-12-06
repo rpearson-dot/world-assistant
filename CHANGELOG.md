@@ -4,8 +4,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Fixed
+
+- **The car charged to 100% overnight on the ocpp2mqtt backend.** Home Assistant's charging switch was never listened to on that backend, so the plan's stop at the target went nowhere and the charge ran on until the car was full. The bridge now listens for `switch.wa_ocpp_charging` and `select.wa_ocpp_mode` and acts on them.
+- **Stops over ocpp2mqtt used the wrong charge number.** World Assistant sent its own session number in RemoteStopTransaction, but ocpp2mqtt gives the charger its own (from 1), so the charger would refuse the stop. The bridge now records the charger's number from its meter readings and stops with that.
+- **The charger's mode was re-sent every 10 seconds.** ocpp2mqtt repeats "connected"; each repeat was taken as a new connection, set Auto again and switched the charging gate off (about 26,000 log lines a day). It is now done once per connection.
+- **Pi-hole asked to sign in every minute after refusing.** A 429 (its API sessions all in use) now waits 10 minutes before asking again, and the worker signs out when it stops, so it no longer holds a session until Pi-hole times it out.
+
 ### Added
 
+- **Car charging in Home Assistant: a device, a package and a dashboard.** World Assistant publishes a **Car charging** device: its decision and why (`sensor.wa_car_charging_decision`), the car's battery (`sensor.wa_car_battery`), and controls it obeys: charge target, Boost to 100%, the low level and charge when low. On the Home Assistant page: `packages/world_assistant_car.yaml` (a one-line summary) and `dashboards/car-charging.yaml`, with nothing to edit. They replace the old `wa_ev_plan.yaml`; delete it from Home Assistant if it is still there.
+- **The low level and "charge when low" live in World Assistant** (Planner settings `low_soc`, `low_on`), set from Home Assistant's Car charging device; Home Assistant's old helpers are read only until they are set. Saving the Planner page keeps them.
+- **Home Assistant starting and stopping the charger is a setting, off by default.** Charger page → **Let Home Assistant start and stop charging**. Off: World Assistant's planner decides, Home Assistant has no charging switch, and a start or stop that still arrives, such as from an old copy of the removed `wa_ev_plan.yaml`, is refused and logged. The Off / On / Auto select stays in Home Assistant either way. `ha_control` in `PUT /v1/ocpp/settings`.
+- **In Auto, a charge stops at the car's target.** If the car's battery (OVMS, fresh within 30 minutes) is at or above its target (80% if none) and the charger is charging, World Assistant stops it, and refuses Home Assistant's start and the restart after a charger hiccup for the same reason. A boost lifts it; On is unaffected; with no fresh reading it does nothing. Each stop or refusal is recorded on the Charger page.
 - **The database, Redis and front door's logs, from the app.** Logs → Sending has **Also the database, Redis and the front door**: saving it asks the updater to add or remove `docker-compose.logging.yml` and restart those three (shown under Settings → Updates as "Applying settings"). No `.env` to edit. A new updater job, `apply`, and `GET /v1/auto-deploy/server` (what to switch); the updater changes only that file in `COMPOSE_FILE`.
 - **wa-logs passes lines on to your own server** when the Logs page names one (UDP, TCP or TLS 1.2 or later), so the other containers always send to it over UDP on the same machine: a log server that is down can never stop them starting.
 

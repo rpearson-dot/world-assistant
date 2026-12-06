@@ -15,7 +15,7 @@ Pi-hole v6: its address on the Devices page, its app password (Settings → Web 
 | Endpoints | `/v1/pihole`, `/pihole` |
 | Scheduled jobs | `network_pihole`, `network_lists` |
 | Assistant tools | `pihole_groups` |
-| Plugs into | `assistant.tools` |
+| Plugs into | `assistant.tools`, `shutdown` |
 
 ## Files
 

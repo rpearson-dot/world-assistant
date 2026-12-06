@@ -257,6 +257,15 @@ async def ev_charge(conn: Any) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
+async def set_target(conn: Any, vehicle_id: str, pct: int) -> None:
+    """The car's charge target, % (from Home Assistant's "Charge target")."""
+    await conn.execute(text("UPDATE vehicle SET target_soc = :t WHERE id = :id"), {"t": pct, "id": vehicle_id})
+
+
+async def set_charge_boost(conn: Any, vehicle_id: str, on: bool) -> None:
+    await conn.execute(text("UPDATE vehicle SET charge_boost = :b WHERE id = :id"), {"b": on, "id": vehicle_id})
+
+
 async def clear_boost(conn: Any, vehicle_id: str) -> None:
     await conn.execute(
         text("UPDATE vehicle SET charge_boost = false WHERE id = :id"), {"id": vehicle_id}

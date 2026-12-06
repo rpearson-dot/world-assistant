@@ -564,6 +564,11 @@ def test_ocpp2mqtt_commands_map_to_the_bridge_snake_case(monkeypatch: pytest.Mon
 
     monkeypatch.setattr(bridge, "publish_command", fake_publish)
 
+    async def charger_tx(engine: Any, cid: str) -> int:
+        return 1  # ocpp2mqtt's own number, whatever World Assistant calls the session
+
+    monkeypatch.setattr(bridge, "charger_transaction", charger_tx)
+
     async def go() -> None:
         for action, raw in [("RemoteStartTransaction", {}), ("RemoteStopTransaction", {"transaction_id": 7}),
                             ("TriggerMessage", {"message": "StatusNotification"}), ("ChangeAvailability", {"type": "Inoperative"}),
@@ -577,7 +582,7 @@ def test_ocpp2mqtt_commands_map_to_the_bridge_snake_case(monkeypatch: pytest.Mon
     asyncio.run(go())
     by_name = {name: args for _cid, name, args in sent}
     assert by_name["remote_start_transaction"] == {"connector_id": 1, "id_tag": protocol.ID_TAG}
-    assert by_name["remote_stop_transaction"] == {"transaction_id": 7}
+    assert by_name["remote_stop_transaction"] == {"transaction_id": 1}  # the charger's number, not ours (7)
     assert by_name["trigger_message"] == {"requested_message": "StatusNotification"}
     assert by_name["change_availability"] == {"connector_id": 0, "type": "Inoperative"}
     assert (
@@ -679,3 +684,201 @@ def test_the_meter_is_asked_for_only_while_charging_and_not_too_often() -> None:
     assert not meter_due("Preparing", True, None, 100.0, 60) and not meter_due(
         "Charging", False, None, 100.0, 60
     )
+
+
+# --- the target guard (app/modules/ocpp/guard.py) and the ocpp2mqtt fixes of 0.105 ------------------------------------
+
+
+def test_the_guard_acts_only_on_a_fresh_reading_at_or_past_the_target_without_boost() -> None:
+    from app.modules.ocpp.guard import Car
+
+    assert Car(soc=80, age_s=60, target=80, boost=False).at_target
+    assert Car(soc=95, age_s=600, target=80, boost=False).at_target
+    assert not Car(soc=79, age_s=60, target=80, boost=False).at_target
+    assert not Car(soc=95, age_s=60, target=80, boost=True).at_target  # Boost to 100% overrides it
+    assert not Car(soc=95, age_s=3600, target=80, boost=False).at_target  # stale: does nothing, rather than guess
+    assert not Car(soc=None, age_s=None, target=80, boost=False).at_target
+
+
+def _guard_car(monkeypatch: pytest.MonkeyPatch, **kw: Any) -> None:
+    from app.modules.ocpp import guard
+
+    c = guard.Car(**{"soc": 95.0, "age_s": 60.0, "target": 80.0, "boost": False, **kw})
+
+    async def car(conn: Any, now: Any = None) -> Any:
+        return c
+
+    monkeypatch.setattr(guard, "car", car)
+
+
+@pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
+def test_a_repeated_connected_from_ocpp2mqtt_is_not_a_new_connection(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.ocpp import bridge
+
+    applied: list[str] = []
+    monkeypatch.setattr(ha, "changed", lambda hub, cid, with_discovery=False: None)
+
+    async def after(cid: str) -> None:
+        applied.append(cid)
+
+    async def go() -> int:
+        engine = create_async_engine(URL)  # type: ignore[arg-type]
+        try:
+            b = bridge.Bridge()
+            b.engine, b.redis = engine, FakeRedis()
+            monkeypatch.setattr(b, "_apply_after_connect", after)
+            for _ in range(5):  # ocpp2mqtt said it five times
+                await b._state("U1HKP", "connection_state", "CONNECTED")
+                await asyncio.sleep(0)
+            await b._state("U1HKP", "connection_state", "DISCONNECTED")
+            await b._state("U1HKP", "connection_state", "CONNECTED")
+            await asyncio.sleep(0)
+            async with engine.connect() as conn:
+                return int((await conn.execute(text("SELECT count(*) FROM ocpp_event WHERE kind = 'connected'"))).scalar())
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(go()) == 2
+    assert applied == ["U1HKP", "U1HKP"]  # the mode once per real connection, not every 10 seconds
+
+
+@pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
+def test_home_assistant_s_switch_now_reaches_an_ocpp2mqtt_charger(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.ocpp import bridge, store
+
+    calls: list[tuple[str, Any]] = []
+    monkeypatch.setattr(ha, "changed", lambda hub, cid, with_discovery=False: None)
+
+    async def fake_publish(engine: Any, cid: str, name: str, args: Any, quiet: bool = False) -> dict[str, Any]:
+        calls.append((name, args))
+        return {"ok": True}
+
+    monkeypatch.setattr(bridge, "publish_command", fake_publish)
+
+    async def go() -> list[str]:
+        engine = create_async_engine(URL)  # type: ignore[arg-type]
+        try:
+            b = bridge.Bridge()
+            b.engine, b.redis = engine, FakeRedis()
+            await b._state("U1HKP", "status", "Charging")  # a charge is running
+            await b._ha_command("U1HKP/charging/set", b"OFF")  # control off (the default): nothing is sent
+            assert calls == []
+            async with engine.begin() as conn:
+                await store.save_settings(conn, {**await store.settings(conn), "ha_control": True})
+            await b._state("U1HKP", "transaction_id", "3")  # the charger's number for it, from its MeterValues
+            _guard_car(monkeypatch, soc=60.0)
+            await b._ha_command("U1HKP/charging/set", b"OFF")  # Home Assistant's plan: stop
+            assert calls[-2] == ("remote_stop_transaction", {"transaction_id": 3})
+            assert calls[-1] == ("charging_enabled", "OFF")
+            calls.clear()
+            await b._ha_command("U1HKP/charging/set", b"ON")  # below target: starts
+            assert [c[0] for c in calls] == ["charging_enabled", "remote_start_transaction"]
+            calls.clear()
+            _guard_car(monkeypatch, soc=85.0)
+            await b._ha_command("U1HKP/charging/set", b"ON")  # past its target: refused
+            assert calls == []
+            async with engine.connect() as conn:
+                return [r[0] for r in (await conn.execute(text("SELECT text FROM ocpp_event WHERE kind = 'command' ORDER BY id"))).all()]
+        finally:
+            await engine.dispose()
+
+    events = asyncio.run(go())
+    assert events[0] == "Home Assistant asked to off: not done, Home Assistant may not start or stop charging (Charger page)"
+    assert events[-1] == "Home Assistant asked to charge: not started: the car is at 85%, its target is 80%"
+    _ = store
+
+
+@pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
+def test_the_guard_stops_a_charge_at_the_target_once_and_only_in_auto(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.ocpp import bridge, guard, server, store
+
+    stops: list[Any] = []
+    monkeypatch.setattr(ha, "changed", lambda hub, cid, with_discovery=False: None)
+
+    async def fake_command(engine: Any, cid: str, action: str, payload: Any) -> dict[str, Any]:
+        stops.append((action, payload))
+        return {"ok": True}
+
+    monkeypatch.setattr(bridge, "command", fake_command)
+
+    async def go() -> None:
+        engine = create_async_engine(URL)  # type: ignore[arg-type]
+        redis = FakeRedis()
+        try:
+            async with engine.begin() as conn:
+                await store.save_settings(conn, {**await store.settings(conn), "backend": "ocpp2mqtt", "mode": "auto"})
+            b = bridge.Bridge()
+            b.engine, b.redis = engine, redis
+            await b._state("U1HKP", "status", "Charging")
+            _guard_car(monkeypatch, soc=79.0)
+            assert await guard.enforce(engine, redis) == []  # below target: left alone
+            _guard_car(monkeypatch, soc=95.0, age_s=4000.0)
+            assert await guard.enforce(engine, redis) == []  # stale reading: left alone
+            _guard_car(monkeypatch, soc=81.0)
+            redis.d[server.wanted_key("U1HKP")] = "1"
+            assert len(await guard.enforce(engine, redis)) == 1
+            assert stops[-1][0] == "RemoteStopTransaction"
+            assert redis.d[server.wanted_key("U1HKP")] == "0"  # no restart picks it up again
+            assert await guard.enforce(engine, redis) == []  # sent lately: not again for a while
+            async with engine.begin() as conn:
+                await store.save_settings(conn, {**await store.settings(conn), "mode": "on"})
+            redis.d.clear()
+            assert await guard.enforce(engine, redis) == []  # On means charge: left alone
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
+
+
+@pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
+def test_the_guard_reads_the_dashboard_figure_its_age_and_the_car_s_target() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.ocpp import guard
+
+    sync = sa.create_engine(URL)  # type: ignore[arg-type]
+    with sync.begin() as conn:
+        conn.execute(text("DROP TABLE IF EXISTS vehicle"))
+        conn.execute(text("DROP TABLE IF EXISTS ovms_metric"))
+        conn.execute(text("CREATE TABLE vehicle (id text primary key, name text, kind text, target_soc int, charge_boost boolean)"))
+        conn.execute(text("CREATE TABLE ovms_metric (vehicle text, metric text, value text, updated_at timestamptz, PRIMARY KEY (vehicle, metric))"))
+        conn.execute(text("INSERT INTO vehicle VALUES ('car', 'Car', 'ev', 85, false)"))
+        now = datetime.now(UTC)
+        conn.execute(text("INSERT INTO ovms_metric VALUES ('V1', 'xnl.v.b.soc.instrument', '86', :t), ('V1', 'v.b.soc', '70', :t)"),
+                     {"t": now - timedelta(minutes=4)})  # fmt: skip
+
+    async def go() -> Any:
+        engine = create_async_engine(URL)  # type: ignore[arg-type]
+        try:
+            async with engine.connect() as conn:
+                return await guard.car(conn)
+        finally:
+            await engine.dispose()
+
+    try:
+        c = asyncio.run(go())
+    finally:
+        with sync.begin() as conn:
+            conn.execute(text("DROP TABLE IF EXISTS vehicle"))
+            conn.execute(text("DROP TABLE IF EXISTS ovms_metric"))
+        sync.dispose()
+    assert c.soc == 86 and c.target == 85 and not c.boost  # the dashboard figure, not the low GID one
+    assert 200 < c.age_s < 300 and c.at_target
+
+
+def test_without_home_assistant_control_the_switch_is_removed_and_the_mode_stays() -> None:
+    topics = {t: body for t, body, _ in ha.discovery("U1HKP", control=False)}
+    gone = [t for t, body in topics.items() if body == ""]
+    assert len(gone) == 1 and "/switch/" in gone[0]
+    assert any("/select/" in t and body for t, body in topics.items())  # Off/On/Auto stays, a manual override
+    assert sum(1 for b in topics.values() if b) == len(ha.SENSORS) + 2  # the sensors, "connected" and the select
+    on = {t: body for t, body, _ in ha.discovery("U1HKP", control=True)}
+    assert all(on.values()) and any("/switch/" in t for t in on)

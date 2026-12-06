@@ -36,6 +36,7 @@ def test_the_static_dashboards_are_here() -> None:
         "events",
         "manage",
         "home-charging",
+        "car-charging",
     }
 
 

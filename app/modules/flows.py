@@ -247,7 +247,10 @@ FLOWS: dict[str, dict[str, Any]] = {
         "reads": (
             f"{HA}: the house's use statistic, the plan, the charger and car sensors, the battery and grid entities",
         ),
-        "gives": ("notifications: the planner's month",),
+        "gives": (
+            "notifications: the planner's month",
+            f"{HA}: the Car charging device (the decision and why, the car's battery, and its charge target, boost and low level, which Home Assistant can change)",
+        ),
         "controls": (
             'the car charger: start and stop, only with "act" ticked and the switch on Auto',
         ),

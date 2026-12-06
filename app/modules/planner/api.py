@@ -38,6 +38,9 @@ DEFAULTS: dict[str, Any] = {
     "inverter_kw": 5.0, "mains_fuse_a": 100, "mains_margin_pct": 80, "phases": 1, "car_kw": 4.6,
     "weight_car": 50, "weight_battery": 30, "weight_water": 20, "weight_aircon": 20,
     "cold_below_c": 6.0, "taper_from_soc": 70, "warm_factor_pct": 40,
+    # charge whatever the price below low_soc, when low_on. None: not set here yet, so Home Assistant's old helpers
+    # (input_number.wa_ev_min_soc, input_boolean.wa_ev_low_enabled) are read instead
+    "low_soc": None, "low_on": None,
 }  # fmt: skip
 HA_IDS = ("sensor.wa_car_charging_plan", "sensor.wa_charger_status", "sensor.wa_car_charge_level", "sensor.wa_charger_power",
           "input_number.wa_ev_target_soc", "input_number.wa_ev_min_soc", "input_boolean.wa_ev_low_enabled")  # fmt: skip
@@ -53,6 +56,12 @@ async def settings(conn: Any) -> dict[str, Any]:
     ).scalar()
     v = json.loads(v) if isinstance(v, str) else v
     return {**DEFAULTS, **(v or {})}
+
+
+async def save_settings(conn: Any, st: dict[str, Any]) -> None:
+    await conn.execute(text(
+        "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
+        "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"k": KEY, "v": json.dumps(st)})  # fmt: skip
 
 
 async def _ev_charge(conn: Any) -> dict[str, Any] | None:
@@ -218,9 +227,11 @@ async def gather(engine: Any, redis: Any) -> tuple[charge.Now, dict[str, Any]]:
     )
     if boost:  # boost to 100% for a long drive, overriding the usual target until it gets there
         n.target = 100.0
-    n.low, n.low_on = (
-        _num(hv("input_number.wa_ev_min_soc")) or 20.0,
-        hv("input_boolean.wa_ev_low_enabled") == "on",
+    n.low = (
+        float(st["low_soc"]) if st.get("low_soc") is not None else _num(hv("input_number.wa_ev_min_soc")) or 20.0
+    )
+    n.low_on = (
+        bool(st["low_on"]) if st.get("low_on") is not None else hv("input_boolean.wa_ev_low_enabled") == "on"
     )
     n.battery_soc = _num(hv(st["battery_entity"])) if st["battery_entity"] else None
     g = _num(hv(st["grid_entity"])) if st["grid_entity"] else None
@@ -401,6 +412,12 @@ async def tick(engine: Any, redis: Any) -> dict[str, Any]:
         await conn.execute(
             text("DELETE FROM planner_decision WHERE at < now() - interval '400 days'")
         )
+    try:  # the "Car charging" device in Home Assistant (planner/ha.py)
+        from app.modules.planner import ha as car_ha
+
+        await car_ha.publish(engine)
+    except Exception as exc:  # noqa: BLE001 - Home Assistant missing a beat is not a failed tick
+        log.info("planner: the car charging device was not sent to Home Assistant: %s", exc)
     return {"plan": plan, "ha": info.get("ha_plan"), "acted": acted}
 
 
@@ -512,11 +529,10 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
             raise HTTPException(
                 422, f"{e!r} is not an entity id such as sensor.inverter_grid_power"
             )
-    st = body.model_dump()
     async with request.app.state.engine.begin() as conn:
-        await conn.execute(text(
-            "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
-            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"k": KEY, "v": json.dumps(st)})  # fmt: skip
+        # what the page did not send (the car's low level and switch, set from Home Assistant) is kept
+        st = {**await settings(conn), **body.model_dump(exclude_unset=True)}
+        await save_settings(conn, st)
     await request.app.state.redis.delete(DEMAND_KEY)
     if not st["act"]:
         await request.app.state.redis.delete(ACTING)

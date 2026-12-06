@@ -10,6 +10,8 @@ no device is moved out of them.
 from __future__ import annotations
 
 import json
+import logging
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -25,6 +27,8 @@ from app.modules.network import store
 from app.modules.network.api import _label
 from app.modules.pihole import client as PH
 from app.modules.pihole import suggest
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1/pihole", tags=["pihole"], dependencies=[Depends(require_token)])
 LISTS = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/native.{name}.txt"
@@ -264,6 +268,21 @@ async def pihole_test(request: Request) -> dict[str, Any]:
 # --- jobs ------------------------------------------------------------------------------------------------------------
 
 
+REFUSED_WAIT_S = 600.0  # after Pi-hole answers a sign-in with 429, this long before asking again
+
+
+_HELD: set[Any] = set()  # the kept sessions, so the worker's shutdown can sign them out
+
+
+async def close_kept() -> None:
+    """When the worker stops: sign out, so the session does not hold one of Pi-hole's API seats until it times out."""
+    while _HELD:
+        try:
+            await _HELD.pop().close()
+        except Exception:  # signing out is a courtesy; the worker is stopping anyway
+            log.debug("Pi-hole sign-out on stop failed", exc_info=True)
+
+
 async def _kept(ctx: dict[str, Any], url: str, pw: str) -> PH.Pihole:
     """The worker's one Pi-hole session: signed in once and kept, instead of a new sign-in (and a new connection)
     every minute. A changed address or password starts a new one."""
@@ -278,12 +297,14 @@ async def _kept(ctx: dict[str, Any], url: str, pw: str) -> PH.Pihole:
         await ph.close()
         raise
     ctx["pihole"] = ph
+    _HELD.add(ph)
     return ph
 
 
 async def _forget(ctx: dict[str, Any]) -> None:
     held = ctx.pop("pihole", None)
     if held is not None:
+        _HELD.discard(held)
         await held.close()
 
 
@@ -302,7 +323,17 @@ async def network_pihole(ctx: dict[str, Any]) -> Any:
         now = datetime.now(UTC)
         raw = await redis.get("wa:network:pihole:last")
         last_t, last_id = json.loads(raw) if raw else [(now - timedelta(minutes=10)).timestamp(), 0]
-        ph = await _kept(ctx, st["pihole_url"], pw)
+        wait = ctx.get("pihole_wait_until", 0.0)
+        if time.monotonic() < wait:  # Pi-hole refused a sign-in lately: leave it be until then
+            return {"waiting": f"Pi-hole refused a sign-in (too many requests); trying again in {round((wait - time.monotonic()) / 60)} min"}
+        try:
+            ph = await _kept(ctx, st["pihole_url"], pw)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 429:  # all its API sessions in use, or too many sign-ins: back off
+                ctx["pihole_wait_until"] = time.monotonic() + REFUSED_WAIT_S
+                return {"waiting": "Pi-hole refused a sign-in (429: its API sessions are all in use, or too many "
+                                   "sign-ins); trying again in 10 minutes. Its Settings > Web interface / API lists the sessions."}  # fmt: skip
+            raise
         try:
             qs = await ph.queries(last_t - 5, now.timestamp(), int(last_id))
         except (PH.PiholeError, httpx.HTTPError):

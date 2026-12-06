@@ -1,0 +1,38 @@
+# World Assistant: car charging, for Home Assistant. World Assistant decides when the car charges; this shows what it
+# decided and why, in one line, for the Car charging dashboard (dashboards/car-charging.yaml) and for notifications.
+#
+# Nothing to edit: everything it reads arrives from World Assistant over MQTT (World Assistant 0.105 or later):
+#   - the "Car charging" device: sensor.wa_car_charging_decision (why, when, acting as attributes),
+#     sensor.wa_car_battery, and the controls number.wa_car_charge_target, switch.wa_car_boost,
+#     number.wa_car_low_level and switch.wa_car_charge_when_low (World Assistant obeys them);
+#   - the charger's device: sensor.wa_ocpp_status, sensor.wa_ocpp_power, sensor.wa_ocpp_session_energy and
+#     select.wa_ocpp_mode (Off, On, Auto).
+#
+# Install: from World Assistant's Home Assistant page (/ha), by Samba or by hand:
+#   - packages enabled:  under homeassistant: add  packages: !include_dir_named packages
+#   - copy this file to /config/packages/world_assistant_car.yaml, check configuration, restart.
+#
+# Replaces the old Home Assistant charging plan (packages/wa_ev_plan.yaml, removed from World Assistant in 0.70.1).
+# If that file is still in /config/packages, delete it: its automation would try to start and stop the charger too.
+
+template:
+  - sensor:
+      - name: WA car charging summary
+        unique_id: wa_car_charging_summary
+        icon: mdi:ev-station
+        state: >-
+          {% set plan = states('sensor.wa_car_charging_decision') %}
+          {% set soc = states('sensor.wa_car_battery') %}
+          {% set target = 100 if is_state('switch.wa_car_boost', 'on') else states('number.wa_car_charge_target') %}
+          {% set kw = states('sensor.wa_ocpp_power') | float(0) %}
+          {% set words = {'charge': 'Charging', 'wait': 'Waiting', 'full': 'Full', 'unplugged': 'Unplugged',
+                          'off': 'Switched off'} %}
+          {% set head = words.get(plan, 'Unknown') %}
+          {% if plan == 'charge' and kw > 0.1 %}{% set head = head ~ ' at ' ~ (kw | round(1)) ~ ' kW' %}{% endif %}
+          {% if soc not in ['unknown', 'unavailable', 'none', 'None'] %}{{ head }} · {{ soc | float(0) | round(0) | int }}% of {{ target | float(80) | round(0) | int }}%{% else %}{{ head }}{% endif %}
+        attributes:
+          why: "{{ state_attr('sensor.wa_car_charging_decision', 'why') or '' }}"
+          world_assistant_acts: "{{ state_attr('sensor.wa_car_charging_decision', 'acting') }}"
+          charger: "{{ states('sensor.wa_ocpp_status') }}"
+          mode: "{{ states('select.wa_ocpp_mode') }}"
+          added_this_session_kwh: "{{ states('sensor.wa_ocpp_session_energy') }}"
