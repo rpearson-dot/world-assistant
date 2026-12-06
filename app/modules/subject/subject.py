@@ -30,6 +30,14 @@ async def open_wikidata(redis: Any) -> AsyncIterator[Wikidata]:
 
 
 @asynccontextmanager
+async def open_parliament(redis: Any) -> AsyncIterator[Any]:
+    from app.modules.subject.sources.parliament.client import Parliament
+
+    async with Parliament(limiter=SlidingWindowLimiter(redis, "parliament", 30, 60.0) if redis is not None else None) as p:
+        yield p
+
+
+@asynccontextmanager
 async def open_site(redis: Any) -> AsyncIterator[Site]:
     async with Site(redis=redis, limiter=SlidingWindowLimiter(redis, "subject_site", 20, 60.0) if redis is not None else None) as site:
         yield site
@@ -56,7 +64,11 @@ async def candidates(request: Request, q: str) -> list[dict[str, str]]:
 
     async def items() -> list[dict[str, str]]:
         async with open_wikidata(redis) as wd:
-            return R.from_wikidata(await wd.search(q, 5))
+            rows = await wd.search(q, 5)
+            if R.plain(q) != q:  # "Antonia Bance MP": Wikidata knows her as Antonia Bance ("Lord Sugar" is kept too)
+                seen = {r["id"] for r in rows}
+                rows = [r for r in await wd.search(R.plain(q), 5) if r["id"] not in seen] + rows
+            return R.from_wikidata(rows)
 
     got = await asyncio.gather(places(), registers(), items(), return_exceptions=True)
     out: list[dict[str, str]] = []
@@ -97,7 +109,8 @@ async def get_graph(
             open_clients(request.app.state.redis) as clients,
             open_wikidata(request.app.state.redis) as wd,
             open_site(request.app.state.redis) as site,
+            open_parliament(request.app.state.redis) as parl,
         ):
-            return await PL.build(request, id, clients=clients, wd=wd, site=site)
+            return await PL.build(request, id, clients=clients, wd=wd, site=site, parl=parl)
     except WikidataError as exc:
         raise HTTPException(502, str(exc)) from exc

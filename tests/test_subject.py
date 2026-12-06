@@ -410,3 +410,52 @@ async def test_an_organisation_on_wikidata_gets_its_register_entry(monkeypatch: 
     assert titles[0] == "Companies House number: 00445790" and got[0]["subject"] == "ch:00445790"
     assert "A. Director" in titles and not any(t.startswith("Near its registered office") for t in titles)
     assert next(f for f in got if f["title"] == "A. Director").get("subject") is None  # a director is not followed as a person
+
+
+MP = _entity("Q3", "Person A", "British politician", {
+    "P31": [_claim("Q5")], "P10428": [_claim("4321")],
+    "P39": [{**_claim("Q100"), "qualifiers": {"P768": [{"snaktype": "value", "datavalue": {"type": "wikibase-entityid", "value": {"id": "Q200"}}}],
+                                               "P580": [{"snaktype": "value", "datavalue": {"type": "time", "value": {"time": "+2024-07-04T00:00:00Z"}}}]}}],
+})  # fmt: skip
+
+
+class FakeParl:
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+
+    async def member(self, mid: str) -> dict[str, Any]:
+        self.asked.append(mid)
+        return {"member": {"id": 4321, "nameDisplayAs": "Person A", "latestParty": {"name": "A Party"},
+                           "latestHouseMembership": {"membershipFrom": "Somewhere", "membershipStartDate": "2024-07-04T00:00:00",
+                                                     "house": 1, "membershipStatus": {"statusIsActive": True, "statusDescription": "Current Member"}}},
+                "biography": {"governmentPosts": [{"name": "Minister for Things", "startDate": "2025-09-06T00:00:00", "endDate": None},
+                                                  {"name": "Old post", "startDate": "2024-07-08T00:00:00", "endDate": "2025-09-05T00:00:00"}],
+                              "committeeMemberships": [{"name": "A Committee", "startDate": "2024-10-21T00:00:00", "endDate": None}]}}  # fmt: skip
+
+
+async def test_a_member_of_parliament_gets_their_seat_party_and_posts_from_parliament_by_the_id_wikidata_gives() -> None:
+    parl = FakeParl()
+    _name, kind, _props, found, _p = await PL.about_item(FakeWd(MP, "Q3"), "Q3", None, parl)
+    assert kind == "person" and parl.asked == ["4321"]  # by id, never by name
+    titles = [f["title"] for f in found]
+    assert "Member of Parliament for Somewhere" in titles and "party: A Party" in titles
+    assert "government post: Minister for Things" in titles and "committee: A Committee" in titles
+    assert not any("Old post" in t for t in titles)  # only the posts held now
+    assert any(t.startswith("position held: label Q100, for label Q200") for t in titles)  # the constituency from Wikidata too
+    assert found[[f["source"] for f in found].index("parliament")]["url"] == "https://members.parliament.uk/member/4321/career"
+    merged = G.merge_same(found)
+    assert len([f for f in merged if f["source"] == "parliament"]) == 4  # seat, party, post, committee: none folded together
+    text = G.summary("Person A", "person", merged, [])
+    assert "Member of Parliament for Somewhere" in text and "since 2024-07-04" in text and "party: A Party" in text
+    assert "government post: Minister for Things" in text
+    # without a parliament.uk id nothing is asked
+    parl2 = FakeParl()
+    await PL.about_item(FakeWd(PERSON, "Q1"), "Q1", None, parl2)
+    assert parl2.asked == []
+
+
+def test_a_title_or_letters_after_a_name_are_searched_without_too() -> None:
+    assert R.plain("Antonia Bance MP") == "Antonia Bance"
+    assert R.plain("The Rt Hon Person A MP") == "Person A"
+    assert R.plain("Sir Person A") == "Person A"
+    assert R.plain("The Ivy") == "The Ivy" and R.plain("MP") == "MP"

@@ -340,8 +340,21 @@ def site_findings(r: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+async def parliament_of(parl: Any, mid: str) -> list[dict[str, Any]]:
+    """A Member of either House from Parliament itself (by the id Wikidata gives): seat, party, posts, committees."""
+    from app.modules.subject.sources.parliament import client as PC
+
+    try:
+        rows = PC.findings(mid, await parl.member(mid))
+    except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+        log.info("subject: parliament not read: %s", exc)
+        return []
+    official = rate([(5, "UK Parliament's own record"), (1, "matched by the id Wikidata gives")])
+    return [G.finding("parliament", r["title"], r["text"], conf=official, url=r["url"] or None) for r in rows]
+
+
 async def about_item(
-    wd: Any, qid: str, site: Any = None
+    wd: Any, qid: str, site: Any = None, parl: Any = None
 ) -> tuple[str, str, dict[str, Any], list[dict[str, Any]], list[str]]:
     """A Wikidata item: (name, kind, props, findings, problems). A human with no English Wikipedia article gives kind 'private' and nothing."""
     ent = await wd.entity(qid)
@@ -375,6 +388,8 @@ async def about_item(
         when = f["when"] + (" (as recorded on Wikidata)" if f["what"] == "held by" else "")
         found.append(G.finding("wikidata", f"{f['what']}: {f['value']}", when.strip(), conf=rate(base),
                                subject=("wd:" + f["qid"]) if f.get("qid") else None))  # fmt: skip
+    if kind == "person" and parl is not None and (mid := WN.parliament_id(ent)):
+        found += await parliament_of(parl, mid)
     types = [labels.get(q, q) for q in ent["instance_of"][:5]]
     if kind == "organisation" and types:
         found.insert(0, G.finding("wikidata", "Is a: " + ", ".join(types), "", conf=rate(base)))
@@ -403,7 +418,7 @@ async def about_item(
     return name, kind, props, found, []
 
 
-async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = None) -> dict[str, Any]:
+async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = None, parl: Any = None) -> dict[str, Any]:
     """The whole answer for one subject id: {id, kind, name, text, findings, nodes, edges, problems}."""
     parsed = R.parse(sid)
     if parsed is None:
@@ -426,7 +441,7 @@ async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = No
         kind = "organisation"
         name, props, found, problems = await about_business(request, *val, clients)
     else:
-        name, kind, props, found, problems = await about_item(wd, val, site)
+        name, kind, props, found, problems = await about_item(wd, val, site, parl)
         if kind == "organisation" and (num := props.pop("ch_number", None)):
             found += await register_of(request, num, clients)
             props["ch_number_seen"] = num

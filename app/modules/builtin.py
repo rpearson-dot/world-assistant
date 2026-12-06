@@ -1278,7 +1278,7 @@ BUILTIN: tuple[Module, ...] = (
         "subject",
         "Tell me about",
         "Pick a place, an organisation or a public figure and see what is known about it as a small graph: the registers, official feeds and "
-        "social chatter, each finding with how far to trust it. Public figures only from Wikipedia and Wikidata; no private individuals",
+        "social chatter, each finding with how far to trust it. Public figures only from Wikipedia and Wikidata (and, for Members of Parliament, UK Parliament); no private individuals",
         category="place",
         link="https://www.wikidata.org/",
         note="Needs no key of its own. Companies and charities need the Companies House and Charity Commission keys (Who is behind a place).",

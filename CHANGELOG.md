@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Added
 
+- **Tell me about: Members of Parliament from Parliament itself.** An MP or peer gets their seat (or the Lords), party, current government, opposition and other posts, and committees from UK Parliament's Members API, found by the parliament.uk id Wikidata gives (never by name), linked to their members.parliament.uk page; Wikidata's positions now say the constituency. A name with a title or letters after it ("… MP", "Sir …") is also searched without them, so "Antonia Bance MP" finds her.
+
+### Added
+
 - **Home and life: rooms.** A job can belong to a room (Home Assistant's areas). The new Rooms card gives each room its people, who do and are reminded of its jobs unless a job names someone else (a child's bedroom to that child), and adds its cleaning jobs in one go (tidy, vacuum, dust, mop, bed linen, toilet and basin, surfaces, bins, windows, skirting boards, wardrobe), the ones that suit the room ticked already, each with how often. Filter the list by room. Rooms merged on the Rooms page are one room here too (a job or people given to an area before it was merged follow it), and the merged-in names count when suggesting cleaning (a "Downstairs loo" gets the toilet).
 - **Home and life over MCP.** The assistant (Claude or any MCP client, and Siri) can now add jobs (`household_add`: what, how often, for whom, a room), see anyone's jobs by name or one room's (`household_due`), and tick off for a named person when it cannot be signed in (`household_done`).
 - **Home and life: how often, quickly.** Adding a job offers every day, every other day, twice a week, weekly, fortnightly, monthly, every three or six months and yearly, with "Something else…" for any rule; starters can have their frequency changed before adding.

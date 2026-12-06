@@ -26,6 +26,8 @@ HOLDER = "P1308"
 # current ones to show (a board has several, a chief executive one).
 ROLES = {"P1308": 1, "P169": 1, "P488": 1, "P1037": 2, "P3320": 8, "P6": 1, "P35": 1, "P39": 6}
 CH_NUMBER = "P2622"  # Companies House company number
+PARLIAMENT_ID = "P10428"  # parliament.uk member ID: a Member of either House, read from Parliament itself
+DISTRICT = "P768"  # a position's electoral district (an MP's constituency), a qualifier
 ORG_WORDS = re.compile(
     r"company|corporation|charity|organi[sz]ation|club|party|university|college|newspaper|broadcaster|bank|retailer|trust|council|society|band|brand|chain|restaurant|pub\b|school|hospital|firm|institution|agency",
     re.IGNORECASE,
@@ -66,7 +68,8 @@ def parse_entity(d: Any, qid: str) -> dict[str, Any]:
         if "latitude" in v and "longitude" in v:
             coords = (float(v["latitude"]), float(v["longitude"]))
             break
-    allowed = {**PERSON_PROPS, **ORG_PROPS, **PLACE_PROPS, **TOPIC_PROPS, CH_NUMBER: "Companies House number"}
+    allowed = {**PERSON_PROPS, **ORG_PROPS, **PLACE_PROPS, **TOPIC_PROPS, CH_NUMBER: "Companies House number",
+               PARLIAMENT_ID: "parliament.uk member ID"}  # fmt: skip
     out: dict[str, list[Any]] = {}
     for pid in allowed:
         vals = []
@@ -77,7 +80,9 @@ def parse_entity(d: Any, qid: str) -> dict[str, Any]:
             q = c.get("qualifiers") or {}
             start = next((_value(x) for x in q.get("P580", [])), None)
             end = next((_value(x) for x in q.get("P582", [])), None)
-            vals.append({"value": v, "start": start, "end": end, "rank": str(c.get("rank") or "normal")})
+            district = next((_value(x) for x in q.get(DISTRICT, [])), None)
+            vals.append({"value": v, "start": start, "end": end, "rank": str(c.get("rank") or "normal"),
+                         **({"district": district} if district else {})})  # fmt: skip
         if vals:
             out[pid] = vals
     en = ((e.get("sitelinks") or {}).get("enwiki") or {}).get("title")
@@ -169,6 +174,8 @@ def facts(ent: dict[str, Any], kind: str, labels: dict[str, str]) -> list[dict[s
         for c in _chosen(pid, ent["claims"].get(pid, [])):
             v = c["value"]
             shown = labels.get(v, v) if re.fullmatch(r"Q\d+", str(v)) else str(v)
+            if c.get("district"):  # "Member of the 59th Parliament of the United Kingdom, for Erewash"
+                shown += ", for " + labels.get(c["district"], c["district"])
             if pid in ROLES:
                 what = (("held by" if c["current"] else "before that") if pid == HOLDER
                         else name if c["current"] else f"{name}, before")  # fmt: skip
@@ -189,9 +196,16 @@ def facts(ent: dict[str, Any], kind: str, labels: dict[str, str]) -> list[dict[s
 
 def qids_in(ent: dict[str, Any], kind: str) -> list[str]:
     ids = {
-        c["value"]
+        x
         for pid in props_for(kind)
         for c in _chosen(pid, ent["claims"].get(pid, []))
-        if re.fullmatch(r"Q\d+", str(c["value"]))
+        for x in (c["value"], c.get("district"))
+        if x and re.fullmatch(r"Q\d+", str(x))
     }
     return sorted(ids)
+
+
+def parliament_id(ent: dict[str, Any]) -> str | None:
+    """A person's parliament.uk member ID, as Wikidata records it."""
+    v = next((str(c.get("value") or "") for c in ent["claims"].get(PARLIAMENT_ID, [])), "")
+    return v if v.isdigit() else None

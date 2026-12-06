@@ -31,6 +31,25 @@ def loosen(q: str) -> str:
     return " ".join(words)
 
 
+# a title or the letters after a name ("Antonia Bance MP", "Sir Keir Starmer"): not what Wikidata calls the person
+TITLES = {"mr", "mrs", "ms", "miss", "mx", "dr", "sir", "dame", "lord", "lady", "baroness", "baron", "rt", "hon", "rt.", "hon.",
+          "right", "honourable", "cllr", "councillor", "prof", "professor"}  # fmt: skip
+POSTNOMINALS = {"mp", "msp", "ms", "mla", "mep", "mbe", "obe", "cbe", "kc", "qc", "pc", "frs", "kbe", "dbe"}
+
+
+def plain(q: str) -> str:
+    """The words without a title in front or letters after ("The Rt Hon Antonia Bance MP" -> "Antonia Bance")."""
+    words = q.replace(",", " ").split()
+    lead = 1 if len(words) > 2 and words[0].lower() == "the" and words[1].lower().strip(".") in TITLES else 0
+    while len(words) > lead + 1 and words[lead].lower().strip(".") in TITLES:
+        words.pop(lead)
+    if lead and len(words) > 1:
+        words.pop(0)
+    while len(words) > 1 and words[-1].lower().strip(".") in POSTNOMINALS:
+        words.pop()
+    return " ".join(words)
+
+
 def place_id(lat: float, lon: float, label: str) -> str:
     return f"place:{lat:.5f},{lon:.5f}:{label[:120]}"
 
