@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.111.0] - 2026-12-06
+
 ### Added
 
 - **Tell me about: Members of Parliament from Parliament itself.** An MP or peer gets their seat (or the Lords), party, current government, opposition and other posts, and committees from UK Parliament's Members API, found by the parliament.uk id Wikidata gives (never by name), linked to their members.parliament.uk page; Wikidata's positions now say the constituency. A name with a title or letters after it ("… MP", "Sir …") is also searched without them, so "Antonia Bance MP" finds her.
