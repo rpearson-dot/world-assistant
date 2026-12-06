@@ -15,8 +15,17 @@ HUMAN = "Q5"
 PERSON_PROPS = {"P106": "occupation", "P39": "position held", "P102": "political party", "P108": "employer", "P800": "notable work",
                 "P166": "award", "P856": "website"}  # fmt: skip
 ORG_PROPS = {"P571": "founded", "P159": "headquarters", "P112": "founded by", "P749": "parent organisation", "P127": "owned by", "P169": "chief executive",
-             "P488": "chair", "P452": "industry", "P856": "website", "P17": "country"}  # fmt: skip
-PLACE_PROPS = {"P131": "in", "P17": "country", "P1082": "population", "P856": "website"}
+             "P488": "chair", "P1037": "director or manager", "P3320": "board member", "P452": "industry", "P856": "website", "P17": "country"}  # fmt: skip
+PLACE_PROPS = {"P131": "in", "P17": "country", "P6": "head of government", "P35": "head of state", "P1082": "population", "P856": "website"}
+# an office or position ("Prime Minister of the United Kingdom"): who holds it now matters most (6 Dec: not even the name)
+TOPIC_PROPS = {"P1308": "held by", "P1001": "applies to", "P2389": "run by", "P571": "established", "P856": "website"}
+HOLDER = "P1308"
+# Who does a job: the holder of an office, a company's chief executive, chair, director and board, a place's head of
+# government and head of state, a person's positions. Wikidata keeps every one there has been, usually oldest first, so
+# these are shown current first (no end date; Wikidata's preferred statement wins), then the one before. Value: how many
+# current ones to show (a board has several, a chief executive one).
+ROLES = {"P1308": 1, "P169": 1, "P488": 1, "P1037": 2, "P3320": 8, "P6": 1, "P35": 1, "P39": 6}
+CH_NUMBER = "P2622"  # Companies House company number
 ORG_WORDS = re.compile(
     r"company|corporation|charity|organi[sz]ation|club|party|university|college|newspaper|broadcaster|bank|retailer|trust|council|society|band|brand|chain|restaurant|pub\b|school|hospital|firm|institution|agency",
     re.IGNORECASE,
@@ -57,7 +66,7 @@ def parse_entity(d: Any, qid: str) -> dict[str, Any]:
         if "latitude" in v and "longitude" in v:
             coords = (float(v["latitude"]), float(v["longitude"]))
             break
-    allowed = {**PERSON_PROPS, **ORG_PROPS, **PLACE_PROPS}
+    allowed = {**PERSON_PROPS, **ORG_PROPS, **PLACE_PROPS, **TOPIC_PROPS, CH_NUMBER: "Companies House number"}
     out: dict[str, list[Any]] = {}
     for pid in allowed:
         vals = []
@@ -68,7 +77,7 @@ def parse_entity(d: Any, qid: str) -> dict[str, Any]:
             q = c.get("qualifiers") or {}
             start = next((_value(x) for x in q.get("P580", [])), None)
             end = next((_value(x) for x in q.get("P582", [])), None)
-            vals.append({"value": v, "start": start, "end": end})
+            vals.append({"value": v, "start": start, "end": end, "rank": str(c.get("rank") or "normal")})
         if vals:
             out[pid] = vals
     en = ((e.get("sitelinks") or {}).get("enwiki") or {}).get("title")
@@ -101,16 +110,39 @@ def kind_of(ent: dict[str, Any]) -> str:
     if ent.get("coords") and not ORG_WORDS.search(ent["description"]):
         return "place"
     if any(
-        p in ent["claims"] for p in ("P159", "P112", "P749", "P169", "P488", "P452")
+        p in ent["claims"] for p in ("P159", "P112", "P749", "P169", "P488", "P452", "P1037", "P3320", CH_NUMBER)
     ) or ORG_WORDS.search(ent["description"]):
         return "organisation"
     return "place" if ent.get("coords") else "topic"
 
 
 def props_for(kind: str) -> dict[str, str]:
-    return (
-        PERSON_PROPS if kind == "person" else ORG_PROPS if kind == "organisation" else PLACE_PROPS
-    )
+    return {"person": PERSON_PROPS, "organisation": ORG_PROPS, "topic": TOPIC_PROPS}.get(kind, PLACE_PROPS)
+
+
+def ch_number(ent: dict[str, Any]) -> str | None:
+    """The organisation's Companies House number, as Wikidata records it, in the register's own eight characters."""
+    for c in ent["claims"].get(CH_NUMBER, []):
+        v = str(c.get("value") or "").strip().upper().replace(" ", "")
+        if re.fullmatch(r"[A-Z0-9]{1,8}", v):
+            return v.zfill(8) if v.isdigit() else v
+    return None
+
+
+def holders(claims: list[dict[str, Any]], many: int = 1) -> list[dict[str, Any]]:
+    """Who does a job, the current first: up to `many` with no end date (Wikidata's preferred statements, then the latest
+    to start), then the most recent one who has left. The list on Wikidata runs oldest first, so its first few
+    statements are the wrong ones to show."""
+    if not claims:
+        return []
+    now = [c for c in claims if not c.get("end") and c.get("rank") != "deprecated"]
+    now.sort(key=lambda c: (c.get("rank") == "preferred", c.get("start") or ""), reverse=True)
+    past = sorted((c for c in claims if c.get("end")), key=lambda c: c.get("end") or "", reverse=True)
+    return [{**c, "current": True} for c in now[:many]] + [{**c, "current": False} for c in past[:1]]
+
+
+def _chosen(pid: str, claims: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return holders(claims, ROLES[pid]) if pid in ROLES else claims[:6]
 
 
 def parse_labels(d: Any) -> dict[str, str]:
@@ -134,9 +166,15 @@ def facts(ent: dict[str, Any], kind: str, labels: dict[str, str]) -> list[dict[s
     """[{what, value, when}] for the allowlisted properties, with linked items named."""
     out = []
     for pid, name in props_for(kind).items():
-        for c in ent["claims"].get(pid, [])[:6]:
+        for c in _chosen(pid, ent["claims"].get(pid, [])):
             v = c["value"]
             shown = labels.get(v, v) if re.fullmatch(r"Q\d+", str(v)) else str(v)
+            if pid in ROLES:
+                what = (("held by" if c["current"] else "before that") if pid == HOLDER
+                        else name if c["current"] else f"{name}, before")  # fmt: skip
+                when = (f"since {c['start']}" if c["start"] else "") if c["current"] else "–".join(x for x in (c["start"], c["end"]) if x)
+                out.append({"what": what, "value": shown, "when": when, **({"qid": str(v)} if re.fullmatch(r"Q\d+", str(v)) else {})})
+                continue
             when = " ".join(
                 x
                 for x in (
@@ -144,7 +182,8 @@ def facts(ent: dict[str, Any], kind: str, labels: dict[str, str]) -> list[dict[s
                 )
                 if x
             )
-            out.append({"what": name, "value": shown, "when": when.strip("–")})
+            out.append({"what": name, "value": shown, "when": when.strip("–"),
+                        **({"qid": str(v)} if re.fullmatch(r"Q\d+", str(v)) else {})})  # fmt: skip
     return out
 
 
@@ -152,7 +191,7 @@ def qids_in(ent: dict[str, Any], kind: str) -> list[str]:
     ids = {
         c["value"]
         for pid in props_for(kind)
-        for c in ent["claims"].get(pid, [])[:6]
+        for c in _chosen(pid, ent["claims"].get(pid, []))
         if re.fullmatch(r"Q\d+", str(c["value"]))
     }
     return sorted(ids)

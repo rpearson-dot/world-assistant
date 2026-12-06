@@ -10,6 +10,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Added
 
+- **Tell me about says who does the job now, for every role.** An organisation's chief executive, chair, director or manager and board, a place's head of government and head of state, a person's positions and an office's holder are shown current first (no end date, Wikidata's preferred statement) with the one before, instead of the first six Wikidata lists, which are the oldest. An organisation on Wikidata with a Companies House number also gets the register's current directors and officers and its people with significant control (listed as the register lists them, not followed as people). The answer leads with who does the job now.
+- **Tell me about an office says who holds it.** "Prime Minister of the United Kingdom" now answers "held by: <name> (since <year>, as recorded on Wikidata)" and who held it before, instead of a count of findings. Wikidata lists every holder oldest first; the current one (no end date, the preferred statement) is picked. The answer leads with the key facts in words, and each person, place or organisation a fact names can be followed like any other connection.
 - **Tell me about follows connections.** Selecting a business near the place, or a company that owns land there, tells about it and adds what is known to that node, as if it had been asked about. Direct connections are gathered in the background as soon as they appear; their connections when selected; nothing more than two steps out (those offer a fresh start instead). A business near a place is a subject of its own (`biz:` ids).
 
 ### Changed

@@ -339,3 +339,74 @@ def test_the_graph_page_script_compiles() -> None:
             f.write(js)
         subprocess.run(["node", "--check", f.name], check=True)
     assert "MAX_STEPS = 2" in PAGE and "Show the ' + kids.nodes.length + ' listed" in PAGE
+
+
+def _holder(qid: str, start: str, end: str | None = None, rank: str = "normal") -> dict[str, Any]:
+    def snak(v: Any) -> dict[str, Any]:
+        return {"datavalue": {"value": v}}
+
+    q = {"P580": [snak({"time": f"+{start}-07-05T00:00:00Z"})]}
+    if end:
+        q["P582"] = [snak({"time": f"+{end}-07-05T00:00:00Z"})]
+    return {"mainsnak": snak({"id": qid}), "qualifiers": q, "rank": rank}
+
+
+def test_an_office_says_who_holds_it_now_and_who_held_it_before() -> None:
+    """6 Dec: "Tell me about the UK Prime Minister" did not give their name. An office lists every holder, oldest first."""
+    from app.modules.subject.sources.wikidata import normalise as N
+
+    doc = {"entities": {"Q14211": {
+        "labels": {"en": {"value": "Prime Minister of the United Kingdom"}},
+        "descriptions": {"en": {"value": "head of government of the United Kingdom"}},
+        "sitelinks": {"enwiki": {"title": "Prime Minister of the United Kingdom"}},
+        "claims": {"P31": [{"mainsnak": {"datavalue": {"value": {"id": "Q4164871"}}}}],
+                   "P1308": [_holder("Q1", "1721", "1742"), _holder("Q2", "2022", "2024"), _holder("Q3", "2024", rank="preferred")]},
+    }}}  # fmt: skip
+    ent = N.parse_entity(doc, "Q14211")
+    kind = N.kind_of(ent)
+    assert kind == "topic" and N.qids_in(ent, kind) == ["Q2", "Q3"]
+    facts = N.facts(ent, kind, {"Q2": "Rishi Sunak", "Q3": "Keir Starmer"})
+    assert facts[0] == {"what": "held by", "value": "Keir Starmer", "qid": "Q3", "when": "since 2024"}
+    assert facts[1]["what"] == "before that" and facts[1]["value"] == "Rishi Sunak" and facts[1]["when"] == "2022–2024"
+    fs = [G.finding("wikidata", f"{f['what']}: {f['value']}", f["when"], subject="wd:" + f["qid"]) for f in facts]
+    assert "held by: Keir Starmer (since 2024)" in G.summary("Prime Minister of the United Kingdom", kind, fs, [])
+    assert G.build("wd:Q14211", kind, "PM", fs)["nodes"][1]["subject"] == "wd:Q3"  # the holder can be followed
+
+
+def test_a_company_s_leadership_is_who_does_the_job_now() -> None:
+    """Wikidata keeps every chief executive, chair and board member there has been; the first statements are the oldest."""
+    from app.modules.subject.sources.wikidata import normalise as N
+
+    def ceo(qid: str, start: str, end: str | None = None) -> dict[str, Any]:
+        return _holder(qid, start, end)
+
+    doc = {"entities": {"Q9": {
+        "labels": {"en": {"value": "Acme plc"}}, "descriptions": {"en": {"value": "British retailer"}},
+        "claims": {"P169": [ceo("Q11", "1990", "2001"), ceo("Q12", "2001", "2015"), ceo("Q13", "2015", "2020"), ceo("Q14", "2020")],
+                   "P3320": [ceo("Q21", "2018"), ceo("Q22", "2019"), ceo("Q23", "2010", "2016")],
+                   "P2622": [{"mainsnak": {"datavalue": {"value": "445790"}}}]},
+    }}}  # fmt: skip
+    ent = N.parse_entity(doc, "Q9")
+    kind = N.kind_of(ent)
+    facts = N.facts(ent, kind, {f"Q{i}": f"Person {i}" for i in range(10, 30)})
+    whats = [(f["what"], f["value"], f["when"]) for f in facts]
+    assert ("chief executive", "Person 14", "since 2020") in whats and ("chief executive, before", "Person 13", "2015–2020") in whats
+    assert not any(v == "Person 11" for _w, v, _t in whats)  # 1990 is history, not leadership
+    assert {v for w, v, _t in whats if w == "board member"} == {"Person 21", "Person 22"}
+    assert kind == "organisation" and N.ch_number(ent) == "00445790"  # the register adds its directors and controllers
+
+
+async def test_an_organisation_on_wikidata_gets_its_register_entry(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def company(request: Any, number: str, clients: Any) -> Any:
+        return "ACME PLC", {}, [
+            G.finding("companies-house", "Directors and officers", ""),
+            G.finding("companies-house", "A. Director", "director, since 2019", under="Directors and officers"),
+            G.finding("buzz", "Near its registered office: talk", ""),
+        ], []
+
+    monkeypatch.setattr(PL, "about_company", company)
+    got = await PL.register_of(None, "00445790", SimpleNamespace(ch=object()))
+    titles = [f["title"] for f in got]
+    assert titles[0] == "Companies House number: 00445790" and got[0]["subject"] == "ch:00445790"
+    assert "A. Director" in titles and not any(t.startswith("Near its registered office") for t in titles)
+    assert next(f for f in got if f["title"] == "A. Director").get("subject") is None  # a director is not followed as a person
