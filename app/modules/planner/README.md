@@ -8,19 +8,20 @@ In shadow until you turn on "act": it decides and keeps each decision, and only 
 |---|---|
 | Role | Processor: works from other data |
 | Reads | Home Assistant: the house's use statistic, the plan, the charger and car sensors, the battery and grid entities |
-| Gives | notifications: the planner's month |
+| Gives | notifications: the planner's month; Home Assistant: the Car charging device (the decision and why, the car's battery, and its charge target, boost and low level, which Home Assistant can change) |
 | **Controls** | the car charger: start and stop, only with "act" ticked and the switch on Auto |
 | Uses when there | [octopus](../octopus/), [weather](../weather/), [ocpp](../ocpp/), [ovms](../ovms/), [solar](../solar/), [vehicles](../vehicles/), [ecodan](../ecodan/) |
 | Endpoints | `/v1/planner`, `/planner` |
 | Scheduled jobs | `planner_tick`, `outlook_job`, `demand_job`, `planner_review` |
 | Assistant tools | `charging_plan`, `evening_demand` |
-| Plugs into | `assistant.tools` |
+| Plugs into | `assistant.tools`, `listen`, `unlisten` |
 
 ## Files
 
 - `api.py`: The home energy planner (/v1/planner, the Energy → Planner tab).
 - `charge.py`: When to charge the car: the decision World Assistant makes, in shadow beside Home Assistant's plan until it is trusted. Pure: given what is true now, the...
 - `demand.py`: How predictable the house's evening demand is from the weather. Pure: given each day's evening kWh (16:00 to 19:00 by default) and the same evening's...
+- `ha.py`: The car's charging in Home Assistant, over MQTT, as one device ("Car charging"): World Assistant's decision and why, the car's battery, and the settings...
 - `hass.py`: Home Assistant reading for the planner: the core's (app.ha_stats), kept under this name for the planner's code.
 - `loadplan.py`: The planner's view of every flexible load, in shadow: the car and the house battery (which the planner knows itself) and whatever other modules offer at...
 - `outlook.py`: The planner's outlook for today and tomorrow: what needs power, when it would be cheapest to give it, how much that saves against just doing it now, and,...

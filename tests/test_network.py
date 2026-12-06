@@ -505,3 +505,70 @@ async def test_a_pihole_client_made_by_the_client_is_closed() -> None:
     p = pihole.Pihole("http://pi.hole", "pw")
     await p.close()
     assert p.client.is_closed
+
+
+async def test_a_refused_pihole_sign_in_waits_ten_minutes_and_stopping_signs_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import types
+
+    from app.modules.pihole import api as pihole_api
+
+    calls: list[str] = []
+    refuse = {"now": True}
+
+    def answer(req: httpx.Request) -> httpx.Response:
+        calls.append(f"{req.method} {req.url.path}")
+        if req.url.path == "/api/auth" and req.method == "POST":
+            if refuse["now"]:
+                return httpx.Response(429, json={"error": {"message": "API seats exceeded"}})
+            return httpx.Response(200, json={"session": {"valid": True, "sid": "s1"}})
+        if req.url.path == "/api/queries":
+            return httpx.Response(200, json={"queries": []})
+        return httpx.Response(200, json={})
+
+    real = pihole.Pihole
+
+    def made(base, pw, client=None):
+        return real(base, pw, httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+
+    class Conn:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a: object) -> None:
+            return None
+
+    class Engine:
+        def connect(self) -> Conn:
+            return Conn()
+
+    class Redis:
+        async def get(self, k: str) -> None:
+            return None
+
+    async def settings(conn: object) -> dict:
+        return {"pihole_url": "http://pi.hole"}
+
+    async def run(engine: object, name: str, work, **kw: object):
+        return await work()
+
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(pihole_api.PH, "Pihole", made)
+    monkeypatch.setattr(pihole_api.store, "settings", settings)
+    monkeypatch.setattr(pihole_api, "tracked", run)
+    monkeypatch.setattr(pihole_api, "get_settings", lambda: types.SimpleNamespace(pihole_app_password="pw"))
+    monkeypatch.setattr(pihole_api.time, "monotonic", lambda: clock["t"])
+    ctx: dict = {"engine": Engine(), "redis": Redis()}
+
+    first = await pihole_api.network_pihole(ctx)
+    assert "429" in first["waiting"] and calls.count("POST /api/auth") == 1
+    clock["t"] += 60  # the next minutes: Pi-hole is left alone
+    assert "waiting" in await pihole_api.network_pihole(ctx)
+    assert calls.count("POST /api/auth") == 1
+    refuse["now"] = False
+    clock["t"] += pihole_api.REFUSED_WAIT_S  # ten minutes on: asked again, and it works
+    assert await pihole_api.network_pihole(ctx) == {"lookups": 0}
+    assert calls.count("POST /api/auth") == 2
+    await pihole_api.close_kept()  # the worker stops: the session is given back
+    assert calls[-1] == "DELETE /api/auth" and not pihole_api._HELD

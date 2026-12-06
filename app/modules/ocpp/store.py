@@ -17,6 +17,9 @@ DEFAULTS: dict[str, Any] = {
     "chargers": [],
     "meter_every_s": 60,
     "publish_ha": True,
+    # ha_control: whether Home Assistant's charging switch may start and stop charges. Off by default: World Assistant's
+    # planner decides, and Home Assistant has no switch (its Off/On/Auto select stays, as a manual override).
+    "ha_control": False,
     "mode": "auto",
     "server_address": "",
     "max_current_a": None,  # max_current_a: a current limit (amps) sent as an OCPP charging profile, or None

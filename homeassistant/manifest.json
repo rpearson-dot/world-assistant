@@ -1,6 +1,10 @@
 {
   "about": "The release that last changed each Home Assistant file, shown on the /ha page so you know what to copy again. A test checks the hashes: when you change a file, set its changed_in to the coming release and update its sha256.",
   "files": {
+    "dashboards/car-charging.yaml": {
+      "changed_in": "0.105.0",
+      "sha256": "f1a3365d06f51bba937f2ed8ff63ecfde534f0a0a34973ece2994d553e1626ac"
+    },
     "dashboards/events.yaml": {
       "changed_in": "0.12.0",
       "sha256": "b5d6fc39704ad46777bc8f87ca435210073af6291ea6c76d90d475f0d1fd377d"
@@ -28,6 +32,10 @@
     "packages/wa_energy_plan.yaml": {
       "changed_in": "0.31.0",
       "sha256": "7366e744dd9e52593782f0ec313062bd66f2cd9a43dab056bf182393b82b1ad6"
+    },
+    "packages/world_assistant_car.yaml": {
+      "changed_in": "0.105.0",
+      "sha256": "15c0e16b90b6a790fd1eee5b70e91b88587951e3016c1f1d7440a49a56fac258"
     },
     "packages/world_assistant_events.yaml": {
       "changed_in": "0.70.2",

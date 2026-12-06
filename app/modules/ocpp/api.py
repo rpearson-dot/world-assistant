@@ -113,6 +113,7 @@ class SettingsIn(BaseModel):
     chargers: list[str] = Field(default_factory=list, max_length=10)
     meter_every_s: int = Field(60, ge=15, le=900)
     publish_ha: bool = True
+    ha_control: bool = Field(False, description="Home Assistant's charging switch may start and stop charges")
     server_address: str = Field(
         "", max_length=45, description="this server's address on the home network, e.g. 10.0.2.49"
     )
@@ -121,7 +122,7 @@ class SettingsIn(BaseModel):
 @router.put("/settings")
 async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     """Which chargers may connect (by id; none listed: any on the home network), how often to ask for meter readings
-    while charging, and whether to publish the charger to Home Assistant."""
+    while charging, whether to publish the charger to Home Assistant, and whether Home Assistant may control it."""
     ids = [c.strip() for c in body.chargers if c.strip()]
     if any(len(c) > 48 or not c.replace("-", "").replace("_", "").isalnum() for c in ids):
         raise HTTPException(422, "a charger id is letters, digits, - and _ (up to 48)")
@@ -137,6 +138,7 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
         "chargers": ids,
         "meter_every_s": body.meter_every_s,
         "publish_ha": body.publish_ha,
+        "ha_control": body.ha_control,
         "server_address": server,
     }  # keeps mode and max_current_a, which have their own endpoints
     async with request.app.state.engine.begin() as conn:
@@ -347,6 +349,9 @@ async def ocpp_watch(ctx: dict[str, Any]) -> Any:
         return await tracked(engine, "ocpp_watch", nothing, record_every=QUIET)
 
     async def work() -> dict[str, Any]:
+        from app.modules.ocpp import guard
+
+        stopped = await guard.enforce(engine, ctx.get("redis"))  # in Auto, no charge past the car's target
         sent = 0
         for r in new:
             res = await notify.send(engine, "home", f"ocpp:event:{r[0]}", "Charger restarted" if r[3] == "boot" else "Charger fault",
@@ -366,7 +371,7 @@ async def ocpp_watch(ctx: dict[str, Any]) -> Any:
                                         f"{c['id']} has said nothing since {seen.astimezone().strftime('%H:%M %d %b')}.",
                                         tags=["electric_plug", "warning"], click="/charger")  # fmt: skip
                 sent += bool(res.get("sent"))
-        return {"notified": sent}
+        return {"notified": sent, **({"stopped_at_target": stopped} if stopped else {})}
 
     return await tracked(engine, "ocpp_watch", work, record_every=QUIET)
 

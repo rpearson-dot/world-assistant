@@ -231,7 +231,9 @@ Ready-made dashboards use only Home Assistant's built-in cards (no HACS):
 
 - In [`homeassistant/dashboards/`](../homeassistant/dashboards): `fuel.yaml`,
   `roads.yaml`, `events.yaml`, `pollen.yaml` and `manage.yaml`. They find their entities by name, so they need no editing for
-  boards or corridors. Fuel and roads have a `zone` and a radius at the top of each card, used when
+  boards or corridors. `car-charging.yaml` (with `packages/world_assistant_car.yaml`) shows the car's battery, World
+  Assistant's charging decision and why, the charger, and the charge target, Boost to 100%, charge when low and
+  Off / On / Auto controls ([planner](planner.md#in-home-assistant)); it needs no editing either. Fuel and roads have a `zone` and a radius at the top of each card, used when
   a viewer has no matching person. Fuel has a Petrol/Diesel dropdown (the fuel package). Manage needs the manage package. Events needs the events package; the pollen history graph needs the static pollen package.
 - `pollen.yaml` shows the pollen map (`image.wa_pollen_map`), a tappable map of the forecast points (the card lists the 51 points of the default 1 degree lattice; change `WA_POLLEN_GRID_DEG` and its list needs regenerating), the viewer's own pollen this week (from the nearest grid point), and a history graph of the home location's allergy risk and allergens.
 

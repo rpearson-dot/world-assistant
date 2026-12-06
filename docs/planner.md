@@ -34,6 +34,29 @@ stops the charger itself. While it acts, Home Assistant's start and stop are set
 the two never fight. The master switch, in World Assistant or Home Assistant, still overrides everything. Untick
 **act** to hand control back.
 
+### In Home Assistant
+
+World Assistant publishes the car's charging as a Home Assistant device, **Car charging**, after every decision and
+every change (needs the MQTT broker, Settings → Home Assistant):
+
+| Entity | |
+|---|---|
+| `sensor.wa_car_charging_decision` | charge, wait, full, unplugged or off; `why`, `at`, `acting` as attributes |
+| `sensor.wa_car_battery` | the car's charge, % |
+| `number.wa_car_charge_target` | charge to this %, 50 to 100 (kept on the car, Vehicles page) |
+| `switch.wa_car_boost` | Boost to 100% for a long drive; clears itself once the car is full |
+| `number.wa_car_low_level` | below this %, charge whatever the price ... |
+| `switch.wa_car_charge_when_low` | ... when this is on |
+
+Changing them in Home Assistant changes them in World Assistant, which still decides when to charge. The low level and
+its switch used to be Home Assistant helpers (`input_number.wa_ev_min_soc`, `input_boolean.wa_ev_low_enabled`, from the
+old `wa_ev_plan.yaml`); they are read from there only until set here. The charger's Off / On / Auto is
+`select.wa_ocpp_mode`, on the charger's own device.
+
+From the Home Assistant page (/ha): `packages/world_assistant_car.yaml` (a one-line summary,
+`sensor.wa_car_charging_summary`, such as "Charging at 4.6 kW · 62% of 80%") and `dashboards/car-charging.yaml`.
+Delete the old `wa_ev_plan.yaml` from Home Assistant if it is still there.
+
 ## How predictable are your evenings?
 
 From Home Assistant's long-term statistics (the house's total use, a kWh running total such as the inverter's load

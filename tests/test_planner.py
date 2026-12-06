@@ -274,3 +274,118 @@ def test_the_cars_own_level_beats_a_stale_home_assistant_helper(
     n, info = asyncio.run(api.gather(Engine(), None))
     assert n.soc == 61.0
     assert "100%" in info["soc_disagree"] and "61%" in info["soc_disagree"]
+
+
+# --- the "Car charging" device in Home Assistant (app/modules/planner/ha.py) -------------------------------------------
+
+
+def test_the_car_charging_device_has_the_decision_the_battery_and_four_controls() -> None:
+    import json
+
+    from app.modules.planner import ha
+
+    msgs = ha.messages({"plan": "wait", "soc": 62, "target": 80, "boost": False, "low": 20, "low_on": True,
+                        "about": {"why": "the rate is not cheap"}})  # fmt: skip
+    configs = {t: json.loads(b) for t, b, _ in msgs if t.endswith("/config")}
+    ids = {c["default_entity_id"] for c in configs.values()}
+    assert ids == {"sensor.wa_car_charging_decision", "sensor.wa_car_battery", "number.wa_car_charge_target",
+                   "switch.wa_car_boost", "number.wa_car_low_level", "switch.wa_car_charge_when_low"}  # fmt: skip
+    commands = sorted(c["command_topic"].rsplit("/", 1)[-1] for c in configs.values() if "command_topic" in c)
+    assert commands == ["boost", "low", "low_on", "target"]
+    assert all(c["device"]["name"] == "Car charging" for c in configs.values())
+    state = json.loads(next(b for t, b, _ in msgs if t.endswith("/car_charging/state")))
+    assert state["plan"] == "wait" and state["about"]["why"] == "the rate is not cheap"
+
+
+def test_home_assistant_s_car_changes_are_read_and_checked() -> None:
+    from app.modules.planner import ha
+
+    assert ha.command("target", "85.0") == ("target", 85)
+    assert ha.command("boost", "ON") == ("boost", True)
+    assert ha.command("low", "25") == ("low", 25)
+    assert ha.command("low_on", "off") == ("low_on", False)
+    for what, v in (("target", "40"), ("low", "90"), ("boost", "maybe"), ("mode", "on")):
+        with pytest.raises(ValueError):
+            ha.command(what, v)
+
+
+@pytest.mark.skipif(not URL, reason="needs WA_TEST_DATABASE_URL")
+def test_car_changes_from_home_assistant_land_on_the_car_and_the_planner(
+    db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.planner import api, ha
+
+    sent: list[Any] = []
+
+    async def publish(engine: Any) -> bool:
+        sent.append(await ha.state(engine))
+        return True
+
+    monkeypatch.setattr(ha, "publish", publish)
+    sync = sa.create_engine(db)
+    with sync.begin() as c:
+        c.execute(text("DROP TABLE IF EXISTS vehicle"))
+        c.execute(text("CREATE TABLE vehicle (id text primary key, name text, kind text, target_soc int, charge_boost boolean)"))
+        c.execute(text("INSERT INTO vehicle VALUES ('car', 'Car', 'ev', NULL, false)"))
+
+    async def go() -> dict[str, Any]:
+        engine = create_async_engine(db)
+        try:
+            assert (await ha.state(engine))["target"] == 80  # none saved: the usual 80
+            await ha.apply(engine, *ha.command("target", "85"))
+            await ha.apply(engine, *ha.command("boost", "ON"))
+            await ha.apply(engine, *ha.command("low", "30"))
+            await ha.apply(engine, *ha.command("low_on", "ON"))
+            # the Planner page saving its own settings keeps the low level and switch it does not send
+            req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=engine, redis=FakeRedis())))
+            await api.put_settings(req, api.SettingsIn(act=True))  # type: ignore[arg-type]
+            return await ha.state(engine)
+        finally:
+            await engine.dispose()
+
+    try:
+        st = asyncio.run(go())
+    finally:
+        with sync.begin() as c:
+            c.execute(text("DROP TABLE IF EXISTS vehicle"))
+        sync.dispose()
+    assert (st["target"], st["boost"], st["low"], st["low_on"]) == (85, True, 30, True)
+    assert st["about"]["acting"] is True and len(sent) == 4
+
+
+def test_the_low_level_set_in_world_assistant_beats_home_assistant_s_old_helper(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import asynccontextmanager
+
+    from app.modules.ovms import store as vstore
+    from app.modules.planner import api, hass
+
+    class Engine:
+        @asynccontextmanager
+        async def connect(self) -> Any:
+            yield object()
+
+    async def settings(conn: Any) -> dict[str, Any]:
+        return {**api.DEFAULTS, "battery_entity": "", "low_soc": 30, "low_on": False}
+
+    async def no_ev(conn: Any) -> None:
+        return None
+
+    async def states(engine: Any, ids: list[str]) -> dict[str, Any]:
+        v = {"input_number.wa_ev_min_soc": "50", "input_boolean.wa_ev_low_enabled": "on"}
+        return {k: {"entity_id": k, "state": s} for k, s in v.items() if k in ids}
+
+    async def none(conn: Any) -> list[str]:
+        return []
+
+    monkeypatch.setattr(api, "settings", settings)
+    monkeypatch.setattr(api, "_ev_charge", no_ev)
+    monkeypatch.setattr(hass, "states", states)
+    monkeypatch.setattr(vstore, "vehicles", none)
+    n, _ = asyncio.run(api.gather(Engine(), None))
+    assert (n.low, n.low_on) == (30.0, False)

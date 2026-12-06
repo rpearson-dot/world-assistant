@@ -44,9 +44,17 @@ One switch at the top of the page (and `select.wa_ocpp_mode` in Home Assistant):
   will not charge even with the car plugged in.
 - **On:** charges whenever the car is plugged in: a session is started now if the car is waiting, and again each
   time it is plugged in. Home Assistant's plan cannot stop it.
-- **Auto:** Home Assistant's charging plan starts and stops it through `switch.wa_ocpp_charging` (cheap hours,
-  free sessions, your target). If the charger stops by itself while the plan wants it charging (a fault, a restart)
-  and comes back ready, World Assistant starts it again straight away rather than waiting for the plan.
+- **Auto:** World Assistant's planner starts and stops it ([planner](planner.md): cheap hours, free sessions, your
+  target), or Home Assistant through `switch.wa_ocpp_charging` if you let it (see Home Assistant below). If the
+  charger stops by itself while the plan wants it charging (a fault, a restart) and comes back ready, World Assistant
+  starts it again straight away rather than waiting for the plan.
+
+**The car's target.** In Auto, a charge never goes past the car's charge target (Car page; 80% if none is set),
+unless a boost is on. Each minute, if the car's battery reading (OVMS, at most 30 minutes old) is at or above the
+target and the charger is charging, World Assistant stops it ("Stopped at the car's target: the car is at 81%, its
+target is 80%"). Home Assistant's start, and the restart after the charger stops by itself, are refused for the same
+reason. With no fresh reading it does nothing, so a car whose OVMS is offline still charges on the plan. On is
+unaffected: it is the "charge it to full" setting.
 
 In Off and On, Home Assistant's start and stop are refused and recorded ("not done, the charger is set to On").
 The setting is kept and applied again whenever the charger reconnects. Everything else (allowed chargers, meter
@@ -119,12 +127,25 @@ charger does not free-vend, so leaving it blocked keeps it idle until World Assi
 a charge. If you ever see a charge start and then stop at once with the charger's `StartTransaction` answered
 `Blocked`, the gate was off — check that the id tag matches `AUTHORIZED_TAG_ID_LIST`.
 
+Home Assistant's `switch.wa_ocpp_charging` and `select.wa_ocpp_mode` work on this backend too: the bridge listens for
+their commands, turns ON into the gate plus RemoteStart, and OFF into RemoteStop (or the gate off when nothing is
+running). The mode is applied once when the charger connects, not again on every repeated "connected" message. A stop uses the charger's own number for the charge (ocpp2mqtt's, read from the charger's meter readings), not World
+Assistant's session number, which the charger does not know.
+
 ## Home Assistant
 
 Over MQTT, as the device "Charger U1HKP": `sensor.wa_ocpp_status`, `sensor.wa_ocpp_power` (kW),
 `sensor.wa_ocpp_energy` (kWh meter), `sensor.wa_ocpp_session_energy`, `sensor.wa_ocpp_current`,
-`sensor.wa_ocpp_error`, `sensor.wa_ocpp_last_boot`, `binary_sensor.wa_ocpp_connected`, `switch.wa_ocpp_charging`
-(on starts a session, off stops it; obeyed in Auto) and `select.wa_ocpp_mode` (Off, On, Auto).
+`sensor.wa_ocpp_error`, `sensor.wa_ocpp_last_boot`, `binary_sensor.wa_ocpp_connected`, `select.wa_ocpp_mode` (Off,
+On, Auto: always there, a manual override), and, only with **Let Home Assistant start and stop charging** ticked on the
+Charger page, `switch.wa_ocpp_charging` (on starts a session, off stops it; obeyed in Auto).
+
+That setting is **off by default**: World Assistant's planner decides when to charge. Unticking it removes the switch
+from Home Assistant at the next update of the charger's state, and a start or stop that still arrives (an old
+automation publishing to the topic) is refused and noted in the charger's log.
+
+The car's side (World Assistant's decision, the car's battery, the charge target, Boost to 100% and the low level) is a
+device of its own, "Car charging" ([planner](planner.md#in-home-assistant)), with a ready-made package and dashboard.
 
 ## API
 

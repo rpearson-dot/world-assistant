@@ -78,6 +78,9 @@ class Bridge:
         self.quiet_until: dict[
             str, float
         ] = {}  # station -> until when an "Accepted" answer is not worth logging
+        # station -> last connection state seen. ocpp2mqtt repeats "CONNECTED" (it did every 10 seconds, each answered
+        # with the mode again, which made it say it again); only a change is a connection.
+        self.connected: dict[str, bool] = {}
 
     async def start(self, app: Any) -> None:
         self.engine, self.redis = app.state.engine, app.state.redis
@@ -164,9 +167,18 @@ class Bridge:
             async with client(conf, timeout=15) as c:
                 await c.subscribe(f"{base}/+/state/#", qos=0)
                 await c.subscribe(f"{base}/+/cmd_result/#", qos=1)
+                # Home Assistant's charging switch and mode select (app/modules/ocpp/ha.py); the built-in server
+                # listens for these itself, but with ocpp2mqtt in charge nothing did, so its "stop" went nowhere.
+                ha_base = ha.ha_base()
+                await c.subscribe(f"{ha_base}/+/charging/set", qos=1)
+                await c.subscribe(f"{ha_base}/+/mode/set", qos=1)
                 async for msg in c.messages:
                     with contextlib.suppress(Exception):
-                        await self._message(base, str(msg.topic), msg.payload)
+                        topic = str(msg.topic)
+                        if topic.startswith(ha_base + "/") and topic.endswith(("/charging/set", "/mode/set")):
+                            await self._ha_command(topic[len(ha_base) + 1 :], msg.payload)
+                            continue
+                        await self._message(base, topic, msg.payload)
         finally:
             keep.cancel()
             poll.cancel()
@@ -210,12 +222,22 @@ class Bridge:
             if n is not None:
                 await self._record(cid, meter={_METER[param]: n, "at": _now().isoformat()})
             return
+        if param == "transaction_id":  # the charger's own number for its charge (ocpp2mqtt hands it out; not ours)
+            n = _num(value)
+            if n is not None:
+                await self._record(cid, meter={"charger_tx": int(n)})
+            return
         if param == "connection_state":
             up = value.upper() == "CONNECTED"
+            if self.connected.get(cid) == up:  # said again, nothing changed
+                await self._record(cid, last_seen=_now())
+                return
+            self.connected[cid] = up
             await self._record(cid, connected=up, last_seen=_now(),
                                events=[("connected" if up else "disconnected",
                                         "Connected (ocpp2mqtt)" if up else "Disconnected (ocpp2mqtt)", {})])  # fmt: skip
             if up:
+                ha.changed(self, cid, with_discovery=True)
                 asyncio.create_task(self._apply_after_connect(cid))
             return
         if param == "status":
@@ -274,6 +296,56 @@ class Bridge:
                 )
         if events:
             ha.changed(self, cid)
+
+    async def _ha_command(self, rest: str, payload: Any) -> None:
+        """Home Assistant's switch ("<cid>/charging/set" ON or OFF) and mode ("<cid>/mode/set"), as the built-in server
+        handles them: in Auto, ON starts a charge (not past the car's target) and OFF stops it."""
+        cid, _, what = rest.partition("/")
+        want = (payload.decode(errors="replace") if isinstance(payload, (bytes, bytearray)) else str(payload)).strip()
+        if what != "mode/set" and not await ha.control_on(self.engine):
+            await self._record(cid, events=[("command", f"Home Assistant asked to {want.lower()}: {ha.REFUSED}", {})])
+            return
+        if what == "mode/set":
+            mode = want.lower()
+            if mode in store.MODES:
+                async with self.engine.begin() as conn:
+                    st = await store.settings(conn)
+                    await store.save_settings(conn, {**st, "mode": mode})
+                await apply_mode(self.engine, cid, mode, "from Home Assistant")
+                ha.changed(self, cid)
+            return
+        want = want.upper()
+        if want not in ("ON", "OFF"):
+            return
+        mode = await self.mode()
+        if mode != "auto":
+            await self._record(cid, events=[("command", f"Home Assistant asked to {want.lower()}: not done, the charger is set to {mode.capitalize()}", {})])  # fmt: skip
+            ha.changed(self, cid)
+            return
+        if self.redis is not None and await self.redis.get("wa:planner:acting"):
+            await self._record(cid, events=[("command", f"Home Assistant asked to {want.lower()}: not done, World Assistant's planner is choosing when to charge", {})])  # fmt: skip
+            return
+        from app.modules.ocpp import guard, server
+
+        if want == "ON" and (why := await guard.refuse_start(self.engine)):
+            await self.redis.set(server.wanted_key(cid), "0", ex=86400)
+            await self._record(cid, events=[("command", f"Home Assistant asked to charge: {why}", {})])
+            ha.changed(self, cid)
+            return
+        await self.redis.set(server.wanted_key(cid), "1" if want == "ON" else "0", ex=86400)
+        async with self.engine.connect() as conn:
+            tid = await store.open_transaction(conn, cid)
+        if want == "ON":
+            answer = await command(self.engine, cid, "RemoteStartTransaction",
+                                   protocol.command_payload("RemoteStartTransaction", {}, transaction_id=None))  # fmt: skip
+        else:
+            answer = (
+                await command(self.engine, cid, "RemoteStopTransaction", {"transactionId": int(tid)})
+                if tid is not None
+                else {"enabled": await set_enabled(self.engine, cid, False)}
+            )
+        await self._record(cid, events=[("command", f"Home Assistant asked to {want.lower()}", {"answer": answer})])
+        ha.changed(self, cid)
 
     async def _apply_after_connect(self, cid: str) -> None:
         await asyncio.sleep(8)
@@ -384,10 +456,22 @@ async def command(engine: Any, cid: str, action: str, args: dict[str, Any]) -> d
         return {"ok": False, "error": f"{action} is not available over ocpp2mqtt"}
     if name == "remote_start_transaction":
         await set_enabled(engine, cid, True)
+    if name == "remote_stop_transaction":
+        args = {**args, "transactionId": await charger_transaction(engine, cid)}
     out = await publish_command(engine, cid, name, _shape(action, args))
     if name == "remote_stop_transaction":
         await set_enabled(engine, cid, False)
     return out
+
+
+async def charger_transaction(engine: Any, cid: str) -> int:
+    """The number the charger knows its charge by. ocpp2mqtt gives every StartTransaction its own running number
+    (starting at 1, then whatever the charger last reported in MeterValues), not World Assistant's session number, and
+    the charger refuses a RemoteStopTransaction for any other number."""
+    async with engine.connect() as conn:
+        v = (await conn.execute(text("SELECT (meter->>'charger_tx')::int FROM ocpp_charger WHERE id = :c"),
+                                {"c": cid})).scalar()  # fmt: skip
+    return int(v) if v is not None else 1
 
 
 _ACTIONS = {"RemoteStartTransaction": "remote_start_transaction", "RemoteStopTransaction": "remote_stop_transaction",

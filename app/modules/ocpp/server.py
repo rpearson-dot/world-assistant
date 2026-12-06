@@ -283,6 +283,13 @@ class Hub:
             mode = await self.mode()
             # plugged in while set to On; or, in Auto, back from a fault (or a restart) while the plan wants it charging
             resume = mode == "auto" and await self.wanted(cid)
+            if resume:
+                from app.modules.ocpp import guard
+
+                if why := await guard.refuse_start(self.engine):  # never resumed past the car's target
+                    resume = False
+                    await self.want(cid, False)
+                    await self.keep(cid, events=[("command", f"Not charging again after the charger stopped: {why}", {})])
             if mode == "on" or resume:
                 if resume:
                     await self.keep(

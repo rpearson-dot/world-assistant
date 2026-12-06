@@ -12,7 +12,7 @@ How to use it: [docs/ocpp.md](../../../docs/ocpp.md).
 | Reads | the car charger (OCPP 1.6J, on the home network) |
 | Gives | Home Assistant: charger sensors and switch; notifications: charger restarts, faults and drops |
 | **Controls** | the car charger: start and stop charging, Off/On/Auto, availability |
-| Uses when there | [ovms](../ovms/) |
+| Uses when there | [ovms](../ovms/), [vehicles](../vehicles/) |
 | Endpoints | `/v1/ocpp`, `/charger`, `/ocpp` |
 | Scheduled jobs | `ocpp_watch`, `ocpp_housekeep` |
 | Assistant tools | `charger` |
@@ -24,6 +24,7 @@ How to use it: [docs/ocpp.md](../../../docs/ocpp.md).
 - `bridge.py`: The charger over MQTT, through the external ocpp2mqtt bridge (https://github.com/gyzod/ocpp2mqtt).
 - `devices.py`: The charger as a device (`device.describe`; module SDK 8): its power and energy. Starting, stopping and the charge current stay with its own page and the...
 - `energy.py`: The car's charging electricity by the hour (`ocpp.energy_hours`), for the energy flow and the planner. Two ways, the larger taken for each hour: from the...
+- `guard.py`: The target guard: in Auto, the charger does not take the car past the charge target set on it.
 - `ha.py`: The charger in Home Assistant, over MQTT: its status, power, energy and connection as sensors, and a "charging" switch that starts and stops a session...
 - `lifecycle.py`: The charger's two backends. The built-in OCPP WebSocket server (server.py) runs in the api, because the charger connects to the api's own port. The...
 - `page.py`: The Charger page (/charger): the charger's state now, start and stop, its restarts, drops and faults in a timeline, its sessions, its settings and its...

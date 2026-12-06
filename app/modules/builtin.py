@@ -650,7 +650,7 @@ BUILTIN: tuple[Module, ...] = (
         category="energy",
         jobs=("ocpp_watch",),
         tabs=(("energy", "charger", "/charger", "Charger"),),
-        uses=("ovms",),
+        uses=("ovms", "vehicles"),
         sdk=8,
         note="Point the charger's OCPP 1.6J central system at ws://<this server>:8010/ocpp/<charge point ID> on your home "
         "network. It replaces Home Assistant's OCPP integration (a charger talks to one central system)",
@@ -1003,7 +1003,10 @@ BUILTIN: tuple[Module, ...] = (
         routers=("app.modules.pihole.api:router", "app.modules.pihole.page:page_router"),
         prefixes=("/v1/pihole", "/pihole"),
         tools=("pihole_groups",),
-        provides={"assistant.tools": "app.modules.pihole.tools:TOOLS"},
+        provides={
+            "assistant.tools": "app.modules.pihole.tools:TOOLS",
+            "shutdown": "app.modules.pihole.api:close_kept",
+        },
         worker=(
             Job(
                 "app.modules.pihole.api:network_pihole",
@@ -1078,7 +1081,11 @@ BUILTIN: tuple[Module, ...] = (
             ),
         ),
         tools=("charging_plan", "evening_demand"),
-        provides={"assistant.tools": "app.modules.planner.tools:TOOLS"},
+        provides={
+            "assistant.tools": "app.modules.planner.tools:TOOLS",
+            "listen": "app.modules.planner.ha:startup",
+            "unlisten": "app.modules.planner.ha:shutdown",
+        },
         uses=("octopus", "weather", "ocpp", "ovms", "solar", "vehicles", "ecodan"),
     ),
     Module(

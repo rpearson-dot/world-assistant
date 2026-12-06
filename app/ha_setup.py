@@ -46,6 +46,12 @@ ABOUT: dict[str, tuple[str, str]] = {
         "Sets the battery's charge targets from expected use, Forecast.Solar and your battery health max, and charges "
         "from the grid in Free Electricity hours you joined, for any tariff, on a Deye/Sunsynk-style inverter: check "
         "the inverter and Forecast.Solar names above first. Starts as a dry run.")),
+    "packages/world_assistant_car.yaml": ("Car charging", (
+        "World Assistant's charging decision and why in one line, for the Car charging dashboard. Nothing to edit. "
+        "Delete the old wa_ev_plan.yaml from Home Assistant if it is still there.")),
+    "dashboards/car-charging.yaml": ("Car charging", (
+        "The car's battery, World Assistant's decision and why, the charger, and the controls: charge target, Boost to "
+        "100%, charge when low, and Off / On / Auto. Needs the car charging package.")),
     "dashboards/home-charging.yaml": ("Home charging", (
         "Battery, solar, prices, free hours and Saving Sessions, the charge plan and its tuning. "
         "Needs the energy plan package.")),
@@ -59,7 +65,7 @@ ABOUT: dict[str, tuple[str, str]] = {
 # For dashboards kept as files (copied over SMB): Home Assistant's YAML-mode dashboards, so they update by themselves.
 DASH_ICONS = {"fuel": "mdi:gas-station", "roads": "mdi:road-variant",
               "events": "mdi:calendar-star", "pollen": "mdi:flower-pollen", "manage": "mdi:map-marker-plus",
-              "home-charging": "mdi:home-battery"}  # fmt: skip
+              "home-charging": "mdi:home-battery", "car-charging": "mdi:ev-station"}  # fmt: skip
 
 
 def lovelace_yaml(
