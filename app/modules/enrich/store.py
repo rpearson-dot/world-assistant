@@ -185,7 +185,11 @@ async def titles_near(conn: Any, lat: float, lon: float, km: float, limit: int =
 
 
 async def title_count(conn: Any) -> int:
-    return int((await conn.execute(text("SELECT count(*) FROM enrich_title"))).scalar() or 0)
+    """About how many titles are held, from Postgres's own estimate: counting the national file row by row took tens of
+    seconds on every place profile, long enough for Here to give up on the whole part."""
+    from app.modules.enrich import records  # (records imports nothing from here)
+
+    return await records.size_of(conn, "enrich_title")
 
 
 # --- price paid (what properties sold for) --------------------------------------------------------------------------

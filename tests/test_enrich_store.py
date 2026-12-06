@@ -381,3 +381,26 @@ async def test_leases_and_covenants_files_replace_their_dataset_are_placed_and_a
             assert n == 2 and rows[0]["dated"] == "2016-01-01"
             cn, cov = await records.covenants_near(conn, 51.334, -0.269, 120)
             assert cn == 0 and cov == []  # KT18 5BB is not in the test postcode table
+
+
+async def test_a_slow_outside_source_does_not_hold_up_the_land_registry_part(
+    engine: AsyncEngine, postgis: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """6 Dec: Here gave up on "Who is behind this place" after 45 s, so none of the Land Registry figures showed."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.modules.enrich import profile as P
+
+    if not postgis:
+        pytest.skip("needs PostGIS")
+
+    async def never(*a: Any, **k: Any) -> list[dict[str, Any]]:
+        await asyncio.sleep(30)
+        return []
+
+    monkeypatch.setattr(P, "nearby_businesses", never)
+    monkeypatch.setattr(P, "SOURCE_S", 0.2)
+    clients: Any = SimpleNamespace(planning=None)
+    d = await asyncio.wait_for(P.place_profile(engine, clients, 51.3343, -0.2678, "KT17 4AA"), 5)
+    assert any("food hygiene" in p for p in d["problems"]) and "text" in d
