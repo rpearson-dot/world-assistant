@@ -303,6 +303,10 @@ log, from every module, to a syslog server. The Problems page keeps working eith
     <label>Protocol <select id="protocol"><option value="udp">UDP</option><option value="tcp">TCP</option><option value="tls">TLS</option></select></label>
     <label id="cabox" hidden>CA file (optional) <input id="ca" size="24" placeholder="/keys/syslog-ca.pem"></label>
   </div>
+  <div class="row"><label><input type="checkbox" id="containers"> <b>Also the database, Redis and the front door</b>
+  (their own output, through the provided server)</label></div>
+  <p class="dim small" id="contnote">Saving a change here restarts those three for a few seconds; the updater does it
+  (Settings, Updates), within a minute.</p>
   <div class="row"><label>Send <select id="level"><option value="DEBUG">everything, including debug</option><option value="INFO" selected>information and worse</option><option value="WARNING">warnings and errors</option><option value="ERROR">errors only</option></select></label></div>
   <p class="dim small">Logs include postcodes, addresses and device names. UDP sends them as they are and cannot say whether
   they arrived; for a server on another machine, TCP or TLS is better. The provided server is reached inside the stack
@@ -311,16 +315,17 @@ log, from every module, to a syslog server. The Problems page keeps working eith
     <button id="test" type="button">Send a test line</button><span id="out" class="dim"></span></div>
 </div>
 <div class="card"><h2>How it is going (this page's process)</h2><p id="stats" class="dim">Load to see.</p></div>
-<div class="card"><h2>The other containers</h2>
-  <p class="dim">Postgres, Redis and the front door do not run World Assistant's code. To send their logs to the same place,
-  add <code>docker-compose.logging.yml</code> to <code>COMPOSE_FILE</code> in <code>.env</code> (see the runbook).</p></div>
 <script>"""
     + _API
     + """
 const mode = () => (document.querySelector('input[name=mode]:checked') || {}).value || 'off';
-function show() { $('ext').hidden = mode() !== 'external'; $('cabox').hidden = $('protocol').value !== 'tls'; }
+let savedContainers = false;
+function show() {
+  $('ext').hidden = mode() !== 'external'; $('cabox').hidden = $('protocol').value !== 'tls';
+  $('containers').disabled = mode() === 'off'; if (mode() === 'off') $('containers').checked = false;
+}
 document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = show); $('protocol').onchange = show;
-function body() { return { mode: mode(), host: $('host').value.trim(), port: Number($('port').value || 514), protocol: $('protocol').value, level: $('level').value, ca_file: $('ca').value.trim() }; }
+function body() { return { mode: mode(), host: $('host').value.trim(), port: Number($('port').value || 514), protocol: $('protocol').value, level: $('level').value, ca_file: $('ca').value.trim(), containers: $('containers').checked }; }
 async function load() {
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   msg.textContent = '';
@@ -328,6 +333,7 @@ async function load() {
     const d = await api('/v1/logs/forwarding'), s = d.settings;
     document.querySelectorAll('input[name=mode]').forEach(r => { r.checked = r.value === s.mode; });
     $('host').value = s.host; $('port').value = s.port; $('protocol').value = s.protocol; $('level').value = s.level; $('ca').value = s.ca_file;
+    $('containers').checked = !!s.containers; savedContainers = !!s.containers;
     const t = d.stats;
     $('stats').textContent = t.target ? 'Sending to ' + t.target + ': ' + t.sent + ' lines sent, ' + t.dropped + ' dropped, ' + t.failed + ' failed' + (t.last_error ? ' (last problem: ' + t.last_error + ')' : '') + '.' : 'Not sending.';
     show();
@@ -335,7 +341,20 @@ async function load() {
 }
 $('save').onclick = async () => {
   $('out').textContent = ' Saving...';
-  try { await api('/v1/logs/forwarding', 'PUT', body()); $('out').textContent = ' Saved. Every process follows within a minute.'; }
+  try {
+    const saved = (await api('/v1/logs/forwarding', 'PUT', body())).settings;
+    let note = ' Saved. Every process follows within a minute.';
+    if (!!saved.containers !== savedContainers) {
+      try {
+        await api('/v1/auto-deploy/request', 'POST', { kind: 'apply' });
+        note += ' The updater switches the other containers ' + (saved.containers ? 'on' : 'off') + ' within a minute: follow it under Settings, Updates.';
+      } catch (e) {
+        note += ' The other containers could not be switched yet (' + e.message + '): save again once that has finished.';
+      }
+      savedContainers = !!saved.containers;
+    }
+    $('out').textContent = note;
+  }
   catch (e) { $('out').textContent = ' ' + e.message; }
 };
 $('test').onclick = async () => {

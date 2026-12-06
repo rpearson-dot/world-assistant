@@ -32,7 +32,8 @@ def _root_at_info():
 def test_settings_are_checked_and_filled_in() -> None:
     assert logship.clean(None)["mode"] == "off"
     s = logship.clean({"mode": "External", "host": " logs.lan ", "port": "6514", "protocol": "TLS", "level": "warning"})
-    assert s == {"mode": "external", "host": "logs.lan", "port": 6514, "protocol": "tls", "level": "WARNING", "ca_file": ""}
+    assert s == {"mode": "external", "host": "logs.lan", "port": 6514, "protocol": "tls", "level": "WARNING",
+                 "ca_file": "", "containers": False}  # fmt: skip
     for bad in ({"mode": "sometimes"}, {"protocol": "carrier-pigeon"}, {"level": "LOUD"}, {"port": 0},
                 {"port": "x"}, {"mode": "external", "host": ""}, {"mode": "external", "host": "a b"}):  # fmt: skip
         with pytest.raises(ValueError):
@@ -296,3 +297,45 @@ def test_tls_is_1_2_at_the_least_and_checks_the_server() -> None:
     assert ctx.minimum_version >= ssl.TLSVersion.TLSv1_2
     assert ctx.maximum_version in (ssl.TLSVersion.MAXIMUM_SUPPORTED, ssl.TLSVersion.TLSv1_3)  # 1.3 when offered
     assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname
+
+
+def test_the_other_containers_follow_only_when_logs_go_somewhere() -> None:
+    assert logship.clean({"mode": "bundled", "containers": True})["containers"] is True
+    assert logship.clean({"mode": "off", "containers": True})["containers"] is False
+
+
+async def test_the_updater_is_told_which_compose_file_to_switch(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from app import autodeploy
+
+    async def load(engine):
+        return logship.clean(saved)
+
+    monkeypatch.setattr(logship, "load", load)
+    req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=None)))
+    saved = {"mode": "bundled", "containers": True}
+    assert await autodeploy.server_parts(req) == {"compose": {"docker-compose.logging.yml": True}}
+    saved = {"mode": "external", "host": "logs.lan", "containers": False}
+    assert await autodeploy.server_parts(req) == {"compose": {"docker-compose.logging.yml": False}}
+    assert "apply" in autodeploy.STEPS
+
+
+def test_wa_logs_passes_lines_on_while_a_server_of_your_own_is_chosen(tmp_path: Path) -> None:
+    srv, got = _tcp_server()
+    sink = logstore.Sink(logstore.Store(tmp_path))
+    try:
+        sink.write(b"<30>1 t h world-assistant-wa-db-1 1 - - kept")  # no server chosen: a file
+        sink.follow(logship.Target("127.0.0.1", srv.server_address[1], "tcp", "INFO"))
+        sink.write(b"<30>1 t h world-assistant-wa-db-1 1 - - passed on")
+        assert _wait(lambda: any(b"passed on" in g for g in got))
+        assert got[-1] == b"<30>1 t h world-assistant-wa-db-1 1 - - passed on"  # unchanged
+        sink.follow(None)  # back to the provided server
+        sink.write(b"<30>1 t h world-assistant-wa-db-1 1 - - kept again")
+        body = next((tmp_path / "world-assistant-wa-db-1").glob("*.log")).read_text()
+        assert "kept" in body and "kept again" in body and "passed on" not in body
+    finally:
+        sink.follow(None)
+        sink.store.close()
+        srv.shutdown()
+        srv.server_close()

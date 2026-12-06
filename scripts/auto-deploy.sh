@@ -20,7 +20,7 @@ cd "$(dirname "$0")/.."
 # The whole script is one function, read in full before anything runs: this job replaces files in the
 # project folder (including this one) part-way through, and bash must not be reading the old file then.
 auto_deploy_main() {
-  DRY_RUN=0 NOW=0 ASKED=0 CHECK=0 RESTORE=""
+  DRY_RUN=0 NOW=0 ASKED=0 CHECK=0 RESTORE="" APPLY=0
   [ "${1:-}" = "--dry-run" ] && DRY_RUN=1
   [ "${1:-}" = "--now" ] && NOW=1
   [ "${1:-}" = "--if-requested" ] && ASKED=1
@@ -35,6 +35,8 @@ auto_deploy_main() {
   fi
   # shellcheck source=scripts/lib-git.sh
   [ -f scripts/lib-git.sh ] && . scripts/lib-git.sh
+  # shellcheck source=scripts/lib-env.sh
+  [ -f scripts/lib-env.sh ] && . scripts/lib-env.sh
   DATA="${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}"
   SECRETS="${WA_SECRETS_DIR:-/mnt/user/appdata/world-assistant/secrets}"
   API="${AUTO_DEPLOY_API:-http://127.0.0.1:${WA_API_PORT:-8010}}"
@@ -182,6 +184,40 @@ auto_deploy_main() {
     log "Restored, but the api did not come back."; return 1
   }
 
+  # Apply settings chosen in the app that need the server's files: today, whether the database, Redis and front door
+  # send their logs too (docker-compose.logging.yml, Logs > Sending). Only the parts the api names, only from the list
+  # below, and only compose files and the logs folder are touched.
+  apply_main() {
+    local want files new part on name
+    begin apply
+    step files running
+    want="$(call "$API/v1/auto-deploy/server")" || { step files failed "the api did not say what to apply"; finish "nothing changed"; return 1; }
+    files="$(env_get COMPOSE_FILE)"; files="${files:-${COMPOSE_FILE:-docker-compose.yml}}"
+    part=docker-compose.logging.yml  # the one part the app can switch so far
+    on=off; printf '%s' "$want" | grep -q "\"$part\":true" && on=on
+    new="$(compose_with "$files" "$part" "$on")" || { step files failed "could not work out the compose files"; finish "nothing changed"; return 1; }
+    mkdir -p "$DATA/logs" 2>/dev/null || true
+    chown 10001:10001 "$DATA/logs" 2>/dev/null || chmod 777 "$DATA/logs" 2>/dev/null || true
+    if [ "$new" = "$files" ]; then
+      step files done "already as chosen"
+    else
+      [ "$DRY_RUN" = 1 ] || env_set COMPOSE_FILE "$new"
+      step files done "compose files: $new"
+      log "COMPOSE_FILE is now $new (was $files)."
+    fi
+    step restart running
+    # Recreate only what the change affects (compose leaves a container alone if its settings did not change)
+    if [ "$DRY_RUN" = 0 ] && ! COMPOSE_FILE="$new" docker compose up -d --no-build wa-logs wa-db wa-redis wa-proxy 2>&1; then
+      step restart failed "docker compose could not start them (see the updater's log)"
+      finish "applied with errors"; return 1
+    fi
+    step restart done
+    step check running
+    for name in $(seq 1 60); do call "$API/v1/auto-deploy" >/dev/null 2>&1 && break; sleep 3; done
+    if call "$API/v1/auto-deploy" >/dev/null 2>&1; then step check done; finish "applied"; else
+      step check failed "the api did not answer within three minutes"; finish "applied, but the api did not answer"; return 1; fi
+  }
+
   state="$(call "$API/v1/auto-deploy")" || { [ "$ASKED" = 1 ] && exit 0; log "The api did not answer at $API."; exit 1; }
   if [ "$ASKED" = 1 ]; then  # every minute: quiet unless "Update now" was pressed
     printf '%s' "$state" | grep -q '"pending":true' || exit 0
@@ -189,12 +225,14 @@ auto_deploy_main() {
     kind="$(printf '%s' "$state" | sed -n 's/.*"request":{[^}]*"kind":"\([a-z]*\)".*/\1/p')"
     case "$kind" in
       check) log "Check for updates was pressed on the Settings page."; CHECK=1 ;;
+      apply) log "Settings that need the server's files were saved (Logs > Sending)."; APPLY=1 ;;
       restore)
         RESTORE="$(printf '%s' "$state" | sed -n 's/.*"request":{[^}]*"backup":"\([^"]*\)".*/\1/p')"
         log "Restore was pressed on the Settings page: ${RESTORE:-no backup named}." ;;
       *) log "Update now was pressed on the Settings page."; NOW=1 ;;
     esac
   fi
+  if [ "$APPLY" = 1 ]; then apply_main; exit $?; fi
   if [ "$NOW" = 0 ] && [ "$CHECK" = 0 ] && [ -z "$RESTORE" ] && ! printf '%s' "$state" | grep -q '"enabled":true'; then
     log "Automatic updates are switched off (status page); nothing to do."
     exit 0

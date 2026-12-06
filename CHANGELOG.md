@@ -4,6 +4,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+
+- **The database, Redis and front door's logs, from the app.** Logs → Sending has **Also the database, Redis and the front door**: saving it asks the updater to add or remove `docker-compose.logging.yml` and restart those three (shown under Settings → Updates as "Applying settings"). No `.env` to edit. A new updater job, `apply`, and `GET /v1/auto-deploy/server` (what to switch); the updater changes only that file in `COMPOSE_FILE`.
+- **wa-logs passes lines on to your own server** when the Logs page names one (UDP, TCP or TLS 1.2 or later), so the other containers always send to it over UDP on the same machine: a log server that is down can never stop them starting.
+
+### Changed
+
+- `WA_LOG_DRIVER_ADDRESS` is gone: the other containers always send to `wa-logs`, which keeps or passes on.
+- A `wa-logs` that cannot write to its folder says to use Update now, which puts the folder right.
+
 ## [0.104.0] - 2026-12-05
 
 ### Added

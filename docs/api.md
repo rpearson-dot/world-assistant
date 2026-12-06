@@ -60,6 +60,7 @@ pages themselves hold no data: each one calls these endpoints.
 | DELETE | `/v1/auto-deploy/request` | Take back an "Update now" the server has not picked up yet. |
 | POST | `/v1/auto-deploy/request` | Update now, Check for updates or Restore: the server's every-minute job picks it up. Asking again for the same thing while one is open changes nothing; asking for something else while one is open is refused. |
 | POST | `/v1/auto-deploy/request/claim` | The server's job takes the open request (409 when there is none to take, or another job has it). |
+| GET | `/v1/auto-deploy/server` | For the updater's "apply" job: which optional compose files the app's settings want switched on. Only names the updater knows to handle; it touches nothing else. |
 
 ## backups
 

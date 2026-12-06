@@ -102,10 +102,15 @@ never holds a process up: lines wait in a queue and are dropped (and counted on 
 Logs hold postcodes, addresses and device names: for a server on another machine, prefer TCP or TLS on your own
 network.
 
-**The other containers** (Postgres, Redis, the front door) do not run World Assistant's code. Add
-`docker-compose.logging.yml` to `COMPOSE_FILE` in `.env` and Docker sends their output to the provided server, or to
-`WA_LOG_DRIVER_ADDRESS` (e.g. `udp://192.168.1.20:514`). Keep it UDP unless the server is always up: with TCP, Docker
-will not start a container while the server is unreachable.
+**The other containers** (Postgres, Redis, the front door) do not run World Assistant's code. Tick **Also the
+database, Redis and the front door** on the same page: when you save, the updater (Settings → Updates; it needs to be
+installed) adds `docker-compose.logging.yml` to `COMPOSE_FILE` and restarts those three, which takes a few seconds,
+and shows it as "Applying settings". Nothing to edit by hand. Docker then sends their output to `wa-logs` over UDP on
+this machine, so a log server that is down can never stop them starting; `wa-logs` keeps it, or passes it on unchanged
+to your own server when you have chosen one. Untick it, or choose Nowhere, and the updater takes the file out again.
+
+If `wa-logs` says it cannot write to its folder, **Update now** (Settings → Updates) puts the folder right, as does
+any apply.
 
 ## First data load
 

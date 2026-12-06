@@ -426,8 +426,8 @@ $('au').onchange = async ev => {
 // Update now: ask, then follow it (asked, picked up, the restart, the outcome) until the server reports
 let UP = { watching: false, from: null, timer: null, kind: 'update' };
 const hm = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-const KIND_RUNNING = { update: 'Updating since ', check: 'Checking since ', restore: 'Restoring since ' };
-const KIND_TITLE = { update: 'Updating', check: 'Checking for updates', restore: 'Restoring a backup' };
+const KIND_RUNNING = { update: 'Updating since ', check: 'Checking since ', restore: 'Restoring since ', apply: 'Applying settings since ' };
+const KIND_TITLE = { update: 'Updating', check: 'Checking for updates', restore: 'Restoring a backup', apply: 'Applying settings' };
 const STEP_MARK = { pending: '\u25CB', running: '\u25B6', done: '\u2713', failed: '\u2717', skipped: '\u2013' };
 // The checklist of the job in progress (or finished in the last hour), ticked by the updater as it goes.
 function stepsShow(d) {

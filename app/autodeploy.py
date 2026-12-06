@@ -36,7 +36,7 @@ ASK = "auto_deploy_request"
 AVAILABLE = "auto_deploy_available"
 PROGRESS = "auto_deploy_progress"
 STALE_S = 45 * 60  # an update that has not reported in this long has died
-Kind = Literal["update", "check", "restore"]
+Kind = Literal["update", "check", "restore", "apply"]
 
 # The steps the page shows as a checklist, in order. The updater posts each as it starts and finishes it, by id.
 STEPS: dict[str, list[tuple[str, str]]] = {
@@ -48,6 +48,12 @@ STEPS: dict[str, list[tuple[str, str]]] = {
         ("deploy", "Start the new version beside the old, check it and take over"),
     ],
     "check": [("pull", "Look for the newest release"), ("notes", "Read what changed")],
+    # settings saved in the app that need the server's files (Logs > Sending: the other containers' logs)
+    "apply": [
+        ("files", "Switch the chosen parts on or off"),
+        ("restart", "Restart the containers they change"),
+        ("check", "Check the pages answer"),
+    ],
     "restore": [
         ("safety", "Take a backup of the data as it is now"),
         ("stop", "Stop the worker"),
@@ -263,6 +269,16 @@ async def cancel(request: Request) -> dict[str, Any]:
         raise HTTPException(409, "the server has already started this update")
     await _put(request, ASK, {})
     return await state(request)
+
+
+@router.get("/server")
+async def server_parts(request: Request) -> dict[str, Any]:
+    """For the updater's "apply" job: which optional compose files the app's settings want switched on. Only names
+    the updater knows to handle; it touches nothing else."""
+    from app import logship
+
+    st = await logship.load(request.app.state.engine)
+    return {"compose": {"docker-compose.logging.yml": bool(st["containers"] and st["mode"] != "off")}}
 
 
 @router.post("/request/claim")
