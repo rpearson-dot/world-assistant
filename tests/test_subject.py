@@ -335,7 +335,7 @@ def test_the_graph_page_script_compiles() -> None:
 
     from app.modules.graph.graph_page import PAGE
 
-    for js in re.findall(r"<script>(.*?)</script>", PAGE, re.DOTALL):
+    for js in re.findall(r"<script[^>]*>(.*?)</script\s*>", PAGE, re.DOTALL | re.IGNORECASE):
         with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
             f.write(js)
         subprocess.run(["node", "--check", f.name], check=True)
