@@ -4,11 +4,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
-## [0.106.0] - 2026-12-06
+## [0.106.1] - 2026-12-06
 
 ### Fixed
 
 - **Land Registry lookups read whole tables after a monthly load.** A load deletes the dataset and inserts the new file in one go, and never refreshed Postgres's statistics, so the planner could still think a table of millions of rows was empty and read all of it for a lookup of a few metres (3 minutes 24 seconds for one point). Each load now ends with `VACUUM (ANALYZE)` of its table.
+
+## [0.106.0] - 2026-12-06
 
 ### Fixed
 
