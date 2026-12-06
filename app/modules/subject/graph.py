@@ -228,7 +228,7 @@ def summary(name: str, kind: str, findings: list[dict[str, Any]], problems: list
     lead = [f for f in findings if not f.get("under") and f["title"].lower().startswith(LEAD)]
     lead = lead or [f for f in findings if not f.get("under")][:3]
     if lead:  # what it is, in words, not only how many things were found (6 Dec: the Prime Minister's name was missing)
-        out += " " + "; ".join(f["title"] + (f" ({f['text']})" if f.get("text") and len(f["text"]) < 60 else "") for f in lead) + "."
+        out += " " + "; ".join(f["title"] + (f", {f['text']}" if f.get("text") and len(f["text"]) < 60 else "") for f in lead) + "."
     both = sum(1 for f in findings if len(f.get("sources") or []) > 1)
     if both:
         out += f" {both} confirmed by more than one source."

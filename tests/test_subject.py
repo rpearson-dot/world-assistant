@@ -369,7 +369,7 @@ def test_an_office_says_who_holds_it_now_and_who_held_it_before() -> None:
     assert facts[0] == {"what": "held by", "value": "Keir Starmer", "qid": "Q3", "when": "since 2024"}
     assert facts[1]["what"] == "before that" and facts[1]["value"] == "Rishi Sunak" and facts[1]["when"] == "2022–2024"
     fs = [G.finding("wikidata", f"{f['what']}: {f['value']}", f["when"], subject="wd:" + f["qid"]) for f in facts]
-    assert "held by: Keir Starmer (since 2024)" in G.summary("Prime Minister of the United Kingdom", kind, fs, [])
+    assert "held by: Keir Starmer, since 2024" in G.summary("Prime Minister of the United Kingdom", kind, fs, [])
     assert G.build("wd:Q14211", kind, "PM", fs)["nodes"][1]["subject"] == "wd:Q3"  # the holder can be followed
 
 

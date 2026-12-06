@@ -18,6 +18,9 @@ PAGE = """<!doctype html>
   .stage.nopane { grid-template-columns: minmax(0, 1fr) 280px; } .stage.nopane #pane { display: none; }
   main { max-width: min(1800px, 100%); }  /* the graph uses the window's width, not the reading width */
   #pane #vLabels, #pane #vTypes { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+  #pane #vLabels { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }  /* the things' names are long: no cutting off */
+  #pane #vLabels label, #pane #vTypes label { min-width: 0; overflow-wrap: anywhere; }
+  .fit { position: absolute; right: 10px; bottom: 8px; padding: 3px 10px; font-size: 13px; }
   #pane { padding: 12px 14px; max-height: min(68vh, 680px); overflow-y: auto; position: relative; }
   #pane h2 { display: flex; align-items: center; margin: 0 0 4px; }
   #pane .view .grp:not(#vLabels):not(#vTypes) { flex-direction: column; align-items: stretch; gap: 4px; }
@@ -78,7 +81,8 @@ PAGE = """<!doctype html>
       <span class="k">Spread</span><input type="range" id="vSpread" min="0.5" max="2.5" step="0.1" value="1"></div>
     <div class="grp"><button id="vReset" type="button">Reset the view</button><span class="dim">Saved in this browser.</span></div>
   </div></aside>
-  <div><div class="canvaswrap"><canvas id="cv"></canvas><div class="hint">Tap: details. Double-tap: expand. Drag, pinch or scroll to move and zoom.</div></div>
+  <div><div class="canvaswrap"><canvas id="cv"></canvas><div class="hint">Tap: details. Double-tap: expand. Drag, pinch or scroll to move and zoom.</div>
+    <button id="fit" class="fit" type="button" title="Bring everything into view">Fit</button></div>
     <div class="legend" id="legend"></div></div>
   <div class="card" id="detail"><h2>Details</h2><p class="dim">Tap a node to see what it is.</p></div>
 </div>
@@ -169,12 +173,27 @@ function tick() {
   }
   alpha *= 0.985;
 }
-let running = false;
+let running = false, fitLater = false;
 function loop() {
   if (running) return; running = true;
-  const step = () => { tick(); draw(); if (alpha > 0.02 || drag.node) requestAnimationFrame(step); else running = false; };
+  const step = () => { tick(); draw(); if (alpha > 0.02 || drag.node) requestAnimationFrame(step); else { running = false; settled(); } };
   requestAnimationFrame(step);
 }
+// Everything in view: on a fresh "Tell me about" (the view may have been moved far off exploring the last one), with the
+// Fit button, and whenever the layout settles with nothing shown on screen at all.
+function fit() {
+  const list = [...nodes.values()].filter(shown); if (!list.length || !cv.width) return;
+  const xs = list.map(n => n.x), ys = list.map(n => n.y), W = cv.width / dpr, H = cv.height / dpr;
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  view.k = Math.max(0.2, Math.min(1.5, (W - 120) / Math.max(x1 - x0, 1), (H - 90) / Math.max(y1 - y0, 1)));
+  view.x = -(x0 + x1) / 2 * view.k; view.y = -(y0 + y1) / 2 * view.k; draw();
+}
+function onScreen(n) { const [x, y] = toScreen(n.x, n.y); return x >= 0 && y >= 0 && x <= cv.width && y <= cv.height; }
+function settled() {
+  if (fitLater || ([...nodes.values()].some(shown) && ![...nodes.values()].some(n => shown(n) && onScreen(n)))) fit();
+  fitLater = false;
+}
+$('fit').onclick = fit;
 function toScreen(x, y) { return [(x * view.k + view.x) * dpr + cv.width / 2, (y * view.k + view.y) * dpr + cv.height / 2]; }
 function toWorld(px, py) { return [((px * dpr - cv.width / 2) / dpr - view.x) / view.k, ((py * dpr - cv.height / 2) / dpr - view.y) / view.k]; }
 function draw() {
@@ -396,6 +415,7 @@ async function aboutPick(c) {
     const g = await api('/v1/subject/graph?id=' + encodeURIComponent(c.id));
     if (!g.nodes.length) { $('msg').textContent = g.text; return; }
     nodes.clear(); edges.clear(); held.clear(); told.clear(); told.set(g.id, Promise.resolve(g));
+    view = { x: 0, y: 0, k: 1 }; fitLater = true;
     tag(g, 1); merge(g); $('msg').textContent = ''; gather(g);
     const top = nodes.get('s:' + g.id); top.step = 0; top.told = true; select(top);
     const d = $('detail'), p = document.createElement('p'); p.textContent = g.text; d.append(p);
@@ -418,7 +438,7 @@ $('about').onkeydown = ev => { if (ev.key === 'Enter') aboutAsk(); };
 api('/v1/subject/resolve?q=').then(() => { $('aboutRow').hidden = false; }, e => { if (e.status !== 404) $('aboutRow').hidden = false; });
 $('preset').onchange = () => { const v = $('preset').value; if (v) show(api('/v1/graph/query', { method: 'POST', body: JSON.stringify({ preset: v }) })); };
 $('overview').onclick = () => show(api('/v1/graph/overview'));
-$('clear').onclick = () => { nodes.clear(); edges.clear(); held.clear(); told.clear(); select(null); legend(); draw(); };
+$('clear').onclick = () => { nodes.clear(); edges.clear(); held.clear(); told.clear(); view = { x: 0, y: 0, k: 1 }; select(null); legend(); draw(); };
 $('run').onclick = async () => {
   $('cymsg').textContent = 'Running...';
   try {
