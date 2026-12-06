@@ -120,3 +120,14 @@ async def test_leases_and_covenants_load_the_same_way(engine: AsyncEngine) -> No
     assert a["titles"] == 2 and a["positioned"] == 2 and b["titles"] == 1
     async with engine.connect() as conn:
         assert (await conn.execute(text("SELECT alienation, dated FROM enrich_lease LIMIT 1"))).first() is not None
+
+
+async def test_after_a_load_the_planner_knows_how_many_rows_there_are(engine: AsyncEngine) -> None:
+    """6 Dec: enrich_covenant held millions of rows while Postgres still believed it held none, so a lookup of a few metres
+    read the whole table. A load ends with VACUUM ANALYZE."""
+    await bulk.load(engine, "ccod", lambda: iter([_title(i) for i in range(25)]), file="CCOD_FULL.csv", chunk=10)
+    async with engine.connect() as conn:
+        n, analysed = (await conn.execute(text(
+            "SELECT c.reltuples, s.last_analyze IS NOT NULL OR s.last_autoanalyze IS NOT NULL "
+            "FROM pg_class c JOIN pg_stat_user_tables s ON s.relid = c.oid WHERE c.relname = 'enrich_title'"))).one()  # fmt: skip
+    assert n == 25 and analysed

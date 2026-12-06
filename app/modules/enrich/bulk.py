@@ -183,6 +183,19 @@ async def _swap(conn: Any, spec: Spec, dataset: str) -> int:
     return int(n.scalar() or 0)
 
 
+async def _tidy(engine: Any, spec: Spec, dataset: str) -> None:
+    """After a swap: clear away the old rows and refresh Postgres's statistics for the table. The swap deletes every row
+    of the dataset and inserts the new file, millions of rows; until VACUUM ANALYZE the dead rows stay on disk and the
+    planner still believes the old row count (0 for a first load), so it can choose to read the whole table for a
+    lookup of a few metres instead of using the position index (6 Dec: 3 minutes 24 seconds for one point)."""
+    try:
+        async with engine.connect() as conn:
+            conn = await conn.execution_options(isolation_level="AUTOCOMMIT")  # VACUUM cannot run in a transaction
+            await conn.execute(_sql("VACUUM (ANALYZE) {live}", spec))
+    except Exception:  # the data is in; autovacuum gets to it in the end
+        log.warning("land registry %s: VACUUM ANALYZE after the load failed", dataset, exc_info=True)
+
+
 async def load(
     engine: Any,
     dataset: str,
@@ -275,6 +288,7 @@ async def _load(
         allp.pop(dataset, None)
         await _put(conn, PROGRESS_KEY, allp)
         await conn.execute(_sql("TRUNCATE {stage}", spec))
+    await _tidy(engine, spec, dataset)
     seconds = round(time.monotonic() - started, 1)
     log.info(
         "land registry %s: loaded %s rows (%s placed) in %s s",

@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Fixed
 
+- **Land Registry lookups read whole tables after a monthly load.** A load deletes the dataset and inserts the new file in one go, and never refreshed Postgres's statistics, so the planner could still think a table of millions of rows was empty and read all of it for a lookup of a few metres (3 minutes 24 seconds for one point). Each load now ends with `VACUUM (ANALYZE)` of its table.
+
+### Fixed
+
 - **Here left out "Who is behind this place" (the Land Registry).** The place profile counted every Land Registry title row by row on each request (tens of seconds on the national file), so Here gave up on the whole part. It now uses Postgres's own estimate, reads the titles, sales and leases/covenants side by side, and gives the planning and food hygiene lookups 10 seconds each, so a slow one no longer hides the land figures.
 - **The `here` tool said nothing about a part that did not answer.** It now ends with the parts that gave no answer in time ("No answer in time from: …; ask again for those") instead of leaving them out as if there were nothing there.
 
