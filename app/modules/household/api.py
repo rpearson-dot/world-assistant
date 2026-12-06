@@ -7,6 +7,9 @@
     POST   /v1/household/jobs/{id}/undo      the last tick or skip taken back (within a day)
     GET    /v1/household/jobs/{id}/history   each time it was done or skipped
     GET    /v1/household/starters            the starter library;  POST /starters adds the ones chosen
+    GET    /v1/household/rooms               each room, its people and the cleaning jobs it could have
+    PUT    /v1/household/rooms/{id}          the people who look after a room (they do its jobs unless a job names others)
+    POST   /v1/household/rooms/{id}/cleaning cleaning jobs added for a room, each with how often
     GET/PUT /v1/household/settings           the hour reminders go out
 
 Jobs other modules already know (a car's MOT and tax, at the household.due point) join the list by themselves: they
@@ -33,7 +36,7 @@ from app.auth import require_token
 from app.config import get_settings
 from app.jobs import QUIET, tracked
 from app.modules.household import rules as R
-from app.modules.household.starters import AREAS, STARTERS, TICKS
+from app.modules.household.starters import AREAS, CLEANING, OFTEN, STARTERS, TICKS, suits
 
 log = logging.getLogger("wa.household")
 router = APIRouter(prefix="/v1/household", tags=["household"], dependencies=[Depends(require_token)])
@@ -75,6 +78,21 @@ async def _who(request: Request) -> str | None:
     return p.id if p else None
 
 
+async def rooms(engine: Any) -> dict[str, dict[str, Any]]:
+    """The home's rooms (Home Assistant's areas, as the core keeps them; merged ones left out) with their people."""
+    from app import rooms as core_rooms
+
+    try:
+        listed = [r for r in await core_rooms.listing(engine) if not r.get("merged_into")]
+    except Exception:  # no rooms synced yet
+        log.info("household: the rooms could not be read", exc_info=True)
+        listed = []
+    async with engine.connect() as conn:
+        owners = {a: list(p or []) for a, p in await conn.execute(text("SELECT area_id, people FROM household_room"))}
+    return {r["area_id"]: {"id": r["area_id"], "name": r["name"], "floor": r.get("floor"), "people": owners.get(r["area_id"], [])}
+            for r in listed}  # fmt: skip
+
+
 # --- the jobs as they are now ------------------------------------------------------------------------------------------
 
 
@@ -96,15 +114,20 @@ def _by_name(by: str | None, people: dict[str, str]) -> str:
     return people.get(by, "(no longer here)")
 
 
-def shape(job: dict[str, Any], last: dict[str, Any] | None, people: dict[str, str], today: date) -> dict[str, Any]:
-    """A job as the page and the tools show it: due, status, for whom now, and the last time it was done."""
+def shape(job: dict[str, Any], last: dict[str, Any] | None, people: dict[str, str], today: date,
+          rooms: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:  # fmt: skip
+    """A job as the page and the tools show it: due, status, for whom now, and the last time it was done. A room's job
+    nobody is named for is for the room's people."""
     rule = job["rule"]
     due = R.next_due(rule, _last_done(job, last), today, created=job["created_at"].astimezone(_tz()).date())
     covered = "once" in rule and last is not None and last["for_due"] >= due  # a one-off (or a source's date) is done
     assignees = list(job["assignees"] or [])
-    now_for = [assignees[job["turn"] % len(assignees)]] if job["rotate"] and assignees else assignees
+    room = (rooms or {}).get(job.get("room") or "")
+    base = assignees or (room["people"] if room else [])
+    now_for = [base[job["turn"] % len(base)]] if job["rotate"] and base else base
     return {
         "id": job["id"], "title": job["title"], "area": job["area"], "area_name": AREAS.get(job["area"], job["area"]),
+        "room": job.get("room"), "room_name": room["name"] if room else None, "from_room": bool(room and not assignees and base),
         "notes": job["notes"], "rule": rule, "rule_words": R.words(rule), "lead_days": job["lead_days"],
         "assignees": [{"id": a, "name": people.get(a, "(no longer here)")} for a in assignees],
         "now_for": [{"id": a, "name": people.get(a, "(no longer here)")} for a in now_for],
@@ -125,7 +148,7 @@ async def _jobs(conn: Any, only: str | None = None) -> list[dict[str, Any]]:
     out = []
     for r in rows:
         job = {k: r[k] for k in ("id", "title", "area", "notes", "rule", "lead_days", "assignees", "rotate", "turn", "notify",
-                                 "active", "source", "source_key", "link", "ticks_when", "created_at")}  # fmt: skip
+                                 "active", "source", "source_key", "link", "ticks_when", "created_at", "room")}  # fmt: skip
         if isinstance(job["rule"], str):
             job["rule"] = json.loads(job["rule"])
         last = ({"at": r["d_at"], "by_person": r["d_by"], "for_due": r["d_for"], "note": r["d_note"], "skipped": r["d_skipped"]}
@@ -209,18 +232,20 @@ async def overview(engine: Any, today: date | None = None, refresh: bool = True)
     today = today or _today()
     if refresh:
         await sources(engine)
-    people = await _people(engine)
+    people, where = await _people(engine), await rooms(engine)
     async with engine.connect() as conn:
         rows = await _jobs(conn)
         st = await settings(conn)
     if refresh and await self_ticks(engine, rows, people, today):
         async with engine.connect() as conn:
             rows = await _jobs(conn)
-    jobs = [shape(r["job"], r["last"], people, today) for r in rows]
+    jobs = [shape(r["job"], r["last"], people, today, where) for r in rows]
     order = {"overdue": 0, "today": 1, "soon": 2, "later": 3, "done": 4}
     jobs.sort(key=lambda j: (not j["active"], order[j["status"]], j["due"], j["title"].lower()))
     return {"jobs": jobs, "people": [{"id": k, "name": v} for k, v in people.items()], "areas": AREAS, "settings": st,
-            "today": today.isoformat(), "checks": {k: v[1] for k, v in checks().items()}}  # fmt: skip
+            "today": today.isoformat(), "checks": {k: v[1] for k, v in checks().items()},
+            "rooms": [{**r, "people": [{"id": i, "name": people.get(i, "(no longer here)")} for i in r["people"]]} for r in where.values()],
+            "often": {k: {"label": label, "rule": rule} for k, (label, rule) in OFTEN.items()}}  # fmt: skip
 
 
 @router.get("")
@@ -244,9 +269,13 @@ class JobIn(BaseModel):
     notify: str = Field("due", pattern="^(none|due|lead)$")
     active: bool = True
     ticks_when: str | None = Field(None, max_length=40, description="a way it ticks itself off (GET /v1/household: checks)")
+    room: str | None = Field(None, max_length=200, description="a room's id (GET /v1/household: rooms); its people do it unless assignees are given")
 
 
 def _rule(rule: dict[str, Any]) -> dict[str, Any]:
+    """A rule as given, checked; one on a schedule with no start starts today."""
+    if rule.get("from") == "schedule" and not rule.get("start"):
+        rule = {**rule, "start": _today().isoformat()}
     try:
         return R.check(rule)
     except (R.RuleError, TypeError, ValueError) as exc:
@@ -267,26 +296,33 @@ def _ticks(name: str | None) -> str | None:
     return name or None
 
 
+async def _room(engine: Any, room: str | None) -> str | None:
+    if room and room not in await rooms(engine):
+        raise HTTPException(422, "room: one of the rooms World Assistant knows (the Rooms page)")
+    return room or None
+
+
 async def _one(request: Request, job_id: str) -> dict[str, Any]:
     engine = request.app.state.engine
     async with engine.connect() as conn:
         rows = await _jobs(conn, job_id)
     if not rows:
         raise HTTPException(404, "no such job")
-    return shape(rows[0]["job"], rows[0]["last"], await _people(engine), _today())
+    return shape(rows[0]["job"], rows[0]["last"], await _people(engine), _today(), await rooms(engine))
 
 
 @router.post("/jobs", status_code=201)
 async def add_job(request: Request, body: JobIn) -> dict[str, Any]:
     engine = request.app.state.engine
     rule, people = _rule(body.rule), await _check_people(engine, body.assignees)
-    jid = uuid.uuid4().hex[:12]
+    room, jid = await _room(engine, body.room), uuid.uuid4().hex[:12]
     async with engine.begin() as conn:
         await conn.execute(text(
-            "INSERT INTO household_job (id, title, area, notes, rule, lead_days, assignees, rotate, notify, active, ticks_when, created_by) "
-            "VALUES (:id, :t, :a, :n, CAST(:r AS jsonb), :l, :p, :rot, :no, :act, :tw, :by)"),
+            "INSERT INTO household_job (id, title, area, notes, rule, lead_days, assignees, rotate, notify, active, ticks_when, room, created_by) "
+            "VALUES (:id, :t, :a, :n, CAST(:r AS jsonb), :l, :p, :rot, :no, :act, :tw, :room, :by)"),
             {"id": jid, "t": body.title.strip(), "a": body.area, "n": body.notes, "r": json.dumps(rule), "l": body.lead_days,
-             "p": people, "rot": body.rotate, "no": body.notify, "act": body.active, "tw": _ticks(body.ticks_when), "by": await _who(request)})  # fmt: skip
+             "p": people, "rot": body.rotate, "no": body.notify, "act": body.active, "tw": _ticks(body.ticks_when), "room": room,
+             "by": await _who(request)})  # fmt: skip
     return await _one(request, jid)
 
 
@@ -294,6 +330,7 @@ async def add_job(request: Request, body: JobIn) -> dict[str, Any]:
 async def change_job(request: Request, job_id: str, body: JobIn) -> dict[str, Any]:
     engine = request.app.state.engine
     rule, people = _rule(body.rule), await _check_people(engine, body.assignees)
+    room = await _room(engine, body.room)
     async with engine.begin() as conn:
         src = (await conn.execute(text("SELECT source FROM household_job WHERE id = :id"), {"id": job_id})).first()
         if src is None:
@@ -305,9 +342,9 @@ async def change_job(request: Request, job_id: str, body: JobIn) -> dict[str, An
         else:
             await conn.execute(text(
                 "UPDATE household_job SET title = :t, area = :a, notes = :n, rule = CAST(:r AS jsonb), lead_days = :l, assignees = :p, "
-                "rotate = :rot, notify = :no, active = :act, ticks_when = :tw WHERE id = :id"),
+                "rotate = :rot, notify = :no, active = :act, ticks_when = :tw, room = :room WHERE id = :id"),
                 {"id": job_id, "t": body.title.strip(), "a": body.area, "n": body.notes, "r": json.dumps(rule), "l": body.lead_days,
-                 "p": people, "rot": body.rotate, "no": body.notify, "act": body.active, "tw": _ticks(body.ticks_when)})  # fmt: skip
+                 "p": people, "rot": body.rotate, "no": body.notify, "act": body.active, "tw": _ticks(body.ticks_when), "room": room})  # fmt: skip
     return await _one(request, job_id)
 
 
@@ -327,13 +364,17 @@ async def delete_job(request: Request, job_id: str) -> None:
 
 class DoneIn(BaseModel):
     note: str | None = Field(None, max_length=500)
+    by: str | None = Field(None, max_length=80, description="who did it (a person's id), when the caller cannot be told; "
+                                                             "a signed-in person is always recorded as themselves")
 
 
-async def _mark(request: Request, job_id: str, note: str | None, skipped: bool) -> dict[str, Any]:
+async def _mark(request: Request, job_id: str, note: str | None, skipped: bool, by: str | None = None) -> dict[str, Any]:
     job = await _one(request, job_id)
     if job["status"] == "done":
         raise HTTPException(409, "already done")
     who = await _who(request)
+    if who is None and by:  # told who did it (an assistant that cannot be signed in): someone on the People page
+        who = (await _check_people(request.app.state.engine, [by]))[0]
     async with request.app.state.engine.begin() as conn:
         await conn.execute(text("INSERT INTO household_done (job, by_person, for_due, note, skipped) VALUES (:j, :b, :f, :n, :s)"),
                            {"j": job_id, "b": who, "f": date.fromisoformat(job["due"]), "n": note, "s": skipped})  # fmt: skip
@@ -345,7 +386,7 @@ async def _mark(request: Request, job_id: str, note: str | None, skipped: bool) 
 @router.post("/jobs/{job_id}/done")
 async def done(request: Request, job_id: str, body: DoneIn | None = None) -> dict[str, Any]:
     """Ticked off by whoever is acting; "someone" when that cannot be told."""
-    return await _mark(request, job_id, body.note if body else None, skipped=False)
+    return await _mark(request, job_id, body.note if body else None, skipped=False, by=body.by if body else None)
 
 
 @router.post("/jobs/{job_id}/skip")
@@ -383,9 +424,14 @@ async def history(request: Request, job_id: str) -> dict[str, Any]:
 @router.get("/starters")
 async def starters(request: Request) -> dict[str, Any]:
     async with request.app.state.engine.connect() as conn:
-        have = {r[0].lower() for r in await conn.execute(text("SELECT title FROM household_job"))}
+        have = {r[0].lower() for r in await conn.execute(text("SELECT title FROM household_job WHERE room IS NULL"))}
     return {"starters": [{"key": k, "title": t, "area": a, "area_name": AREAS[a], "rule_words": R.words(_start(rule, _today())),
-                          "added": t.lower() in have} for k, t, a, rule, _lead in STARTERS]}  # fmt: skip
+                          "often": _often_of(rule), "added": t.lower() in have} for k, t, a, rule, _lead in STARTERS]}  # fmt: skip
+
+
+def _often_of(rule: dict[str, Any]) -> str | None:
+    """The quick choice a rule is, if it is one (so the page can offer it to change)."""
+    return next((k for k, (_label, r) in OFTEN.items() if r == rule), None)
 
 
 def _start(rule: dict[str, Any], today: date) -> dict[str, Any]:
@@ -404,6 +450,13 @@ def _start(rule: dict[str, Any], today: date) -> dict[str, Any]:
 class StartersIn(BaseModel):
     keys: list[str] = Field(..., min_length=1, max_length=len(STARTERS))
     assignees: list[str] = Field(default_factory=list, max_length=20)
+    often: dict[str, str] = Field(default_factory=dict, description="a starter's key to how often instead (GET /v1/household: often)")
+
+
+def _often(key: str) -> dict[str, Any]:
+    if key not in OFTEN:
+        raise HTTPException(422, "how often: one of " + ", ".join(OFTEN))
+    return dict(OFTEN[key][1])
 
 
 @router.post("/starters")
@@ -411,9 +464,10 @@ async def add_starters(request: Request, body: StartersIn) -> dict[str, Any]:
     engine = request.app.state.engine
     people = await _check_people(engine, body.assignees)
     chosen = [s for s in STARTERS if s[0] in set(body.keys)]
+    changed = {k: _often(v) for k, v in body.often.items() if v}
     today, who = _today(), await _who(request)
     async with engine.begin() as conn:
-        have = {r[0].lower() for r in await conn.execute(text("SELECT title FROM household_job"))}
+        have = {r[0].lower() for r in await conn.execute(text("SELECT title FROM household_job WHERE room IS NULL"))}
         added = 0
         can = checks()
         for key, title, area, rule, lead in chosen:
@@ -423,8 +477,85 @@ async def add_starters(request: Request, body: StartersIn) -> dict[str, Any]:
             await conn.execute(text(
                 "INSERT INTO household_job (id, title, area, rule, lead_days, assignees, ticks_when, created_by) "
                 "VALUES (:id, :t, :a, CAST(:r AS jsonb), :l, :p, :tw, :by)"),
-                {"id": uuid.uuid4().hex[:12], "t": title, "a": area, "r": json.dumps(_start(rule, today)), "l": lead, "p": people,
+                {"id": uuid.uuid4().hex[:12], "t": title, "a": area, "r": json.dumps(_start(changed.get(key, rule), today)), "l": lead, "p": people,
                  "tw": ticks, "by": who})  # fmt: skip
+            added += 1
+    return {"added": added}
+
+
+# --- rooms: who looks after each, and its cleaning ---------------------------------------------------------------------------
+
+
+async def _known_room(engine: Any, area_id: str) -> dict[str, Any]:
+    room = (await rooms(engine)).get(area_id)
+    if room is None:
+        raise HTTPException(404, "no such room (rooms come from Home Assistant's areas, on the Rooms page)")
+    return room
+
+
+@router.get("/rooms")
+async def get_rooms(request: Request) -> dict[str, Any]:
+    """Each room, its people and the cleaning jobs it could have (suggested ones are those that suit it by name)."""
+    engine = request.app.state.engine
+    people, where = await _people(engine), await rooms(engine)
+    async with engine.connect() as conn:
+        have = {(r, t.lower()) for r, t in await conn.execute(text("SELECT room, title FROM household_job WHERE room IS NOT NULL"))}
+    return {"rooms": [{**r, "people": [{"id": i, "name": people.get(i, "(no longer here)")} for i in r["people"]],
+                       "cleaning": [{"key": k, "title": t, "often": o, "suggested": suits((k, t, o, w), r["name"]),
+                                     "added": (r["id"], t.lower()) in have} for k, t, o, w in CLEANING]}
+                      for r in where.values()],
+            "often": {k: label for k, (label, _rule) in OFTEN.items()}}  # fmt: skip
+
+
+class RoomIn(BaseModel):
+    people: list[str] = Field(default_factory=list, max_length=20)
+
+
+@router.put("/rooms/{area_id}")
+async def put_room(request: Request, area_id: str, body: RoomIn) -> dict[str, Any]:
+    engine = request.app.state.engine
+    await _known_room(engine, area_id)
+    people = await _check_people(engine, body.people)
+    async with engine.begin() as conn:
+        await conn.execute(text("INSERT INTO household_room (area_id, people, updated_at) VALUES (:a, :p, now()) "
+                                "ON CONFLICT (area_id) DO UPDATE SET people = EXCLUDED.people, updated_at = now()"),
+                           {"a": area_id, "p": people})  # fmt: skip
+    return {"room": area_id, "people": people}
+
+
+class CleaningTask(BaseModel):
+    key: str = Field(..., max_length=40)
+    often: str | None = Field(None, max_length=40, description="how often instead of the task's usual (GET /v1/household: often)")
+
+
+class CleaningIn(BaseModel):
+    tasks: list[CleaningTask] = Field(..., min_length=1, max_length=len(CLEANING))
+
+
+@router.post("/rooms/{area_id}/cleaning")
+async def add_cleaning(request: Request, area_id: str, body: CleaningIn) -> dict[str, Any]:
+    """Cleaning jobs for a room, for the room's people (unless changed afterwards); one already there is left alone."""
+    engine = request.app.state.engine
+    await _known_room(engine, area_id)
+    tasks = {t[0]: t for t in CLEANING}
+    unknown = [t.key for t in body.tasks if t.key not in tasks]
+    if unknown:
+        raise HTTPException(422, "cleaning: one of " + ", ".join(tasks))
+    for t in body.tasks:
+        _often(t.often or tasks[t.key][2])
+    today, who, added = _today(), await _who(request), 0
+    async with engine.begin() as conn:
+        have = {t.lower() for (t,) in await conn.execute(text("SELECT title FROM household_job WHERE room = :r"), {"r": area_id})}
+        for t in body.tasks:
+            _key, title, often, _w = tasks[t.key]
+            if title.lower() in have:
+                continue
+            await conn.execute(text(
+                "INSERT INTO household_job (id, title, area, rule, lead_days, room, created_by) "
+                "VALUES (:id, :t, 'home', CAST(:r AS jsonb), :l, :room, :by)"),
+                {"id": uuid.uuid4().hex[:12], "t": title, "r": json.dumps(_start(_often(t.often or often), today)),
+                 "l": 0 if (t.often or often) in ("daily", "2days") else 1, "room": area_id, "by": who})  # fmt: skip
+            have.add(title.lower())
             added += 1
     return {"added": added}
 
@@ -506,11 +637,13 @@ async def household_remind(ctx: dict[str, Any]) -> Any:
     return await tracked(ctx["engine"], "household_remind", lambda: remind(ctx["engine"]), record_every=QUIET)
 
 
-async def due_soon(engine: Any, person: str | None, days: int = 7) -> list[dict[str, Any]]:
+async def due_soon(engine: Any, person: str | None, days: int = 7, room: str | None = None) -> list[dict[str, Any]]:
     """For the assistant: what is overdue or due within `days`, for one person (with what nobody is assigned) or all."""
     d = await overview(engine)
     out = [j for j in d["jobs"] if j["active"] and j["status"] != "done" and j["days"] <= days]
     if person:
         out = [j for j in out if not j["now_for"] or any(p["id"] == person for p in j["now_for"])]
+    if room:
+        out = [j for j in out if j.get("room") == room]
     return out
 
