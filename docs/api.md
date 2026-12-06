@@ -455,6 +455,9 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/household/jobs/{job_id}/history` | History |
 | POST | `/v1/household/jobs/{job_id}/skip` | Skip |
 | POST | `/v1/household/jobs/{job_id}/undo` | Undo |
+| GET | `/v1/household/rooms` | Each room, its people and the cleaning jobs it could have (suggested ones are those that suit it by name). |
+| PUT | `/v1/household/rooms/{area_id}` | Put Room |
+| POST | `/v1/household/rooms/{area_id}/cleaning` | Cleaning jobs for a room, for the room's people (unless changed afterwards); one already there is left alone. |
 | GET | `/v1/household/settings` | Get Settings  |
 | PUT | `/v1/household/settings` | Put Settings |
 | GET | `/v1/household/starters` | Starters |

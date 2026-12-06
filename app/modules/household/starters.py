@@ -39,5 +39,42 @@ STARTERS: list[tuple[str, str, str, dict[str, Any], int]] = [
     ("flea", "Flea and worming treatment", "pets", {"every": 1, "unit": "month"}, 2),
     ("menu", "Plan the menu (KitchenOwl)", "kitchen", {"every": 1, "unit": "week", "from": "schedule", "weekdays": [6]}, 1),
 ]
+# How often, in plain words, for the quick choices on the page (a rule each; "twice a week" keeps to Monday and
+# Thursday, starting today, the others count from when it was last done)
+OFTEN: dict[str, tuple[str, dict[str, Any]]] = {
+    "daily": ("Every day", {"every": 1, "unit": "day"}),
+    "2days": ("Every other day", {"every": 2, "unit": "day"}),
+    "twice_week": ("Twice a week (Mon and Thu)", {"every": 1, "unit": "week", "from": "schedule", "weekdays": [0, 3]}),
+    "weekly": ("Every week", {"every": 1, "unit": "week"}),
+    "fortnightly": ("Every two weeks", {"every": 2, "unit": "week"}),
+    "monthly": ("Every month", {"every": 1, "unit": "month"}),
+    "quarterly": ("Every three months", {"every": 3, "unit": "month"}),
+    "half_yearly": ("Every six months", {"every": 6, "unit": "month"}),
+    "yearly": ("Every year", {"every": 1, "unit": "year"}),
+}
+
+# Cleaning a room: (key, task, how often by default, which rooms it suits by name: None for any room)
+CLEANING: list[tuple[str, str, str, tuple[str, ...] | None]] = [
+    ("tidy", "Tidy", "daily", None),
+    ("vacuum", "Vacuum", "weekly", None),
+    ("dust", "Dust", "fortnightly", None),
+    ("mop", "Mop the floor", "weekly", ("kitchen", "bath", "shower", "toilet", "wc", "loo", "lav", "utility", "hall", "en suite", "ensuite", "en-suite", "cloak")),
+    ("bedlinen", "Change the bed linen", "weekly", ("bed", "nursery", "guest")),
+    ("bathroom", "Clean the toilet, basin, bath and shower", "weekly", ("bath", "shower", "toilet", "wc", "loo", "lav", "en suite", "ensuite", "en-suite", "cloak")),
+    ("surfaces", "Wipe the surfaces", "weekly", None),
+    ("bins", "Empty the bins", "weekly", None),
+    ("windows", "Clean the windows and mirrors", "monthly", None),
+    ("skirting", "Skirting boards, doors and light switches", "quarterly", None),
+    ("wardrobe", "Sort the wardrobe and drawers", "half_yearly", ("bed",)),
+]
+
+
+def suits(task: tuple[str, str, str, tuple[str, ...] | None], *names: str) -> bool:
+    """Whether a cleaning task is offered for a room by default (bed linen for bedrooms, the toilet for bathrooms), by
+    its name or the name of any room merged into it ("Downstairs loo" merged into "Ground floor WC")."""
+    words = task[3]
+    return words is None or any(w in n.lower() for n in names for w in words)
+
+
 # starters that tick themselves off (the household.checks point): the menu, once KitchenOwl has a recipe for each day
 TICKS = {"menu": "menu"}

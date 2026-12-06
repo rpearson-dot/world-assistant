@@ -8,9 +8,10 @@ Inside → **Home and life** (`/household`). Switch it on in Settings → Module
 
 ## Jobs
 
-- **What and where**: a title, an area (home, kitchen, laundry, garden, car, money and admin, health, safety, pets)
-  and notes.
-- **How it repeats**:
+- **What and where**: a title, an area (home, kitchen, laundry, garden, car, money and admin, health, safety, pets),
+  optionally a **room**, and notes.
+- **How often**: a quick choice (every day, every other day, twice a week on Monday and Thursday, every week, every two
+  weeks, every month, every three or six months, every year), once by a date, or **Something else…** for any rule:
   - *every so often, from when it was last done*: vacuuming a week after the last time;
   - *on a schedule*: every other Tuesday (the bins), the 1st or the last day of each month, 31 January each year (the
     tax return). A missed one stays due, shown as overdue, until it is done or skipped; doing it early covers that
@@ -18,12 +19,29 @@ Inside → **Home and life** (`/household`). Switch it on in Settings → Module
   - *once*, by a date.
 - **Coming up**: how many days ahead it shows in "Coming up" (and, if chosen, when the first reminder goes).
 - **Who**: people from the People page (add children, or anyone without a login, there). Several people share a job;
-  with **Take turns**, one person each time, in order. Nobody ticked: anyone's.
+  with **Take turns**, one person each time, in order. Nobody ticked: the room's people, if it is a room's job and the
+  room has any; otherwise anyone's.
 - **Remind**: on the day and each day it is overdue; or also when it comes into view; or never.
 
 **Add common jobs** offers a starter library (vacuum, bed linen, towels, bathroom, kitchen, fridge, kettle, bins,
 plants, lawn, gutters, smoke alarms, radiators, boiler service, Self Assessment and payment on account, TV licence,
-insurance renewals, car service, tyres, dentist, eye test, pet treatments); each can be changed afterwards.
+insurance renewals, car service, tyres, dentist, eye test, pet treatments), each with how often to change before adding;
+each can be changed afterwards.
+
+## Rooms
+
+The **Rooms** card lists Home Assistant's areas as the Rooms page has them: areas merged there into one room (a
+"Downstairs loo" and a "Ground floor loo" that are the same room) are one room here too, shown under the room kept
+"(with Downstairs loo)". A job or people given to an area before it was merged follow it into its room. For each:
+
+- **its people**: whoever looks after it (a child's bedroom to that child). The room's jobs go to them, and remind
+  them, unless a job names someone else; change them and every such job follows.
+- **Cleaning jobs**: tidy, vacuum, dust, mop, change the bed linen, the toilet and basin, wipe the surfaces, empty the
+  bins, windows and mirrors, skirting boards and switches, sort the wardrobe, each with how often. The ones that suit the
+  room are ticked already (bed linen for a bedroom, the toilet for a bathroom). One already added for that room is left
+  alone. Each shows with the room's name and can be changed like any other job.
+
+Filter the list by room at the top.
 
 ## Ticking off
 
@@ -61,8 +79,17 @@ topic. Quiet hours apply. Each reminder goes once (an overdue one once a day).
 
 ## The assistant
 
-`household_due` (what is overdue or due soon, for the person asking with the unassigned ones, or for everyone) and
-`household_done` (tick a job off by name, as the person asking).
+Over MCP (Claude, or any MCP client) and Siri:
+
+- `household_due`: what is overdue or due soon, for the person asking (with the unassigned ones), a named person, or
+  everyone; optionally one room.
+- `household_add`: a new job: what, how often (the quick choices, or once with a date), for whom (names from the People
+  page; the person asking by default), a room, an area.
+- `household_done`: tick a job off by name (and room, when several rooms have one).
+
+Who is asking is the person signed in through Tailscale. An assistant reached from outside cannot be signed in, so it
+names the person: "what are Person B's jobs", "Person B did the bins" (`by`). A signed-in person is always recorded
+as themselves.
 
 ## API
 
@@ -72,6 +99,9 @@ topic. Quiet hours apply. Each reminder goes once (an overdue one once a day).
 | `POST /v1/household/jobs`, `PUT`/`DELETE /v1/household/jobs/{id}` | add, change, delete a job |
 | `POST /v1/household/jobs/{id}/done`, `/skip`, `/undo` | tick off (with `note`), skip, take back |
 | `GET /v1/household/jobs/{id}/history` | each time it was done or skipped |
-| `GET`/`POST /v1/household/starters` | the starter library; add the chosen ones (`keys`, `assignees`) |
+| `GET`/`POST /v1/household/starters` | the starter library; add the chosen ones (`keys`, `assignees`, `often` per key) |
+| `GET /v1/household/rooms` | each room, its people and the cleaning jobs it could have (`suggested`, `added`) |
+| `PUT /v1/household/rooms/{id}` | the room's people (`people`) |
+| `POST /v1/household/rooms/{id}/cleaning` | cleaning jobs for the room (`tasks`: `key`, optional `often`) |
 | `GET`/`PUT /v1/household/settings` | the reminder hour |
 | `GET /v1/shopping/menu?days=7` | (Shopping) each day's recipes from KitchenOwl's planner, the empty days, and the planner's link |

@@ -12,7 +12,7 @@ People are the ones on the People page (add children or others there, without a 
 | Uses when there | [vehiclechecks](../vehiclechecks/), [shopping](../shopping/) |
 | Endpoints | `/v1/household`, `/household` |
 | Scheduled jobs | `household_remind` |
-| Assistant tools | `household_due`, `household_done` |
+| Assistant tools | `household_due`, `household_done`, `household_add` |
 | Plugs into | `assistant.tools` |
 
 ## Files

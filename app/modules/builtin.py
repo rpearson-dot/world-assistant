@@ -1352,7 +1352,7 @@ BUILTIN: tuple[Module, ...] = (
                 {"minute": {7}, "timeout": 300, "max_tries": 1},
             ),
         ),
-        tools=("household_due", "household_done"),
+        tools=("household_due", "household_done", "household_add"),
         provides={"assistant.tools": "app.modules.household.tools:TOOLS"},
         uses=("vehiclechecks", "shopping"),
         people="aware",
