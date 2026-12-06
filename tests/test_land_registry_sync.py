@@ -151,3 +151,25 @@ def test_the_enrich_module_offers_a_fetch_now_button_and_shows_the_last_run() ->
     d = describe(m, SimpleNamespace(), {"land_registry_sync": run}, {"enrich"}, {})
     assert d["actions"][0]["path"] == "/v1/enrich/titles/sync"
     assert d["runs"][0]["job"] == "land_registry_sync" and "current" in d["runs"][0]["said"]
+
+
+async def test_a_file_recorded_as_loaded_whose_rows_have_gone_is_loaded_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """6 Dec: the covenants table was empty while the record said this month's file was in, so the morning job skipped it."""
+    from contextlib import asynccontextmanager
+
+    from app.modules.enrich import records as RC
+
+    held = {"enrich_covenant": 0, "enrich_lease": 7_800_000}
+
+    async def size_of(conn: Any, table: str) -> int:
+        return held[table]
+
+    class Engine:
+        @asynccontextmanager
+        async def connect(self) -> Any:
+            yield object()
+
+    monkeypatch.setattr(RC, "size_of", size_of)
+    assert await landsync._gone(Engine(), "res_cov", {"titles": 5_000_000})
+    assert not await landsync._gone(Engine(), "leases", {"titles": 7_825_092})
+    assert not await landsync._gone(Engine(), "ccod", {"titles": 4_000_000})  # the shared ownership table is not judged

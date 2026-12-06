@@ -152,7 +152,7 @@ _UPSERT = " ON CONFLICT ({key}) DO UPDATE SET {sets}{setpos}"
 async def _swap(conn: Any, spec: Spec, dataset: str) -> int:
     """Replace the live rows with the staged ones, each placed at its postcode. One transaction. Returns how many were
     placed."""
-    await conn.execute(_sql("DELETE FROM {live} WHERE {scope}", spec))
+    await conn.execute(_sql("DELETE FROM {live} WHERE {scope}", spec))  # (only after _load has checked the stage)
     # the newest row of a title (the last in the file) wins; a dataset with no key keeps every row
     base = {
         "pick": ", ".join("s." + c for c, _ in spec.cols),
@@ -240,6 +240,14 @@ async def _load(
             if prog.get("source") == (source or file) and prog.get("phase") == "staging"
             else 0
         )
+        if resume:
+            # The staging table is UNLOGGED (fast to fill), and Postgres empties unlogged tables after any unclean stop.
+            # The progress record survives that, so check the rows are really there before skipping past them.
+            staged = int((await conn.execute(_sql("SELECT count(*) FROM {stage}", spec))).scalar() or 0)
+            if staged != resume:
+                log.warning("land registry %s: %s rows were staged but %s are there (Postgres stopped uncleanly?): "
+                            "starting the file again", dataset, f"{resume:,}", f"{staged:,}")  # fmt: skip
+                resume = 0
         if not resume:
             await conn.execute(_sql("TRUNCATE {stage}", spec))
     it = iter(rows())
@@ -275,6 +283,14 @@ async def _load(
     log.info("land registry %s: %s rows staged; placing them and swapping in", dataset, f"{n:,}")
     await jobs.say(engine, f"{dataset}: {n:,} rows read; placing and swapping in")
     async with engine.begin() as conn:
+        staged = int((await conn.execute(_sql("SELECT count(*) FROM {stage}", spec))).scalar() or 0)
+        if staged != n:  # never replace the live rows with fewer than the file had: that is how covenants were wiped
+            allp = await _get(conn, PROGRESS_KEY)
+            allp.pop(dataset, None)
+            await _put(conn, PROGRESS_KEY, allp)
+            await conn.execute(_sql("TRUNCATE {stage}", spec))
+            raise ValueError(f"{dataset}: {n:,} rows were read but {staged:,} are staged (Postgres stopped uncleanly "
+                             "during the load?); nothing was changed, load it again")  # fmt: skip
         placed = await _swap(conn, spec, dataset)
         state = await _get(conn, TITLES_KEY)
         state[dataset] = {
