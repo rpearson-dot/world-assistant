@@ -329,13 +329,12 @@ def test_a_business_near_a_place_is_a_subject_of_its_own() -> None:
 
 
 def test_the_graph_page_script_compiles() -> None:
-    import re
     import subprocess
     import tempfile
 
     from app.modules.graph.graph_page import PAGE
 
-    for js in re.findall(r"<script[^>]*>(.*?)</script\s*>", PAGE, re.DOTALL | re.IGNORECASE):
+    for js in (part.split("</script>", 1)[0] for part in PAGE.split("<script>")[1:]):  # the page's own scripts, as written
         with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
             f.write(js)
         subprocess.run(["node", "--check", f.name], check=True)
