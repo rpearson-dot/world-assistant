@@ -749,11 +749,14 @@ BUILTIN: tuple[Module, ...] = (
         "rooms",
         "Rooms",
         "Home Assistant's floors and rooms, copied in, with quiet hours and a target temperature per room, "
-        "and the radiator valves in them (battery alerts, and control when you switch it on)",
+        "the radiator valves in them (battery alerts, and control when you switch it on), and a plan of each floor "
+        "coloured by heating or household jobs",
         category="home",
         sdk=8,
         note="Home Assistant stays the source of truth for the rooms; needs its address and token on the Home Assistant page",
-        routers=("app.modules.rooms.api:router", "app.modules.rooms.page:page_router"),
+        routers=("app.modules.rooms.plan:router", "app.modules.rooms.api:router", "app.modules.rooms.page:page_router",
+                 "app.modules.rooms.plan_page:page_router"),
+        tabs=(("rooms", "roomplan", "/rooms/plan", "Plan"),),
         prefixes=("/v1/rooms", "/rooms"),
         jobs=("rooms_step", "rooms_preheat"),
         worker=(

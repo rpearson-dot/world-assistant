@@ -26,7 +26,8 @@ def test_networking_has_one_row_of_tabs_that_stays_put():
     labels, lit = row("networking")
     assert labels[0] == "Overview" and lit == "Overview" and "Devices" in labels
     assert row("network")[0] == labels and row("network")[1] == "Devices"
-    assert row("rooms") == ([], None) and row("home") == ([], None)  # no tabs of their own
+    assert row("rooms") == (["Rooms", "Plan"], "Rooms") and row("roomplan") == (["Rooms", "Plan"], "Plan")  # the floor plan
+    assert row("home") == ([], None)  # no tabs of its own
 
 
 def test_menu_inside_row_and_the_parts_of_rooms():

@@ -1,0 +1,221 @@
+"""The Plan page (/rooms/plan, a tab of Rooms): each floor's plan with its rooms coloured by an overlay: heating (each room's
+temperature against its target) or household jobs (Home and life: overdue, due today, coming up). Edit adds a floor's
+picture (exported from a floor plan app) and draws each room on it as one or more rectangles. Holds no data and never
+builds HTML from it."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse
+
+from app.pagestyle import themed
+
+page_router = APIRouter()
+
+PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World Assistant plan</title>
+<style>
+/*BASE_CSS*/
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
+.tools .seg button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.tools label { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 14px; align-items: start; }
+@media (max-width: 760px) { .stage { grid-template-columns: 1fr; } }
+.planwrap { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px; }
+.planbox { position: relative; margin: 0 auto; max-width: 100%; }
+.planbox img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+.planbox svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.planbox svg.edit { cursor: crosshair; }
+.shape { fill-opacity: .42; stroke-width: 2; cursor: pointer; vector-effect: non-scaling-stroke; }
+.shape.sel { stroke-width: 4; fill-opacity: .6; }
+.lbl { font: 600 13px system-ui, sans-serif; fill: var(--ink); paint-order: stroke; stroke: var(--card); stroke-width: 3px; pointer-events: none; }
+.lbl.v { font-weight: 400; font-size: 12px; }
+.side h3 { margin: 0 0 6px; color: var(--ink); font-size: 16px; }
+.side .row { display: block; margin: 2px 0; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--dim); margin-top: 8px; }
+.key i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -2px; opacity: .7; }
+.empty { padding: 40px 10px; text-align: center; color: var(--dim); }
+.editbar { display: grid; gap: 8px; margin-top: 10px; }
+.editbar .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+</style></head><body><main>
+<!--NAV-->
+<h1>Plan</h1>
+<div class="bar"><input id="t" type="password" placeholder="API token" autocomplete="current-password">
+<button id="go" class="primary" type="button">Load</button></div>
+<p id="msg" class="err"></p>
+<div class="tools">
+  <span class="seg" id="floors"></span>
+  <label>Show <select id="overlay"><option value="heat">Heating</option><option value="jobs">Home and life jobs</option><option value="none">Just the rooms</option></select></label>
+  <button id="editbtn" type="button">Edit</button>
+</div>
+<div class="stage">
+  <div class="planwrap"><div class="planbox" id="box"><div class="empty" id="empty">Loading…</div></div>
+    <div class="editbar" id="editbar" hidden>
+      <div class="row"><label>Plan picture <input id="file" type="file" accept=".svg,.png,.jpg,.jpeg,.webp,image/*"></label>
+        <button id="delplan" type="button">Remove this floor's plan</button></div>
+      <div class="row"><label>Draw for <select id="room"></select></label>
+        <span class="dim small">Drag a rectangle over the room. An L-shaped room takes two.</span></div>
+      <div class="row"><button id="delshape" type="button">Delete the selected shape</button>
+        <button id="save" type="button" class="primary">Save shapes</button><button id="cancel" type="button">Cancel</button>
+        <span id="emsg" class="dim small"></span></div>
+    </div>
+  </div>
+  <div class="card side" id="side"><p class="dim">Tap a room for its details.</p></div>
+</div>
+<div class="key" id="key"></div>
+<p class="dim small">The picture is your floor plan app's export (SVG, PNG, JPEG or WebP) of one floor. Rooms are the ones
+on the Rooms page (merged rooms count as one). Heating compares each room's temperature with its target, or its
+comfortable range; jobs come from Home and life by room.</p>
+<script>
+const $ = id => document.getElementById(id), tok = $('t'), msg = $('msg'), NS = 'http://www.w3.org/2000/svg';
+try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
+async function call(method, path, body) {
+  const r = await fetch(path, { method, headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 204) return null;
+  let d = null; try { d = await r.json(); } catch (e) {}
+  if (!r.ok) { let m = d && d.detail; if (Array.isArray(m)) m = m.map(x => x.msg).join('; '); const e = new Error(m || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+  return d;
+}
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function sv(tag, attrs) { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); return e; }
+const shade = n => getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim();
+let P = null, cur = null, ROOMS = {}, TEMP = {}, JOBS = null, editing = false, draft = [], sel = null, img = null;
+const topOf = id => { const r = ROOMS[id]; return r && r.merged_into ? r.merged_into : id; };
+
+function heatOf(id) {
+  const r = ROOMS[topOf(id)] || {}, t = TEMP[topOf(id)];
+  if (!t) return { c: 'line', v: 'no reading', why: 'No temperature reading in the last while.' };
+  const c = t.room_c, tg = r.target_c, lo = r.comfort_low_c, hi = r.comfort_high_c;
+  const words = c.toFixed(1) + '°';
+  if (tg != null) { const d = c - tg;
+    return { c: d < -1 ? 'series-1' : d > 1.5 ? 'warn' : 'good', v: words + ' / ' + tg + '°', why: 'Target ' + tg + '°; ' + (Math.abs(d) < 0.25 ? 'on target' : (d > 0 ? (d.toFixed(1) + '° above') : (-d).toFixed(1) + '° below')) + ' (' + t.from + ').' }; }
+  if (lo != null && hi != null) return { c: c < lo ? 'series-1' : c > hi ? 'warn' : 'good', v: words, why: 'Comfortable ' + lo + '–' + hi + '° (' + t.from + ').' };
+  return { c: c < 17 ? 'series-1' : c > 23 ? 'warn' : 'series-11', v: words, why: 'No target set (' + t.from + ').' };
+}
+function jobsOf(id) {
+  if (!JOBS) return { c: 'line', v: '', why: 'Home and life is off or not reachable.' };
+  const mine = JOBS.filter(j => j.active && j.room && topOf(j.room) === topOf(id) && j.status !== 'done');
+  const n = s => mine.filter(j => j.status === s).length, o = n('overdue'), d = n('today'), s = n('soon');
+  const v = o ? o + ' overdue' : d ? d + ' today' : s ? s + ' coming up' : 'clear';
+  return { c: o ? 'bad' : d ? 'warn' : s ? 'series-1' : 'good', v, jobs: mine };
+}
+function look(id) { const o = $('overlay').value; return o === 'heat' ? heatOf(id) : o === 'jobs' ? jobsOf(id) : { c: 'series-3', v: '' }; }
+function key() {
+  const o = $('overlay').value, k = $('key'); k.replaceChildren();
+  const items = o === 'heat' ? [['series-1', 'below target'], ['good', 'on target or in range'], ['warn', 'above'], ['line', 'no reading']]
+    : o === 'jobs' ? [['bad', 'overdue'], ['warn', 'due today'], ['series-1', 'coming up'], ['good', 'clear']] : [];
+  for (const [c, t] of items) { const s = el('span'), i = el('i'); i.style.background = shade(c); s.append(i, document.createTextNode(t)); k.append(s); }
+}
+function draw() {
+  const box = $('box'); box.replaceChildren(); key();
+  if (!cur) { box.append(el('div', 'empty', 'No floors yet: update the rooms from Home Assistant on the Rooms page.')); return; }
+  if (!cur.image) { box.append(el('div', 'empty', editing ? 'Choose this floor\\'s plan picture below.' : 'No plan for this floor yet: Edit to add its picture.')); return; }
+  box.style.width = 'min(100%, ' + Math.round(Math.max(320, innerHeight * 0.72) * cur.width / cur.height) + 'px)';  // the whole floor in view
+  if (img) { const i = el('img'); i.src = img; i.alt = 'Plan of ' + cur.floor; box.append(i); }
+  const svg = sv('svg', { viewBox: '0 0 ' + cur.width + ' ' + cur.height, preserveAspectRatio: 'none' });
+  svg.setAttribute('class', editing ? 'edit' : '');
+  const shapes = editing ? draft : cur.shapes;
+  const byRoom = {};
+  shapes.forEach((s, i) => { (byRoom[s.area_id] = byRoom[s.area_id] || []).push(i);
+    const L = look(s.area_id), poly = sv('polygon', { points: s.points.map(p => p.join(',')).join(' ') });
+    poly.setAttribute('class', 'shape' + (sel === i ? ' sel' : ''));
+    poly.style.fill = shade(L.c); poly.style.stroke = shade(L.c);
+    poly.addEventListener('pointerdown', ev => { ev.stopPropagation(); sel = i; if (!editing) detail(s.area_id); draw(); });
+    svg.append(poly); });
+  for (const [a, idx] of Object.entries(byRoom)) {  // one label per room, in its biggest shape
+    const s = idx.map(i => shapes[i]).sort((p, q) => area(q.points) - area(p.points))[0];
+    const [cx, cy] = centre(s.points), r = ROOMS[a], L = look(a), k = cur.width / Math.max(1, box.clientWidth);  // plan units per screen pixel
+    const t1 = sv('text', { x: cx, y: cy - 2 * k, 'text-anchor': 'middle' }); t1.setAttribute('class', 'lbl'); t1.style.fontSize = (13 * k) + 'px'; t1.textContent = r ? r.name : a;
+    svg.append(t1);
+    if (L.v) { const t2 = sv('text', { x: cx, y: cy + 13 * k, 'text-anchor': 'middle' }); t2.setAttribute('class', 'lbl v'); t2.style.fontSize = (12 * k) + 'px'; t2.textContent = L.v; svg.append(t2); }
+  }
+  if (editing) rubber(svg);
+  box.append(svg);
+}
+function area(p) { const xs = p.map(q => q[0]), ys = p.map(q => q[1]); return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)); }
+function centre(p) { const xs = p.map(q => q[0]), ys = p.map(q => q[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; }
+function rubber(svg) {  // drag a rectangle for the chosen room
+  let start = null, rect = null;
+  const at = ev => { const b = svg.getBoundingClientRect(); return [Math.round((ev.clientX - b.left) / b.width * cur.width), Math.round((ev.clientY - b.top) / b.height * cur.height)]; };
+  svg.addEventListener('pointerdown', ev => { if (!$('room').value) { $('emsg').textContent = 'Choose the room first.'; return; }
+    start = at(ev); rect = sv('rect', { x: start[0], y: start[1], width: 0, height: 0 }); rect.setAttribute('class', 'shape'); rect.style.fill = shade('accent'); rect.style.stroke = shade('accent');
+    svg.append(rect); svg.setPointerCapture(ev.pointerId); });
+  svg.addEventListener('pointermove', ev => { if (!start) return; const p = at(ev);
+    rect.setAttribute('x', Math.min(p[0], start[0])); rect.setAttribute('y', Math.min(p[1], start[1]));
+    rect.setAttribute('width', Math.abs(p[0] - start[0])); rect.setAttribute('height', Math.abs(p[1] - start[1])); });
+  svg.addEventListener('pointerup', ev => { if (!start) return; const p = at(ev), a = start; start = null;
+    const x0 = Math.max(0, Math.min(a[0], p[0])), x1 = Math.min(cur.width, Math.max(a[0], p[0])), y0 = Math.max(0, Math.min(a[1], p[1])), y1 = Math.min(cur.height, Math.max(a[1], p[1]));
+    if (x1 - x0 < 6 || y1 - y0 < 6) { draw(); return; }
+    draft.push({ area_id: $('room').value, points: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] }); sel = draft.length - 1; $('emsg').textContent = 'Not saved yet.'; draw(); });
+}
+function detail(id) {
+  const d = $('side'); d.replaceChildren(); const r = ROOMS[topOf(id)];
+  d.append(el('h3', null, r ? r.name : id));
+  const H = heatOf(id); d.append(el('span', 'row', 'Temperature: ' + H.v)); if (H.why) d.append(el('span', 'row dim small', H.why));
+  const J = jobsOf(id);
+  if (JOBS) { d.append(el('span', 'row', 'Jobs: ' + J.v));
+    for (const j of (J.jobs || []).slice(0, 8)) d.append(el('span', 'row dim small', j.title + ' (' + (j.status === 'overdue' ? 'overdue' : j.status === 'today' ? 'today' : 'due ' + j.due) + ')' + (j.now_for.length ? ' · ' + j.now_for.map(p => p.name).join(', ') : '')));
+    const a = el('a', 'row small', 'Open in Home and life'); a.href = '/household'; d.append(a); }
+  const b = el('a', 'row small', 'Open the Rooms page'); b.href = '/rooms'; d.append(b);
+}
+function floors() {
+  const f = $('floors'); f.replaceChildren();
+  for (const x of P.floors) { const b = el('button', cur && cur.floor === x.floor ? 'on' : '', x.floor); b.type = 'button'; b.onclick = () => pick(x.floor); f.append(b); }
+}
+async function pick(name) {
+  cur = P.floors.find(x => x.floor === name) || P.floors[0] || null; sel = null;
+  $('side').replaceChildren(el('p', 'dim', 'Tap a room for its details.')); img = null; editing = false; $('editbar').hidden = true; $('editbtn').textContent = 'Edit';
+  try { localStorage.setItem('wa_plan_floor', cur ? cur.floor : ''); } catch (e) {}
+  floors();
+  if (cur && cur.image) { try { const r = await fetch('/v1/rooms/plans/' + encodeURIComponent(cur.floor) + '/image', { headers: { Authorization: 'Bearer ' + tok.value } });
+    if (r.ok) img = URL.createObjectURL(await r.blob()); } catch (e) {} }
+  roomsFor(); draw();
+}
+function roomsFor() { const s = $('room'); s.replaceChildren(el('option', null, 'Choose a room'));
+  s.options[0].value = '';
+  const list = cur ? cur.rooms.filter(r => !r.merged_into) : [];
+  const others = Object.values(ROOMS).filter(r => !r.merged_into && !list.some(x => x.area_id === r.area_id));
+  for (const r of list.concat(others)) s.append(Object.assign(el('option', null, r.name), { value: r.area_id })); }
+async function load() {
+  msg.textContent = '';
+  try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
+  try {
+    const [p, rs] = await Promise.all([call('GET', '/v1/rooms/plans'), call('GET', '/v1/rooms')]);
+    P = p; ROOMS = {}; for (const r of rs.rooms) ROOMS[r.area_id] = r;
+  } catch (e) { msg.textContent = e.message; return; }
+  try { TEMP = (await call('GET', '/v1/rooms/temperatures')).rooms || {}; } catch (e) { TEMP = {}; }
+  try { JOBS = (await call('GET', '/v1/household')).jobs; } catch (e) { JOBS = null; }
+  $('overlay').querySelector('option[value=jobs]').hidden = !JOBS;
+  let want = null; try { want = localStorage.getItem('wa_plan_floor'); } catch (e) {}
+  await pick(cur ? cur.floor : want);
+}
+$('overlay').onchange = () => { draw(); if (sel != null && cur) { const s = (editing ? draft : cur.shapes)[sel]; if (s) detail(s.area_id); } };
+$('editbtn').onclick = () => { if (!cur) return; editing = !editing; $('editbar').hidden = !editing; $('editbtn').textContent = editing ? 'Stop editing' : 'Edit';
+  draft = cur.shapes.map(s => ({ area_id: s.area_id, points: s.points.map(p => p.slice()) })); sel = null; $('emsg').textContent = ''; draw(); };
+$('cancel').onclick = () => { editing = false; $('editbar').hidden = true; $('editbtn').textContent = 'Edit'; sel = null; draw(); };
+$('delshape').onclick = () => { if (sel == null) { $('emsg').textContent = 'Tap a shape first.'; return; } draft.splice(sel, 1); sel = null; $('emsg').textContent = 'Not saved yet.'; draw(); };
+$('save').onclick = async () => { try { await call('PUT', '/v1/rooms/plans/' + encodeURIComponent(cur.floor) + '/shapes', { shapes: draft });
+  cur.shapes = draft.map(s => ({ area_id: s.area_id, points: s.points })); $('emsg').textContent = 'Saved.'; } catch (e) { $('emsg').textContent = e.message; } };
+$('delplan').onclick = async () => { if (!cur || !cur.image || !confirm('Remove the plan of ' + cur.floor + ' and its room shapes?')) return;
+  try { await call('DELETE', '/v1/rooms/plans/' + encodeURIComponent(cur.floor)); await load(); } catch (e) { $('emsg').textContent = e.message; } };
+$('file').onchange = () => { const f = $('file').files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { const data = String(rd.result), probe = new Image();
+    probe.onload = async () => { const w = probe.naturalWidth || 800, h = probe.naturalHeight || 600;
+      try { await call('PUT', '/v1/rooms/plans/' + encodeURIComponent(cur.floor) + '/image', { data, width: w, height: h });
+        $('emsg').textContent = 'Picture saved: now draw the rooms.'; const keep = cur.floor; await load(); await pick(keep); $('editbtn').click(); }
+      catch (e) { $('emsg').textContent = e.message; } };
+    probe.onerror = () => { $('emsg').textContent = 'That picture could not be opened.'; };
+    probe.src = data; };
+  rd.readAsDataURL(f); };
+addEventListener('wa-theme', () => { draw(); });
+$('go').onclick = load;
+load();
+</script></main></body></html>"""
+
+
+@page_router.get("/rooms/plan", response_class=HTMLResponse, include_in_schema=False)
+async def plan_page(request: Request) -> str:
+    return themed(PAGE, "roomplan", request)
