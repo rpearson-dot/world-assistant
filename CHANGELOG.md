@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.106.1] - 2026-12-06
+
 ## [0.106.0] - 2026-12-06
 
 ### Fixed
