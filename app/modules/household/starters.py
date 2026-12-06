@@ -58,9 +58,9 @@ CLEANING: list[tuple[str, str, str, tuple[str, ...] | None]] = [
     ("tidy", "Tidy", "daily", None),
     ("vacuum", "Vacuum", "weekly", None),
     ("dust", "Dust", "fortnightly", None),
-    ("mop", "Mop the floor", "weekly", ("kitchen", "bath", "shower", "toilet", "wc", "utility", "hall", "en suite", "ensuite", "en-suite")),
+    ("mop", "Mop the floor", "weekly", ("kitchen", "bath", "shower", "toilet", "wc", "loo", "lav", "utility", "hall", "en suite", "ensuite", "en-suite", "cloak")),
     ("bedlinen", "Change the bed linen", "weekly", ("bed", "nursery", "guest")),
-    ("bathroom", "Clean the toilet, basin, bath and shower", "weekly", ("bath", "shower", "toilet", "wc", "en suite", "ensuite", "en-suite", "cloak")),
+    ("bathroom", "Clean the toilet, basin, bath and shower", "weekly", ("bath", "shower", "toilet", "wc", "loo", "lav", "en suite", "ensuite", "en-suite", "cloak")),
     ("surfaces", "Wipe the surfaces", "weekly", None),
     ("bins", "Empty the bins", "weekly", None),
     ("windows", "Clean the windows and mirrors", "monthly", None),
@@ -69,10 +69,11 @@ CLEANING: list[tuple[str, str, str, tuple[str, ...] | None]] = [
 ]
 
 
-def suits(task: tuple[str, str, str, tuple[str, ...] | None], room_name: str) -> bool:
-    """Whether a cleaning task is offered for a room by default (bed linen for bedrooms, the toilet for bathrooms)."""
+def suits(task: tuple[str, str, str, tuple[str, ...] | None], *names: str) -> bool:
+    """Whether a cleaning task is offered for a room by default (bed linen for bedrooms, the toilet for bathrooms), by
+    its name or the name of any room merged into it ("Downstairs loo" merged into "Ground floor WC")."""
     words = task[3]
-    return words is None or any(w in room_name.lower() for w in words)
+    return words is None or any(w in n.lower() for n in names for w in words)
 
 
 # starters that tick themselves off (the household.checks point): the menu, once KitchenOwl has a recipe for each day

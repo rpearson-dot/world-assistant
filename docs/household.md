@@ -30,7 +30,9 @@ each can be changed afterwards.
 
 ## Rooms
 
-The **Rooms** card lists Home Assistant's areas, as on the Rooms page (a room merged into another is left out). For each:
+The **Rooms** card lists Home Assistant's areas as the Rooms page has them: areas merged there into one room (a
+"Downstairs loo" and a "Ground floor loo" that are the same room) are one room here too, shown under the room kept
+"(with Downstairs loo)". A job or people given to an area before it was merged follow it into its room. For each:
 
 - **its people**: whoever looks after it (a child's bedroom to that child). The room's jobs go to them, and remind
   them, unless a job names someone else; change them and every such job follows.

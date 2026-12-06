@@ -277,6 +277,7 @@ async function loadRooms() {
   $('roomscard').hidden = !R.rooms.length;
   $('rooms').replaceChildren(...R.rooms.map(r => {
     const box = el('div', 'room'), top = el('div', 'checks'); top.append(el('span', 'nm', r.name));
+    if (r.also && r.also.length) top.append(el('span', 'dim', '(with ' + r.also.join(', ') + ')\u00a0\u00a0'));
     const st = el('span', 'dim');
     D.people.forEach(p => { const l = el('label'), c = document.createElement('input'); c.type = 'checkbox'; c.value = p.id; c.checked = r.people.some(x => x.id === p.id);
       c.onchange = async () => { st.textContent = '';

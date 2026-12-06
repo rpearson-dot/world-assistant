@@ -61,7 +61,9 @@ def _setup(monkeypatch: pytest.MonkeyPatch, who: dict[str, Any], offered: list[d
     async def listing(engine: Any) -> list[dict[str, Any]]:
         return [{"area_id": "bed_a", "name": "Person A's bedroom", "floor": "First", "merged_into": None},
                 {"area_id": "bath", "name": "Bathroom", "floor": "First", "merged_into": None},
-                {"area_id": "landing", "name": "Landing", "floor": "First", "merged_into": "bath"}]  # fmt: skip
+                {"area_id": "landing", "name": "Landing", "floor": "First", "merged_into": "bath"},
+                {"area_id": "gf_room", "name": "Ground floor room", "floor": "Ground", "merged_into": None},
+                {"area_id": "dl", "name": "Downstairs loo", "floor": "Ground", "merged_into": "gf_room"}]  # fmt: skip
 
     from app import rooms
 
@@ -265,10 +267,12 @@ def test_a_rooms_people_do_its_jobs_and_a_room_gets_cleaning_that_suits_it(db: s
             out["bath"] = await A.add_cleaning(req, "bath", A.CleaningIn(tasks=[A.CleaningTask(key="vacuum")]))
             twice = await A.add_job(req, A.JobIn(title="Water the plants", rule=dict(A.OFTEN["twice_week"][1]), room="bath", assignees=["pb"]))
             out["twice"] = twice
+            out["merged_owner"] = await A.put_room(req, "dl", A.RoomIn(people=["pb"]))  # the area merged away: its room
+            out["merged_job"] = await A.add_job(req, A.JobIn(title="Restock the loo roll", rule={"every": 1, "unit": "week"}, room="dl"))
+            out["merged_clean"] = await A.add_cleaning(req, "dl", A.CleaningIn(tasks=[A.CleaningTask(key="bathroom")]))
             out["view"] = await A.overview(engine, TODAY)
             out["rooms1"] = await A.get_rooms(req)
             for bad in (lambda: A.put_room(req, "nowhere", A.RoomIn(people=["pa"])),
-                        lambda: A.put_room(req, "landing", A.RoomIn(people=["pa"])),
                         lambda: A.add_cleaning(req, "bath", A.CleaningIn(tasks=[A.CleaningTask(key="vacuum", often="hourly")])),
                         lambda: A.add_job(req, A.JobIn(title="X", rule={"every": 1, "unit": "week"}, room="nowhere"))):  # fmt: skip
                 try:
@@ -282,7 +286,10 @@ def test_a_rooms_people_do_its_jobs_and_a_room_gets_cleaning_that_suits_it(db: s
 
     out = asyncio.run(go())
     r0 = {r["id"]: r for r in out["rooms0"]["rooms"]}
-    assert set(r0) == {"bed_a", "bath"}  # a merged room is not offered
+    assert set(r0) == {"bed_a", "bath", "gf_room"}  # a merged room is not offered: it is part of the one it was merged into
+    assert r0["gf_room"]["also"] == ["Downstairs loo"] and r0["bath"]["also"] == ["Landing"]
+    gf = {t["key"]: t for t in r0["gf_room"]["cleaning"]}
+    assert gf["bathroom"]["suggested"]  # by the merged-in name ("loo")
     bed = {t["key"]: t for t in r0["bed_a"]["cleaning"]}
     bath = {t["key"]: t for t in r0["bath"]["cleaning"]}
     assert bed["bedlinen"]["suggested"] and not bath["bedlinen"]["suggested"]
@@ -300,8 +307,12 @@ def test_a_rooms_people_do_its_jobs_and_a_room_gets_cleaning_that_suits_it(db: s
     r1 = {r["id"]: r for r in out["rooms1"]["rooms"]}
     assert [p["name"] for p in r1["bed_a"]["people"]] == ["Person A"]
     assert {t["key"] for t in r1["bed_a"]["cleaning"] if t["added"]} == {"vacuum", "bedlinen"}
-    assert out["errors"] == [404, 404, 422, 422]
-    assert {r["id"] for r in out["view"]["rooms"]} == {"bed_a", "bath"} and "weekly" in out["view"]["often"]
+    assert out["errors"] == [404, 422, 422]
+    assert {r["id"] for r in out["view"]["rooms"]} == {"bed_a", "bath", "gf_room"} and "weekly" in out["view"]["often"]
+    assert out["merged_owner"] == {"room": "gf_room", "people": ["pb"]}
+    mj = out["merged_job"]
+    assert mj["room"] == "gf_room" and mj["room_name"] == "Ground floor room" and [p["id"] for p in mj["now_for"]] == ["pb"]
+    assert out["merged_clean"] == {"added": 1}
 
 
 def test_the_assistant_tools_ask_for_a_named_person_add_jobs_and_tick_off_for_someone(db: str, monkeypatch: pytest.MonkeyPatch) -> None:

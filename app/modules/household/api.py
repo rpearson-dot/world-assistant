@@ -78,19 +78,58 @@ async def _who(request: Request) -> str | None:
     return p.id if p else None
 
 
-async def rooms(engine: Any) -> dict[str, dict[str, Any]]:
-    """The home's rooms (Home Assistant's areas, as the core keeps them; merged ones left out) with their people."""
+async def _listed(engine: Any) -> list[dict[str, Any]]:
     from app import rooms as core_rooms
 
     try:
-        listed = [r for r in await core_rooms.listing(engine) if not r.get("merged_into")]
+        return await core_rooms.listing(engine)
     except Exception:  # no rooms synced yet
         log.info("household: the rooms could not be read", exc_info=True)
-        listed = []
+        return []
+
+
+def _top(area_id: str, into: dict[str, str | None]) -> str:
+    """The room an area is part of now: itself, or the room it was merged into on the Rooms page (followed through)."""
+    seen = set()
+    while into.get(area_id) and area_id not in seen:
+        seen.add(area_id)
+        area_id = into[area_id] or area_id
+    return area_id
+
+
+async def rooms(engine: Any) -> dict[str, dict[str, Any]]:
+    """The home's rooms as the Rooms page has them: Home Assistant's areas, with any merged into another (a "Downstairs
+    loo" and a "Ground floor loo" that are the same room) as one, under the room kept. Each with its people and the
+    names of the areas it takes in (`also`)."""
+    listed = await _listed(engine)
+    into = {r["area_id"]: r.get("merged_into") for r in listed}
     async with engine.connect() as conn:
         owners = {a: list(p or []) for a, p in await conn.execute(text("SELECT area_id, people FROM household_room"))}
-    return {r["area_id"]: {"id": r["area_id"], "name": r["name"], "floor": r.get("floor"), "people": owners.get(r["area_id"], [])}
-            for r in listed}  # fmt: skip
+    out = {r["area_id"]: {"id": r["area_id"], "name": r["name"], "floor": r.get("floor"), "people": owners.get(r["area_id"], []),
+                          "also": []} for r in listed if not r.get("merged_into")}  # fmt: skip
+    for r in listed:
+        top = _top(r["area_id"], into)
+        if r.get("merged_into") and top in out:
+            out[top]["also"].append(r["name"])
+            if not out[top]["people"] and owners.get(r["area_id"]):  # people given to it before it was merged
+                out[top]["people"] = owners[r["area_id"]]
+    return out
+
+
+async def _where(engine: Any) -> dict[str, dict[str, Any]]:
+    """The rooms, also under the id of each area merged into one (a job given the area before the merge finds its room)."""
+    out = await rooms(engine)
+    for area, top in (await room_of(engine)).items():
+        if area != top and top in out:
+            out.setdefault(area, out[top])
+    return out
+
+
+async def room_of(engine: Any) -> dict[str, str]:
+    """Every area (merged or not) to the room it counts as now."""
+    listed = await _listed(engine)
+    into = {r["area_id"]: r.get("merged_into") for r in listed}
+    return {a: _top(a, into) for a in into}
 
 
 # --- the jobs as they are now ------------------------------------------------------------------------------------------
@@ -122,7 +161,7 @@ def shape(job: dict[str, Any], last: dict[str, Any] | None, people: dict[str, st
     due = R.next_due(rule, _last_done(job, last), today, created=job["created_at"].astimezone(_tz()).date())
     covered = "once" in rule and last is not None and last["for_due"] >= due  # a one-off (or a source's date) is done
     assignees = list(job["assignees"] or [])
-    room = (rooms or {}).get(job.get("room") or "")
+    room = (rooms or {}).get(job.get("room") or "")  # a merged area's id points at the room it is part of
     base = assignees or (room["people"] if room else [])
     now_for = [base[job["turn"] % len(base)]] if job["rotate"] and base else base
     return {
@@ -232,7 +271,7 @@ async def overview(engine: Any, today: date | None = None, refresh: bool = True)
     today = today or _today()
     if refresh:
         await sources(engine)
-    people, where = await _people(engine), await rooms(engine)
+    people, where = await _people(engine), await _where(engine)
     async with engine.connect() as conn:
         rows = await _jobs(conn)
         st = await settings(conn)
@@ -244,7 +283,8 @@ async def overview(engine: Any, today: date | None = None, refresh: bool = True)
     jobs.sort(key=lambda j: (not j["active"], order[j["status"]], j["due"], j["title"].lower()))
     return {"jobs": jobs, "people": [{"id": k, "name": v} for k, v in people.items()], "areas": AREAS, "settings": st,
             "today": today.isoformat(), "checks": {k: v[1] for k, v in checks().items()},
-            "rooms": [{**r, "people": [{"id": i, "name": people.get(i, "(no longer here)")} for i in r["people"]]} for r in where.values()],
+            "rooms": [{**r, "people": [{"id": i, "name": people.get(i, "(no longer here)")} for i in r["people"]]}
+                      for k, r in where.items() if k == r["id"]],
             "often": {k: {"label": label, "rule": rule} for k, (label, rule) in OFTEN.items()}}  # fmt: skip
 
 
@@ -297,9 +337,13 @@ def _ticks(name: str | None) -> str | None:
 
 
 async def _room(engine: Any, room: str | None) -> str | None:
-    if room and room not in await rooms(engine):
+    """A room's id as kept: an area merged into another is that room."""
+    if not room:
+        return None
+    hit = (await _where(engine)).get(room)
+    if hit is None:
         raise HTTPException(422, "room: one of the rooms World Assistant knows (the Rooms page)")
-    return room or None
+    return str(hit["id"])
 
 
 async def _one(request: Request, job_id: str) -> dict[str, Any]:
@@ -308,7 +352,7 @@ async def _one(request: Request, job_id: str) -> dict[str, Any]:
         rows = await _jobs(conn, job_id)
     if not rows:
         raise HTTPException(404, "no such job")
-    return shape(rows[0]["job"], rows[0]["last"], await _people(engine), _today(), await rooms(engine))
+    return shape(rows[0]["job"], rows[0]["last"], await _people(engine), _today(), await _where(engine))
 
 
 @router.post("/jobs", status_code=201)
@@ -487,7 +531,7 @@ async def add_starters(request: Request, body: StartersIn) -> dict[str, Any]:
 
 
 async def _known_room(engine: Any, area_id: str) -> dict[str, Any]:
-    room = (await rooms(engine)).get(area_id)
+    room = (await _where(engine)).get(area_id)
     if room is None:
         raise HTTPException(404, "no such room (rooms come from Home Assistant's areas, on the Rooms page)")
     return room
@@ -497,11 +541,11 @@ async def _known_room(engine: Any, area_id: str) -> dict[str, Any]:
 async def get_rooms(request: Request) -> dict[str, Any]:
     """Each room, its people and the cleaning jobs it could have (suggested ones are those that suit it by name)."""
     engine = request.app.state.engine
-    people, where = await _people(engine), await rooms(engine)
+    people, where, of = await _people(engine), await rooms(engine), await room_of(engine)
     async with engine.connect() as conn:
-        have = {(r, t.lower()) for r, t in await conn.execute(text("SELECT room, title FROM household_job WHERE room IS NOT NULL"))}
+        have = {(of.get(r, r), t.lower()) for r, t in await conn.execute(text("SELECT room, title FROM household_job WHERE room IS NOT NULL"))}
     return {"rooms": [{**r, "people": [{"id": i, "name": people.get(i, "(no longer here)")} for i in r["people"]],
-                       "cleaning": [{"key": k, "title": t, "often": o, "suggested": suits((k, t, o, w), r["name"]),
+                       "cleaning": [{"key": k, "title": t, "often": o, "suggested": suits((k, t, o, w), r["name"], *r["also"]),
                                      "added": (r["id"], t.lower()) in have} for k, t, o, w in CLEANING]}
                       for r in where.values()],
             "often": {k: label for k, (label, _rule) in OFTEN.items()}}  # fmt: skip
@@ -514,7 +558,7 @@ class RoomIn(BaseModel):
 @router.put("/rooms/{area_id}")
 async def put_room(request: Request, area_id: str, body: RoomIn) -> dict[str, Any]:
     engine = request.app.state.engine
-    await _known_room(engine, area_id)
+    area_id = (await _known_room(engine, area_id))["id"]
     people = await _check_people(engine, body.people)
     async with engine.begin() as conn:
         await conn.execute(text("INSERT INTO household_room (area_id, people, updated_at) VALUES (:a, :p, now()) "
@@ -536,7 +580,8 @@ class CleaningIn(BaseModel):
 async def add_cleaning(request: Request, area_id: str, body: CleaningIn) -> dict[str, Any]:
     """Cleaning jobs for a room, for the room's people (unless changed afterwards); one already there is left alone."""
     engine = request.app.state.engine
-    await _known_room(engine, area_id)
+    area_id = (await _known_room(engine, area_id))["id"]
+    of = await room_of(engine)
     tasks = {t[0]: t for t in CLEANING}
     unknown = [t.key for t in body.tasks if t.key not in tasks]
     if unknown:
@@ -545,7 +590,7 @@ async def add_cleaning(request: Request, area_id: str, body: CleaningIn) -> dict
         _often(t.often or tasks[t.key][2])
     today, who, added = _today(), await _who(request), 0
     async with engine.begin() as conn:
-        have = {t.lower() for (t,) in await conn.execute(text("SELECT title FROM household_job WHERE room = :r"), {"r": area_id})}
+        have = {t.lower() for r, t in await conn.execute(text("SELECT room, title FROM household_job WHERE room IS NOT NULL")) if of.get(r, r) == area_id}
         for t in body.tasks:
             _key, title, often, _w = tasks[t.key]
             if title.lower() in have:
