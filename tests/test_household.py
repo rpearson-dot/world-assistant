@@ -191,3 +191,49 @@ def test_the_starter_library_adds_concrete_rules_once(db: str, monkeypatch: pyte
     assert tax["due"] == "2027-01-31" and tax["rule_words"] == "every year on 31 January" and tax["assignees"][0]["name"] == "Person B"
     assert next(j for j in jobs if j["title"] == "Test the smoke and CO alarms")["due"] == "2027-01-01"
     assert next(s for s in lib if s["key"] == "vacuum")["added"]
+
+
+def test_the_menu_job_ticks_itself_once_kitchenowl_has_a_recipe_for_each_day_until_the_next(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Twice a week (Sunday and Wednesday): Sunday's planning covers Monday to Wednesday."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules import registry
+    from app.people import Person
+
+    asked: list[tuple[date, date]] = []
+    planned = {"done": False}
+
+    async def menu(engine: Any, start: date, end: date) -> dict[str, Any]:
+        asked.append((start, end))
+        return {"done": planned["done"], "words": "every day has a recipe in KitchenOwl"}
+
+    _setup(monkeypatch, {"id": "pa"})
+    monkeypatch.setattr(registry, "provided", lambda point: [("shopping", {"menu": ("the menu is planned in KitchenOwl", menu)})]
+                        if point == "household.checks" else [])  # fmt: skip
+    _ = Person
+
+    async def go() -> tuple[Any, ...]:
+        engine = create_async_engine(db)
+        req: Any = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=engine)))
+        try:
+            j = await A.add_job(req, A.JobIn(title="Plan the menu", rule={"every": 1, "unit": "week", "from": "schedule", "start": "2026-12-06", "weekdays": [2, 6]},
+                                             ticks_when="menu", lead_days=1))  # fmt: skip
+            with pytest.raises(HTTPException):
+                await A.add_job(req, A.JobIn(title="X", rule={"every": 1, "unit": "week"}, ticks_when="no-such-check"))
+            before = next(x for x in (await A.overview(engine, TODAY))["jobs"] if x["id"] == j["id"])
+            planned["done"] = True
+            after = next(x for x in (await A.overview(engine, TODAY))["jobs"] if x["id"] == j["id"])
+            lib = await A.add_starters(req, A.StartersIn(keys=["menu"]))
+            d = await A.overview(engine, TODAY)
+            starter = next(x for x in d["jobs"] if x["title"] == "Plan the menu (KitchenOwl)")
+            return before, after, (lib, starter), d["checks"]
+        finally:
+            await engine.dispose()
+
+    before, after, lib, offered = asyncio.run(go())
+    assert before["status"] == "today" and before["ticks_when"] == "menu"  # Sunday 6 Dec, nothing planned yet
+    assert asked[0] == (date(2026, 12, 7), date(2026, 12, 9))  # Monday to the next planning day, Wednesday
+    assert after["last"]["by_name"] == "World Assistant (shopping)" and after["due"] == "2026-12-09"
+    assert after["last"]["note"] == "every day has a recipe in KitchenOwl"
+    assert lib[0]["added"] == 1 and lib[1]["ticks_when"] == "menu" and lib[1]["rule_words"] == "every week on Sun"
+    assert offered == {"menu": "the menu is planned in KitchenOwl"}

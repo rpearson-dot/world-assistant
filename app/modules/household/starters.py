@@ -37,4 +37,7 @@ STARTERS: list[tuple[str, str, str, dict[str, Any], int]] = [
     ("dentist", "Dentist check-up", "health", {"every": 6, "unit": "month"}, 21),
     ("optician", "Eye test", "health", {"every": 2, "unit": "year"}, 30),
     ("flea", "Flea and worming treatment", "pets", {"every": 1, "unit": "month"}, 2),
+    ("menu", "Plan the menu (KitchenOwl)", "kitchen", {"every": 1, "unit": "week", "from": "schedule", "weekdays": [6]}, 1),
 ]
+# starters that tick themselves off (the household.checks point): the menu, once KitchenOwl has a recipe for each day
+TICKS = {"menu": "menu"}

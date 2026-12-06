@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -33,7 +33,7 @@ from app.auth import require_token
 from app.config import get_settings
 from app.jobs import QUIET, tracked
 from app.modules.household import rules as R
-from app.modules.household.starters import AREAS, STARTERS
+from app.modules.household.starters import AREAS, STARTERS, TICKS
 
 log = logging.getLogger("wa.household")
 router = APIRouter(prefix="/v1/household", tags=["household"], dependencies=[Depends(require_token)])
@@ -87,6 +87,15 @@ def _last_done(job: dict[str, Any], last: dict[str, Any] | None) -> date | None:
     return last["at"].astimezone(_tz()).date()
 
 
+def _by_name(by: str | None, people: dict[str, str]) -> str:
+    """Who did it: a person's name, "someone" when it could not be told, or World Assistant when it ticked itself."""
+    if not by:
+        return SOMEONE
+    if by.startswith("auto:"):
+        return "World Assistant (" + by.split(":", 1)[1] + ")"
+    return people.get(by, "(no longer here)")
+
+
 def shape(job: dict[str, Any], last: dict[str, Any] | None, people: dict[str, str], today: date) -> dict[str, Any]:
     """A job as the page and the tools show it: due, status, for whom now, and the last time it was done."""
     rule = job["rule"]
@@ -100,9 +109,10 @@ def shape(job: dict[str, Any], last: dict[str, Any] | None, people: dict[str, st
         "assignees": [{"id": a, "name": people.get(a, "(no longer here)")} for a in assignees],
         "now_for": [{"id": a, "name": people.get(a, "(no longer here)")} for a in now_for],
         "rotate": job["rotate"], "notify": job["notify"], "active": job["active"], "source": job["source"], "link": job["link"],
+        "ticks_when": job.get("ticks_when"),
         "due": due.isoformat(), "days": (due - today).days, "status": "done" if covered else R.status(due, today, job["lead_days"]),
         "last": None if not last else {"at": last["at"].isoformat(), "by": last["by_person"],
-                                       "by_name": people.get(last["by_person"], SOMEONE) if last["by_person"] else SOMEONE,
+                                       "by_name": _by_name(last["by_person"], people),
                                        "note": last["note"], "skipped": last["skipped"], "for_due": last["for_due"].isoformat()},
     }  # fmt: skip
 
@@ -115,7 +125,7 @@ async def _jobs(conn: Any, only: str | None = None) -> list[dict[str, Any]]:
     out = []
     for r in rows:
         job = {k: r[k] for k in ("id", "title", "area", "notes", "rule", "lead_days", "assignees", "rotate", "turn", "notify",
-                                 "active", "source", "source_key", "link", "created_at")}  # fmt: skip
+                                 "active", "source", "source_key", "link", "ticks_when", "created_at")}  # fmt: skip
         if isinstance(job["rule"], str):
             job["rule"] = json.loads(job["rule"])
         last = ({"at": r["d_at"], "by_person": r["d_by"], "for_due": r["d_for"], "note": r["d_note"], "skipped": r["d_skipped"]}
@@ -150,6 +160,51 @@ async def sources(engine: Any) -> None:
                            {"k": list(offered)})  # fmt: skip
 
 
+def checks() -> dict[str, tuple[str, str, Any]]:
+    """The ways a job can tick itself off (the household.checks point): name -> (module, words, check)."""
+    from app.modules import registry
+
+    out: dict[str, tuple[str, str, Any]] = {}
+    for module_id, offered in registry.provided("household.checks"):
+        for name, (words, fn) in dict(offered).items():
+            out.setdefault(name, (module_id, words, fn))
+    return out
+
+
+def covers(job: dict[str, Any], due: date) -> tuple[date, date]:
+    """The days a self-ticking job's due date looks after: from the day after it to the next one (a menu planned on
+    Sunday for Monday to Wednesday, when it is next planned on Wednesday)."""
+    nxt = R.next_due(job["rule"], due, due)
+    return due + timedelta(days=1), max(due + timedelta(days=1), nxt)
+
+
+async def self_ticks(engine: Any, rows: list[dict[str, Any]], people: dict[str, str], today: date) -> bool:
+    """Tick off the jobs whose check now says done (planned early counts: anything coming up, due or overdue)."""
+    found = checks()
+    ticked = False
+    for r in rows:
+        job = r["job"]
+        name = job.get("ticks_when")
+        if not name or not job["active"] or name not in found:
+            continue
+        s = shape(job, r["last"], people, today)
+        if s["status"] not in ("soon", "today", "overdue"):
+            continue
+        module_id, _words, fn = found[name]
+        start, end = covers(job, date.fromisoformat(s["due"]))
+        try:
+            res = await fn(engine, start, end)
+        except Exception:  # a source that cannot be asked leaves the job to be ticked by hand
+            log.info("household: the %s check for %s could not be asked", name, job["id"], exc_info=True)
+            continue
+        if res.get("done"):
+            async with engine.begin() as conn:
+                await conn.execute(text("INSERT INTO household_done (job, by_person, for_due, note) VALUES (:j, :b, :f, :n)"),
+                                   {"j": job["id"], "b": "auto:" + module_id, "f": date.fromisoformat(s["due"]), "n": res.get("words")})  # fmt: skip
+            ticked = True
+    return ticked
+
+
 async def overview(engine: Any, today: date | None = None, refresh: bool = True) -> dict[str, Any]:
     today = today or _today()
     if refresh:
@@ -158,11 +213,14 @@ async def overview(engine: Any, today: date | None = None, refresh: bool = True)
     async with engine.connect() as conn:
         rows = await _jobs(conn)
         st = await settings(conn)
+    if refresh and await self_ticks(engine, rows, people, today):
+        async with engine.connect() as conn:
+            rows = await _jobs(conn)
     jobs = [shape(r["job"], r["last"], people, today) for r in rows]
     order = {"overdue": 0, "today": 1, "soon": 2, "later": 3, "done": 4}
     jobs.sort(key=lambda j: (not j["active"], order[j["status"]], j["due"], j["title"].lower()))
     return {"jobs": jobs, "people": [{"id": k, "name": v} for k, v in people.items()], "areas": AREAS, "settings": st,
-            "today": today.isoformat()}  # fmt: skip
+            "today": today.isoformat(), "checks": {k: v[1] for k, v in checks().items()}}  # fmt: skip
 
 
 @router.get("")
@@ -185,6 +243,7 @@ class JobIn(BaseModel):
     rotate: bool = False
     notify: str = Field("due", pattern="^(none|due|lead)$")
     active: bool = True
+    ticks_when: str | None = Field(None, max_length=40, description="a way it ticks itself off (GET /v1/household: checks)")
 
 
 def _rule(rule: dict[str, Any]) -> dict[str, Any]:
@@ -200,6 +259,12 @@ async def _check_people(engine: Any, ids: list[str]) -> list[str]:
     if unknown:
         raise HTTPException(422, "assign only to people on the People page")
     return list(dict.fromkeys(ids))
+
+
+def _ticks(name: str | None) -> str | None:
+    if name and name not in checks():
+        raise HTTPException(422, "ticks itself when: one of " + (", ".join(checks()) or "none (no module offers one)"))
+    return name or None
 
 
 async def _one(request: Request, job_id: str) -> dict[str, Any]:
@@ -218,10 +283,10 @@ async def add_job(request: Request, body: JobIn) -> dict[str, Any]:
     jid = uuid.uuid4().hex[:12]
     async with engine.begin() as conn:
         await conn.execute(text(
-            "INSERT INTO household_job (id, title, area, notes, rule, lead_days, assignees, rotate, notify, active, created_by) "
-            "VALUES (:id, :t, :a, :n, CAST(:r AS jsonb), :l, :p, :rot, :no, :act, :by)"),
+            "INSERT INTO household_job (id, title, area, notes, rule, lead_days, assignees, rotate, notify, active, ticks_when, created_by) "
+            "VALUES (:id, :t, :a, :n, CAST(:r AS jsonb), :l, :p, :rot, :no, :act, :tw, :by)"),
             {"id": jid, "t": body.title.strip(), "a": body.area, "n": body.notes, "r": json.dumps(rule), "l": body.lead_days,
-             "p": people, "rot": body.rotate, "no": body.notify, "act": body.active, "by": await _who(request)})  # fmt: skip
+             "p": people, "rot": body.rotate, "no": body.notify, "act": body.active, "tw": _ticks(body.ticks_when), "by": await _who(request)})  # fmt: skip
     return await _one(request, jid)
 
 
@@ -240,9 +305,9 @@ async def change_job(request: Request, job_id: str, body: JobIn) -> dict[str, An
         else:
             await conn.execute(text(
                 "UPDATE household_job SET title = :t, area = :a, notes = :n, rule = CAST(:r AS jsonb), lead_days = :l, assignees = :p, "
-                "rotate = :rot, notify = :no, active = :act WHERE id = :id"),
+                "rotate = :rot, notify = :no, active = :act, ticks_when = :tw WHERE id = :id"),
                 {"id": job_id, "t": body.title.strip(), "a": body.area, "n": body.notes, "r": json.dumps(rule), "l": body.lead_days,
-                 "p": people, "rot": body.rotate, "no": body.notify, "act": body.active})  # fmt: skip
+                 "p": people, "rot": body.rotate, "no": body.notify, "act": body.active, "tw": _ticks(body.ticks_when)})  # fmt: skip
     return await _one(request, job_id)
 
 
@@ -308,7 +373,7 @@ async def history(request: Request, job_id: str) -> dict[str, Any]:
     async with engine.connect() as conn:
         rows = (await conn.execute(text("SELECT at, by_person, for_due, note, skipped FROM household_done WHERE job = :j ORDER BY at DESC LIMIT 100"),
                                    {"j": job_id})).mappings().all()  # fmt: skip
-    return {"history": [{"at": r["at"].isoformat(), "by_name": people.get(r["by_person"], SOMEONE) if r["by_person"] else SOMEONE,
+    return {"history": [{"at": r["at"].isoformat(), "by_name": _by_name(r["by_person"], people),
                          "for_due": r["for_due"].isoformat(), "note": r["note"], "skipped": r["skipped"]} for r in rows]}  # fmt: skip
 
 
@@ -350,14 +415,16 @@ async def add_starters(request: Request, body: StartersIn) -> dict[str, Any]:
     async with engine.begin() as conn:
         have = {r[0].lower() for r in await conn.execute(text("SELECT title FROM household_job"))}
         added = 0
-        for _key, title, area, rule, lead in chosen:
+        can = checks()
+        for key, title, area, rule, lead in chosen:
             if title.lower() in have:
                 continue
+            ticks = TICKS.get(key) if TICKS.get(key) in can else None
             await conn.execute(text(
-                "INSERT INTO household_job (id, title, area, rule, lead_days, assignees, created_by) "
-                "VALUES (:id, :t, :a, CAST(:r AS jsonb), :l, :p, :by)"),
+                "INSERT INTO household_job (id, title, area, rule, lead_days, assignees, ticks_when, created_by) "
+                "VALUES (:id, :t, :a, CAST(:r AS jsonb), :l, :p, :tw, :by)"),
                 {"id": uuid.uuid4().hex[:12], "t": title, "a": area, "r": json.dumps(_start(rule, today)), "l": lead, "p": people,
-                 "by": who})  # fmt: skip
+                 "tw": ticks, "by": who})  # fmt: skip
             added += 1
     return {"added": added}
 

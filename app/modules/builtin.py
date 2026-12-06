@@ -1183,6 +1183,7 @@ BUILTIN: tuple[Module, ...] = (
         services=("docker-compose.kitchenowl.yml", "docker-compose.supermarket.yml"),
         routers=(
             "app.modules.shopping.shopping:router",
+            "app.modules.shopping.menu:router",
             "app.modules.shopping.shopping_page:page_router",
         ),
         prefixes=("/v1/shopping", "/shopping"),
@@ -1195,7 +1196,11 @@ BUILTIN: tuple[Module, ...] = (
             "tick_off_order",
             "clear_list",
         ),
-        provides={"assistant.tools": "app.modules.shopping.tools:TOOLS"},
+        provides={
+            "assistant.tools": "app.modules.shopping.tools:TOOLS",
+            "household.checks": "app.modules.shopping.menu:CHECKS",
+        },
+        sdk=14,
     ),
     Module(
         "bankholidays",
@@ -1349,7 +1354,7 @@ BUILTIN: tuple[Module, ...] = (
         ),
         tools=("household_due", "household_done"),
         provides={"assistant.tools": "app.modules.household.tools:TOOLS"},
-        uses=("vehiclechecks",),
+        uses=("vehiclechecks", "shopping"),
         people="aware",
         sdk=14,
     ),

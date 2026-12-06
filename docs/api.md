@@ -744,6 +744,7 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/shopping/logout/{retailer}` | Logout |
 | DELETE | `/v1/shopping/match` | Forget Match |
 | PUT | `/v1/shopping/match` | Set Match |
+| GET | `/v1/shopping/menu` | Get Menu |
 | GET | `/v1/shopping/orders/{retailer}` | Recent orders at a retailer (Sainsbury's: upcoming ones too; Ocado: delivered ones only), each with the list items it covers, ready to tick off. Needs that retailer's login. |
 | GET | `/v1/shopping/price` | Last Price |
 | POST | `/v1/shopping/price` | Price the list at each chosen retailer: best match or your usual per item, totals, and the cheaper one. |

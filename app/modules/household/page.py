@@ -36,6 +36,10 @@ PAGE = r"""<!doctype html>
 .checks label { display: flex; gap: 4px; align-items: center; font-weight: 400; }
 .checks input { width: auto; }
 .hist { font-size: .88em; margin: 4px 0 0; padding-left: 1.2em; }
+.menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.menu .d { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; min-height: 3.2em; }
+.menu .d b { display: block; font-size: .85em; color: var(--dim); }
+.menu .d.none { border-style: dashed; }
 </style></head><body><main>
 <!--NAV-->
 <h1>Home and life</h1>
@@ -65,6 +69,7 @@ PAGE = r"""<!doctype html>
   <div id="lwd" class="checks wide"></div>
   <label id="lmd">Day of the month <select id="fmd"><option value="">(the start's day)</option></select></label>
   <label>Show it coming, days ahead <input id="flead" type="number" min="0" max="120" value="2"></label>
+  <label id="lticks" hidden>Ticks itself when <select id="fticks"><option value="">(only by hand)</option></select></label>
   <label>Remind <select id="fnotify"><option value="due">on the day, and each day overdue</option>
     <option value="lead">when it comes into view, then on the day</option><option value="none">never</option></select></label>
   <div class="wide"><b>Who</b> <span class="dim">(nobody ticked: everyone's)</span><div id="fwho" class="checks"></div>
@@ -73,6 +78,13 @@ PAGE = r"""<!doctype html>
   <div class="wide row"><button class="primary">Save</button><button id="fcancel" type="button">Cancel</button>
     <button id="fdel" type="button" hidden>Delete</button><span id="fmsg" class="err"></span></div>
 </form></div>
+
+<div class="card" id="menucard" hidden><h2>This week's menu</h2>
+<p class="dim">From KitchenOwl's planner: choose recipes and give each a day there; their ingredients are offered on the
+shopping list. A "Plan the menu" job ticks itself off once each day until the next planning day has a recipe.</p>
+<div id="menu" class="menu"></div>
+<p><a id="plannerlink" target="_blank" rel="noopener noreferrer" hidden>Plan in KitchenOwl</a> <span id="menumsg" class="dim"></span></p>
+</div>
 
 <div id="groups"></div>
 
@@ -172,6 +184,7 @@ function edit(j) {
   $('fevery').value = r.every || 1; $('funit').value = r.unit || 'week'; $('fstart').value = r.once || r.start || '';
   $('lwd').querySelectorAll('input').forEach(c => { c.checked = (r.weekdays || []).includes(Number(c.value)); });
   $('fmd').value = r.monthday != null ? String(r.monthday) : '';
+  $('fticks').value = j && j.ticks_when || '';
   $('flead').value = j ? j.lead_days : 2; $('fnotify').value = j ? j.notify : 'due'; $('frot').checked = !!(j && j.rotate);
   people($('fwho'), j ? j.assignees.map(p => p.id) : []);
   const fixed = !!(j && j.source); $('ftitle').disabled = $('fkind').disabled = $('fevery').disabled = $('funit').disabled = $('fstart').disabled = fixed;
@@ -194,11 +207,24 @@ async function load() {
     $('whoami').textContent = me ? 'You are ' + me.name + '.' : 'Not signed in through Tailscale: ticks are recorded as "someone".';
     if ($('area').options.length === 1) for (const [k, v] of Object.entries(D.areas)) { $('area').append(Object.assign(el('option', null, v), { value: k })); $('farea').append(Object.assign(el('option', null, v), { value: k })); }
     $('rhour').value = String(D.settings.remind_hour);
+    const tk = Object.entries(D.checks || {}); $('lticks').hidden = !tk.length;
+    if ($('fticks').options.length === 1) for (const [k, v] of tk) $('fticks').append(Object.assign(el('option', null, v), { value: k }));
+    loadMenu();
     render(); people($('swho'), []);
     const s = (await api('GET', '/v1/household/starters')).starters;
     $('starters').replaceChildren(...s.map(x => { const l = el('label'), c = document.createElement('input'); c.type = 'checkbox'; c.value = x.key; c.disabled = x.added;
       l.title = x.rule_words; l.append(c, document.createTextNode(x.title + (x.added ? ' (added)' : ''))); return l; }));
   } catch (e) { msg.textContent = e.message; }
+}
+async function loadMenu() {  // KitchenOwl's planner, when the Shopping module is on and set up
+  try {
+    const m = await api('GET', '/v1/shopping/menu?days=7');
+    $('menu').replaceChildren(...m.days.map(d => { const c = el('div', 'd' + (d.recipes.length ? '' : ' none')); c.append(el('b', null, day(d.date)));
+      if (d.recipes.length) d.recipes.forEach(r => c.append(el('div', null, r.name))); else c.append(el('span', 'dim', 'nothing planned')); return c; }));
+    $('plannerlink').hidden = !m.planner; if (m.planner) $('plannerlink').href = m.planner;
+    $('menumsg').textContent = m.empty.length ? m.empty.length + ' of 7 days with nothing planned.' : '';
+    $('menucard').hidden = false;
+  } catch (e) { $('menucard').hidden = !/KitchenOwl|Shopping/.test(e.message); $('menumsg').textContent = e.message; $('menu').replaceChildren(); }
 }
 for (let i = 0; i < 7; i++) { const l = el('label'), c = document.createElement('input'); c.type = 'checkbox'; c.value = i; l.append(c, document.createTextNode(WD[i])); $('lwd').append(l); }
 $('fmd').append(Object.assign(el('option', null, 'the last day'), { value: '-1' }));
@@ -212,7 +238,8 @@ $('fdel').onclick = async () => { if (!editing || !confirm('Delete ' + editing.t
   try { await api('DELETE', '/v1/household/jobs/' + editing.id); $('editcard').hidden = true; await load(); } catch (e) { $('fmsg').textContent = e.message; } };
 $('jform').onsubmit = async ev => { ev.preventDefault(); $('fmsg').textContent = '';
   const body = { title: $('ftitle').value, area: $('farea').value, notes: $('fnotes').value || null, rule: ruleFromForm(), lead_days: Number($('flead').value) || 0,
-    assignees: [...$('fwho').querySelectorAll('input:checked')].map(c => c.value), rotate: $('frot').checked, notify: $('fnotify').value, active: true };
+    assignees: [...$('fwho').querySelectorAll('input:checked')].map(c => c.value), rotate: $('frot').checked, notify: $('fnotify').value, active: true,
+    ticks_when: $('fticks').value || null };
   try { await api(editing ? 'PUT' : 'POST', editing ? '/v1/household/jobs/' + editing.id : '/v1/household/jobs', body); $('editcard').hidden = true; await load(); }
   catch (e) { $('fmsg').textContent = e.message; } };
 $('sadd').onclick = async () => { const keys = [...$('starters').querySelectorAll('input:checked')].map(c => c.value); if (!keys.length) return;

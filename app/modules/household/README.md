@@ -9,7 +9,7 @@ People are the ones on the People page (add children or others there, without a 
 | Role | Processor: works from other data |
 | Reads | the dates other modules know (a car's MOT and tax); who is acting (app.people) |
 | Gives | notifications: household jobs due, to each person's own topic |
-| Uses when there | [vehiclechecks](../vehiclechecks/) |
+| Uses when there | [vehiclechecks](../vehiclechecks/), [shopping](../shopping/) |
 | Endpoints | `/v1/household`, `/household` |
 | Scheduled jobs | `household_remind` |
 | Assistant tools | `household_due`, `household_done` |

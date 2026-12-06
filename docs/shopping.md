@@ -157,3 +157,10 @@ deletes them.
 The supermarket service's API (only World Assistant calls it, with `supermarket_api_token`): `GET /health`,
 `POST /compare`, `GET /slots?provider=`, `POST /login/start`, `POST /login/code`, `POST /session/import`,
 `POST /logout`. See `services/supermarket/src/server.js`.
+
+## The week's menu
+
+KitchenOwl's own **Planner** plans meals (recipes given a day; their ingredients offered on the shopping list).
+`GET /v1/shopping/menu?days=7` reads it: each day's recipes, the days with nothing planned, and a link to the planner
+(from `WA_KITCHENOWL_PUBLIC_URL`). Home and life shows it as This week's menu, and its "Plan the menu" job ticks
+itself off once the coming days are planned ([household](household.md#the-menu-kitchenowl)).

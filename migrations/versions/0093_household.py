@@ -20,7 +20,7 @@ def upgrade() -> None:
             rule jsonb NOT NULL, lead_days integer NOT NULL DEFAULT 2, assignees text[] NOT NULL DEFAULT '{}',
             rotate boolean NOT NULL DEFAULT false, turn integer NOT NULL DEFAULT 0,
             notify text NOT NULL DEFAULT 'due', active boolean NOT NULL DEFAULT true,
-            source text, source_key text UNIQUE, link text,
+            source text, source_key text UNIQUE, link text, ticks_when text,
             created_at timestamptz NOT NULL DEFAULT now(), created_by text)"""
     )
     op.execute(
