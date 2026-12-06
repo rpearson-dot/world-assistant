@@ -1326,6 +1326,34 @@ BUILTIN: tuple[Module, ...] = (
         sdk=4,
     ),
     Module(
+        "gazette",
+        "The Gazette",
+        "Notices from the UK's official public record: planning, road traffic orders, environment, water and energy "
+        "around your places, and companies' insolvency and register notices (never notices about private individuals)",
+        category="place",
+        jobs=("gazette_sync",),
+        link="https://www.thegazette.co.uk/data",
+        note="No key. Open Government Licence v3.0, which does not cover personal data, so notices about people "
+        "(bankruptcies, deceased estates, partnerships) are never read in. Following The Gazette's fair use policy, "
+        "the nightly search runs between 21:00 and 07:00 and asks at most once every 10 seconds.",
+        routers=("app.modules.gazette.api:router",),
+        prefixes=("/v1/gazette",),
+        worker=(
+            Job(
+                "app.modules.gazette.api:gazette_sync",
+                {"hour": {2}, "minute": {23}, "timeout": 3000, "max_tries": 1},
+            ),
+        ),
+        tools=("gazette_notices",),
+        provides={
+            "assistant.tools": "app.modules.gazette.tools:TOOLS",
+            "here.parts": "app.modules.gazette.herepart:PARTS",
+            "subject.sections": "app.modules.gazette.api:subject_sections",
+        },
+        uses=("enrich", "codepoint"),
+        sdk=13,
+    ),
+    Module(
         "food",
         "Food standards",
         "Food hygiene ratings near a place, and the FSA's allergy alerts and product recalls "

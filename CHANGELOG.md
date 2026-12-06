@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+
+- **The Gazette, a new data source module (`gazette`).** Notices from the UK's official public record: planning, road traffic orders, environment, water and energy notices around your places, and companies' insolvency and register notices (winding-up petitions, liquidation, administration, struck off, restored). Shown as a Here part, in Tell me about (for a company by its Companies House number, including organisations on Wikidata that record one, and for places) and through the assistant tool `gazette_notices`. No key. Notices about people (bankruptcies, deceased estates, partnerships, Trustee Act notices) are never read in, and the submitter's name is never kept: the Open Government Licence does not cover personal data. Following The Gazette's fair use policy and robots.txt: only its search feed, one request every 10 seconds across processes, a 429's Retry-After respected, the nightly search (02:23) only between 21:00 and 07:00, and a question asked within a week answered from what is kept. See docs/gazette.md.
+- **Module SDK 13: the `subject.sections` point.** A module adds what it knows about a Tell me about subject (a company by its number, a place by its position) as sections.
+
 ## [0.107.0] - 2026-12-06
 
 ### Fixed
