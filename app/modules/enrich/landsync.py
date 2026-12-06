@@ -24,6 +24,23 @@ DOWNLOAD_SECONDS = 1800  # the whole download, however slow (a stalled connectio
 DATASETS = ("ccod", "ocod", "leases", "res_cov")
 
 
+async def _gone(engine: Any, ds: str, record: dict[str, Any]) -> bool:
+    """Whether a file recorded as loaded has lost its rows since (under half of them are there), so it is loaded again
+    rather than skipped until next month. A load cut short by an unclean Postgres stop could empty a table while the
+    record still said it was loaded (the restrictive covenants, 6 Dec). Only the leases and covenants have a table
+    each; the two ownership files share one, so they are not checked this way."""
+    if ds not in RC.DATASETS:
+        return False
+    async with engine.connect() as conn:
+        held = await RC.size_of(conn, RC.TABLE[ds])
+    want = int(record.get("titles") or 0)
+    if want and held < want // 2:
+        log.warning("land registry %s: %s rows were loaded but about %s are there: loading the file again", ds,
+                    f"{want:,}", f"{held:,}")  # fmt: skip
+        return True
+    return False
+
+
 async def sync(engine: Any, lr: LC.LandRegistry, datasets: tuple[str, ...] = DATASETS) -> dict[str, Any]:
     """{dataset: {"loaded": file, titles, seconds} | {"current": file} | {"problem": words}}."""
     out: dict[str, Any] = {}
@@ -35,7 +52,7 @@ async def sync(engine: Any, lr: LC.LandRegistry, datasets: tuple[str, ...] = DAT
                 log.warning("land registry %s: the service lists no full file for it (is its licence agreed on your account?)", ds)
                 out[ds] = {"problem": "the service lists no full file for it"}
                 continue
-            if (have.get(ds) or {}).get("source") == name:
+            if (have.get(ds) or {}).get("source") == name and not await _gone(engine, ds, have[ds]):
                 log.info("land registry %s: %s is already loaded", ds, name)
                 out[ds] = {"current": name}
                 continue

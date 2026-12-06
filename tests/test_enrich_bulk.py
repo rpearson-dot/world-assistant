@@ -131,3 +131,39 @@ async def test_after_a_load_the_planner_knows_how_many_rows_there_are(engine: As
             "SELECT c.reltuples, s.last_analyze IS NOT NULL OR s.last_autoanalyze IS NOT NULL "
             "FROM pg_class c JOIN pg_stat_user_tables s ON s.relid = c.oid WHERE c.relname = 'enrich_title'"))).one()  # fmt: skip
     assert n == 25 and analysed
+
+
+async def test_a_staging_table_emptied_by_an_unclean_stop_starts_the_file_again(engine: AsyncEngine) -> None:
+    """The staging table is UNLOGGED, so Postgres empties it after any unclean stop while the progress record survives.
+    Carrying on past rows that were no longer there replaced the live covenants with nothing (6 Dec)."""
+    await bulk.load(engine, "ccod", lambda: iter([_title(i) for i in range(2)]), file="old.csv", chunk=10)
+    rows = [_title(i) for i in range(100, 108)]
+
+    def dies() -> Iterator[dict[str, Any]]:
+        for i, r in enumerate(rows):
+            if i == 6:
+                raise Interrupted
+            yield r
+
+    with pytest.raises(Interrupted):
+        await bulk.load(engine, "ccod", dies, file="new.csv", source="CCOD_2026_12.zip", chunk=2)
+    async with engine.begin() as conn:
+        await conn.execute(text("TRUNCATE enrich_stage_ccod"))  # what crash recovery does to an unlogged table
+    got = await bulk.load(engine, "ccod", lambda: iter(rows), file="new.csv", source="CCOD_2026_12.zip", chunk=2)
+    assert got["resumed"] == 0 and got["titles"] == 8 and await _count(engine) == 8
+
+
+async def test_the_live_rows_are_never_replaced_by_fewer_than_were_read(engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch) -> None:
+    await bulk.load(engine, "ccod", lambda: iter([_title(i) for i in range(5)]), file="old.csv", chunk=10)
+    real = bulk._copy
+    calls = {"n": 0}
+
+    async def loses_one(conn: Any, spec: Any, dataset: str, rows: list[dict[str, Any]]) -> None:
+        calls["n"] += 1
+        if calls["n"] != 2:  # the second chunk vanishes, as an unclean stop would make it
+            await real(conn, spec, dataset, rows)
+
+    monkeypatch.setattr(bulk, "_copy", loses_one)
+    with pytest.raises(ValueError, match="nothing was changed"):
+        await bulk.load(engine, "ccod", lambda: iter([_title(i) for i in range(100, 106)]), file="new.csv", chunk=2)
+    assert await _count(engine) == 5  # the live rows are as they were
