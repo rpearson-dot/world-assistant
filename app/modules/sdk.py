@@ -22,7 +22,8 @@ from __future__ import annotations
 # Module.access, Module.acts and Module.house.
 # 9: app.db (make_engine: the one way a module makes its own database engine, with capped pools) and app.ttlcache
 # (BoundedDict, TTLCache: caches that cannot grow without limit).
-SDK_VERSION = 12
+# 13: the subject.sections extension point (a module adds what it knows to "Tell me about").
+SDK_VERSION = 13
 
 # The core's published interface, by module. Anything not listed is the core's own business and may change.
 CORE: dict[str, str] = {
@@ -116,6 +117,7 @@ POINTS: dict[str, str] = {
     "rail.stations": "async (engine, name, ref) -> stations: National Rail stations by name, nearest to ref first",
     "rail.stations_near": "async (engine, lat, lon, limit, max_km) -> stations: the National Rail stations nearest a point, nearest first, each with km",
     "graph.contribute": "async (engine, ctx) -> {nodes, rels}: nodes and relationships a module adds to the knowledge graph (ctx has near_m); each node {label, id, props}, each relationship {type, start: (label, id), end: (label, id), props}, joined only to what the graph holds",
+    "subject.sections": "async (request, kind, about) -> list of sections {title, text, items: [{label, text, url}], conf}: what a module knows about a Tell me about subject; about has name, and ch_number for a company, or lat, lon (and postcode) for a place",
     "here.parts": "a list of (part, title, path, extra query): parts a module adds to Here, each answered by an endpoint that returns {text, blank, sections}",
     "events.search": "async (request, name, lat, lon, ...) -> events: what is on near a point",
 }

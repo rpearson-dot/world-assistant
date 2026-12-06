@@ -193,6 +193,31 @@ async def register_of(request: Any, number: str, clients: Any) -> list[dict[str,
     return out + [f for f in found if not f["title"].startswith("Near its registered office")]
 
 
+async def module_sections(request: Any, typ: str, val: Any, name: str, props: dict[str, Any]) -> list[dict[str, Any]]:
+    """What other modules know about the subject (the subject.sections point: The Gazette's notices, say), each module's
+    sections as findings with their items under them. A company is passed by its Companies House number, a place by
+    its position."""
+    from app.modules import registry
+
+    about: dict[str, Any] = {"name": name}
+    if typ == "ch":
+        about["ch_number"] = val
+    elif props.get("ch_number_seen"):
+        about["ch_number"] = props["ch_number_seen"]
+    if props.get("lat") is not None and props.get("lon") is not None and "ch_number" not in about:
+        about.update(lat=props["lat"], lon=props["lon"], postcode=props.get("postcode"))
+    if len(about) == 1:
+        return []
+    kind = "organisation" if "ch_number" in about else "place"
+    out: list[dict[str, Any]] = []
+    for module_id, fn in registry.provided("subject.sections"):
+        try:
+            out += from_sections(module_id, await fn(request, kind, about))
+        except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+            log.info("subject: %s sections not read: %s", module_id, exc)
+    return out
+
+
 async def about_charity(
     number: str, clients: Any
 ) -> tuple[str, dict[str, Any], list[dict[str, Any]], list[str]]:
@@ -404,6 +429,7 @@ async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = No
         name, kind, props, found, problems = await about_item(wd, val, site)
         if kind == "organisation" and (num := props.pop("ch_number", None)):
             found += await register_of(request, num, clients)
+            props["ch_number_seen"] = num
         if kind == "private":
             return {
                 "id": sid,
@@ -419,6 +445,8 @@ async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = No
             more, p2 = await about_point(request, props["lat"], props["lon"], clients)
             found += more
             problems += p2
+    found += await module_sections(request, typ, val, name, props)
+    props.pop("ch_number_seen", None)
     found = G.merge_same(found)  # the same thing from two sources is one finding, the stronger for it
     linked = await existing(sid, typ, val) if typ in ("ch", "cc") else None
     g = G.build(sid, kind, name, found, subject_props=props, linked=linked)

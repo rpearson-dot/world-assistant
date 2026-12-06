@@ -78,6 +78,7 @@ ANSWERS: dict[str, Any] = {
         "blank": False,
         "sections": [{"title": "How to read this", "text": "A rough count.", "items": []}],
     },
+    "/v1/gazette/near": {"text": "No Gazette notices within a mile in the last 90 days.", "blank": True, "sections": []},
     "/v1/enrich/place": {
         "text": "Conservation area: Epsom Town Centre.",
         "blank": False,
@@ -280,9 +281,11 @@ async def test_the_stream_sends_the_head_then_each_part_as_it_answers(
 
 def test_a_module_adds_a_part_through_the_registry_and_cannot_replace_one() -> None:
     names = [p[0] for p in H.all_parts()]
-    assert names[: len(H.PARTS)] == [p[0] for p in H.PARTS] and names[-1] == "enrich"
+    assert names[: len(H.PARTS)] == [p[0] for p in H.PARTS] and {"enrich", "gazette"} <= set(names[len(H.PARTS):])
     assert len(names) == len(set(names))
-    assert H.all_parts()[-1][2] == "/v1/enrich/place" and H.all_parts()[-1][3] == {"postcode": "{pc}"}
+    added = {p[0]: p for p in H.all_parts()}
+    assert added["enrich"][2] == "/v1/enrich/place" and added["enrich"][3] == {"postcode": "{pc}"}
+    assert added["gazette"][2] == "/v1/gazette/near" and added["gazette"][3] == {"postcode": "{pc}"}
 
 
 def test_a_part_a_module_adds_says_itself_when_it_has_nothing_to_show() -> None:
