@@ -13,6 +13,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 ### Fixed
 
 - **Home and life: the job form's layout.** Labels sit above full-width fields and the tick boxes line up, on a phone too.
+- **Graph: a "Tell me about" answer could be drawn out of sight.** The view kept wherever the last graph had been moved or zoomed to, so a new answer could land off screen and the graph look empty. A new answer now opens in view, the graph brings itself back into view whenever it settles with nothing on screen, and a Fit button does it on demand. The things' names in Customise the view are no longer cut off, and the summary reads "held by: …, since …" without brackets inside brackets.
 
 ## [0.109.0] - 2026-12-06
 
