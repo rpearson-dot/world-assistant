@@ -98,8 +98,11 @@ async def candidates(request: Request, q: str) -> list[dict[str, str]]:
             log.info("subject: a candidate source failed: %s", r)
         else:
             out += r
-    if not out and R.loosen(q) != q:  # "The IVY restaurant" found nothing: try "The IVY", which the registers and Wikidata know
-        return await candidates(request, R.loosen(q))
+    titles = [c for c in out if c["source"] in ("Open Library", "TMDB")]
+    if len(titles) == len(out) and R.loosen(q) != q:  # "The IVY restaurant" found no place, company or item (a book title
+        # with those words does not count): try "The IVY", which the registers and Wikidata know, keeping the titles
+        again = await candidates(request, R.loosen(q))
+        return again + [c for c in titles if c["id"] not in {a["id"] for a in again}]
     return out
 
 

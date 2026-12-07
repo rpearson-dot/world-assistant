@@ -232,8 +232,20 @@ async def test_nothing_found_is_tried_again_without_the_kind_of_thing(monkeypatc
     monkeypatch.setattr("app.geo.search_places", fake_places)
     monkeypatch.setattr("app.modules.enrich.enrich.open_clients", lambda redis: Open())
     monkeypatch.setattr(SJ, "open_wikidata", lambda redis: W())
+
+    class Media:  # a book called "The IVY restaurant" does not stop the restaurant being found
+        async def __aenter__(self) -> Any:
+            async def books(q: str, n: int) -> dict[str, Any]:
+                return {"docs": [{"key": "/works/OL1W", "title": "The Ivy Restaurant Cookbook"}]} if q == "The IVY restaurant" else {}
+
+            return SimpleNamespace(ol=SimpleNamespace(search=books), tmdb=None)
+
+        async def __aexit__(self, *a: object) -> None:
+            return None
+
+    monkeypatch.setattr("app.modules.subject.plan_media.open_media", lambda redis: Media())
     got = await SJ.candidates(SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(redis=None))), "The IVY restaurant")  # type: ignore[arg-type]
-    assert asked == ["The IVY restaurant", "The IVY"] and [c["label"] for c in got] == ["The Ivy, Bloomsbury"]
+    assert asked == ["The IVY restaurant", "The IVY"] and [c["label"] for c in got] == ["The Ivy, Bloomsbury", "The Ivy Restaurant Cookbook"]
 
 
 async def test_several_places_with_the_same_name_suggest_a_chain_and_each_opens_in_here(monkeypatch: pytest.MonkeyPatch) -> None:
