@@ -10,8 +10,10 @@ SOURCE_NAMES = {
     "wikidata": "Wikidata", "wikipedia": "Wikipedia", "companies-house": "Companies House", "charity-commission": "Charity Commission",
     "parliament": "UK Parliament", "rdap": "Domain registry (RDAP)", "dns": "DNS records", "website": "The website itself",
     "web": "Other websites", "enrich": "Who is behind it", "buzz": "Social chatter", "gazette": "The Gazette",
+    "openlibrary": "Open Library", "musicbrainz": "MusicBrainz", "imdb": "IMDb (links only)",
+    "tmdb": "TMDB (this product uses the TMDB API but is not endorsed or certified by TMDB)",
 }  # fmt: skip
-ORDER = ["wikipedia", "wikidata", "parliament", "companies-house", "charity-commission", "rdap", "dns", "website", "web", "gazette", "enrich"]
+ORDER = ["wikipedia", "wikidata", "openlibrary", "tmdb", "musicbrainz", "imdb", "parliament", "companies-house", "charity-commission", "rdap", "dns", "website", "web", "gazette", "enrich"]
 
 
 def _name(source: str) -> str:

@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.auth import require_token
 from app.modules.subject import plan as PL
 from app.modules.subject import resolve as R
+from app.modules.subject.plan_media import open_media
 from app.modules.subject.sources.site.client import Site
 from app.modules.subject.sources.wikidata.client import Wikidata, WikidataError
 from app.ratelimit import SlidingWindowLimiter
@@ -80,15 +81,28 @@ async def candidates(request: Request, q: str) -> list[dict[str, str]]:
 
     if R.from_domain(q):  # a web address is that website, and nothing else is looked up for it
         return R.from_domain(q)
-    got = await asyncio.gather(places(), registers(), items(), return_exceptions=True)
+    if R.from_isbn(q):  # so is an ISBN that book
+        return R.from_isbn(q)
+
+    async def works() -> list[dict[str, str]]:  # books, films and TV with these words in the title, to choose from
+        from app.modules.subject.plan_media import open_media
+
+        async with open_media(redis) as m:
+            got = await asyncio.gather(m.ol.search(q, 3), m.tmdb.search(q) if m.tmdb else asyncio.sleep(0, {}), return_exceptions=True)
+        return [c for r, fn in zip(got, (R.from_openlibrary, R.from_tmdb), strict=True) if not isinstance(r, BaseException) for c in fn(r)]
+
+    got = await asyncio.gather(places(), registers(), items(), works(), return_exceptions=True)
     out: list[dict[str, str]] = []
     for r in got:
         if isinstance(r, BaseException):
             log.info("subject: a candidate source failed: %s", r)
         else:
             out += r
-    if not out and R.loosen(q) != q:  # "The IVY restaurant" found nothing: try "The IVY", which the registers and Wikidata know
-        return await candidates(request, R.loosen(q))
+    titles = [c for c in out if c["source"] in ("Open Library", "TMDB")]
+    if len(titles) == len(out) and R.loosen(q) != q:  # "The IVY restaurant" found no place, company or item (a book title
+        # with those words does not count): try "The IVY", which the registers and Wikidata know, keeping the titles
+        again = await candidates(request, R.loosen(q))
+        return again + [c for c in titles if c["id"] not in {a["id"] for a in again}]
     return out
 
 
@@ -121,8 +135,9 @@ async def get_graph(
             open_site(request.app.state.redis) as site,
             open_parliament(request.app.state.redis) as parl,
             open_web(request.app.state.redis) as web,
+            open_media(request.app.state.redis) as media,
         ):
-            return await PL.build(request, id, clients=clients, wd=wd, site=site, parl=parl, web=web)
+            return await PL.build(request, id, clients=clients, wd=wd, site=site, parl=parl, web=web, media=media)
     except WikidataError as exc:
         raise HTTPException(502, str(exc)) from exc
 

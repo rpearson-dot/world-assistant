@@ -72,6 +72,7 @@ KNOWN: tuple[Known, ...] = (
     Known("tariffcompare_url", False, "Tariff Compare's address, for example http://tower:8000 (the tariffs it keeps are read when a comparison is run)"),
     Known("tariffcompare_token", False, "Tariff Compare's access token (its TC_API_TOKEN)"),
     Known("guardian_api_key", False, "The Guardian Open Platform developer key (free, non-commercial: press mentions)"),
+    Known("tmdb_api_key", False, "The Movie Database (TMDB) API read access token or key (free, non-commercial: films and TV in Tell me about)"),
     Known(
         "datathistle_token",
         False,
@@ -378,7 +379,7 @@ WEB_KEYS = frozenset({
     "nh_subscription_key", "nh_subscription_key_secondary", "fuel_finder_client_id", "fuel_finder_client_secret",
     "tfl_app_key", "nr_access_token", "ticketmaster_api_key", "skiddle_api_key", "datathistle_token", "datathistle_refresh_token", "what3words_api_key", "octopus_api_key", "octopus_account", "bods_api_key",
     "tfwm_app_id", "tfwm_app_key", "pollen_api_key", "ukpn_api_key",
-    "companies_house_api_key", "land_registry_api_key", "charity_commission_api_key", "guardian_api_key", "bluesky_handle", "bluesky_app_password",
+    "companies_house_api_key", "land_registry_api_key", "charity_commission_api_key", "guardian_api_key", "tmdb_api_key", "bluesky_handle", "bluesky_app_password",
     "nest_project_id", "nest_client_id", "nest_client_secret", "nest_refresh_token",
     "melcloud_email", "melcloud_password", "sunsynk_email", "sunsynk_password", "sunsynk_serial",
     "gridserve_api_key", "dvla_api_key", "dvsa_mot_api_key", "dvsa_mot_client_id", "dvsa_mot_client_secret", "dvsa_mot_scope_url",
