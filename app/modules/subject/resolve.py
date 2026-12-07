@@ -6,7 +6,10 @@ A subject id says what it is, so the same words never silently become the wrong 
   cc:NUMBER             a charity (Charity Commission)
   wd:Qn                 a Wikidata item (an organisation, a place or a public figure with an English Wikipedia article)
   biz:LAT,LON:Name|PC   a business at a point (a food hygiene entry near a place): who is behind it, from its name and postcode
-  web:DOMAIN            a website (its registrable domain): who runs it, its email and hosting, what it shares with others"""
+  web:DOMAIN            a website (its registrable domain): who runs it, its email and hosting, what it shares with others
+  isbn:NUMBER           a book edition by its ISBN (Open Library)
+  ol:OLnW               a book (an Open Library work)
+  tmdb:movie:N          a film, tmdb:tv:N a TV series (TMDB)"""
 
 from __future__ import annotations
 
@@ -17,6 +20,9 @@ PLACE = re.compile(r"^place:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?):(.{1,120})$")
 CH = re.compile(r"^ch:([0-9A-Z]{8})$")
 CC = re.compile(r"^cc:(\d{1,9})$")
 WD = re.compile(r"^wd:(Q\d{1,12})$")
+ISBN_ID = re.compile(r"^isbn:(\d{9}[\dX]|\d{13})$")
+OLW = re.compile(r"^ol:(OL\d{1,12}W)$")
+TMDB_ID = re.compile(r"^tmdb:(movie|tv):(\d{1,10})$")
 WEB = re.compile(r"^web:([a-z0-9.-]{3,253})$")
 BIZ = re.compile(r"^biz:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?):([^|]{2,100})\|([A-Z0-9 ]{0,8})$")
 
@@ -67,6 +73,12 @@ def parse(sid: str) -> tuple[str, Any] | None:
         return "cc", m[1]
     if m := WD.match(sid):
         return "wd", m[1]
+    if m := ISBN_ID.match(sid):
+        return "isbn", m[1]
+    if m := OLW.match(sid):
+        return "ol", m[1]
+    if m := TMDB_ID.match(sid):
+        return "tmdb", (m[1], m[2])
     if m := WEB.match(sid):
         from app.modules.subject.sources.web.normalise import domain_of
 
@@ -118,6 +130,36 @@ def from_domain(q: str) -> list[dict[str, str]]:
 
     d = domain_of(q)
     return [candidate("web:" + d, "website", d, "website", "the internet")] if d else []
+
+
+def from_isbn(q: str) -> list[dict[str, str]]:
+    from app.modules.subject.sources.media.normalise import isbn_of
+
+    n = isbn_of(q)
+    return [candidate("isbn:" + n, "work", f"ISBN {n}", "book", "Open Library")] if n else []
+
+
+def from_openlibrary(d: dict[str, Any]) -> list[dict[str, str]]:
+    out = []
+    for r in (d or {}).get("docs") or []:
+        k = str(r.get("key") or "").rsplit("/", 1)[-1]
+        if OLW.match("ol:" + k) and r.get("title"):
+            by = ", ".join((r.get("author_name") or [])[:2])
+            out.append(candidate("ol:" + k, "work", str(r["title"])[:120], "book" + (f" by {by}" if by else "") +
+                                 (f", {r['first_publish_year']}" if r.get("first_publish_year") else ""), "Open Library"))  # fmt: skip
+    return out
+
+
+def from_tmdb(d: dict[str, Any], limit: int = 3) -> list[dict[str, str]]:
+    out = []
+    for r in (d or {}).get("results") or []:
+        if r.get("media_type") in ("movie", "tv") and r.get("id"):
+            yr = str(r.get("release_date") or r.get("first_air_date") or "")[:4]
+            out.append(candidate(f"tmdb:{r['media_type']}:{int(r['id'])}", "work", str(r.get("title") or r.get("name") or "")[:120],
+                                 ("film" if r["media_type"] == "movie" else "TV series") + (f", {yr}" if yr else ""), "TMDB"))  # fmt: skip
+        if len(out) >= limit:
+            break
+    return out
 
 
 def from_wikidata(rows: list[dict[str, Any]]) -> list[dict[str, str]]:

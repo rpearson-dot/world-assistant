@@ -312,6 +312,10 @@ class Settings(BaseSettings):
         return read_secret("guardian_api_key")
 
     @property
+    def tmdb_api_key(self) -> str:
+        return read_secret("tmdb_api_key")
+
+    @property
     def bluesky_handle(self) -> str:
         return read_secret("bluesky_handle")
 

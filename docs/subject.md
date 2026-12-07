@@ -17,6 +17,18 @@ A finding that lists things ("Registered leases here", "Company-owned land nearb
 - **An organisation**: a company (Companies House) or charity (Charity Commission): register card, control, charges, changes, and chatter near its registered office.
 - **A public figure, organisation or place on Wikidata**: allowlisted Wikidata properties (occupation, positions held, party, employer, notable work, founded, headquarters, owner...) and the first two sentences of the English Wikipedia summary, with credit and a link.
 
+**Books, films, TV, music and games.** A person's or company's works come only from a record that ties them to it,
+never from a name that matches: a Wikidata statement naming them on the work (they wrote, directed, produced, designed,
+developed, published, released, performed in or composed it, or it is about them), or the works listed under the id
+Wikidata gives for them on Open Library (books), TMDB (films and TV) or MusicBrainz (albums and EPs), with a link to their
+IMDb page from their IMDb id (IMDb itself is not read: its terms forbid it). Each work can be followed: a book
+(type an ISBN, or a title to choose from) shows its edition, first publication, authors and subjects; a film or TV
+series (TMDB) its year, summary, companies, director, writers and cast; a game or any other work on Wikidata its
+developer, publisher, designers, platforms, series and what it is based on. A credit (an author, a director, a cast
+member) is followed on to that person only when it carries their Wikidata id. TMDB needs a free non-commercial key in
+Settings; this product uses the TMDB API but is not endorsed or certified by TMDB. Open Library (CC0 data) and
+MusicBrainz need none.
+
 **Websites.** A website is a subject of its own: type a domain or a web address (`example.co.uk`,
 `https://www.example.co.uk/menu`), or follow an organisation's website (its official website on Wikidata). It shows:
 

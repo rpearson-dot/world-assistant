@@ -354,7 +354,7 @@ async def parliament_of(parl: Any, mid: str) -> list[dict[str, Any]]:
 
 
 async def about_item(
-    wd: Any, qid: str, site: Any = None, parl: Any = None
+    wd: Any, qid: str, site: Any = None, parl: Any = None, media: Any = None
 ) -> tuple[str, str, dict[str, Any], list[dict[str, Any]], list[str]]:
     """A Wikidata item: (name, kind, props, findings, problems). A human with no English Wikipedia article gives kind 'private' and nothing."""
     ent = await wd.entity(qid)
@@ -390,6 +390,17 @@ async def about_item(
                                subject=("wd:" + f["qid"]) if f.get("qid") else None))  # fmt: skip
     if kind == "person" and parl is not None and (mid := WN.parliament_id(ent)):
         found += await parliament_of(parl, mid)
+    media_problems: list[str] = []
+    if kind in ("person", "organisation"):  # what they made, or what is about them: only what a record ties to them
+        from app.modules.subject import plan_media as PM
+
+        more, media_problems = await PM.works_of(wd, media, {**ent, "id": qid}, kind)
+        found += more
+    elif kind == "work":
+        from app.modules.subject import plan_media as PM
+
+        more, media_problems = await PM.work_extras(media, ent)
+        found += more
     types = [labels.get(q, q) for q in ent["instance_of"][:5]]
     if kind == "organisation" and types:
         found.insert(0, G.finding("wikidata", "Is a: " + ", ".join(types), "", conf=rate(base)))
@@ -420,10 +431,11 @@ async def about_item(
         props["lat"], props["lon"] = ent["coords"]
     if kind == "organisation" and (num := WN.ch_number(ent)):
         props["ch_number"] = num  # build() adds the register's directors and controllers (it has the clients)
-    return name, kind, props, found, []
+    return name, kind, props, found, media_problems
 
 
-async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = None, parl: Any = None, web: Any = None) -> dict[str, Any]:
+async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = None, parl: Any = None, web: Any = None,
+                media: Any = None) -> dict[str, Any]:  # fmt: skip
     """The whole answer for one subject id: {id, kind, name, text, findings, nodes, edges, problems}."""
     parsed = R.parse(sid)
     if parsed is None:
@@ -445,13 +457,23 @@ async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = No
     elif typ == "biz":
         kind = "organisation"
         name, props, found, problems = await about_business(request, *val, clients)
+    elif typ in ("isbn", "ol", "tmdb"):
+        from app.modules.subject import plan_media as PM
+
+        kind = "work"
+        if media is None:
+            name, props, found, problems = str(val), {}, [], ["Books, films and TV are not set up here."]
+        elif typ == "tmdb":
+            name, props, found, problems = await PM.about_title(media, *val)
+        else:
+            name, props, found, problems = await PM.about_book(media, typ, val)
     elif typ == "web":
         from app.modules.subject.plan_web import about_website
 
         kind = "website"
         name, props, found, problems = await about_website(request, val, web=web, site=site, clients=clients)
     else:
-        name, kind, props, found, problems = await about_item(wd, val, site, parl)
+        name, kind, props, found, problems = await about_item(wd, val, site, parl, media)
         if kind == "organisation" and (num := props.pop("ch_number", None)):
             found += await register_of(request, num, clients)
             props["ch_number_seen"] = num

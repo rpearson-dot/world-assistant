@@ -85,6 +85,19 @@ class Wikidata:
         )
         return N.parse_labels(d)
 
+    async def statements_naming(self, qid: str, props: list[str], limit: int = 40) -> dict[str, Any]:
+        """The items with a statement naming `qid` under any of `props` (works they wrote, directed, developed, published,
+        or that are about them): {QID: entity with labels, descriptions and claims}. Found by Wikidata's own index of
+        statements, then read back, so only a real statement counts (the caller checks which)."""
+        q = "haswbstatement:" + "|".join(f"{p}={qid}" for p in props)
+        d = await self._get(API, {"action": "query", "list": "search", "srsearch": q, "srnamespace": 0, "srlimit": limit, "format": "json"})
+        ids = [str(h.get("title")) for h in ((d or {}).get("query") or {}).get("search") or [] if str(h.get("title", "")).startswith("Q")]
+        if not ids:
+            return {}
+        e = await self._get(API, {"action": "wbgetentities", "ids": "|".join(ids[:limit]), "props": "labels|descriptions|claims",
+                                  "languages": "en", "format": "json"})  # fmt: skip
+        return dict((e or {}).get("entities") or {})
+
     async def infobox(self, title: str) -> dict[str, Any] | None:
         """The number of locations in a Wikipedia article's infobox (only the article's lead section is read), or None."""
         d = await self._get(WIKI_API, {"action": "parse", "page": title, "prop": "wikitext", "section": 0, "redirects": 1, "format": "json", "formatversion": 2})

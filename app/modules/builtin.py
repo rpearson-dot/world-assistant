@@ -1286,7 +1286,9 @@ BUILTIN: tuple[Module, ...] = (
         "Parliament, UK Parliament); no private individuals",
         category="place",
         link="https://www.wikidata.org/",
-        note="Needs no key of its own. Companies and charities need the Companies House and Charity Commission keys (Who is behind a place).",
+        note="Needs no key of its own. Companies and charities need the Companies House and Charity Commission keys (Who is behind a place). "
+        "Films and TV need a free TMDB key (non-commercial; data credited to TMDB); books (Open Library) and music (MusicBrainz) need none.",
+        more_keys=("tmdb_api_key",),
         routers=("app.modules.subject.subject:router", "app.modules.subject.report_page:page_router"),
         prefixes=("/v1/subject", "/subject"),
         tools=("tell_me_about",),

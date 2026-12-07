@@ -19,12 +19,21 @@ ORG_PROPS = {"P571": "founded", "P159": "headquarters", "P112": "founded by", "P
 PLACE_PROPS = {"P131": "in", "P17": "country", "P6": "head of government", "P35": "head of state", "P1082": "population", "P856": "website"}
 # an office or position ("Prime Minister of the United Kingdom"): who holds it now matters most (6 Dec: not even the name)
 TOPIC_PROPS = {"P1308": "held by", "P1001": "applies to", "P2389": "run by", "P571": "established", "P856": "website"}
+# a book, film, TV series, album, song or computer game: who made it (each followable: Wikidata links them by identity)
+WORK_PROPS = {"P50": "author", "P57": "director", "P58": "screenwriter", "P162": "producer", "P86": "composer", "P175": "performer",
+              "P170": "creator", "P178": "developer", "P287": "designer", "P123": "publisher", "P272": "production company",
+              "P264": "record label", "P161": "cast member", "P577": "released", "P136": "genre", "P400": "platform", "P179": "part of the series",
+              "P921": "about", "P144": "based on", "P495": "country of origin", "P856": "website"}  # fmt: skip
+WORK_WORDS = re.compile(r"\b(film|movie|novel|book|television series|tv series|sitcom|album|single|song|video game|computer game|game|"
+                        r"play|opera|musical|documentary|short story|comic|manga|anime|podcast|episode|soundtrack)\b", re.IGNORECASE)  # fmt: skip
+WORK_CLAIMS = ("P50", "P57", "P178", "P175", "P86", "P161", "P272", "P264", "P287")
 HOLDER = "P1308"
 # Who does a job: the holder of an office, a company's chief executive, chair, director and board, a place's head of
 # government and head of state, a person's positions. Wikidata keeps every one there has been, usually oldest first, so
 # these are shown current first (no end date; Wikidata's preferred statement wins), then the one before. Value: how many
 # current ones to show (a board has several, a chief executive one).
 ROLES = {"P1308": 1, "P169": 1, "P488": 1, "P1037": 2, "P3320": 8, "P6": 1, "P35": 1, "P39": 6}
+MANY = {"P161": 8, "P400": 8, "P136": 4, "P175": 4}  # a work's cast, platforms, genres and performers: the first few
 CH_NUMBER = "P2622"  # Companies House company number
 PARLIAMENT_ID = "P10428"  # parliament.uk member ID: a Member of either House, read from Parliament itself
 DISTRICT = "P768"  # a position's electoral district (an MP's constituency), a qualifier
@@ -68,8 +77,10 @@ def parse_entity(d: Any, qid: str) -> dict[str, Any]:
         if "latitude" in v and "longitude" in v:
             coords = (float(v["latitude"]), float(v["longitude"]))
             break
-    allowed = {**PERSON_PROPS, **ORG_PROPS, **PLACE_PROPS, **TOPIC_PROPS, CH_NUMBER: "Companies House number",
-               PARLIAMENT_ID: "parliament.uk member ID"}  # fmt: skip
+    from app.modules.subject.sources.media.normalise import MEDIA_IDS
+
+    allowed = {**PERSON_PROPS, **ORG_PROPS, **PLACE_PROPS, **TOPIC_PROPS, **WORK_PROPS, CH_NUMBER: "Companies House number",
+               PARLIAMENT_ID: "parliament.uk member ID", **MEDIA_IDS}  # fmt: skip
     out: dict[str, list[Any]] = {}
     for pid in allowed:
         vals = []
@@ -112,6 +123,8 @@ def kind_of(ent: dict[str, Any]) -> str:
     """'person' (a human with an English Wikipedia article), 'private' (a human without one: not shown), 'place', 'organisation' or 'topic'."""
     if HUMAN in ent["instance_of"]:
         return "person" if ent.get("article") else "private"
+    if any(p in ent["claims"] for p in WORK_CLAIMS) or (WORK_WORDS.search(ent["description"]) and not ent.get("coords")):
+        return "work"
     if ent.get("coords") and not ORG_WORDS.search(ent["description"]):
         return "place"
     if any(
@@ -122,7 +135,7 @@ def kind_of(ent: dict[str, Any]) -> str:
 
 
 def props_for(kind: str) -> dict[str, str]:
-    return {"person": PERSON_PROPS, "organisation": ORG_PROPS, "topic": TOPIC_PROPS}.get(kind, PLACE_PROPS)
+    return {"person": PERSON_PROPS, "organisation": ORG_PROPS, "topic": TOPIC_PROPS, "work": WORK_PROPS}.get(kind, PLACE_PROPS)
 
 
 def ch_number(ent: dict[str, Any]) -> str | None:
@@ -147,7 +160,7 @@ def holders(claims: list[dict[str, Any]], many: int = 1) -> list[dict[str, Any]]
 
 
 def _chosen(pid: str, claims: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return holders(claims, ROLES[pid]) if pid in ROLES else claims[:6]
+    return holders(claims, ROLES[pid]) if pid in ROLES else claims[: MANY.get(pid, 6)]
 
 
 def parse_labels(d: Any) -> dict[str, str]:
