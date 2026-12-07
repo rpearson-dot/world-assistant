@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.114.0] - 2026-12-07
+
 ### Added
 
 - **Tell me about: books, films, TV, music and games.** A person or company shows the works a record ties to them (a Wikidata statement naming them as author, director, producer, designer, developer, publisher, label, performer or composer, works about them, and the books, films and TV, and albums listed under their own Open Library, TMDB and MusicBrainz ids, with their IMDb page), never a work found by name. Books (by ISBN or title, from Open Library), films and TV series (TMDB, a free key in Settings) and games and other works (Wikidata) are subjects of their own, with their makers followed on only when the credit carries a Wikidata id.
