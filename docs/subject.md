@@ -17,6 +17,33 @@ A finding that lists things ("Registered leases here", "Company-owned land nearb
 - **An organisation**: a company (Companies House) or charity (Charity Commission): register card, control, charges, changes, and chatter near its registered office.
 - **A public figure, organisation or place on Wikidata**: allowlisted Wikidata properties (occupation, positions held, party, employer, notable work, founded, headquarters, owner...) and the first two sentences of the English Wikipedia summary, with credit and a link.
 
+**Websites.** A website is a subject of its own: type a domain or a web address (`example.co.uk`,
+`https://www.example.co.uk/menu`), or follow an organisation's website (its official website on Wikidata). It shows:
+
+- **Registration** from the registry's own record (RDAP, which replaced WHOIS; Nominet for .uk, found through IANA's
+  list for the rest): registered, expires, last changed, the registrar, and the registrant when it is an organisation,
+  with its address, linked to the Companies House entry with exactly that name. A registrant who may be a private person
+  is shown as that and nothing is kept, unless the website is their business (it describes itself as one, sells through a
+  shop platform or takes bookings or payments): then a sole trader's name and published address are kept like an
+  organisation's, because they link their business's sites.
+- **Email**, read from its own DNS: who handles it (Microsoft 365, Google Workspace and so on), and **how well it is
+  protected from forgery**, graded good, fair or poor: DMARC (policy, coverage, reports), SPF (missing, `+all`, too many
+  lookups, deprecated `ptr`), DKIM (keys on the usual selector names), MTA-STS, TLS reporting, BIMI and DNSSEC, each with
+  what is wrong. The services that send its email (Mailchimp, SendGrid…) from its SPF record.
+- **DNS and hosting**: who runs its DNS, the reverse name of its web server, the CA allowed to issue its certificates, and
+  the services it has verified in DNS (Google, Microsoft 365, Meta, Apple, Atlassian, Stripe…).
+- **Its home page** (one page, robots.txt obeyed): title, what it is built with (WordPress, Shopify, Wix…), the analytics,
+  chat and booking services it loads, its analytics and tag ids, and the social profiles it names.
+- **Other websites tied to it**: the same organisation (or trading) registrant, the same registrant address, or the same
+  Google Analytics, Tag Manager, Ads, AdSense or Meta Pixel id, among the websites looked at before (kept in `web_fact`).
+  An agency can set up many owners' sites, so these are rated low to medium.
+
+Nothing is scanned or probed beyond what a visitor or a mail server asks: no port scans and no list of subdomains.
+
+**Summary report.** Any subject's answer as a report to read, print, save as a PDF or copy as text: the summary, then
+what was found grouped by source with confidence and links, what could not be read, and the sources. On the graph,
+**Summary report** in a subject's details; `GET /v1/subject/report?id=`; and `tell_me_about` with `report=true`.
+
 **Members of Parliament.** A Member of either House whose Wikidata item gives their parliament.uk member ID (P10428) also gets their public role from UK Parliament's Members API (Open Parliament Licence): their seat ("Member of Parliament for …", since when) or the Lords, their party, the government, opposition and other posts they hold now, and their current committees, linked to their page on members.parliament.uk. Parliament is asked only by that id, never by a person's name; contact details, addresses and the register of interests are not read. Wikidata's own positions also say the constituency. A name with a title or letters after it ("Antonia Bance MP", "Sir …") is searched for without them as well.
 
 **Chains and a company's own pages.** For an organisation, "Tell me about" shows what it is on Wikidata ("restaurant chain") and then asks three sources about its locations, each as its own finding so they can be compared:

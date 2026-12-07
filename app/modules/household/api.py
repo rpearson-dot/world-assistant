@@ -438,11 +438,15 @@ async def skip(request: Request, job_id: str, body: DoneIn | None = None) -> dic
     return await _mark(request, job_id, body.note if body else None, skipped=True)
 
 
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
 @router.post("/jobs/{job_id}/undo")
 async def undo(request: Request, job_id: str) -> dict[str, Any]:
     async with request.app.state.engine.begin() as conn:
         last = (await conn.execute(text("SELECT id, at FROM household_done WHERE job = :j ORDER BY at DESC LIMIT 1"), {"j": job_id})).first()
-        if last is None or (datetime.now(UTC) - last.at).total_seconds() > UNDO_S:
+        if last is None or (_now() - last.at).total_seconds() > UNDO_S:
             raise HTTPException(409, "nothing done in the last day to take back")
         await conn.execute(text("DELETE FROM household_done WHERE id = :id"), {"id": last.id})
         rot = (await conn.execute(text("SELECT rotate FROM household_job WHERE id = :id"), {"id": job_id})).scalar()

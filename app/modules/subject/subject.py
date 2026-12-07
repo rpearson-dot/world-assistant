@@ -38,6 +38,14 @@ async def open_parliament(redis: Any) -> AsyncIterator[Any]:
 
 
 @asynccontextmanager
+async def open_web(redis: Any) -> AsyncIterator[Any]:
+    from app.modules.subject.sources.web.client import Web
+
+    async with Web(redis=redis, limiter=SlidingWindowLimiter(redis, "subject_web", 30, 60.0) if redis is not None else None) as w:
+        yield w
+
+
+@asynccontextmanager
 async def open_site(redis: Any) -> AsyncIterator[Site]:
     async with Site(redis=redis, limiter=SlidingWindowLimiter(redis, "subject_site", 20, 60.0) if redis is not None else None) as site:
         yield site
@@ -70,6 +78,8 @@ async def candidates(request: Request, q: str) -> list[dict[str, str]]:
                 rows = [r for r in await wd.search(R.plain(q), 5) if r["id"] not in seen] + rows
             return R.from_wikidata(rows)
 
+    if R.from_domain(q):  # a web address is that website, and nothing else is looked up for it
+        return R.from_domain(q)
     got = await asyncio.gather(places(), registers(), items(), return_exceptions=True)
     out: list[dict[str, str]] = []
     for r in got:
@@ -110,7 +120,16 @@ async def get_graph(
             open_wikidata(request.app.state.redis) as wd,
             open_site(request.app.state.redis) as site,
             open_parliament(request.app.state.redis) as parl,
+            open_web(request.app.state.redis) as web,
         ):
-            return await PL.build(request, id, clients=clients, wd=wd, site=site, parl=parl)
+            return await PL.build(request, id, clients=clients, wd=wd, site=site, parl=parl, web=web)
     except WikidataError as exc:
         raise HTTPException(502, str(exc)) from exc
+
+
+@router.get("/report")
+async def get_report(request: Request, id: str = Query(..., min_length=4, max_length=160)) -> dict[str, Any]:
+    """A summary report of one subject: what was found, grouped by source, with confidence and links, and as Markdown."""
+    from app.modules.subject import report
+
+    return report.build(await get_graph(request, id))

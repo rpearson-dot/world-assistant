@@ -403,6 +403,11 @@ async def about_item(
             except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
                 log.info("subject: infobox failed: %s", exc)
         web = next((c["value"] for c in ent["claims"].get("P856", []) if str(c["value"]).startswith(("http://", "https://"))), None)
+        from app.modules.subject.sources.web.normalise import domain_of
+
+        if web and (dom := domain_of(web)):  # the website as a subject of its own: who runs it, its email, what it shares
+            found.append(G.finding("wikidata", "Website: " + dom, "Its official website, as Wikidata records it.", conf=rate(base),
+                                   url=web, subject="web:" + dom))  # fmt: skip
         if web and site is not None:
             try:
                 found += site_findings(await site.read(web))
@@ -418,7 +423,7 @@ async def about_item(
     return name, kind, props, found, []
 
 
-async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = None, parl: Any = None) -> dict[str, Any]:
+async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = None, parl: Any = None, web: Any = None) -> dict[str, Any]:
     """The whole answer for one subject id: {id, kind, name, text, findings, nodes, edges, problems}."""
     parsed = R.parse(sid)
     if parsed is None:
@@ -440,6 +445,11 @@ async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = No
     elif typ == "biz":
         kind = "organisation"
         name, props, found, problems = await about_business(request, *val, clients)
+    elif typ == "web":
+        from app.modules.subject.plan_web import about_website
+
+        kind = "website"
+        name, props, found, problems = await about_website(request, val, web=web, site=site, clients=clients)
     else:
         name, kind, props, found, problems = await about_item(wd, val, site, parl)
         if kind == "organisation" and (num := props.pop("ch_number", None)):
