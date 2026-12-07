@@ -805,6 +805,7 @@ pages themselves hold no data: each one calls these endpoints.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/v1/subject/graph` | Get Graph |
+| GET | `/v1/subject/report` | A summary report of one subject: what was found, grouped by source, with confidence and links, and as Markdown. |
 | GET | `/v1/subject/resolve` | Get Resolve |
 
 ## sunsynk

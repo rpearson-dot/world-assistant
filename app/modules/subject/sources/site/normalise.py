@@ -29,9 +29,24 @@ class _Page(HTMLParser):
         self._ld = False
         self._href: str | None = None
         self._text: list[str] = []
+        self.title = ""
+        self._title = False
+        self.meta: dict[str, str] = {}  # generator, description
+        self.scripts: list[str] = []  # script src addresses (what the site is built with, what it measures with)
+        self.inline: list[str] = []  # the start of each inline script (where an analytics id is set)
+        self._script = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         a = dict(attrs)
+        if tag == "title":
+            self._title = True
+        elif tag == "meta" and (a.get("name") or "").lower() in ("generator", "description") and a.get("content"):
+            self.meta[(a.get("name") or "").lower()] = str(a["content"])[:200]
+        elif tag == "script" and a.get("src") and len(self.scripts) < 80:
+            self.scripts.append(str(a["src"])[:300])
+        elif tag == "script" and "ld+json" not in (a.get("type") or "").lower():
+            self._script = True
+            self.inline.append("")
         if tag == "script" and "ld+json" in (a.get("type") or "").lower():
             self._ld = True
             self.ld.append("")
@@ -39,13 +54,20 @@ class _Page(HTMLParser):
             self._href, self._text = a["href"], [a.get("aria-label") or ""]
 
     def handle_endtag(self, tag: str) -> None:
+        if tag == "title":
+            self._title = False
         if tag == "script":
             self._ld = False
+            self._script = False
         elif tag == "a" and self._href is not None:
             self.links.append((self._href, " ".join("".join(self._text).split())[:80]))
             self._href = None
 
     def handle_data(self, data: str) -> None:
+        if self._title and len(self.title) < 200:
+            self.title += data
+        if self._script and self.inline and len(self.inline[-1]) < 4000 and len(self.inline) < 40:
+            self.inline[-1] += data[:4000]
         if self._ld:
             self.ld[-1] += data
         elif self._href is not None:
@@ -70,7 +92,8 @@ def parse_page(html: str, base: str) -> dict[str, Any]:
         u = urljoin(base, href.strip())
         if urlparse(u).scheme in ("http", "https"):
             links.append({"url": u.split("#")[0], "text": text})
-    return {"ld": _flatten(ld), "links": links}
+    return {"ld": _flatten(ld), "links": links, "title": " ".join(p.title.split())[:200], "meta": p.meta,
+            "scripts": [urljoin(base, s) for s in p.scripts], "inline": p.inline}  # fmt: skip
 
 
 def _flatten(x: Any, depth: int = 0) -> list[dict[str, Any]]:

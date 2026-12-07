@@ -15,6 +15,7 @@ SUBJECT_LABELS = {
     "organisation": "Organisation",
     "person": "Person",
     "topic": "Topic",
+    "website": "Website",
 }
 MAX_FINDINGS = 80  # headings and the items listed under them
 

@@ -29,6 +29,8 @@ dependencies = [
   "cryptography>=42",
   # the QR code that adds an authenticator app (pure Python, no dependencies)
   "segno>=1.6",
+  # a website's own DNS records (email provider, DMARC, name servers) for Tell me about, read directly
+  "dnspython>=2.9",
 ]
 
 [project.optional-dependencies]

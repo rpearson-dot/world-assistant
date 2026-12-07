@@ -35,6 +35,11 @@ async def tell_me_about_tool(request: Request, args: dict[str, Any]) -> dict[str
         d = await get_graph(request, sid)
     except HTTPException as exc:
         raise ToolError(str(exc.detail)) from exc
+    if args.get("report"):
+        from app.modules.subject import report
+
+        r = report.build(d)
+        return {"text": r["markdown"], "data": {"id": d["id"], "kind": d["kind"], "name": d["name"], "report": "/subject/report?id=" + d["id"]}}
     return {"text": d["text"], "data": {"id": d["id"], "kind": d["kind"], "name": d["name"],
             "findings": [{k: f[k] for k in ("source", "title", "text")} | {"confidence": (f.get("conf") or {}).get("level")} for f in d["findings"][:12]]}}  # fmt: skip
 
@@ -42,18 +47,21 @@ async def tell_me_about_tool(request: Request, args: dict[str, Any]) -> dict[str
 TOOLS = [
     Tool(
         "tell_me_about",
-        "Tell me about a place, an organisation (company or charity) or a public figure: what the registers, the press, official feeds and "
-        "social chatter say, each with how far to trust it. Public figures only from Wikipedia and Wikidata, and no private individuals.",
+        "Tell me about a place, an organisation (company or charity), a public figure or a website (a domain: who registered it, its "
+        "email and hosting, how well its email is protected, the other sites tied to it): what the registers, the press, official feeds "
+        "and social chatter say, each with how far to trust it. Public figures only from Wikipedia, Wikidata and UK Parliament, and no "
+        "private individuals. With report=true, the whole answer as a summary report (Markdown), grouped by source.",
         {
             "type": "object",
             "properties": _props(
                 what=("string", "the subject in words, e.g. London Bridge or a company name"),
                 id=("string", "an exact subject id from an earlier answer, to settle which one"),
+                report=("boolean", "the whole answer as a summary report, grouped by source, with confidence and links"),
             ),
         },
         tell_me_about_tool,
         title="Tell me about",
-        summary="Background on a place, organisation or public figure, with confidence on each finding",
+        summary="Background on a place, organisation, public figure or website, with confidence on each finding",
         phrases=("tell me about {what}", "what do we know about {what}", "who is behind {what}"),
     ),
 ]

@@ -5,7 +5,8 @@ A subject id says what it is, so the same words never silently become the wrong 
   ch:NUMBER             a company (Companies House)
   cc:NUMBER             a charity (Charity Commission)
   wd:Qn                 a Wikidata item (an organisation, a place or a public figure with an English Wikipedia article)
-  biz:LAT,LON:Name|PC   a business at a point (a food hygiene entry near a place): who is behind it, from its name and postcode"""
+  biz:LAT,LON:Name|PC   a business at a point (a food hygiene entry near a place): who is behind it, from its name and postcode
+  web:DOMAIN            a website (its registrable domain): who runs it, its email and hosting, what it shares with others"""
 
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ PLACE = re.compile(r"^place:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?):(.{1,120})$")
 CH = re.compile(r"^ch:([0-9A-Z]{8})$")
 CC = re.compile(r"^cc:(\d{1,9})$")
 WD = re.compile(r"^wd:(Q\d{1,12})$")
+WEB = re.compile(r"^web:([a-z0-9.-]{3,253})$")
 BIZ = re.compile(r"^biz:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?):([^|]{2,100})\|([A-Z0-9 ]{0,8})$")
 
 
@@ -65,6 +67,10 @@ def parse(sid: str) -> tuple[str, Any] | None:
         return "cc", m[1]
     if m := WD.match(sid):
         return "wd", m[1]
+    if m := WEB.match(sid):
+        from app.modules.subject.sources.web.normalise import domain_of
+
+        return ("web", m[1]) if domain_of(m[1]) == m[1] else None
     if m := BIZ.match(sid):
         lat, lon = float(m[1]), float(m[2])
         return ("biz", (lat, lon, m[3].strip(), m[4].strip())) if -90 <= lat <= 90 and -180 <= lon <= 180 else None
@@ -104,6 +110,14 @@ def from_charities(rows: list[dict[str, Any]]) -> list[dict[str, str]]:
         for r in rows
         if r.get("number") and r.get("name")
     ]
+
+
+def from_domain(q: str) -> list[dict[str, str]]:
+    """A web address or bare domain typed in is that website, first in the list."""
+    from app.modules.subject.sources.web.normalise import domain_of
+
+    d = domain_of(q)
+    return [candidate("web:" + d, "website", d, "website", "the internet")] if d else []
 
 
 def from_wikidata(rows: list[dict[str, Any]]) -> list[dict[str, str]]:

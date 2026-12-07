@@ -38,6 +38,11 @@ def db() -> Any:
         for mig in migs:
             mig.op = Operations(MigrationContext.configure(conn))  # type: ignore[attr-defined]
             mig.upgrade()
+        # jobs are made "on" the tests' fixed day, whatever day the tests run (a job's first due date counts from when it was made)
+        conn.execute(text(f"ALTER TABLE household_job ALTER COLUMN created_at SET DEFAULT '{TODAY.isoformat()} 09:00+00'"))
+        # ticks too, in the order they are made (seconds into the hour added to 10:00, so a later tick is later)
+        conn.execute(text(f"ALTER TABLE household_done ALTER COLUMN at SET DEFAULT '{TODAY.isoformat()} 10:00+00'::timestamptz + "
+                          "make_interval(secs => mod(extract(epoch from clock_timestamp())::numeric, 3600)::double precision)"))
     yield URL
     with sync.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS household_room, household_done, household_job, person CASCADE"))
@@ -57,6 +62,7 @@ def _setup(monkeypatch: pytest.MonkeyPatch, who: dict[str, Any], offered: list[d
     monkeypatch.setattr(people, "current_person", current)
     monkeypatch.setattr(registry, "provided", lambda point: [("vehiclechecks", mot)] if point == "household.due" else [])
     monkeypatch.setattr(A, "_today", lambda: TODAY)
+    monkeypatch.setattr(A, "_now", lambda: datetime(TODAY.year, TODAY.month, TODAY.day, 12, tzinfo=UTC))
 
     async def listing(engine: Any) -> list[dict[str, Any]]:
         return [{"area_id": "bed_a", "name": "Person A's bedroom", "floor": "First", "merged_into": None},

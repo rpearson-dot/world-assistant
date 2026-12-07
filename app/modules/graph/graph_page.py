@@ -63,7 +63,7 @@ PAGE = """<!doctype html>
   <button id="paneOpen" type="button">Customise</button>
 </div>
 <div class="tools" id="aboutRow" hidden>
-  <input id="about" type="search" placeholder="Tell me about... a place, an organisation, a public figure" autocomplete="off">
+  <input id="about" type="search" placeholder="Tell me about... a place, an organisation, a public figure, a website" autocomplete="off">
   <button id="aboutGo" type="button">Tell me about</button>
 </div>
 <div id="found" class="found"></div>
@@ -292,6 +292,9 @@ function select(n) {
   const p = document.createElement('p'); p.className = 'dim'; p.textContent = links + ' connection(s) shown.';
   const row = document.createElement('div'); row.className = 'row';
   const ex = document.createElement('button'); ex.className = 'primary'; ex.type = 'button'; ex.textContent = 'Expand'; ex.onclick = () => expand(n); ex.hidden = ANSWER.includes(n.label);
+  const sid = n.label === 'Subject' ? n.id : (n.subject && n.told ? n.subject : null);
+  if (sid) { const rp = document.createElement('a'); rp.href = '/subject/report?id=' + encodeURIComponent(sid); rp.target = '_blank'; rp.rel = 'noopener';
+    rp.textContent = 'Summary report'; rp.style.marginLeft = '8px'; row.append(rp); }
   if (n.subject && !n.told && n.failed) { const w = document.createElement('p'); w.className = 'err'; w.textContent = 'Could not look into it: ' + n.failed;
     const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Try again'; b.onclick = () => { n.failed = null; tellAbout(n); }; d.append(w, b); }
   else if (n.subject && !n.told) {  // a business or company of its own: tell about it here, or offer a fresh start beyond two steps

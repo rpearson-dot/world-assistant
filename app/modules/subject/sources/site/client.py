@@ -119,6 +119,27 @@ class Site:
             raise SiteError(f"answered HTTP {status}")
         return N.parse_page(html, final), final
 
+    async def home(self, url: str) -> dict[str, Any]:
+        """The home page as parse_page reads it (title, meta, scripts, structured data, links), with the final address.
+        Same care as read(): public addresses only, robots.txt obeyed, one page. Kept for a week. Raises SiteError."""
+        key = "wa:subject:home:" + hashlib.sha256(url.encode()).hexdigest()[:32]
+        if self._redis is not None:
+            try:
+                raw = await self._redis.get(key)
+                if raw:
+                    return {**json.loads(raw), "cached": True}  # type: ignore[no-any-return]
+            except Exception as exc:  # noqa: BLE001 - no cache is no problem
+                log.info("subject: home page cache not read: %s", exc)
+        rules = await self._robots(url)
+        page, final = await self._page(url, rules)
+        out = {**page, "url": final, "links": page["links"][:300]}
+        if self._redis is not None:
+            try:
+                await self._redis.set(key, json.dumps(out), ex=TTL_S)
+            except Exception as exc:  # noqa: BLE001 - no cache is no problem
+                log.info("subject: home page cache not written: %s", exc)
+        return out
+
     async def read(self, url: str) -> dict[str, Any]:
         """{url, pages, branches, locations_page, menus} for a company's website: what its own pages list. Raises SiteError."""
         key = "wa:subject:site:" + hashlib.sha256(url.encode()).hexdigest()[:32]
