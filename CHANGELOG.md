@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.113.0] - 2026-12-07
+
 ### Added
 
 - **Tell me about: websites.** A domain or web address is a subject of its own, and an organisation links to its website. Its registration from the registry (RDAP: registered, expires, registrar, and an organisation registrant's name and address, matched to Companies House; a sole trader's when the site is their business; never a private person's otherwise), who handles its email and how well it is protected from forgery (DMARC, SPF, DKIM, MTA-STS, TLS reporting, BIMI, DNSSEC, graded with what is wrong), who runs its DNS and hosting, the services it has verified, what its home page is built with and loads, its social profiles, and the other websites tied to it by the same registrant, address or analytics id.
