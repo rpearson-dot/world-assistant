@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.118.0] - 2026-12-08
+
 ### Security
 
 - **Supermarket service: no vulnerable glob.** open-supermarkets brought in rimraf 3, which needs glob 7 (a reported vulnerability, with no fixed 7.x). The one plugin that used rimraf now gets a small stand-in built on Node's own `fs.rm`, so glob, minimatch, inflight and their old dependencies are no longer installed.
