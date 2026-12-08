@@ -471,3 +471,59 @@ def test_a_title_or_letters_after_a_name_are_searched_without_too() -> None:
     assert R.plain("The Rt Hon Person A MP") == "Person A"
     assert R.plain("Sir Person A") == "Person A"
     assert R.plain("The Ivy") == "The Ivy" and R.plain("MP") == "MP"
+
+
+def test_property_a_company_owns_is_found_by_its_number() -> None:
+    import asyncio
+
+    from app.modules.subject import plan as PL
+
+    class Conn:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def __aenter__(self) -> Any:
+            return self
+
+        async def __aexit__(self, *a: object) -> None:
+            return None
+
+        async def execute(self, q: Any, p: dict[str, Any] | None = None) -> Any:
+            from types import SimpleNamespace
+
+            self.calls += 1
+            sql = str(q)
+            if "count(*)" in sql:
+                assert p == {"n": ["00012345", "12345"]}
+                return SimpleNamespace(scalar=lambda: 2)
+            if "EXISTS" in sql:
+                return SimpleNamespace(scalar=lambda: True)
+            rows = [{"title_no": "NGL1", "dataset": "ccod", "tenure": "Freehold", "address": "1 High Street, London", "postcode": "EC1A 1AA",
+                     "owners": [{"name": "EXAMPLE LIMITED"}], "company_no": "12345", "price": None, "added_on": "2001-02-03"}]  # fmt: skip
+            return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: rows))
+
+    class Engine:
+        def connect(self) -> Conn:
+            return Conn()
+
+    found = asyncio.run(PL.owned_property(Engine(), "00012345"))
+    assert found[0]["title"] == "Property it owns (Land Registry): 2 titles" and "the first 1" in found[0]["text"]
+    assert found[1]["title"] == "1 High Street, London" and found[1]["under"] == found[0]["title"]
+    assert found[1]["text"] == "Freehold held by EXAMPLE LIMITED, since 2001-02-03 (title NGL1)"
+
+
+def test_the_same_outside_page_from_two_sources_is_one_finding() -> None:
+    from app.modules.subject import graph as G
+
+    fs = [G.finding("wikidata", "Website: example.co.uk", "Its official website.", url="https://www.example.co.uk/", subject="web:example.co.uk"),
+          G.finding("website", "Home: Example", "A link on the company's own website.", url="https://www.example.co.uk")]  # fmt: skip
+    out = G.merge_same(fs)
+    assert len(out) == 1 and out[0]["subject"] == "web:example.co.uk" and out[0]["sources"] == ["wikidata", "website"]
+
+
+def test_the_sites_own_navigation_is_not_a_menu() -> None:
+    from app.modules.subject.sources.site.normalise import pick_links
+
+    got = pick_links([{"url": "https://x.example/", "text": "Back to main menu"}, {"url": "https://x.example/payments/banking-services", "text": "Banking services"},
+                      {"url": "https://x.example/menu", "text": "Menu"}, {"url": "https://x.example/x", "text": "Skip to main menu"}], "https://x.example/")  # fmt: skip
+    assert [m["text"] for m in got["menus"]] == ["Banking services", "Menu"]
