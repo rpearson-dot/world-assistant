@@ -328,7 +328,10 @@ pages themselves hold no data: each one calls these endpoints.
 
 | Method | Path | What it does |
 |---|---|---|
+| POST | `/v1/epaper/button` | A button was pressed: change page, draw again, or run what Home Assistant was set to. The answer is TRMNL's display answer, so the screen shows the result straight away. |
+| GET | `/v1/epaper/devices` | Get Devices |
 | GET | `/v1/epaper/panels` | Get Panels |
+| POST | `/v1/epaper/report` | What a screen's own sensors read: indoors, its outdoor sensor (heard over Bluetooth), its battery and signal. |
 | GET | `/v1/epaper/screen.{kind}` | Get Screen |
 | GET | `/v1/epaper/settings` | Get Settings  |
 | PUT | `/v1/epaper/settings` | Put Settings |
@@ -905,7 +908,7 @@ pages themselves hold no data: each one calls these endpoints.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/api/display` | TRMNL's call (and any screen's): where to fetch the picture, and how long to sleep. |
+| GET | `/api/display` | TRMNL's call (and any screen's): where to fetch the picture, and how long to sleep. Its battery and signal, sent as headers, are kept. |
 | GET | `/api/setup` | TRMNL's first call. Only from the home network, where no token is needed: the screen is told to carry on with none. |
 | GET | `/healthz` | Liveness: the process is up. Does not touch dependencies. |
 | GET | `/healthz/errors` | How many server errors this process has answered since it started, and its version (for updates). |

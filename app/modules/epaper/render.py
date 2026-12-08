@@ -89,14 +89,23 @@ def layout(n: int) -> list[tuple[int, int, int, int]]:
     return boxes
 
 
-def draw(panels: list[dict[str, str]], now: datetime, heading: str = "") -> Image.Image:
-    """The screen for these panels ([{title, text}], at most six) at this time."""
+def draw(panels: list[dict[str, str]], now: datetime, heading: str = "", page: tuple[int, list[str]] | None = None) -> Image.Image:
+    """The screen for these panels ([{title, text}], at most six) at this time. With `page` (which one, and every
+    page's name), the band says which page this is, with a dot for each (the current one filled)."""
     img = Image.new("1", (W, H), WHITE)
     d = ImageDraw.Draw(img)
     d.rectangle((0, 0, W, BAND), fill=BLACK)
     big, small = font(34), font(18)
     day = now.strftime("%A %-d %B")
-    d.text((GAP * 2, BAND // 2), plain(heading) or day, font=big, fill=WHITE, anchor="lm")
+    left = plain(heading) or day
+    d.text((GAP * 2, BAND // 2 - (7 if page else 0)), left, font=big, fill=WHITE, anchor="lm")
+    if page:
+        n, names = page
+        x = GAP * 2
+        for i in range(len(names)):  # a dot for each page, the current one filled
+            d.ellipse((x, BAND - 14, x + 8, BAND - 6), outline=WHITE, fill=WHITE if i == n else BLACK)
+            x += 14
+        d.text((x + 4, BAND - 10), plain(names[n])[:24], font=font(15), fill=WHITE, anchor="lm")
     clock = now.strftime("%H:%M")
     d.text((W - GAP * 2, BAND // 2), clock, font=big, fill=WHITE, anchor="rm")
     if heading:

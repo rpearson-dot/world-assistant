@@ -279,8 +279,11 @@ FLOWS: dict[str, dict[str, Any]] = {
     "crime": {"role": "source", "reads": ("data.police.uk", "Nomis (populations)")},
     "epaper": {
         "role": "output",
-        "reads": ("the assistant's answers (each panel is a tool)",),
-        "gives": ("a picture for an e-paper screen (800 by 480, black and white), and TRMNL's own-server calls",),
+        "reads": ("the assistant's answers (each panel is a tool)", "a screen's own sensors and buttons, as it sends them",
+                  f"{HA}: its address and token, to run what a button is set to"),
+        "gives": ("a picture for an e-paper screen (800 by 480, black and white), and TRMNL's own-server calls",
+                  f"{HA}: each screen's temperature, humidity, outdoor sensor, battery and signal (MQTT discovery)"),
+        "controls": (f"{HA}: the scene, script or button a screen's button is set to run, or the switch or light it toggles",),
     },
     "household": {
         "role": "processor",

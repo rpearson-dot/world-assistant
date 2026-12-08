@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 - **Supermarket service: no vulnerable glob.** open-supermarkets brought in rimraf 3, which needs glob 7 (a reported vulnerability, with no fixed 7.x). The one plugin that used rimraf now gets a small stand-in built on Node's own `fs.rm`, so glob, minimatch, inflight and their old dependencies are no longer installed.
 
+### Added
+
+- **E-paper screen: pages, buttons and the screen's own sensors.** Up to five pages of up to six panels, with a dot for each in the band. Each of four buttons has a job pressed and held: change page, draw again, or run a Home Assistant scene, script or button (or toggle a switch or light); the answer is the picture to show at once. A screen sends its own readings (indoors, its outdoor sensor heard over Bluetooth, its battery and signal) to `POST /v1/epaper/report`: they show on the E-paper page and in a panel, and go to Home Assistant as a device of their own, so a screen given new firmware keeps its thermometer and outdoor sensor.
+
 ## [0.117.0] - 2026-12-08
 
 ### Added
