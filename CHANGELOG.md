@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.116.0] - 2026-12-08
+
 ### Changed
 
 - **Dependencies.** Neo4j 2026.10.1, Eclipse Mosquitto 2.1.4; in CI, CodeQL 4.39.3, cosign installer 4.1.3, Docker login 4.8.0 and dependency review 5.0.1.
