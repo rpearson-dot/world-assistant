@@ -37,6 +37,10 @@ MANY = {"P161": 8, "P400": 8, "P136": 4, "P175": 4}  # a work's cast, platforms,
 CH_NUMBER = "P2622"  # Companies House company number
 PARLIAMENT_ID = "P10428"  # parliament.uk member ID: a Member of either House, read from Parliament itself
 DISTRICT = "P768"  # a position's electoral district (an MP's constituency), a qualifier
+# a company's shares: where they trade (the ticker is a qualifier), their ISIN, and the company's LEI (read by plan_company,
+# not shown as plain facts)
+EXCHANGE, TICKER, ISIN, LEI = "P414", "P249", "P946", "P1278"
+LISTING_PROPS = {EXCHANGE: "stock exchange", ISIN: "ISIN", LEI: "LEI"}
 ORG_WORDS = re.compile(
     r"company|corporation|charity|organi[sz]ation|club|party|university|college|newspaper|broadcaster|bank|retailer|trust|council|society|band|brand|chain|restaurant|pub\b|school|hospital|firm|institution|agency",
     re.IGNORECASE,
@@ -80,7 +84,7 @@ def parse_entity(d: Any, qid: str) -> dict[str, Any]:
     from app.modules.subject.sources.media.normalise import MEDIA_IDS
 
     allowed = {**PERSON_PROPS, **ORG_PROPS, **PLACE_PROPS, **TOPIC_PROPS, **WORK_PROPS, CH_NUMBER: "Companies House number",
-               PARLIAMENT_ID: "parliament.uk member ID", **MEDIA_IDS}  # fmt: skip
+               PARLIAMENT_ID: "parliament.uk member ID", **MEDIA_IDS, **LISTING_PROPS}  # fmt: skip
     out: dict[str, list[Any]] = {}
     for pid in allowed:
         vals = []
@@ -92,8 +96,9 @@ def parse_entity(d: Any, qid: str) -> dict[str, Any]:
             start = next((_value(x) for x in q.get("P580", [])), None)
             end = next((_value(x) for x in q.get("P582", [])), None)
             district = next((_value(x) for x in q.get(DISTRICT, [])), None)
+            ticker = next((_value(x) for x in q.get(TICKER, [])), None)
             vals.append({"value": v, "start": start, "end": end, "rank": str(c.get("rank") or "normal"),
-                         **({"district": district} if district else {})})  # fmt: skip
+                         **({"district": district} if district else {}), **({"ticker": ticker} if ticker else {})})  # fmt: skip
         if vals:
             out[pid] = vals
     en = ((e.get("sitelinks") or {}).get("enwiki") or {}).get("title")
@@ -222,3 +227,28 @@ def parliament_id(ent: dict[str, Any]) -> str | None:
     """A person's parliament.uk member ID, as Wikidata records it."""
     v = next((str(c.get("value") or "") for c in ent["claims"].get(PARLIAMENT_ID, [])), "")
     return v if v.isdigit() else None
+
+
+def listings(ent: dict[str, Any]) -> list[dict[str, Any]]:
+    """Where its shares trade, as Wikidata records it: [{exchange (QID), ticker, current, since, until}], current first.
+    A deprecated statement (recorded as wrong) is left out."""
+    out = []
+    for c in ent["claims"].get(EXCHANGE, []):
+        if c.get("rank") == "deprecated" or not re.fullmatch(r"Q\d+", str(c.get("value") or "")):
+            continue
+        out.append({"exchange": c["value"], "ticker": str(c.get("ticker") or "").strip() or None, "current": not c.get("end"),
+                    "since": c.get("start"), "until": c.get("end")})  # fmt: skip
+    return sorted(out, key=lambda x: not x["current"])
+
+
+def lei_of(ent: dict[str, Any]) -> str | None:
+    """Its Legal Entity Identifier (20 letters and digits), as Wikidata records it."""
+    for c in ent["claims"].get(LEI, []):
+        v = str(c.get("value") or "").strip().upper()
+        if re.fullmatch(r"[A-Z0-9]{18}\d{2}", v):
+            return v
+    return None
+
+
+def isins(ent: dict[str, Any]) -> list[str]:
+    return [v for c in ent["claims"].get(ISIN, []) if re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}\d", v := str(c.get("value") or "").strip().upper())][:4]

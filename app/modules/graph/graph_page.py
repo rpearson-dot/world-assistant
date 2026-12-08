@@ -65,6 +65,7 @@ PAGE = """<!doctype html>
 <div class="tools" id="aboutRow" hidden>
   <input id="about" type="search" placeholder="Tell me about... a place, an organisation, a public figure, a website" autocomplete="off">
   <button id="aboutGo" type="button">Tell me about</button>
+  <a href="/subject/email" title="Did an email really come from who it says?">Check an email</a>
 </div>
 <div id="found" class="found"></div>
 <div class="stage" id="stage">
@@ -439,6 +440,8 @@ async function aboutAsk() {
 $('aboutGo').onclick = aboutAsk;
 $('about').onkeydown = ev => { if (ev.key === 'Enter') aboutAsk(); };
 api('/v1/subject/resolve?q=').then(() => { $('aboutRow').hidden = false; }, e => { if (e.status !== 404) $('aboutRow').hidden = false; });
+{ const a = new URLSearchParams(location.search).get('about');  // opened from elsewhere (the email check) with a subject to tell about
+  if (a && /^[a-z]{2,6}:/.test(a)) aboutPick({ id: a, label: a.replace(/^[a-z]+:/, '') }); }
 $('preset').onchange = () => { const v = $('preset').value; if (v) show(api('/v1/graph/query', { method: 'POST', body: JSON.stringify({ preset: v }) })); };
 $('overview').onclick = () => show(api('/v1/graph/overview'));
 $('clear').onclick = () => { nodes.clear(); edges.clear(); held.clear(); told.clear(); view = { x: 0, y: 0, k: 1 }; select(null); legend(); draw(); };

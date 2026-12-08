@@ -1,14 +1,20 @@
 """Reading a website's public footprint: its DNS records (asked directly, no third party), its registration (RDAP, the
-registry's own record that replaced WHOIS: IANA's bootstrap file says which registry; Nominet for .uk) and its home page
-(through the site reader: public addresses only, robots.txt obeyed). Each answer is kept for a day; nothing is scanned or
-probed beyond what any visitor or mail server asks."""
+registry's own record that replaced WHOIS: IANA's bootstrap file says which registry; Nominet for .uk), its home page
+(through the site reader: public addresses only, robots.txt obeyed), the certificate it presents (one TLS handshake, as any
+browser makes), its logo's mark certificate (BIMI), when the Internet Archive first saw it, and whether it is on the
+Spamhaus Domain Block List (asked through DNS) or OpenPhish's community list of phishing addresses. Each answer is kept for a
+day or more; nothing is scanned or probed beyond what any visitor or mail server asks. Connections go to public addresses only."""
 
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
+import ssl
+from collections.abc import Awaitable, Callable
 from typing import Any, Self
+from urllib.parse import urlsplit
 
 import dns.asyncresolver
 import dns.exception
@@ -19,9 +25,13 @@ import dns.reversename
 import httpx
 
 from app.modules.subject.sources.web import normalise as N
+from app.modules.subject.sources.web import trust as T
 
 log = logging.getLogger(__name__)
 BOOTSTRAP = "https://data.iana.org/rdap/dns.json"
+WAYBACK = "https://web.archive.org/cdx/search/cdx"
+OPENPHISH = "https://openphish.com/feed.txt"
+DBL_ZONE = "dbl.spamhaus.org"
 UA = "world-assistant (self-hosted home assistant; https://github.com/rpearson-dot/world-assistant)"
 TTL_S = 86400
 
@@ -30,10 +40,23 @@ class WebError(Exception):
     pass
 
 
+async def _handshake(ip: str, host: str) -> bytes:
+    """The certificate (DER) a web server presents for `host`, checked as a browser checks it (SSLCertVerificationError if not)."""
+    ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    _, writer = await asyncio.wait_for(asyncio.open_connection(ip, 443, ssl=ctx, server_hostname=host), 8.0)
+    try:
+        der = writer.get_extra_info("ssl_object").getpeercert(binary_form=True)
+    finally:
+        writer.close()
+    return bytes(der or b"")
+
+
 class Web:
     def __init__(self, *, redis: Any = None, limiter: Any = None, transport: httpx.AsyncBaseTransport | None = None,
-                 resolver: Any = None) -> None:  # fmt: skip
+                 resolver: Any = None, tls: Callable[[str, str], Awaitable[bytes]] | None = None) -> None:  # fmt: skip
         self._redis, self._lim = redis, limiter
+        self._tls = tls or _handshake
         self._c = httpx.AsyncClient(timeout=15.0, transport=transport, follow_redirects=True,
                                     headers={"User-Agent": UA, "Accept": "application/rdap+json, application/json"})  # fmt: skip
         if resolver is None:
@@ -112,6 +135,106 @@ class Web:
                 log.info("web: no reverse name for %s: %s", ip, exc)
         await self._keep(key, out)
         return out
+
+    async def _public(self, host: str) -> list[str]:
+        """The host's IPv4 addresses, all of them public, or WebError: a home server must never be made to reach its own network."""
+        try:
+            ips = [str(ipaddress.ip_address(host))]
+        except ValueError:
+            ips, _ = await self._q(host, "A")
+        if not ips:
+            raise WebError(f"{host} has no address")
+        if not all(ipaddress.ip_address(i).is_global for i in ips):
+            raise WebError(f"{host} is not at a public address")
+        return ips
+
+    async def cert(self, host: str) -> dict[str, Any]:
+        """The certificate the site presents: {trusted, problem, organisation, issuer, level, from, until, names}."""
+        key = "wa:subject:web:cert:" + host
+        if (hit := await self._cached(key)) is not None:
+            return hit  # type: ignore[no-any-return]
+        ips = await self._public(host)
+        try:
+            der = await self._tls(ips[0], host)
+            out = {"trusted": True, "problem": "", **T.cert_facts(der)}
+        except ssl.SSLCertVerificationError as exc:
+            out = {"trusted": False, "problem": str(exc.verify_message or exc.reason or "not trusted")}
+        except (OSError, TimeoutError, ssl.SSLError) as exc:
+            raise WebError(f"{host} did not offer a secure connection ({type(exc).__name__})") from exc
+        await self._keep(key, out)
+        return out
+
+    async def mark(self, url: str) -> dict[str, Any]:
+        """The BIMI mark certificate at this address: {mark, organisation, issuer, until, current}."""
+        key = "wa:subject:web:mark:" + url[:200]
+        if (hit := await self._cached(key)) is not None:
+            return hit  # type: ignore[no-any-return]
+        u = urlsplit(url)
+        if u.scheme != "https" or not u.hostname or u.port not in (None, 443):
+            raise WebError("the mark certificate is not at a plain https address")
+        await self._public(u.hostname)
+        if self._lim:
+            await self._lim.acquire()
+        try:
+            async with self._c.stream("GET", url, follow_redirects=False) as r:
+                if r.status_code != 200:
+                    raise WebError(f"the mark certificate answered HTTP {r.status_code}")
+                body = b""
+                async for chunk in r.aiter_bytes():
+                    body += chunk
+                    if len(body) > 100_000:
+                        break
+        except httpx.HTTPError as exc:
+            raise WebError(f"the mark certificate could not be read ({type(exc).__name__})") from exc
+        try:
+            out = T.mark_facts(body[:100_000])
+        except ValueError as exc:
+            raise WebError("the mark certificate could not be read") from exc
+        await self._keep(key, out)
+        return out
+
+    async def first_seen(self, domain: str) -> str | None:
+        """When the Internet Archive first saw the site (YYYY-MM-DD), or None."""
+        key = "wa:subject:web:wayback:" + domain
+        if (hit := await self._cached(key)) is not None:
+            return hit.get("first")  # type: ignore[no-any-return]
+        if self._lim:
+            await self._lim.acquire()
+        try:
+            r = await self._c.get(WAYBACK, params={"url": domain, "output": "json", "limit": 1, "fl": "timestamp"})
+        except httpx.HTTPError as exc:
+            raise WebError(f"the Internet Archive could not be reached ({type(exc).__name__})") from exc
+        if r.status_code >= 400:
+            raise WebError(f"the Internet Archive answered HTTP {r.status_code}")
+        try:
+            rows = r.json()
+        except ValueError:
+            rows = []
+        ts = str(rows[1][0]) if isinstance(rows, list) and len(rows) > 1 and rows[1] else ""
+        first = f"{ts[:4]}-{ts[4:6]}-{ts[6:8]}" if len(ts) >= 8 and ts[:8].isdigit() else None
+        await self._keep(key, {"first": first}, 7 * TTL_S)
+        return first
+
+    async def blocklist(self, domain: str) -> tuple[str | None, str | None]:
+        """(what the Spamhaus Domain Block List has it listed for, why the list could not say)."""
+        answers, _ = await self._q(f"{domain}.{DBL_ZONE}", "A")
+        return T.dbl(answers)
+
+    async def phishing(self, domain: str) -> bool:
+        """Whether OpenPhish's community list has a phishing address on this domain (the list is kept for six hours)."""
+        feed = await self._cached("wa:subject:web:openphish")
+        if feed is None:
+            if self._lim:
+                await self._lim.acquire()
+            try:
+                r = await self._c.get(OPENPHISH, headers={"Accept": "text/plain"})
+            except httpx.HTTPError as exc:
+                raise WebError(f"OpenPhish could not be reached ({type(exc).__name__})") from exc
+            if r.status_code >= 400:
+                raise WebError(f"OpenPhish answered HTTP {r.status_code}")
+            feed = r.text[:3_000_000]
+            await self._keep("wa:subject:web:openphish", feed, 6 * 3600)
+        return T.in_feed(str(feed), domain)
 
     async def rdap(self, domain: str) -> dict[str, Any]:
         """The registry's RDAP record for the domain ({} when the registry has none or does not offer RDAP)."""

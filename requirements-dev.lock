@@ -206,10 +206,15 @@ cryptography==50.0.2 \
     #   world-assistant (pyproject.toml)
     #   pyspnego
     #   smbprotocol
+dkimpy==1.1.8 \
+    --hash=sha256:b5f60fb47bbf5d8d762f134bcea0c388eba6b498342a682a21f1686545094b77
+    # via world-assistant (pyproject.toml)
 dnspython==2.9.2 \
     --hash=sha256:8d4d39a513e649d634004ce4d39ade2352efcea472a0247535a5c2d18a9d7ba9 \
     --hash=sha256:af15f7d385a6ae2fb35a796fde2138004c8c42c7389090e2addc83e3b3340fd8
-    # via world-assistant (pyproject.toml)
+    # via
+    #   world-assistant (pyproject.toml)
+    #   dkimpy
 fastapi==0.155.0 \
     --hash=sha256:4be61b531db8173c535a93d0464b10b34a8f9825be2cec946d23991c1b059e4e \
     --hash=sha256:c5780556ff1b209cabbc63d045af56ea49cd79583d5bc078e4bf97a0df32fc2d

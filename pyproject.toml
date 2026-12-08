@@ -31,6 +31,8 @@ dependencies = [
   "segno>=1.6",
   # a website's own DNS records (email provider, DMARC, name servers) for Tell me about, read directly
   "dnspython>=2.9",
+  # checking a pasted email's DKIM signatures against the sender's DNS (Check an email)
+  "dkimpy>=1.1.8",
 ]
 
 [project.optional-dependencies]

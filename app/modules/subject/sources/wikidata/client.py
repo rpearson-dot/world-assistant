@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Self
 
 import httpx
@@ -12,6 +13,7 @@ API = "https://www.wikidata.org/w/api.php"
 ENTITY = "https://www.wikidata.org/wiki/Special:EntityData/{}.json"
 WIKI_API = "https://en.wikipedia.org/w/api.php"
 SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/{}"
+SPARQL = "https://query.wikidata.org/sparql"
 UA = "world-assistant (self-hosted home assistant; https://github.com/rpearson-dot/world-assistant)"
 
 
@@ -97,6 +99,40 @@ class Wikidata:
         e = await self._get(API, {"action": "wbgetentities", "ids": "|".join(ids[:limit]), "props": "labels|descriptions|claims",
                                   "languages": "en", "format": "json"})  # fmt: skip
         return dict((e or {}).get("entities") or {})
+
+    async def find(self, prop: str, value: str, limit: int = 5) -> list[str]:
+        """The items with this exact identifier (a Companies House number under P2622, an LEI under P1278), by Wikidata's own
+        index of statements: identifiers only, never names."""
+        if not re.fullmatch(r"P\d{1,6}", prop) or not re.fullmatch(r"[A-Za-z0-9./:_-]{1,80}", value):
+            return []
+        d = await self._get(API, {"action": "query", "list": "search", "srsearch": f"haswbstatement:{prop}={value}", "srnamespace": 0,
+                                  "srlimit": limit, "format": "json"})  # fmt: skip
+        return [str(h.get("title")) for h in ((d or {}).get("query") or {}).get("search") or [] if re.fullmatch(r"Q\d+", str(h.get("title", "")))]
+
+    async def entities(self, ids: list[str]) -> dict[str, dict[str, Any]]:
+        """Several items at once, each as entity() gives it."""
+        ids = [i for i in ids if re.fullmatch(r"Q\d+", i)][:40]
+        if not ids:
+            return {}
+        d = await self._get(API, {"action": "wbgetentities", "ids": "|".join(ids), "props": "labels|descriptions|claims|sitelinks",
+                                  "languages": "en", "sitefilter": "enwiki", "format": "json"})  # fmt: skip
+        return {q: N.parse_entity(d, q) for q in ids if q in ((d or {}).get("entities") or {})}
+
+    async def official_for(self, domain: str) -> list[dict[str, str]]:
+        """The items whose official website (P856) is this domain's home page, however it is written (http or https, with or
+        without www., with or without the closing slash): [{id, label}]. Asked of the Wikidata Query Service."""
+        if not re.fullmatch(r"[a-z0-9.-]{3,253}", domain):
+            return []
+        urls = " ".join(f"<{p}://{w}{domain}{s}>" for p in ("https", "http") for w in ("", "www.") for s in ("", "/"))
+        q = ("SELECT ?item ?itemLabel WHERE { VALUES ?u { " + urls + " } ?item wdt:P856 ?u . "
+             'SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } } LIMIT 10')  # fmt: skip
+        d = await self._get(SPARQL, {"query": q, "format": "json"})
+        out = []
+        for b in ((d or {}).get("results") or {}).get("bindings") or []:
+            qid = str((b.get("item") or {}).get("value") or "").rsplit("/", 1)[-1]
+            if re.fullmatch(r"Q\d+", qid) and qid not in {o["id"] for o in out}:
+                out.append({"id": qid, "label": str((b.get("itemLabel") or {}).get("value") or qid)})
+        return out
 
     async def infobox(self, title: str) -> dict[str, Any] | None:
         """The number of locations in a Wikipedia article's infobox (only the article's lead section is read), or None."""

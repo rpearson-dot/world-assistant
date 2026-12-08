@@ -1,5 +1,6 @@
 """The summary report page (/subject/report?id=...): one Tell me about answer laid out to read, print or save as a PDF,
-or copy as text. Holds no data and builds no HTML from it (every value is set as text)."""
+or copy as text. And the email check page (/subject/email): paste a message, see whether it came from who it says.
+Neither holds data or builds HTML from it (every value is set as text)."""
 
 from __future__ import annotations
 
@@ -72,3 +73,55 @@ load();
 @page_router.get("/subject/report", response_class=HTMLResponse, include_in_schema=False)
 async def report_page(request: Request) -> str:
     return themed(PAGE, "graph", request)
+
+
+EMAIL_PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check an email · World Assistant</title>
+<style>
+/*BASE_CSS*/
+.em { max-width: 860px; }
+.em textarea { width: 100%; min-height: 220px; font-family: ui-monospace, monospace; font-size: 12px; box-sizing: border-box; }
+.em .verdict { font-size: 17px; font-weight: 600; margin: 14px 0 6px; }
+.em ul { padding-left: 0; list-style: none; } .em li { margin: 6px 0; line-height: 1.45; }
+.em .good { color: var(--good); } .em .bad { color: var(--bad); } .em .dim { color: var(--dim); }
+</style></head><body><main>
+<!--NAV-->
+<div class="bar"><input id="t" type="password" placeholder="API token" autocomplete="current-password"></div>
+<section class="em">
+<h1>Check an email</h1>
+<p class="dim">Did it really come from who it says? Paste the whole message with its headers: in Gmail, the three dots then
+"Show original"; in Outlook, "View source" (or "View message details"). Nothing is kept.</p>
+<textarea id="m" spellcheck="false" placeholder="Received: ...&#10;Authentication-Results: ...&#10;DKIM-Signature: ...&#10;From: ...&#10;Subject: ...&#10;&#10;The message..."></textarea>
+<p><button id="go" class="primary" type="button">Check</button></p>
+<p id="msg" class="err"></p>
+<div id="out"></div>
+</section>
+<script>
+const $ = id => document.getElementById(id), tok = $('t');
+try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+$('go').onclick = async () => {
+  $('msg').textContent = ''; $('out').replaceChildren(); try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
+  let d;
+  try { const r = await fetch('/v1/subject/email-check', { method: 'POST', headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: $('m').value }) });
+    d = await r.json(); if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : ('HTTP ' + r.status)); }
+  catch (e) { $('msg').textContent = e.message; return; }
+  const o = $('out'); o.append(el('p', 'verdict ' + (d.verdict === 'genuine' ? 'good' : d.verdict === 'not_genuine' ? 'bad' : ''), d.words + '.'),
+    el('p', 'dim', 'From ' + d.from));
+  const ul = el('ul');
+  for (const c of d.checks) { const li = el('li'); li.append(el('span', c.good === true ? 'good' : c.good === false ? 'bad' : 'dim', c.good === true ? '✓ ' : c.good === false ? '✗ ' : '· '),
+      el('b', null, c.title), document.createTextNode(' ' + c.text)); ul.append(li); }
+  o.append(ul);
+  const p = el('p', 'dim', d.note + ' ');
+  if (d.subject) { const a = el('a', null, 'Tell me about ' + d.subject.slice(4)); a.href = '/graph?about=' + encodeURIComponent(d.subject); p.append(a); }
+  o.append(p);
+};
+</script></main></body></html>"""
+
+
+@page_router.get("/subject/email", response_class=HTMLResponse, include_in_schema=False)
+async def email_page(request: Request) -> str:
+    return themed(EMAIL_PAGE, "graph", request)

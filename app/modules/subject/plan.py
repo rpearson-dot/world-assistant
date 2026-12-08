@@ -354,7 +354,7 @@ async def parliament_of(parl: Any, mid: str) -> list[dict[str, Any]]:
 
 
 async def about_item(
-    wd: Any, qid: str, site: Any = None, parl: Any = None, media: Any = None
+    wd: Any, qid: str, site: Any = None, parl: Any = None, media: Any = None, markets: Any = None
 ) -> tuple[str, str, dict[str, Any], list[dict[str, Any]], list[str]]:
     """A Wikidata item: (name, kind, props, findings, problems). A human with no English Wikipedia article gives kind 'private' and nothing."""
     ent = await wd.entity(qid)
@@ -426,6 +426,11 @@ async def about_item(
                 log.info("subject: website not read: %s", exc)
                 found.append(G.finding("website", "The company's website could not be read", str(exc)[:200], url=web))
         found += await branches(name, ent.get("coords"))
+        from app.modules.subject.plan_company import company_markets
+
+        more, p = await company_markets(wd, markets, ent={**ent, "id": qid})  # listed? where? its LEI and group
+        found += more
+        media_problems += p
     props: dict[str, Any] = {"url": url} if url else {}
     if ent.get("coords"):
         props["lat"], props["lon"] = ent["coords"]
@@ -435,7 +440,7 @@ async def about_item(
 
 
 async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = None, parl: Any = None, web: Any = None,
-                media: Any = None) -> dict[str, Any]:  # fmt: skip
+                media: Any = None, markets: Any = None) -> dict[str, Any]:  # fmt: skip
     """The whole answer for one subject id: {id, kind, name, text, findings, nodes, edges, problems}."""
     parsed = R.parse(sid)
     if parsed is None:
@@ -451,6 +456,16 @@ async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = No
     elif typ == "ch":
         kind = "organisation"
         name, props, found, problems = await about_company(request, val, clients)
+        from app.modules.subject.plan_company import company_markets
+
+        more, p = await company_markets(wd, markets, ch_number=val, link_item=True)  # listed? where? its LEI and group
+        found += more
+        problems += p
+    elif typ == "lei":
+        from app.modules.subject.plan_company import about_lei
+
+        kind = "organisation"
+        name, props, found, problems = await about_lei(wd, markets, val)
     elif typ == "cc":
         kind = "organisation"
         name, props, found, problems = await about_charity(val, clients)
@@ -471,9 +486,9 @@ async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = No
         from app.modules.subject.plan_web import about_website
 
         kind = "website"
-        name, props, found, problems = await about_website(request, val, web=web, site=site, clients=clients)
+        name, props, found, problems = await about_website(request, val, web=web, site=site, clients=clients, wd=wd)
     else:
-        name, kind, props, found, problems = await about_item(wd, val, site, parl, media)
+        name, kind, props, found, problems = await about_item(wd, val, site, parl, media, markets)
         if kind == "organisation" and (num := props.pop("ch_number", None)):
             found += await register_of(request, num, clients)
             props["ch_number_seen"] = num
