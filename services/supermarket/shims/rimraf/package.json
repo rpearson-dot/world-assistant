@@ -1,0 +1,8 @@
+{
+  "name": "rimraf",
+  "version": "3.0.2-wa.1",
+  "private": true,
+  "description": "World Assistant's stand-in for rimraf 3 (used only by puppeteer-extra-plugin-user-data-dir): the same calls, done with Node's own fs.rm, so the old glob it pulled in (a known vulnerability) is not installed.",
+  "license": "MIT",
+  "main": "index.js"
+}
