@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.116.1] - 2026-12-08
+
 ### Fixed
 
 - **Settings: "can't access property textContent, $(...) is null".** The keys panel moved into the Secrets row was lost when the module list redrew (the Updates tab redraws it), so the page stopped loading. It is now kept, whatever redraws.
