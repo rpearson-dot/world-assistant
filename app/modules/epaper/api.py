@@ -69,7 +69,7 @@ def _key() -> bytes:
     from app.config import get_settings
 
     tok = get_settings().api_token
-    return hashlib.sha256(b"wa-epaper:" + tok.encode()).digest() if tok else _KEY
+    return hmac.new(tok.encode(), b"wa-epaper picture links", hashlib.sha256).digest() if tok else _KEY  # a key of its own, from the token
 
 
 def sign(expires: int) -> str:
