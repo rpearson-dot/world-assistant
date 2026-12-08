@@ -23,6 +23,8 @@ ENV NODE_ENV=production \
 
 WORKDIR /srv
 COPY package.json package-lock.json ./
+# rimraf for the one plugin that wants it, without the old glob it brought in (package.json overrides it)
+COPY shims ./shims
 # --ignore-scripts: nothing runs at install; the browsers come with the base image
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY src ./src
