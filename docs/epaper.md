@@ -6,7 +6,7 @@ A picture of what matters now, for an e-paper screen on a wall or a shelf that w
   time, then up to six panels. Each panel is an answer the assistant gives (the weather, trains home, household jobs
   due, the solar battery, the next buses, bank holidays and the rest), so anything it can tell you without being asked
   more can be on the screen. Emoji are left out; text that does not fit ends with "…".
-- **Choose the panels** on the **E-paper** page: add, order and remove them (six at most), give the band a heading of
+- **Choose the panels** on the **E-paper screen** page (linked from Inside, Home): add, order and remove them (six at most), give the band a heading of
   your own, and set how often the screen wakes. The page shows the picture as the screen will.
 - **A panel that fails** (a module not set up, or no answer within 8 seconds) says so in its box; the others still draw.
   The picture is kept for a minute.

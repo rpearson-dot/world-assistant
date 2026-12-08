@@ -28,6 +28,7 @@ PAGE = """<!doctype html>
 <button id="go" class="primary" type="button">Load</button></div>
 <p id="msg" class="err"></p>
 <div class="rooms" id="cards"></div>
+<p id="eplink" class="dim" hidden><a href="/epaper">E-paper screen</a>: what a screen on the wall shows, and how to point one here.</p>
 <script>
 const $ = id => document.getElementById(id), tok = $('t'), msg = $('msg');
 try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
@@ -78,6 +79,7 @@ async function load() {
 }
 $('go').onclick = () => load().catch(e => msg.textContent = e.message);
 load().catch(e => msg.textContent = e.message);
+get('/v1/epaper/settings').then(d => { if (!d.off) $('eplink').hidden = false; }).catch(() => {});
 </script></main></body></html>"""
 
 
