@@ -164,6 +164,8 @@ PAGE = """<!doctype html>
 
 <script>
 const $ = id => document.getElementById(id), tok = $('t');
+// The keys panel is moved into the Secrets row of the module list, which is redrawn: keep hold of it, never look it up
+const MSEC = $('msecrets'), $k = id => MSEC.querySelector('#' + id);
 try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
 const hdr = (json) => Object.assign({ Authorization: 'Bearer ' + tok.value }, json ? { 'Content-Type': 'application/json' } : {});
 async function api(path, opts) {
@@ -300,20 +302,20 @@ function keyCard(src, onsaved) {
 }
 async function refreshKeys() {
   [keys, setup] = await Promise.all([api('/v1/settings/keys'), api('/v1/setup')]);
-  $('kwarn').hidden = keys.writable; $('kwarn').textContent = keys.writable ? '' :
+  $k('kwarn').hidden = keys.writable; $k('kwarn').textContent = keys.writable ? '' :
     'Keys cannot be saved from here yet: ' + keys.reason + '. You can still put them in the secrets folder on the server (scripts/setup.sh).';
   const outside = keys.keys.filter(k => ['settings', 'file', 'env'].includes(k.source));
-  $('tovault').hidden = keys.backend !== 'vault' || !outside.length;
-  $('tvtext').textContent = outside.length + ' key(s) are kept outside the vault (' + outside.map(k => k.name).join(', ')
+  $k('tovault').hidden = keys.backend !== 'vault' || !outside.length;
+  $k('tvtext').textContent = outside.length + ' key(s) are kept outside the vault (' + outside.map(k => k.name).join(', ')
     + '). This copies them into it and forgets the copies saved on this page; secret files on the server are left for you to delete.';
   renderSetup(); modLoad();
 }
-$('tvgo').onclick = async () => {
-  const t = $('tvtoken').value.trim(); if (!t) return;
-  $('tvmsg').textContent = 'Copying...';
+$k('tvgo').onclick = async () => {
+  const t = $k('tvtoken').value.trim(); if (!t) return;
+  $k('tvmsg').textContent = 'Copying...';
   try { const r = await api('/v1/settings/keys/to-vault', { method: 'POST', body: JSON.stringify({ token: t }) });
-    $('tvtoken').value = ''; $('tvmsg').textContent = r.message + '.'; await refreshKeys(); }
-  catch (e) { $('tvmsg').textContent = e.message; }
+    $k('tvtoken').value = ''; $k('tvmsg').textContent = r.message + '.'; await refreshKeys(); }
+  catch (e) { $k('tvmsg').textContent = e.message; }
 };
 function renderAll() { renderSetup(); if (!$('wizard').hidden) wizard(wizStep); }
 

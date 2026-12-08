@@ -226,7 +226,7 @@ function mModRow(m) {
   if (m.id === 'mqtt') body.append(mMqttPanel());
   if (m.id === 'bankholidays') body.append(mHolidayPanel());
   if (m.id === 'logs') body.append(mLogPanel());
-  if (m.id === 'secrets') body.append($('msecrets'));  // the keys card's own controls, moved into the row
+  if (m.id === 'secrets') body.append(MSEC);  // the keys card's own controls, moved into the row
   if (m.key_rows.length) {
     if (m.any_key) body.append(el('p', 'dim', 'One of these keys is enough.'));
     else if (m.key_optional) body.append(el('p', 'dim', 'Works without a key, better with one.'));
@@ -268,8 +268,8 @@ function modRender(d) {
   // the core: the same rows, always on, so one page shows everything (the plain core bundle is not a module of its own to show)
   const core = d.modules.filter(m => m.core && m.id !== 'core');
   if (core.length) { const card = el('div', 'card'); card.append(el('h2', null, 'Core (always on)')); for (const m of core) card.append(mModRow(m)); groups.append(card); }
-  $('msecretsnow').textContent = 'Now: ' + d.secrets.backend + '. Changing it is a setting in .env and a restart; each choice says how.';
-  $('mchoices').replaceChildren(...d.secrets.choices.map(c => { const r = el('div'); r.append(el('b', null, c.name + (c.id === d.secrets.backend ? ' (in use)' : '')), c.how); return r; }));
+  $k('msecretsnow').textContent = 'Now: ' + d.secrets.backend + '. Changing it is a setting in .env and a restart; each choice says how.';
+  $k('mchoices').replaceChildren(...d.secrets.choices.map(c => { const r = el('div'); r.append(el('b', null, c.name + (c.id === d.secrets.backend ? ' (in use)' : '')), c.how); return r; }));
 }
 async function modLoad() {
   $('msg').textContent = '';
