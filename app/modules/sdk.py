@@ -64,6 +64,7 @@ CORE: dict[str, str] = {
     "app.ha_stats": "Home Assistant's states and long-term statistics: states, energy_statistics, hourly_kwh, temperature_sensors (with room and floor) (HassError)",
     "app.ha_smb": "read_config_file: read a file from Home Assistant's config folder over the share set on its page",
     "app.assistant_base": "Tool and its helpers, for assistant tools",
+    "app.assistant": "TOOLS, run_tool and _available: ask any assistant tool for its answer, for a module that shows the answers (the e-paper screen)",
     "app.pagestyle": "the page shell (themed), menu and sub-tabs",
     "app.themes": "theme tokens",
     "app.whereami": "the shared place picker for pages (Where I am, then home)",

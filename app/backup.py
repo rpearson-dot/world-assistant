@@ -215,8 +215,13 @@ def read_manifest(path: Path) -> dict[str, Any] | None:
     """The manifest of a backup (None when the file is not a readable backup). It is the first thing in the archive,
     so this does not unpack the data."""
     try:
-        with tarfile.open(path, "r:gz") as tar:
-            member = tar.extractfile("manifest.json")
+        # streamed, and only the first entry: asking for "manifest.json" by name makes tarfile read every entry's header
+        # first, which means decompressing the whole archive (three minutes for a few large backups)
+        with tarfile.open(path, "r|gz") as tar:
+            first = tar.next()
+            if first is None or first.name != "manifest.json":
+                return None
+            member = tar.extractfile(first)
             return json.loads(member.read()) if member else None
     except (OSError, tarfile.TarError, ValueError, KeyError):
         return None

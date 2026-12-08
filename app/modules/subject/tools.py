@@ -13,9 +13,9 @@ async def tell_me_about_tool(request: Request, args: dict[str, Any]) -> dict[str
     from app.modules.subject.subject import candidates, get_graph
 
     what = str(args.get("what") or "").strip()
-    if len(what) < 2:
-        raise ToolError("Tell you about what? A place, an organisation or a public figure.")
     sid = str(args.get("id") or "").strip()
+    if len(what) < 2 and not sid:
+        raise ToolError("Tell you about what? A place, an organisation or a public figure.")
     if not sid:
         cands = await candidates(request, what)
         if not cands:
@@ -23,11 +23,11 @@ async def tell_me_about_tool(request: Request, args: dict[str, Any]) -> dict[str
         top = [c for c in cands if c["label"].lower() == what.lower()]
         if len(top) != 1 and len(cands) > 1:
             lines = "; ".join(
-                f"{c['label']} ({c['kind']}, {c['source']}{', ' + c['detail'] if c['detail'] else ''})"
+                f"{c['label']} ({c['kind']}, {c['source']}{', ' + c['detail'] if c['detail'] else ''}; id {c['id']})"
                 for c in cands[:8]
             )
             return {
-                "text": f"Which do you mean? {lines}. Ask again with one of these.",
+                "text": f"Which do you mean? {lines}. Ask again with one of these ids.",
                 "data": {"candidates": cands[:8]},
             }
         sid = (top or cands)[0]["id"]

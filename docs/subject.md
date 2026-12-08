@@ -38,6 +38,9 @@ identity, never by name:
 - **A delayed share price** for up to two current listings, with a price key in Settings: **Alpha Vantage** (free key,
   25 requests a day, covers the London Stock Exchange) or **Twelve Data** (a free key covers US exchanges only). A quote
   is kept 15 minutes. London prices are quoted in pence and shown in pounds. Delayed, and never advice.
+- **Property it owns**: the land and buildings registered to its company number in HM Land Registry's
+  company-ownership file (CCOD, loaded on the Modules page), with the count and the first 15 by address. Matched by
+  number only; a body that holds land through another name or a subsidiary shows none.
 - **Its LEI and group**, from GLEIF's Legal Entity Identifier register (no key, CC0): the LEI and whether it is kept up
   to date, the direct and ultimate parent it reports, and its subsidiaries, each a subject to follow (a UK company opens
   its Companies House entry, one abroad its LEI). An LEI typed in (`lei:` subjects) is that entity.

@@ -194,7 +194,7 @@ SECTIONS = {"shopping": (("shopping", "/shopping", "List"), ("wishlist", "/wishl
             "networking": (("networking", "/networking", "Overview"),)}  # fmt: skip
 # Pages that are part of another page: they keep it lit (Heating, the heat pump and air conditioning are sections of the
 # Rooms page, and open on their own from it).
-PART_OF = {"nest": "rooms", "ecodan": "rooms", "aircon": "rooms"}
+PART_OF = {"nest": "rooms", "ecodan": "rooms", "aircon": "rooms", "epaper": "home"}
 # The tabs a module declares (Module.tabs) join their section; a section that had none starts with its menu page,
 # whose label becomes the first tab ("Tracker" for the buses).
 _FIRST = {"bus": "Tracker", "logs": "Overview"}

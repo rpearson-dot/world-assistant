@@ -1369,6 +1369,20 @@ BUILTIN: tuple[Module, ...] = (
         sdk=14,
     ),
     Module(
+        "epaper",
+        "E-paper screen",
+        "A picture of what matters now for an e-paper screen that wakes, fetches it and sleeps: 800 by 480, black and "
+        "white, with the day and time and up to six panels (the weather, trains home, jobs due, the battery, anything the "
+        "assistant answers). Speaks TRMNL's own-server protocol; a SwitchBot Weather Station can use it once open firmware "
+        "for it is published",
+        category="home",
+        note="On the home network a screen needs no token. Pick the panels and see the picture on the E-paper page.",
+        routers=("app.modules.epaper.api:router", "app.modules.epaper.api:device_router", "app.modules.epaper.page:page_router"),
+        prefixes=("/v1/epaper", "/epaper", "/api/display", "/api/setup"),
+        people="ignore",
+        sdk=14,
+    ),
+    Module(
         "gazette",
         "The Gazette",
         "Notices from the UK's official public record: planning, road traffic orders, environment, water and energy "
