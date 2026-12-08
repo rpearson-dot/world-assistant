@@ -4,10 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
-
 ### Added
 
-- **Tell me about: property a company owns.** For a company (from Companies House, or a Wikidata item with its company number), the land and buildings registered to its number in HM Land Registry's company-ownership file (CCOD), when loaded: how many titles, and the first 15 by address with tenure, owner and title number.
+- **Tell me about: property a company owns.** For a company (from Companies House, or a Wikidata item with its company number), the land and buildings registered to its number in HM Land Registry's company-ownership file (CCOD), when loaded: how many titles, and the first 15 by address with tenure, owner and title number. A body made by charter or statute that the file lists with no number (the Bank of England) is found by its exact registered name, among unnumbered owners only.
 
 ### Fixed
 
