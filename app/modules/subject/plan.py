@@ -173,6 +173,44 @@ async def about_business(
     return name, props, from_sections("enrich", d.get("sections") or []), list(d.get("problems") or [])
 
 
+OWNED = rate([(3, "a Land Registry record"), (1, "matched by its company number, not its name")])
+
+
+async def owned_property(engine: Any, number: str, limit: int = 15) -> list[dict[str, Any]]:
+    """The land and buildings registered to this company number in HM Land Registry's company-ownership file (CCOD), when
+    it has been loaded. Matched by number only (the file writes some without their leading zeros)."""
+    from sqlalchemy import text
+
+    from app.modules.enrich.sources.landregistry.normalise import title_words
+
+    if engine is None:
+        return []
+    nums = list(dict.fromkeys([number, number.lstrip("0")] if number.isdigit() else [number]))
+    try:
+        async with engine.connect() as conn:
+            total = int((await conn.execute(text("SELECT count(*) FROM enrich_title WHERE company_no = ANY(:n)"), {"n": nums})).scalar() or 0)
+            rows = (await conn.execute(text("SELECT title_no, dataset, tenure, address, postcode, owners, company_no, price, added_on FROM enrich_title "
+                                            "WHERE company_no = ANY(:n) ORDER BY address LIMIT :l"), {"n": nums, "l": limit})).mappings().all()  # fmt: skip
+            loaded = bool((await conn.execute(text("SELECT EXISTS (SELECT 1 FROM enrich_title WHERE dataset = 'ccod')"))).scalar())
+    except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+        log.info("subject: owned property not read: %s", exc)
+        return []
+    if not loaded:
+        return [G.finding("land-registry", "Property it owns: not known here", "HM Land Registry's company-ownership file (CCOD) is not loaded: "
+                          "the Modules page loads it (Enrichment).")]  # fmt: skip
+    if not total:
+        return [G.finding("land-registry", "Property it owns: none registered to its number", "HM Land Registry's company-ownership file lists "
+                          "no land or buildings under this company number (some bodies own property under another name or a subsidiary).", conf=OWNED)]  # fmt: skip
+    head = f"Property it owns (Land Registry): {total:,} title{'s' if total != 1 else ''}"
+    found = [G.finding("land-registry", head, "Registered to its company number in HM Land Registry's company-ownership file"
+                       + (f"; the first {len(rows)} by address." if total > len(rows) else "."), conf=OWNED)]  # fmt: skip
+    for t in rows:
+        t = dict(t)
+        label = t.get("address") or t["title_no"]
+        found.append(G.finding("land-registry", label, title_words(t).removeprefix(label + ": ") + f" (title {t['title_no']})", conf=OWNED, under=head))
+    return found
+
+
 async def register_of(request: Any, number: str, clients: Any) -> list[dict[str, Any]]:
     """An organisation found on Wikidata with a Companies House number: who runs it and who controls it, from the
     register (its current directors and officers, and its people with significant control), and the number itself as a
@@ -417,6 +455,7 @@ async def about_item(
         from app.modules.subject.sources.web.normalise import domain_of
 
         if web and (dom := domain_of(web)):  # the website as a subject of its own: who runs it, its email, what it shares
+            found = [f for f in found if not f["title"].lower().startswith("website: http")]  # said once, as this link
             found.append(G.finding("wikidata", "Website: " + dom, "Its official website, as Wikidata records it.", conf=rate(base),
                                    url=web, subject="web:" + dom))  # fmt: skip
         if web and site is not None:
@@ -456,6 +495,7 @@ async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = No
     elif typ == "ch":
         kind = "organisation"
         name, props, found, problems = await about_company(request, val, clients)
+        found += await owned_property(getattr(request.app.state, "engine", None), val)
         from app.modules.subject.plan_company import company_markets
 
         more, p = await company_markets(wd, markets, ch_number=val, link_item=True)  # listed? where? its LEI and group
@@ -491,6 +531,7 @@ async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = No
         name, kind, props, found, problems = await about_item(wd, val, site, parl, media, markets)
         if kind == "organisation" and (num := props.pop("ch_number", None)):
             found += await register_of(request, num, clients)
+            found += await owned_property(getattr(request.app.state, "engine", None), num)
             props["ch_number_seen"] = num
         if kind == "private":
             return {

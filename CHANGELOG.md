@@ -4,6 +4,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+
+### Added
+
+- **Tell me about: property a company owns.** For a company (from Companies House, or a Wikidata item with its company number), the land and buildings registered to its number in HM Land Registry's company-ownership file (CCOD), when loaded: how many titles, and the first 15 by address with tenure, owner and title number.
+
+### Fixed
+
+- **Tell me about said the same thing more than once.** Two sources linking the same outside page are one finding, listed once with both sources and trusted a level more (an organisation's website was listed three times: Wikidata's statement, its link, and the site's own "Back to main menu"). The site's own navigation is no longer read as a menu or services link.
+- **The `tell_me_about` tool** shows each candidate's id when it asks which one is meant, and takes the id alone.
+
 ## [0.116.1] - 2026-12-08
 
 ### Fixed

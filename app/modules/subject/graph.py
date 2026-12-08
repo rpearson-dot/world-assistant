@@ -86,8 +86,8 @@ def _metres(a: tuple[float, float], b: tuple[float, float]) -> float:
 
 
 def merge_same(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Findings that say the same thing become one: the same link (however spelled) with the same words, the same words
-    with no link, or two sources' "Location" of a branch within NEAR_M of each other with a word of the name in common.
+    """Findings that say the same thing become one, listed once: the same link (however spelled) with the same words, two
+    sources linking the same outside page, the same words with no link, or two sources' "Location" of a branch within NEAR_M of each other with a word of the name in common.
     One confirmed by more than one source says which ("confirmed by 2 sources: website, openstreetmap") and is trusted a
     level more. Items listed under a heading are left as they are (each lease is its own)."""
     out: list[dict[str, Any]] = []
@@ -99,20 +99,27 @@ def merge_same(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
         core, url, at = _core(_LINK.sub(lambda m: link_key(m.group(0)), f["title"])), link_key(f.get("url")), _point(f)
         key = ("u:" + url + "|" + core) if url and not at else ("t:" + core + "|" + _same(f["text"])) if not at else ""
         page = ("p:" + f["source"] + "|" + url) if url and not at else ""  # one source pointing at one page twice (a menu linked from every page)
+        # two sources pointing at the same outside page say the same thing (Wikidata's website and the site's own home link)
+        same_page = ("w:" + url) if url and not at and str(f.get("url") or "").startswith(("http://", "https://")) else ""
         hit = keys.get(key) if key else None
         if hit is None and page:
             hit = keys.get(page)
+        if hit is None and same_page:
+            hit = keys.get(same_page)
         if hit is None and at:  # a branch: the same place from another source
             words = {w for w in core.split() if len(w) > 2 and w not in ("the", "and", "location")}
             hit = next((i for i, g in enumerate(out) if (p := _point(g)) and _metres(at, p) <= NEAR_M
                         and words & {w for w in _core(g["title"]).split()}), None)  # fmt: skip
         if hit is None:
             out.append({**f, "sources": [f["source"]]})
-            for k in (key, page):
+            for k in (key, page, same_page):
                 if k:
                     keys.setdefault(k, len(out) - 1)
             continue
         g = out[hit]
+        for k in ("url", "subject"):  # the one that links somewhere keeps the link
+            if f.get(k) and not g.get(k):
+                g[k] = f[k]
         if f["source"] not in g["sources"]:
             g["sources"].append(f["source"])
         if len(f["text"]) > len(g["text"]):

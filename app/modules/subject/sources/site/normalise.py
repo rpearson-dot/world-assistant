@@ -16,6 +16,8 @@ from urllib.parse import urljoin, urlparse
 
 LOCAL = re.compile(r"(Restaurant|FoodEstablishment|LocalBusiness|Store|Hotel|Clinic|Salon|Pub|Bar|Cafe|Bakery|Gym|Dentist|Pharmacy|Shop|Centre|Center|Establishment|Business)$")
 LOCATION_LINK = re.compile(r"\b(locations?|restaurants|find[- ]us|find an? \w+|branches|stores|our[- ](?:restaurants|locations|stores|branches)|where to find)\b", re.IGNORECASE)
+# the site's own navigation, not a menu of what it offers ("Back to main menu", "Skip to content", "Open menu")
+NAV_CHROME = re.compile(r"\b(main menu|back to|skip to|open menu|close menu|toggle|navigation|home ?page)\b|^\s*home\s*$", re.IGNORECASE)
 MENU_LINK = re.compile(r"\b(menus?|services|price list|prices|treatments|what we do|our services|food and drink|drinks list)\b", re.IGNORECASE)
 log = logging.getLogger(__name__)
 MAX_LINKS = 600
@@ -177,7 +179,8 @@ def pick_links(links: list[dict[str, str]], site: str) -> dict[str, Any]:
         same = urlparse(u).hostname == host
         if locations is None and same and (LOCATION_LINK.search(t) or LOCATION_LINK.search(path)) and u.rstrip("/") != site.rstrip("/"):
             locations = u
-        if (MENU_LINK.search(t) or MENU_LINK.search(path)) and u not in seen and len(menus) < 6:
+        root = not urlparse(u).path.strip("/")
+        if (MENU_LINK.search(t) or MENU_LINK.search(path)) and not NAV_CHROME.search(t) and not root and u not in seen and len(menus) < 6:
             seen.add(u)
             menus.append({"text": t or "Menu", "url": u[:300]})
     return {"locations": locations, "menus": menus}
