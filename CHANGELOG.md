@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Settings, Backups took three minutes to list.** Each backup's manifest was read by name, which made every archive be decompressed in full; only the first entry is read now.
+
 ## [0.116.1] - 2026-12-08
 
 ### Fixed
