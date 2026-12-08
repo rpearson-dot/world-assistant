@@ -212,10 +212,11 @@ async def owned_property(engine: Any, number: str, limit: int = 15, name: str | 
         names = formal_names(name)
         try:
             async with engine.connect() as conn:
-                where = "(company_no IS NULL OR company_no = '') AND upper(owners->0->>'name') = ANY(:names)"
-                total = int((await conn.execute(text(f"SELECT count(*) FROM enrich_title WHERE {where}"), {"names": names})).scalar() or 0)  # nosec B608 - fixed text
-                rows = (await conn.execute(text(f"SELECT title_no, dataset, tenure, address, postcode, owners, company_no, price, added_on FROM enrich_title "
-                                                f"WHERE {where} ORDER BY address LIMIT :l"), {"names": names, "l": limit})).mappings().all()  # fmt: skip
+                total = int((await conn.execute(text("SELECT count(*) FROM enrich_title WHERE (company_no IS NULL OR company_no = '') "
+                                                      "AND upper(owners->0->>'name') = ANY(:names)"), {"names": names})).scalar() or 0)
+                rows = (await conn.execute(text("SELECT title_no, dataset, tenure, address, postcode, owners, company_no, price, added_on FROM enrich_title "
+                                                "WHERE (company_no IS NULL OR company_no = '') AND upper(owners->0->>'name') = ANY(:names) "
+                                                "ORDER BY address LIMIT :l"), {"names": names, "l": limit})).mappings().all()  # fmt: skip
         except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
             log.info("subject: owned property by name not read: %s", exc)
         how, conf = "Registered to its exact name (the file gives no number for it)", OWNED_BY_NAME
