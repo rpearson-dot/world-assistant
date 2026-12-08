@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.117.0] - 2026-12-08
+
 ### Added
 
 - **E-paper screen.** A picture of what matters now for an e-paper screen that wakes, fetches it and sleeps: 800 by 480, black and white, with the day and time and up to six panels, each an assistant answer (the weather, trains home, jobs due, the battery, the next buses...). Pick and order the panels on the new E-paper page, which shows the picture as the screen will. Speaks TRMNL's own-server protocol (`/api/display`, `/api/setup`), or any screen can fetch `/v1/epaper/screen.png` (or `.bmp`); on the home network no token is needed. A SwitchBot Weather Station (the same 7.5-inch, 800 by 480 panel) can use it once open firmware for it is published.
