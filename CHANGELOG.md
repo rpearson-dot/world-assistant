@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.115.0] - 2026-12-08
+
 ### Added
 
 - **Tell me about: is it the official site?** Every website starts with a verdict (Official, Probably genuine, Not confirmed or Caution) and the checks behind it: named as an organisation's official website on Wikidata, a registrant on the Companies House register, a certificate naming a verified organisation, a logo mark certificate (BIMI), its age and when the Internet Archive first saw it; against it, a lookalike of an official website seen before, calling itself an organisation whose website is elsewhere, an untrusted certificate, and the Spamhaus and OpenPhish block lists.
