@@ -176,9 +176,21 @@ async def about_business(
 OWNED = rate([(3, "a Land Registry record"), (1, "matched by its company number, not its name")])
 
 
-async def owned_property(engine: Any, number: str, limit: int = 15) -> list[dict[str, Any]]:
+OWNED_BY_NAME = rate([(3, "a Land Registry record"), (-1, "matched by its exact registered name: the file gives the owner no number")])
+
+
+def formal_names(name: str) -> list[str]:
+    """The exact names a body made by charter or statute may hold land under, upper case as the file writes them:
+    "BANK OF ENGLAND", "THE BANK OF ENGLAND", "THE GOVERNOR AND COMPANY OF THE BANK OF ENGLAND"."""
+    n = " ".join(name.upper().split()).removeprefix("THE ")
+    return list(dict.fromkeys([n, "THE " + n, "THE GOVERNOR AND COMPANY OF THE " + n, "GOVERNOR AND COMPANY OF THE " + n])) if len(n) >= 4 else []
+
+
+async def owned_property(engine: Any, number: str, limit: int = 15, name: str | None = None) -> list[dict[str, Any]]:
     """The land and buildings registered to this company number in HM Land Registry's company-ownership file (CCOD), when
-    it has been loaded. Matched by number only (the file writes some without their leading zeros)."""
+    it has been loaded. Matched by number (the file writes some without their leading zeros). A body made by charter or
+    statute (an RC number, or none) is often in the file with no number: then by its exact registered name, among the
+    titles whose owner has no number only, never a company's."""
     from sqlalchemy import text
 
     from app.modules.enrich.sources.landregistry.normalise import title_words
@@ -195,19 +207,31 @@ async def owned_property(engine: Any, number: str, limit: int = 15) -> list[dict
     except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
         log.info("subject: owned property not read: %s", exc)
         return []
+    how, conf = "Registered to its company number", OWNED
+    if not total and name and (number.upper().startswith("RC") or not number):
+        names = formal_names(name)
+        try:
+            async with engine.connect() as conn:
+                where = "(company_no IS NULL OR company_no = '') AND upper(owners->0->>'name') = ANY(:names)"
+                total = int((await conn.execute(text(f"SELECT count(*) FROM enrich_title WHERE {where}"), {"names": names})).scalar() or 0)  # nosec B608 - fixed text
+                rows = (await conn.execute(text(f"SELECT title_no, dataset, tenure, address, postcode, owners, company_no, price, added_on FROM enrich_title "
+                                                f"WHERE {where} ORDER BY address LIMIT :l"), {"names": names, "l": limit})).mappings().all()  # fmt: skip
+        except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+            log.info("subject: owned property by name not read: %s", exc)
+        how, conf = "Registered to its exact name (the file gives no number for it)", OWNED_BY_NAME
     if not loaded:
         return [G.finding("land-registry", "Property it owns: not known here", "HM Land Registry's company-ownership file (CCOD) is not loaded: "
                           "the Modules page loads it (Enrichment).")]  # fmt: skip
     if not total:
-        return [G.finding("land-registry", "Property it owns: none registered to its number", "HM Land Registry's company-ownership file lists "
-                          "no land or buildings under this company number (some bodies own property under another name or a subsidiary).", conf=OWNED)]  # fmt: skip
+        return [G.finding("land-registry", "Property it owns: none found", "HM Land Registry's company-ownership file lists "
+                          "no land or buildings under this company number" + (" or its exact name" if conf is OWNED_BY_NAME else "") + " (some bodies own property under another name or a subsidiary).", conf=OWNED)]  # fmt: skip
     head = f"Property it owns (Land Registry): {total:,} title{'s' if total != 1 else ''}"
-    found = [G.finding("land-registry", head, "Registered to its company number in HM Land Registry's company-ownership file"
-                       + (f"; the first {len(rows)} by address." if total > len(rows) else "."), conf=OWNED)]  # fmt: skip
+    found = [G.finding("land-registry", head, how + " in HM Land Registry's company-ownership file"
+                       + (f"; the first {len(rows)} by address." if total > len(rows) else "."), conf=conf)]  # fmt: skip
     for t in rows:
         t = dict(t)
         label = t.get("address") or t["title_no"]
-        found.append(G.finding("land-registry", label, title_words(t).removeprefix(label + ": ") + f" (title {t['title_no']})", conf=OWNED, under=head))
+        found.append(G.finding("land-registry", label, title_words(t).removeprefix(label + ": ") + f" (title {t['title_no']})", conf=conf, under=head))
     return found
 
 
@@ -495,7 +519,7 @@ async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = No
     elif typ == "ch":
         kind = "organisation"
         name, props, found, problems = await about_company(request, val, clients)
-        found += await owned_property(getattr(request.app.state, "engine", None), val)
+        found += await owned_property(getattr(request.app.state, "engine", None), val, name=name)
         from app.modules.subject.plan_company import company_markets
 
         more, p = await company_markets(wd, markets, ch_number=val, link_item=True)  # listed? where? its LEI and group
@@ -531,7 +555,7 @@ async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = No
         name, kind, props, found, problems = await about_item(wd, val, site, parl, media, markets)
         if kind == "organisation" and (num := props.pop("ch_number", None)):
             found += await register_of(request, num, clients)
-            found += await owned_property(getattr(request.app.state, "engine", None), num)
+            found += await owned_property(getattr(request.app.state, "engine", None), num, name=name)
             props["ch_number_seen"] = num
         if kind == "private":
             return {

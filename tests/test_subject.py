@@ -527,3 +527,41 @@ def test_the_sites_own_navigation_is_not_a_menu() -> None:
     got = pick_links([{"url": "https://x.example/", "text": "Back to main menu"}, {"url": "https://x.example/payments/banking-services", "text": "Banking services"},
                       {"url": "https://x.example/menu", "text": "Menu"}, {"url": "https://x.example/x", "text": "Skip to main menu"}], "https://x.example/")  # fmt: skip
     assert [m["text"] for m in got["menus"]] == ["Banking services", "Menu"]
+
+
+def test_a_chartered_body_without_a_number_in_the_file_is_found_by_its_exact_name() -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.modules.subject import plan as PL
+
+    asked: list[Any] = []
+
+    class Conn:
+        async def __aenter__(self) -> Any:
+            return self
+
+        async def __aexit__(self, *a: object) -> None:
+            return None
+
+        async def execute(self, q: Any, p: dict[str, Any] | None = None) -> Any:
+            sql = str(q)
+            asked.append((sql, p))
+            if "count(*)" in sql:
+                return SimpleNamespace(scalar=lambda: 1 if "names" in (p or {}) else 0)
+            if "EXISTS" in sql:
+                return SimpleNamespace(scalar=lambda: True)
+            rows = [{"title_no": "LN1", "dataset": "ccod", "tenure": "Freehold", "address": "Threadneedle Street, London", "postcode": "EC2R 8AH",
+                     "owners": [{"name": "THE GOVERNOR AND COMPANY OF THE BANK OF ENGLAND"}], "company_no": None, "price": None, "added_on": None}]  # fmt: skip
+            return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: rows))
+
+    class Engine:
+        def connect(self) -> Conn:
+            return Conn()
+
+    found = asyncio.run(PL.owned_property(Engine(), "RC000042", name="BANK OF ENGLAND"))
+    assert found[0]["title"] == "Property it owns (Land Registry): 1 title" and "exact name" in found[0]["text"]
+    names = next(p for s, p in asked if p and "names" in p)["names"]
+    assert "THE GOVERNOR AND COMPANY OF THE BANK OF ENGLAND" in names and "BANK OF ENGLAND" in names
+    assert all("company_no IS NULL" in s for s, p in asked if p and "names" in p)  # never a numbered company's land
+    assert PL.formal_names("Ab") == []
