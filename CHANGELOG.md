@@ -10,6 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Fixed
 
+- **Settings, Backups took three minutes to list.** Each backup's manifest was read by name, which made every archive be decompressed in full; only the first entry is read now.
 - **Tell me about said the same thing more than once.** Two sources linking the same outside page are one finding, listed once with both sources and trusted a level more (an organisation's website was listed three times: Wikidata's statement, its link, and the site's own "Back to main menu"). The site's own navigation is no longer read as a menu or services link.
 - **The `tell_me_about` tool** shows each candidate's id when it asks which one is meant, and takes the id alone.
 
