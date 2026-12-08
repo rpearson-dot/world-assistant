@@ -31,7 +31,7 @@ class _Page(HTMLParser):
         self._text: list[str] = []
         self.title = ""
         self._title = False
-        self.meta: dict[str, str] = {}  # generator, description
+        self.meta: dict[str, str] = {}  # generator, description, og:site_name
         self.scripts: list[str] = []  # script src addresses (what the site is built with, what it measures with)
         self.inline: list[str] = []  # the start of each inline script (where an analytics id is set)
         self._script = False
@@ -42,6 +42,8 @@ class _Page(HTMLParser):
             self._title = True
         elif tag == "meta" and (a.get("name") or "").lower() in ("generator", "description") and a.get("content"):
             self.meta[(a.get("name") or "").lower()] = str(a["content"])[:200]
+        elif tag == "meta" and (a.get("property") or "").lower() == "og:site_name" and a.get("content"):
+            self.meta["og:site_name"] = str(a["content"])[:200]
         elif tag == "script" and a.get("src") and len(self.scripts) < 80:
             self.scripts.append(str(a["src"])[:300])
         elif tag == "script" and "ld+json" not in (a.get("type") or "").lower():

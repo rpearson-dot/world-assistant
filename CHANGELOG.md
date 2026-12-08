@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+
+- **Tell me about: is it the official site?** Every website starts with a verdict (Official, Probably genuine, Not confirmed or Caution) and the checks behind it: named as an organisation's official website on Wikidata, a registrant on the Companies House register, a certificate naming a verified organisation, a logo mark certificate (BIMI), its age and when the Internet Archive first saw it; against it, a lookalike of an official website seen before, calling itself an organisation whose website is elsewhere, an untrusted certificate, and the Spamhaus and OpenPhish block lists.
+- **Check an email.** Paste a message (Show original / View source) to see whether it really came from who it says: its DKIM signatures verified against the sender's DNS, or the mail provider's own DKIM, SPF and DMARC results, with warnings when replies go elsewhere. On the Graph page beside Tell me about, `POST /v1/subject/email-check` and the `check_email` tool.
+- **Tell me about: companies' listings and groups.** Where a company's shares trade and its ticker and ISIN (Wikidata, by its own item), its LEI with the parent it reports and its subsidiaries (GLEIF, by LEI or company number), and a delayed share price with a free Alpha Vantage key (covers London) or Twelve Data key (free covers US only). LEIs are subjects of their own.
+
 ## [0.114.0] - 2026-12-07
 
 ### Added

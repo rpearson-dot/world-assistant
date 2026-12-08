@@ -9,10 +9,12 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 
 from app.auth import require_token
 from app.modules.subject import plan as PL
 from app.modules.subject import resolve as R
+from app.modules.subject.plan_company import open_markets
 from app.modules.subject.plan_media import open_media
 from app.modules.subject.sources.site.client import Site
 from app.modules.subject.sources.wikidata.client import Wikidata, WikidataError
@@ -83,6 +85,8 @@ async def candidates(request: Request, q: str) -> list[dict[str, str]]:
         return R.from_domain(q)
     if R.from_isbn(q):  # so is an ISBN that book
         return R.from_isbn(q)
+    if R.from_lei(q):  # and an LEI that legal entity
+        return R.from_lei(q)
 
     async def works() -> list[dict[str, str]]:  # books, films and TV with these words in the title, to choose from
         from app.modules.subject.plan_media import open_media
@@ -136,8 +140,9 @@ async def get_graph(
             open_parliament(request.app.state.redis) as parl,
             open_web(request.app.state.redis) as web,
             open_media(request.app.state.redis) as media,
+            open_markets(request.app.state.redis) as markets,
         ):
-            return await PL.build(request, id, clients=clients, wd=wd, site=site, parl=parl, web=web, media=media)
+            return await PL.build(request, id, clients=clients, wd=wd, site=site, parl=parl, web=web, media=media, markets=markets)
     except WikidataError as exc:
         raise HTTPException(502, str(exc)) from exc
 
@@ -148,3 +153,20 @@ async def get_report(request: Request, id: str = Query(..., min_length=4, max_le
     from app.modules.subject import report
 
     return report.build(await get_graph(request, id))
+
+
+class EmailIn(BaseModel):
+    message: str = Field(..., min_length=10, max_length=1_000_000)
+
+
+@router.post("/email-check")
+async def post_email_check(body: EmailIn) -> dict[str, Any]:
+    """Did a pasted email really come from who it says? Its DKIM signatures checked here, and the reader's mail provider's own
+    results (DKIM, SPF, DMARC). The message is read, not kept."""
+    from app.modules.subject.email_check import check
+
+    try:
+        d = await check(body.message)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {**d, "text": d["words"] + "."}

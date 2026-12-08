@@ -804,6 +804,7 @@ pages themselves hold no data: each one calls these endpoints.
 
 | Method | Path | What it does |
 |---|---|---|
+| POST | `/v1/subject/email-check` | Did a pasted email really come from who it says? Its DKIM signatures checked here, and the reader's mail provider's own results (DKIM, SPF, DMARC). The message is read, not kept. |
 | GET | `/v1/subject/graph` | Get Graph |
 | GET | `/v1/subject/report` | A summary report of one subject: what was found, grouped by source, with confidence and links, and as Markdown. |
 | GET | `/v1/subject/resolve` | Get Resolve |

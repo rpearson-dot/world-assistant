@@ -1,21 +1,25 @@
-"""A website as a subject: who registered it and when, who runs its email and DNS, how well its email is protected from
-forgery, what it is built with and measured by, and the other websites it is tied to (the same organisation registrant or
-address, the same analytics or tag id). Every source fails soft, as in plan.py.
+"""A website as a subject: whether it is the official website of who it claims to be (a verdict with its reasons), who
+registered it and when, who runs its email and DNS, how well its email is protected from forgery, what it is built with and
+measured by, and the other websites it is tied to (the same organisation registrant or address, the same analytics or tag
+id). Every source fails soft, as in plan.py.
 
 An organisation registrant's name and address are recorded (web_fact) so sites run by the same people find each other;
 a registrant who may be a private person is shown only as that, and nothing about them is kept."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import text
 
 from app.confidence import rate
 from app.modules.subject import graph as G
 from app.modules.subject.sources.web import normalise as N
+from app.modules.subject.sources.web import trust as T
 
 log = logging.getLogger(__name__)
 REGISTRY = rate([(4, "the domain registry's own record (RDAP)")])
@@ -24,6 +28,8 @@ NAMED_DNS = rate([(3, "the domain's own DNS records"), (-1, "the provider is tol
 HOME = rate([(3, "the website's own home page"), (-1, "read from what the page loads, which can change")])
 SHARED = rate([(2, "the same id or registrant on both websites"), (-1, "agencies set sites up for many owners")])
 CH_MATCH = rate([(3, "Companies House entry with exactly this name"), (-1, "matched by name")])
+VERDICT = rate([(3, "adds up the checks listed under it"), (-1, "no single check proves a website genuine")])
+CHECK = rate([(3, "read directly from the record named")])
 
 _NORM = re.compile(r"[^a-z0-9]+")
 
@@ -68,7 +74,156 @@ async def _remember(engine: Any, domain: str, facts: list[tuple[str, str, str]])
     return [{"kind": k, "shown": s, "domain": d} for k, s, d in rows]
 
 
-async def about_website(request: Any, domain: str, *, web: Any, site: Any, clients: Any) -> tuple[str, dict[str, Any], list[dict[str, Any]], list[str]]:
+async def _officials(engine: Any, domain: str) -> list[tuple[str, str]]:
+    """[(domain, organisation)]: the other websites seen here as an organisation's official one."""
+    if engine is None:
+        return []
+    try:
+        async with engine.connect() as conn:
+            rows = (await conn.execute(text("SELECT DISTINCT domain, shown FROM web_fact WHERE kind = 'official' AND domain <> :d LIMIT 5000"),
+                                       {"d": domain})).all()  # fmt: skip
+    except Exception as exc:  # noqa: BLE001 - no memory is no problem
+        log.info("subject: official websites not read: %s", exc)
+        return []
+    return [(str(d), str(s).removeprefix("owner ")) for d, s in rows]
+
+
+async def _ask(src: Any, what: str, *args: Any) -> Any:
+    """src.what(*args)'s answer, or the exception (a check failing, or a source without it, must not lose the others)."""
+    try:
+        return await getattr(src, what)(*args)
+    except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+        return exc
+
+
+async def _quiet(coro: Any) -> Any:
+    try:
+        return await coro
+    except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+        return exc
+
+
+async def _claimed(wd: Any, name: str) -> list[tuple[str, str, str]]:
+    """[(organisation, its official domain, QID)] for Wikidata items with exactly the name the site gives itself."""
+    if wd is None:
+        return []
+    hits = [h for h in await wd.search(name, 4) if T.same_name(h["label"], name)][:2]
+    if not hits:
+        return []
+    ents = await wd.entities([h["id"] for h in hits])
+    out = []
+    for q, e in ents.items():
+        for c in e["claims"].get("P856", []):
+            if dom := N.domain_of(str(c.get("value") or "")):
+                out.append((e["label"], dom, q))
+    return out
+
+
+def _sig(kind: str, weight: int, title: str, why: str = "", source: str = "authenticity", subject: str | None = None) -> dict[str, Any]:
+    return {"kind": kind, "weight": weight, "title": title, "why": why, "source": source, "subject": subject}
+
+
+async def authenticity(request: Any, domain: str, *, web: Any, wd: Any, home: dict[str, Any] | None, r: dict[str, Any],
+                       number: str | None, d: dict[str, Any], official: list[dict[str, str]]) -> tuple[list[dict[str, Any]], list[str]]:  # fmt: skip
+    """The verdict on whether this is who it claims to be, then each check under it."""
+    sigs: list[dict[str, Any]] = []
+    problems: list[str] = []
+    for o in official:
+        sigs.append(_sig("official", 5, f"Named as {o['label']}'s official website on Wikidata", "Wikidata's official website statement.",
+                         "wikidata", "wd:" + o["id"]))  # fmt: skip
+    if r.get("registrant") and number:
+        sigs.append(_sig("for", 2, f"Registered to {r['registrant']}, a company on the register", "The registry's record and Companies House agree.",
+                         "rdap", "ch:" + number))  # fmt: skip
+    elif r.get("registrant"):
+        sigs.append(_sig("for", 1, f"Registered to an organisation: {r['registrant']}", "The registry's record names it.", "rdap"))
+    days = T.age_days(r.get("registered"))
+    if days is not None:
+        if days < 30:
+            sigs.append(_sig("against", -3, f"Registered only {days} days ago", "Copycat sites are usually new.", "rdap"))
+        elif days < 180:
+            sigs.append(_sig("against", -2, f"Registered under six months ago ({r['registered']})", "Copycat sites are usually new.", "rdap"))
+        elif days < 365:
+            sigs.append(_sig("against", -1, f"Registered under a year ago ({r['registered']})", "", "rdap"))
+        elif days >= 5 * 365:
+            sigs.append(_sig("for", 1, f"Registered {days // 365} years ago", "Established sites are rarely copies.", "rdap"))
+    host = (urlsplit(str((home or {}).get("url") or "")).hostname or domain).lower()
+    if host != domain and not host.endswith("." + domain):
+        host = domain
+    bimi = T.bimi_url(d.get("bimi") or [])
+    names = official[0]["label"] if official else r.get("registrant") or ""
+    claimed = T.claimed_name(home or {}) if home else None
+    cert, seen, dbl, phish, mark, claims = await asyncio.gather(
+        _ask(web, "cert", host), _ask(web, "first_seen", domain), _ask(web, "blocklist", domain), _ask(web, "phishing", domain),
+        _ask(web, "mark", bimi) if bimi else asyncio.sleep(0, None), _quiet(_claimed(wd, claimed)) if claimed and not official else asyncio.sleep(0, []))  # fmt: skip
+    if isinstance(cert, dict):
+        if not cert.get("trusted"):
+            sigs.append(_sig("against", -3, "Its certificate is not trusted", str(cert.get("problem") or "")[:200], "tls"))
+        elif cert.get("level") in (T.EV, T.OV) and cert.get("organisation"):
+            same = bool(names) and T.same_name(cert["organisation"], names)
+            sigs.append(_sig("for", 3 if same else 2, f"Its certificate names {cert['organisation']}",
+                             f"{T.LEVELS[cert['level']].capitalize()}, issued by {cert.get('issuer') or 'a certificate authority'}"
+                             + (", and the name matches." if same else "."), "tls"))  # fmt: skip
+        else:
+            sigs.append(_sig("info", 0, "Its certificate checks the domain only", f"{T.LEVELS.get(cert.get('level') or '', 'no validation level stated').capitalize()}, "
+                             f"issued by {cert.get('issuer') or 'a certificate authority'}: it says nothing about who runs the site.", "tls"))  # fmt: skip
+    elif isinstance(cert, Exception):
+        problems.append(f"Its certificate could not be read ({cert}).")
+    if isinstance(seen, str):
+        yrs = (T.age_days(seen) or 0) // 365
+        sigs.append(_sig("for" if yrs >= 5 else "info", 1 if yrs >= 5 else 0, f"First seen by the Internet Archive in {seen[:4]}",
+                         f"Its earliest saved copy is from {seen}.", "wayback"))  # fmt: skip
+    elif seen is None:
+        sigs.append(_sig("info", 0, "Not seen by the Internet Archive", "It has no saved copy: new, or never linked to.", "wayback"))
+    if isinstance(dbl, tuple):
+        listed, why = dbl
+        if listed and any(w in listed for w in ("phishing", "malware", "botnet")) and "abused" not in listed:
+            sigs.append(_sig("danger", -9, f"Listed by Spamhaus for {listed}", "The Spamhaus Domain Block List.", "spamhaus"))
+        elif listed and "abused" not in listed:
+            sigs.append(_sig("against", -3, f"Listed by Spamhaus for {listed}", "The Spamhaus Domain Block List.", "spamhaus"))
+        elif listed:
+            sigs.append(_sig("against", -1, f"Listed by Spamhaus as an {listed}", "A genuine site that has been misused.", "spamhaus"))
+        elif why:
+            problems.append(f"The Spamhaus block list could not say ({why}).")
+        else:
+            sigs.append(_sig("info", 0, "Not on the Spamhaus Domain Block List", "", "spamhaus"))
+    if phish is True:
+        sigs.append(_sig("danger", -9, "On OpenPhish's list of phishing sites", "A phishing address on this domain was reported.", "openphish"))
+    elif isinstance(phish, Exception):
+        problems.append(f"OpenPhish's list could not be read ({phish}).")
+    if isinstance(mark, dict) and mark.get("mark"):
+        if mark.get("current"):
+            sigs.append(_sig("for", 2, f"Its logo in inboxes is backed by a mark certificate for {mark.get('organisation') or 'its owner'}",
+                             f"BIMI, issued by {mark.get('issuer') or 'a certificate authority'} after checking the logo's trademark or use.", "dns"))  # fmt: skip
+        else:
+            sigs.append(_sig("info", 0, "Its logo's mark certificate has expired", f"Valid until {mark.get('until')}.", "dns"))
+    elif bimi and isinstance(mark, Exception):
+        problems.append(f"Its logo's mark certificate could not be read ({mark}).")
+    if not official:
+        engine = getattr(request.app.state, "engine", None)
+        for other, org in await _officials(engine, domain):
+            if how := T.lookalike(domain, other):
+                sigs.append(_sig("against", -4, f"Looks like {org}'s official website, {other}", f"It is {how}.", "web", "web:" + other))
+                break
+        for org, dom, q in claims if isinstance(claims, list) else []:
+            if dom == domain:
+                continue
+            how = T.lookalike(domain, dom)
+            if how or (days is not None and days < 365):
+                sigs.append(_sig("against", -4, f"Calls itself {org}, whose official website is {dom}", f"Wikidata names {dom}" + (f"; this is {how}." if how else "."),
+                                 "wikidata", "wd:" + q))  # fmt: skip
+            else:
+                sigs.append(_sig("info", 0, f"Calls itself {org}; an organisation of that name has the website {dom}",
+                                 "It may be a different organisation with the same name.", "wikidata", "wd:" + q))  # fmt: skip
+            break
+    level, words = T.verdict(sigs)
+    head = "Is it the official site? " + T.VERDICTS[level]
+    found = [G.finding("authenticity", head, words + ". Email protection does not count here: a copycat domain can have it too.", conf=VERDICT)]
+    for sg in sorted(sigs, key=lambda x: -abs(int(x["weight"]))):
+        found.append(G.finding("authenticity", sg["title"], sg["why"], conf=CHECK if sg["weight"] else None, under=head, subject=sg["subject"]))
+    return found, problems
+
+
+async def about_website(request: Any, domain: str, *, web: Any, site: Any, clients: Any, wd: Any = None) -> tuple[str, dict[str, Any], list[dict[str, Any]], list[str]]:
     """(name, props, findings, problems) for a website."""
     found: list[dict[str, Any]] = []
     problems: list[str] = []
@@ -77,6 +232,7 @@ async def about_website(request: Any, domain: str, *, web: Any, site: Any, clien
 
     # --- the home page (first: whether it is a business decides what is kept about its registrant) ---
     business = False
+    h: dict[str, Any] | None = None
     if site is not None:
         try:
             h = await site.home("https://" + domain + "/")
@@ -110,6 +266,7 @@ async def about_website(request: Any, domain: str, *, web: Any, site: Any, clien
         found.append(G.finding("rdap", "Registered " + (r.get("registered") or "(date not given)"), "; ".join(b for b in bits if b),
                                conf=REGISTRY))  # fmt: skip
         props["registered"] = r.get("registered")
+    number: str | None = None
     if org := r.get("registrant"):
         number = await _company(clients, org)
         found.append(G.finding("rdap", "Registrant: " + org, r.get("registrant_address") or "", conf=REGISTRY,
@@ -184,6 +341,20 @@ async def about_website(request: Any, domain: str, *, web: Any, site: Any, clien
             if " issue " in f" {c} ":
                 found.append(G.finding("dns", "Certificates only from: " + c.split('"')[1] if '"' in c else c, "CAA record.", conf=OWN_DNS))
                 break
+
+    # --- is it the official website of who it claims to be? ---
+    official: list[dict[str, str]] = []
+    if wd is not None:
+        try:
+            official = await wd.official_for(domain) if hasattr(wd, "official_for") else []
+        except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
+            problems.append(f"Wikidata could not be asked whose website it is ({exc}).")
+    facts += [("official", o["id"], "owner " + o["label"]) for o in official]
+    if web is not None:
+        verdict, p = await authenticity(request, domain, web=web, wd=wd, home=h, r=r, number=number if r.get("registrant") else None,
+                                        d=d, official=official)  # fmt: skip
+        found = verdict + found
+        problems += p
 
     # --- what it shares with other websites ---
     for s in await _remember(getattr(request.app.state, "engine", None), domain, facts):

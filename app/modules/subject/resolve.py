@@ -9,7 +9,8 @@ A subject id says what it is, so the same words never silently become the wrong 
   web:DOMAIN            a website (its registrable domain): who runs it, its email and hosting, what it shares with others
   isbn:NUMBER           a book edition by its ISBN (Open Library)
   ol:OLnW               a book (an Open Library work)
-  tmdb:movie:N          a film, tmdb:tv:N a TV series (TMDB)"""
+  tmdb:movie:N          a film, tmdb:tv:N a TV series (TMDB)
+  lei:CODE              a legal entity by its Legal Entity Identifier (GLEIF): a parent or subsidiary abroad, say"""
 
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ WD = re.compile(r"^wd:(Q\d{1,12})$")
 ISBN_ID = re.compile(r"^isbn:(\d{9}[\dX]|\d{13})$")
 OLW = re.compile(r"^ol:(OL\d{1,12}W)$")
 TMDB_ID = re.compile(r"^tmdb:(movie|tv):(\d{1,10})$")
+LEI_ID = re.compile(r"^lei:([A-Z0-9]{18}\d{2})$")
 WEB = re.compile(r"^web:([a-z0-9.-]{3,253})$")
 BIZ = re.compile(r"^biz:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?):([^|]{2,100})\|([A-Z0-9 ]{0,8})$")
 
@@ -79,6 +81,8 @@ def parse(sid: str) -> tuple[str, Any] | None:
         return "ol", m[1]
     if m := TMDB_ID.match(sid):
         return "tmdb", (m[1], m[2])
+    if m := LEI_ID.match(sid):
+        return "lei", m[1]
     if m := WEB.match(sid):
         from app.modules.subject.sources.web.normalise import domain_of
 
@@ -130,6 +134,12 @@ def from_domain(q: str) -> list[dict[str, str]]:
 
     d = domain_of(q)
     return [candidate("web:" + d, "website", d, "website", "the internet")] if d else []
+
+
+def from_lei(q: str) -> list[dict[str, str]]:
+    """A Legal Entity Identifier typed in is that entity."""
+    v = q.strip().upper().replace(" ", "")
+    return [candidate("lei:" + v, "organisation", f"LEI {v}", "legal entity", "GLEIF")] if LEI_ID.match("lei:" + v) else []
 
 
 def from_isbn(q: str) -> list[dict[str, str]]:

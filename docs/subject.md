@@ -29,8 +29,47 @@ member) is followed on to that person only when it carries their Wikidata id. TM
 Settings; this product uses the TMDB API but is not endorsed or certified by TMDB. Open Library (CC0 data) and
 MusicBrainz need none.
 
+**Companies: listed, where, and their group.** For a company (from Companies House, Wikidata or its LEI), found by
+identity, never by name:
+
+- **Where its shares trade**, from its own Wikidata item (the subject itself, or the item recorded with its Companies
+  House number or LEI): each stock exchange with its ticker, current listings first and former ones with the date they
+  ended, and its ISIN.
+- **A delayed share price** for up to two current listings, with a price key in Settings: **Alpha Vantage** (free key,
+  25 requests a day, covers the London Stock Exchange) or **Twelve Data** (a free key covers US exchanges only). A quote
+  is kept 15 minutes. London prices are quoted in pence and shown in pounds. Delayed, and never advice.
+- **Its LEI and group**, from GLEIF's Legal Entity Identifier register (no key, CC0): the LEI and whether it is kept up
+  to date, the direct and ultimate parent it reports, and its subsidiaries, each a subject to follow (a UK company opens
+  its Companies House entry, one abroad its LEI). An LEI typed in (`lei:` subjects) is that entity.
+
+**Is it the official site?** Every website starts with a verdict, **Official**, **Probably genuine**, **Not confirmed**
+or **Caution**, with each check under it:
+
+- **For it:** named as an organisation's official website on Wikidata (official, unless something counts heavily
+  against it); registered to an organisation, more so one on the Companies House register; a certificate that names a
+  verified organisation (organisation or extended validation), more so when the name matches; a logo in inboxes backed
+  by a mark certificate (BIMI with a VMC or CMC); registered or first saved by the Internet Archive five or more years ago.
+- **Against it:** registered under a year ago (more so under six months or a month); a certificate that is not trusted;
+  looking like an official website seen here before (the same name under another ending, lookalike letters such as
+  `examp1e` or `rn` for `m`, one letter changed, or the name with words added); calling itself an organisation whose
+  official website is elsewhere; listed on the Spamhaus Domain Block List.
+- **Caution whatever else:** listed by Spamhaus for phishing, malware or botnet control, or on OpenPhish's list of
+  phishing sites.
+
+Email protection does not count: a copycat domain can have DKIM, SPF and DMARC too. Spamhaus does not answer public DNS
+resolvers (Google, Cloudflare): the server's own resolver must ask it, or the check says it could not be made.
+
+**Check an email.** Did a message really come from who it says? Paste it whole (Gmail: Show original; Outlook: View
+source) on **Check an email** beside Tell me about (`/subject/email`), `POST /v1/subject/email-check`, or the
+`check_email` tool. Its DKIM signatures are verified here against the sender's DNS (a signature from the same
+organisation's domain that verifies shows it came from there and was not changed); without the body, the reader's own
+mail provider's DKIM, SPF and DMARC results (its Authentication-Results header) are used. It warns when replies go
+elsewhere or the sender's name shows a different address, and links to Tell me about the sender's domain. The message
+is read, not kept.
+
 **Websites.** A website is a subject of its own: type a domain or a web address (`example.co.uk`,
-`https://www.example.co.uk/menu`), or follow an organisation's website (its official website on Wikidata). It shows:
+`https://www.example.co.uk/menu`), or follow an organisation's website (its official website on Wikidata). After the
+verdict above, it shows:
 
 - **Registration** from the registry's own record (RDAP, which replaced WHOIS; Nominet for .uk, found through IANA's
   list for the rest): registered, expires, last changed, the registrar, and the registrant when it is an organisation,
@@ -50,7 +89,8 @@ MusicBrainz need none.
   Google Analytics, Tag Manager, Ads, AdSense or Meta Pixel id, among the websites looked at before (kept in `web_fact`).
   An agency can set up many owners' sites, so these are rated low to medium.
 
-Nothing is scanned or probed beyond what a visitor or a mail server asks: no port scans and no list of subdomains.
+Nothing is scanned or probed beyond what a visitor or a mail server asks: one TLS handshake for its certificate (to a
+public address only), no port scans and no list of subdomains.
 
 **Summary report.** Any subject's answer as a report to read, print, save as a PDF or copy as text: the summary, then
 what was found grouped by source with confidence and links, what could not be read, and the sources. On the graph,

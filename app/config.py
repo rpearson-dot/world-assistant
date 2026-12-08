@@ -316,6 +316,14 @@ class Settings(BaseSettings):
         return read_secret("tmdb_api_key")
 
     @property
+    def alpha_vantage_api_key(self) -> str:
+        return read_secret("alpha_vantage_api_key")
+
+    @property
+    def twelve_data_api_key(self) -> str:
+        return read_secret("twelve_data_api_key")
+
+    @property
     def bluesky_handle(self) -> str:
         return read_secret("bluesky_handle")
 

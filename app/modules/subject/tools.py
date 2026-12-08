@@ -44,11 +44,26 @@ async def tell_me_about_tool(request: Request, args: dict[str, Any]) -> dict[str
             "findings": [{k: f[k] for k in ("source", "title", "text")} | {"confidence": (f.get("conf") or {}).get("level")} for f in d["findings"][:12]]}}  # fmt: skip
 
 
+async def check_email_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
+    from app.modules.subject.email_check import check
+
+    raw = str(args.get("message") or "")
+    if len(raw) < 10:
+        raise ToolError("Paste the email with its headers (\"Show original\" in Gmail, \"View source\" in Outlook).")
+    try:
+        d = await check(raw)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+    lines = [d["words"] + "."] + [("✓ " if c["good"] else "✗ " if c["good"] is False else "· ") + c["title"] + ". " + c["text"] for c in d["checks"]]
+    return {"text": "\n".join(lines + [d["note"]]), "data": d}
+
+
 TOOLS = [
     Tool(
         "tell_me_about",
-        "Tell me about a place, an organisation (company or charity), a public figure or a website (a domain: who registered it, its "
-        "email and hosting, how well its email is protected, the other sites tied to it): what the registers, the press, official feeds "
+        "Tell me about a place, an organisation (company or charity: for a company also where its shares trade, its group from the LEI "
+        "register and a delayed share price), a public figure, a book, film or game, or a website (a domain: whether it is the official "
+        "website of who it claims to be, who registered it, its email and hosting, how well its email is protected, the other sites tied to it): what the registers, the press, official feeds "
         "and social chatter say, each with how far to trust it. Public figures only from Wikipedia, Wikidata and UK Parliament, and no "
         "private individuals. With report=true, the whole answer as a summary report (Markdown), grouped by source.",
         {
@@ -63,5 +78,16 @@ TOOLS = [
         title="Tell me about",
         summary="Background on a place, organisation, public figure or website, with confidence on each finding",
         phrases=("tell me about {what}", "what do we know about {what}", "who is behind {what}"),
+    ),
+    Tool(
+        "check_email",
+        "Check whether an email really came from who it says: give the whole message with its headers (Gmail's \"Show original\", "
+        "Outlook's \"View source\"). Its DKIM signatures are verified against the sender's DNS, and the receiving mail provider's own "
+        "DKIM, SPF and DMARC results are read; warns when replies go elsewhere or the sender's name shows another address. Nothing is kept.",
+        {"type": "object", "properties": _props(message=("string", "the whole email as text, headers first")), "required": ["message"]},
+        check_email_tool,
+        title="Check an email",
+        summary="Whether a pasted email really came from the domain it claims",
+        phrases=("is this email genuine", "check this email", "did this email really come from them"),
     ),
 ]
