@@ -33,6 +33,8 @@ dependencies = [
   "dnspython>=2.9",
   # checking a pasted email's DKIM signatures against the sender's DNS (Check an email)
   "dkimpy>=1.1.8",
+  # drawing the e-paper screen's picture (800 by 480, 1 bit)
+  "pillow>=13.0",
 ]
 
 [project.optional-dependencies]

@@ -6,6 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Added
 
+- **E-paper screen.** A picture of what matters now for an e-paper screen that wakes, fetches it and sleeps: 800 by 480, black and white, with the day and time and up to six panels, each an assistant answer (the weather, trains home, jobs due, the battery, the next buses...). Pick and order the panels on the new E-paper page, which shows the picture as the screen will. Speaks TRMNL's own-server protocol (`/api/display`, `/api/setup`), or any screen can fetch `/v1/epaper/screen.png` (or `.bmp`); on the home network no token is needed. A SwitchBot Weather Station (the same 7.5-inch, 800 by 480 panel) can use it once open firmware for it is published.
 - **Tell me about: property a company owns.** For a company (from Companies House, or a Wikidata item with its company number), the land and buildings registered to its number in HM Land Registry's company-ownership file (CCOD), when loaded: how many titles, and the first 15 by address with tenure, owner and title number. A body made by charter or statute that the file lists with no number (the Bank of England) is found by its exact registered name, among unnumbered owners only.
 
 ### Fixed
