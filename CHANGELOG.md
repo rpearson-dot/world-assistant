@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.119.0] - 2026-12-09
+
 ### Added
 
 - **Tell me about: a director's other companies.** A director or officer in a company's list opens the companies the Companies House register says they serve or served (current first, with role and dates), each a company to open in turn. Reached only from a company's list, by the register's own id for them: never by searching a name, and nothing else is looked up about them.
