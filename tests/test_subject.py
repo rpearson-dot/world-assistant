@@ -413,14 +413,14 @@ async def test_an_organisation_on_wikidata_gets_its_register_entry(monkeypatch: 
         return "ACME PLC", {}, [
             G.finding("companies-house", "Directors and officers", ""),
             G.finding("companies-house", "A. Director", "director, since 2019", under="Directors and officers"),
-            G.finding("buzz", "Near its registered office: talk", ""),
+            G.finding("buzz", "talk", "", rel=PL.NEAR_OFFICE),
         ], []
 
     monkeypatch.setattr(PL, "about_company", company)
     got = await PL.register_of(None, "00445790", SimpleNamespace(ch=object()))
     titles = [f["title"] for f in got]
     assert titles[0] == "Companies House number: 00445790" and got[0]["subject"] == "ch:00445790"
-    assert "A. Director" in titles and not any(t.startswith("Near its registered office") for t in titles)
+    assert "A. Director" in titles and "talk" not in titles
     assert next(f for f in got if f["title"] == "A. Director").get("subject") is None  # a director is not followed as a person
 
 
@@ -574,3 +574,33 @@ async def test_any_subjects_official_website_opens_as_a_website_subject() -> Non
     site = [f for f in found if f["title"].lower().startswith("website")]
     assert len(site) == 1 and site[0]["title"] == "Website: example.co.uk" and site[0]["subject"] == "web:example.co.uk"
     assert site[0]["url"] == "http://www.example.co.uk/awards"
+
+
+def test_the_line_to_the_company_says_near_its_registered_office() -> None:
+    fs = [G.finding("here:air", "Air quality", "Good.", rel=PL.NEAR_OFFICE), G.finding("companies-house", "Status", "active")]
+    g = G.build("ch:01234567", "organisation", "Acme Ltd", G.merge_same(fs))
+    labels = {e["props"].get("label") for e in g["edges"] if e["type"] == "ABOUT"}
+    assert labels == {"near its registered office", None}
+    from app.modules.subject import report as RP
+
+    md = RP.markdown(RP.build({"id": "ch:01234567", "name": "Acme Ltd", "kind": "organisation", "findings": G.merge_same(fs), "problems": []}))
+    assert "Air quality, near its registered office" in md
+
+
+async def test_a_director_opens_the_companies_they_serve_by_the_registers_id_only() -> None:
+    asked: list[str] = []
+
+    class Ch:
+        async def appointments(self, officer: str) -> dict[str, Any]:
+            asked.append(officer)
+            return {"name": "SMITH, Jane Anne", "total": 2, "items": [
+                {"company": "OLD CO LTD", "number": "07654321", "status": "dissolved", "role": "secretary", "appointed": "2001-01-01", "resigned": "2009-05-05"},
+                {"company": "ACME LIMITED", "number": "01234567", "status": "active", "role": "director", "appointed": "2015-02-01", "resigned": None}]}  # fmt: skip
+
+    assert R.parse("officer:AbCdEfGhIjKlMnOp_123") == ("officer", "AbCdEfGhIjKlMnOp_123") and R.parse("officer:../x") is None
+    name, props, found, problems = await PL.about_officer("AbCdEfGhIjKlMnOp_123", SimpleNamespace(ch=Ch()))
+    assert name == "Jane Anne Smith" and problems == [] and asked == ["AbCdEfGhIjKlMnOp_123"]
+    assert found[0]["title"] == "Companies they serve: 1 now, 1 before" and props["url"].endswith("/officers/AbCdEfGhIjKlMnOp_123/appointments")
+    assert [f["title"] for f in found[1:]] == ["ACME LIMITED", "OLD CO LTD"]  # current first
+    assert found[1]["subject"] == "ch:01234567" and found[2]["text"] == "secretary, 2001-01-01 to 2009-05-05, dissolved"
+    assert {f["source"] for f in found} == {"companies-house"}  # nothing else is looked up about a private individual

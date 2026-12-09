@@ -30,12 +30,14 @@ def finding(
     url: str | None = None,
     under: str | None = None,
     subject: str | None = None,
+    rel: str | None = None,
 ) -> dict[str, Any]:
     """One thing found: where from, a short title, a sentence or two, how sure (a `confidence.rate` dict or None), a link,
-    the title of the finding it is listed under, if any, and the subject id it is (a company, a business), if it can be
-    told about in turn."""
+    the title of the finding it is listed under, if any, the subject id it is (a company, a business), if it can be
+    told about in turn, and how it relates to the subject when that is not plain "about" ("near its registered office":
+    the words on the line joining them)."""
     return {"source": source, "title": title[:90], "text": text[:400], "conf": conf, "url": url, "under": under,
-            "subject": subject}  # fmt: skip
+            "subject": subject, **({"rel": rel} if rel else {})}  # fmt: skip
 
 
 def _same(name: str) -> str:
@@ -98,6 +100,7 @@ def merge_same(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         core, url, at = _core(_LINK.sub(lambda m: link_key(m.group(0)), f["title"])), link_key(f.get("url")), _point(f)
         key = ("u:" + url + "|" + core) if url and not at else ("t:" + core + "|" + _same(f["text"])) if not at else ""
+        key = key and key + "|" + str(f.get("rel") or "")  # near its office is not the same as here
         page = ("p:" + f["source"] + "|" + url) if url and not at else ""  # one source pointing at one page twice (a menu linked from every page)
         # two sources pointing at the same outside page say the same thing (Wikidata's website and the site's own home link)
         same_page = ("w:" + url) if url and not at and str(f.get("url") or "").startswith(("http://", "https://")) else ""
@@ -197,7 +200,7 @@ def build(sid: str, kind: str, name: str, findings: list[dict[str, Any]], *, sub
                 "type": "ABOUT",
                 "from": key,
                 "to": top["key"],
-                "props": {"level": level_of(f), "source": f["source"]},
+                "props": {"level": level_of(f), "source": f["source"], **({"label": f["rel"]} if f.get("rel") else {})},
             }
         )
     if linked:

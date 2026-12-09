@@ -31,7 +31,7 @@ def build(d: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
     groups: dict[str, list[dict[str, Any]]] = {}
     for f in d.get("findings") or []:
         lvl = (f.get("conf") or {}).get("level") or "unrated"
-        groups.setdefault(f["source"], []).append({"title": f["title"], "text": f.get("text") or "", "confidence": lvl,
+        groups.setdefault(f["source"], []).append({"title": f["title"] + (f", {f['rel']}" if f.get("rel") else ""), "text": f.get("text") or "", "confidence": lvl,
                                                    "url": f.get("url"), "under": f.get("under"),
                                                    "confirmed_by": f.get("sources") if len(f.get("sources") or []) > 1 else None})  # fmt: skip
     keys = sorted(groups, key=lambda s: (ORDER.index(s) if s in ORDER else len(ORDER), s))
