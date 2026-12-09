@@ -112,6 +112,9 @@ async def about_point(
     return found, problems
 
 
+NEAR_OFFICE = "near its registered office"
+
+
 def _postcode_of(address: Any) -> str | None:
     m = re.search(r"\b([A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2})\b", str(address or "").upper())
     return m[1] if m else None
@@ -136,8 +139,8 @@ async def about_company(
             at = await local_postcode(engine, pc)
             if at:
                 more, problems = await about_point(request, at.lat, at.lon, clients)
-                found += [
-                    {**f, "title": "Near its registered office: " + f["title"]}
+                found += [  # the line to the company says how it relates: "near its registered office"
+                    {**f, "rel": NEAR_OFFICE}
                     for f in more
                     if f["source"] in ("buzz",) or f["source"].startswith("here:")
                 ]
@@ -253,7 +256,7 @@ async def register_of(request: Any, number: str, clients: Any) -> list[dict[str,
     except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
         log.info("subject: register entry not read: %s", exc)
         return out
-    return out + [f for f in found if not f["title"].startswith("Near its registered office")]
+    return out + [f for f in found if f.get("rel") != NEAR_OFFICE]
 
 
 async def module_sections(request: Any, typ: str, val: Any, name: str, props: dict[str, Any]) -> list[dict[str, Any]]:

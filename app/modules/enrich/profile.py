@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
@@ -142,17 +143,69 @@ def change_conf(ch: dict[str, Any]) -> dict[str, Any]:
     return REGISTER
 
 
+BOTH = rate([(4, "recorded on the public register"), (1, "named twice: as an officer and as a person with significant control")])
+TITLES = {"mr", "mrs", "ms", "miss", "mx", "dr", "sir", "dame", "lord", "lady", "prof", "professor", "rev", "the"}
+
+
+def person_key(name: str) -> tuple[str, str]:
+    """The same person however the register writes them: officers as "SURNAME, Forenames", people with significant
+    control as "Mr Forenames Surname". (surname, first forename), lower case."""
+    n = (name or "").strip()
+    if "," in n:
+        sur, fore = n.split(",", 1)
+        words = [w for w in re.split(r"[\s.]+", fore.lower()) if w and w not in TITLES]
+        return sur.strip().lower(), words[0] if words else ""
+    words = [w for w in re.split(r"[\s.]+", n.lower()) if w and w not in TITLES]
+    return (words[-1], words[0]) if len(words) > 1 else (words[0] if words else "", "")
+
+
+def person_name(name: str) -> str:
+    """ "SMITH, Jane Anne" as "Jane Anne Smith"; any other spelling as given."""
+    if "," in (name or ""):
+        sur, fore = name.split(",", 1)
+        return f"{fore.strip()} {sur.strip().title()}".strip()
+    return name
+
+
+def people(c: dict[str, Any]) -> list[dict[str, Any]]:
+    """Its officers and the people with significant control, each person once: what they hold, how they control it, the
+    address the register gives, and whether both parts of the register name them."""
+    out: dict[Any, dict[str, Any]] = {}
+    for o in c.get("officers") or []:
+        k = ("corp", o["name"].lower()) if o.get("corporate") else person_key(o["name"])
+        p = out.setdefault(k, {"name": person_name(o["name"]), "roles": [], "control": None, "addresses": []})
+        p["roles"].append(f"{o.get('role') or 'officer'}" + (f" since {o['appointed']}" if o.get("appointed") else ""))
+        if o.get("address"):
+            p["addresses"].append(o["address"])
+    for q, gone in [(q, False) for q in c.get("in_control") or []] + [(q, True) for q in c.get("no_longer_in_control") or []]:
+        k = person_key(q["name"]) if q.get("person", True) else ("corp", q["name"].lower())
+        if k not in out and not q.get("person", True):  # a company in control, written as the officers list writes it
+            k = next((kk for kk in out if kk[0] == "corp" and kk[1] == q["name"].lower()), k)
+        p = out.setdefault(k, {"name": q["name"], "roles": [], "control": None, "addresses": []})
+        if gone:
+            p["control"] = "no longer in control" + (f" (ceased {q['ceased_on']})" if q.get("ceased_on") else "")
+        else:
+            p["control"] = "controls it: " + ", ".join(q.get("control") or ["in control"]) + (f", since {q['notified']}" if q.get("notified") else "")
+        if q.get("address"):
+            p["addresses"].append(q["address"])
+    return list(out.values())
+
+
 def card_sections(c: dict[str, Any]) -> list[dict[str, Any]]:
     secs: list[dict[str, Any]] = []
-    if c.get("in_control") or c.get("no_longer_in_control"):
-        items = [{"label": p["name"], "text": ", ".join(p.get("control") or ["in control"]) + (f", since {p['notified']}" if p.get("notified") else "")}
-                 for p in c.get("in_control") or []]
-        items += [{"label": p["name"], "text": "no longer in control" + (f", ceased {p['ceased_on']}" if p.get("ceased_on") else "")}
-                  for p in c.get("no_longer_in_control") or []]  # fmt: skip
-        secs.append({"title": "Who controls it (Companies House)", "text": "", "items": items, "conf": REGISTER})
-    if c.get("officers"):
-        secs.append({"title": "Directors and officers", "text": "",
-                     "items": [{"label": o["name"], "text": f"{o.get('role') or 'officer'}" + (f", since {o['appointed']}" if o.get("appointed") else "")} for o in c["officers"]]})  # fmt: skip
+    if c.get("address"):
+        secs.append({"title": "Registered office: " + str(c["address"]), "text": "Its address on the Companies House register: where its "
+                     "official post goes. The findings joined to the company \"near its registered office\" are about this place.", "items": [], "conf": REGISTER})  # fmt: skip
+    folks = people(c)
+    if folks:
+        items = []
+        for p in folks:
+            parts = [*p["roles"], *([p["control"]] if p["control"] else [])]
+            addr = list(dict.fromkeys(p["addresses"]))
+            if addr:
+                parts.append("address on the register: " + "; ".join(addr[:2]))
+            items.append({"label": p["name"], "text": "; ".join(parts), "conf": BOTH if p["roles"] and p["control"] else REGISTER})
+        secs.append({"title": "Directors, officers and who controls it", "text": "", "items": items, "conf": REGISTER})
     if c.get("changes"):
         secs.append({"title": "What changed lately", "text": "",
                      "items": [{"label": ch.get("happened_on") or "", "text": ch["summary"], "url": ch.get("url"), "conf": change_conf(ch)} for ch in c["changes"][:8]]})  # fmt: skip

@@ -105,14 +105,16 @@ def parse_profile(d: Any) -> dict[str, Any]:
 
 
 def parse_officers(d: Any) -> list[dict[str, Any]]:
-    """/company/{number}/officers: who holds or held an office, with dates. No addresses, no birth dates."""
+    """/company/{number}/officers: who holds or held an office, with dates and the correspondence (service) address the
+    register shows. Never a birth date; the register does not publish home addresses."""
     out = []
     for it in (d or {}).get("items") or []:
         if not it.get("name"):
             continue
         out.append({"name": _s(it.get("name")), "role": pretty(_s(it.get("officer_role"))),
                     "appointed": _d(it.get("appointed_on")), "resigned": _d(it.get("resigned_on")),
-                    "corporate": "corporate" in str(it.get("officer_role") or "")})  # fmt: skip
+                    "corporate": "corporate" in str(it.get("officer_role") or ""),
+                    "address": address_line(it.get("address") or {}) or None})  # fmt: skip
     return out
 
 
@@ -127,7 +129,8 @@ def parse_pscs(d: Any) -> list[dict[str, Any]]:
                     "kind": re.sub(r"-person-with.*$", "", kind) or None,
                     "control": [NATURES.get(n, pretty(n)) for n in it.get("natures_of_control") or []],
                     "notified": _d(it.get("notified_on")), "ceased_on": _d(it.get("ceased_on")),
-                    "ceased": bool(it.get("ceased") or it.get("ceased_on"))})  # fmt: skip
+                    "ceased": bool(it.get("ceased") or it.get("ceased_on")),
+                    "address": address_line(it.get("address") or {}) or None})  # fmt: skip
     return out
 
 

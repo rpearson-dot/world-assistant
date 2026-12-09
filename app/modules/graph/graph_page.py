@@ -206,7 +206,7 @@ function draw() {
     const [x1, y1] = toScreen(a.x, a.y), [x2, y2] = toScreen(b.x, b.y);
     const hot = sel && (sel.key === a.key || sel.key === b.key);
     ctx.strokeStyle = hot ? dim : edge; ctx.setLineDash(e.props && e.props.level && e.props.level !== 'high' ? [5 * dpr, 4 * dpr] : []); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]);
-    if (V.edgeNames && (view.k > 0.9 || hot)) { ctx.fillStyle = dim; ctx.textAlign = 'center'; ctx.fillText(e.type, (x1 + x2) / 2, (y1 + y2) / 2 - 3 * dpr); }
+    if (V.edgeNames && (view.k > 0.9 || hot)) { ctx.fillStyle = dim; ctx.textAlign = 'center'; ctx.fillText((e.props && e.props.label) || e.type, (x1 + x2) / 2, (y1 + y2) / 2 - 3 * dpr); }
   }
   for (const n of nodes.values()) {
     if (!shown(n)) continue;

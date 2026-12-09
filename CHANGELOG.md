@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Changed
+
+- **Tell me about a company: its registered office, and each person once.** The registered office is shown (on the graph, the report and the Here card). Directors, officers and people with significant control are one list, each person once ("SMITH, Jane" and "Ms Jane Smith" are the same person): what they hold, how they control it, and the address the register gives for them (its correspondence address; the register publishes no home addresses), trusted a level more when both parts of the register name them.
+- **What is near a company's registered office says so on the line, not the title.** The air quality, crime and the rest around the office keep their own short titles ("Air quality"), and the line joining them to the company reads "near its registered office" (in the report: "Air quality, near its registered office").
+
 ## [0.118.1] - 2026-12-09
 
 ### Fixed
