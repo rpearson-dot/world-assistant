@@ -173,7 +173,8 @@ def people(c: dict[str, Any]) -> list[dict[str, Any]]:
     out: dict[Any, dict[str, Any]] = {}
     for o in c.get("officers") or []:
         k = ("corp", o["name"].lower()) if o.get("corporate") else person_key(o["name"])
-        p = out.setdefault(k, {"name": person_name(o["name"]), "roles": [], "control": None, "addresses": []})
+        p = out.setdefault(k, {"name": person_name(o["name"]), "roles": [], "control": None, "addresses": [], "officer": None})
+        p["officer"] = p["officer"] or o.get("officer_id")
         p["roles"].append(f"{o.get('role') or 'officer'}" + (f" since {o['appointed']}" if o.get("appointed") else ""))
         if o.get("address"):
             p["addresses"].append(o["address"])
@@ -181,7 +182,7 @@ def people(c: dict[str, Any]) -> list[dict[str, Any]]:
         k = person_key(q["name"]) if q.get("person", True) else ("corp", q["name"].lower())
         if k not in out and not q.get("person", True):  # a company in control, written as the officers list writes it
             k = next((kk for kk in out if kk[0] == "corp" and kk[1] == q["name"].lower()), k)
-        p = out.setdefault(k, {"name": q["name"], "roles": [], "control": None, "addresses": []})
+        p = out.setdefault(k, {"name": q["name"], "roles": [], "control": None, "addresses": [], "officer": None})
         if gone:
             p["control"] = "no longer in control" + (f" (ceased {q['ceased_on']})" if q.get("ceased_on") else "")
         else:
@@ -204,7 +205,8 @@ def card_sections(c: dict[str, Any]) -> list[dict[str, Any]]:
             addr = list(dict.fromkeys(p["addresses"]))
             if addr:
                 parts.append("address on the register: " + "; ".join(addr[:2]))
-            items.append({"label": p["name"], "text": "; ".join(parts), "conf": BOTH if p["roles"] and p["control"] else REGISTER})
+            items.append({"label": p["name"], "text": "; ".join(parts), "conf": BOTH if p["roles"] and p["control"] else REGISTER,
+                          **({"subject": "officer:" + p["officer"]} if p.get("officer") else {})})  # fmt: skip
         secs.append({"title": "Directors, officers and who controls it", "text": "", "items": items, "conf": REGISTER})
     if c.get("changes"):
         secs.append({"title": "What changed lately", "text": "",

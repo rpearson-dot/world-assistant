@@ -7,6 +7,7 @@ The API allows 600 requests in 5 minutes per key; the shared limiter keeps this 
 
 from __future__ import annotations
 
+import re
 from typing import Any, Protocol, Self
 
 import httpx
@@ -74,6 +75,12 @@ class CompaniesHouse:
 
     async def officers(self, number: str) -> list[dict[str, Any]]:
         return N.parse_officers(await self.get(f"/company/{number}/officers", {"items_per_page": 50}))
+
+    async def appointments(self, officer: str, limit: int = 50) -> dict[str, Any]:
+        """Every company this officer (the register's id for them) serves or served."""
+        if not re.fullmatch(r"[A-Za-z0-9_-]{10,60}", officer):
+            return {"name": "", "total": 0, "items": []}
+        return N.parse_appointments(await self.get(f"/officers/{officer}/appointments", {"items_per_page": limit}))
 
     async def pscs(self, number: str) -> list[dict[str, Any]]:
         return N.parse_pscs(await self.get(f"/company/{number}/persons-with-significant-control", {"items_per_page": 50}))

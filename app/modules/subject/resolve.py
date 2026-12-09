@@ -10,7 +10,9 @@ A subject id says what it is, so the same words never silently become the wrong 
   isbn:NUMBER           a book edition by its ISBN (Open Library)
   ol:OLnW               a book (an Open Library work)
   tmdb:movie:N          a film, tmdb:tv:N a TV series (TMDB)
-  lei:CODE              a legal entity by its Legal Entity Identifier (GLEIF): a parent or subsidiary abroad, say"""
+  lei:CODE              a legal entity by its Legal Entity Identifier (GLEIF): a parent or subsidiary abroad, say
+  officer:ID            a company officer by the Companies House register's own id: the companies they serve. Reached
+                        only from a company's list of officers, never by searching a name"""
 
 from __future__ import annotations
 
@@ -24,6 +26,7 @@ WD = re.compile(r"^wd:(Q\d{1,12})$")
 ISBN_ID = re.compile(r"^isbn:(\d{9}[\dX]|\d{13})$")
 OLW = re.compile(r"^ol:(OL\d{1,12}W)$")
 TMDB_ID = re.compile(r"^tmdb:(movie|tv):(\d{1,10})$")
+OFFICER = re.compile(r"^officer:([A-Za-z0-9_-]{10,60})$")
 LEI_ID = re.compile(r"^lei:([A-Z0-9]{18}\d{2})$")
 WEB = re.compile(r"^web:([a-z0-9.-]{3,253})$")
 BIZ = re.compile(r"^biz:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?):([^|]{2,100})\|([A-Z0-9 ]{0,8})$")
@@ -81,6 +84,8 @@ def parse(sid: str) -> tuple[str, Any] | None:
         return "ol", m[1]
     if m := TMDB_ID.match(sid):
         return "tmdb", (m[1], m[2])
+    if m := OFFICER.match(sid):
+        return "officer", m[1]
     if m := LEI_ID.match(sid):
         return "lei", m[1]
     if m := WEB.match(sid):

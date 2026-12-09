@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+
+- **Tell me about: a director's other companies.** A director or officer in a company's list opens the companies the Companies House register says they serve or served (current first, with role and dates), each a company to open in turn. Reached only from a company's list, by the register's own id for them: never by searching a name, and nothing else is looked up about them.
+
 ### Changed
 
 - **Tell me about a company: its registered office, and each person once.** The registered office is shown (on the graph, the report and the Here card). Directors, officers and people with significant control are one list, each person once ("SMITH, Jane" and "Ms Jane Smith" are the same person): what they hold, how they control it, and the address the register gives for them (its correspondence address; the register publishes no home addresses), trusted a level more when both parts of the register name them.

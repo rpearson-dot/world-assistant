@@ -114,8 +114,33 @@ def parse_officers(d: Any) -> list[dict[str, Any]]:
         out.append({"name": _s(it.get("name")), "role": pretty(_s(it.get("officer_role"))),
                     "appointed": _d(it.get("appointed_on")), "resigned": _d(it.get("resigned_on")),
                     "corporate": "corporate" in str(it.get("officer_role") or ""),
-                    "address": address_line(it.get("address") or {}) or None})  # fmt: skip
+                    "address": address_line(it.get("address") or {}) or None,
+                    "officer_id": officer_id((it.get("links") or {}).get("officer") or {})})  # fmt: skip
     return out
+
+
+def officer_id(links: dict[str, Any]) -> str | None:
+    """The register's own id for a person or company holding offices, from its appointments link
+    ("/officers/{id}/appointments"): the same id across every company they serve."""
+    m = re.fullmatch(r"/officers/([A-Za-z0-9_-]{10,60})/appointments", str(links.get("appointments") or ""))
+    return m[1] if m else None
+
+
+def parse_appointments(d: Any) -> dict[str, Any]:
+    """/officers/{id}/appointments: every company an officer serves or served, with the role and dates. Never a birth
+    date."""
+    d = d or {}
+    items = []
+    for it in d.get("items") or []:
+        to = it.get("appointed_to") or {}
+        num = _s(to.get("company_number"), 8)
+        if not num:
+            continue
+        items.append({"company": _s(to.get("company_name")) or num, "number": num, "status": _s(to.get("company_status"), 30),
+                      "role": pretty(_s(it.get("officer_role"))), "appointed": _d(it.get("appointed_on")),
+                      "resigned": _d(it.get("resigned_on"))})  # fmt: skip
+    return {"name": _s(d.get("name")), "total": int(d.get("total_results") or len(items)), "items": items,
+            "active": int(d.get("active_count") or 0), "resigned": int(d.get("resigned_count") or 0)}  # fmt: skip
 
 
 def parse_pscs(d: Any) -> list[dict[str, Any]]:

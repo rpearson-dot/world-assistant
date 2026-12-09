@@ -31,7 +31,8 @@ PROFILE = {"company_number": "01234567", "company_name": "THE CROWN INN (EPSOM) 
            "sic_codes": ["56302"], "has_charges": True, "accounts": {"last_accounts": {"made_up_to": "2025-03-31"}},
            "previous_company_names": [{"name": "CROWN LEISURE LTD", "ceased_on": "2020-01-02"}]}  # fmt: skip
 OFFICERS = {"items": [
-    {"name": "SMITH, Jane", "officer_role": "director", "appointed_on": "2015-02-01", "address": {"premises": "1", "address_line_1": "High Street", "locality": "Epsom", "postal_code": "KT1 1AA"}, "date_of_birth": {"month": 1, "year": 1970}},
+    {"name": "SMITH, Jane", "officer_role": "director", "appointed_on": "2015-02-01", "address": {"premises": "1", "address_line_1": "High Street", "locality": "Epsom", "postal_code": "KT1 1AA"}, "date_of_birth": {"month": 1, "year": 1970},
+     "links": {"officer": {"appointments": "/officers/AbCdEfGhIjKlMnOp_123/appointments"}}},
     {"name": "BROWN, Tom", "officer_role": "corporate-secretary", "appointed_on": "2010-01-01", "resigned_on": "2026-10-01"},
 ]}  # fmt: skip
 PSCS = {"items": [
@@ -65,8 +66,9 @@ def test_officers_and_controllers_are_public_roles_with_the_registers_address_an
     off = N.parse_officers(OFFICERS)
     psc = N.parse_pscs(PSCS)
     assert off[0] == {"name": "SMITH, Jane", "role": "director", "appointed": "2015-02-01", "resigned": None, "corporate": False,
-                      "address": off[0]["address"]}  # fmt: skip
+                      "address": off[0]["address"], "officer_id": off[0]["officer_id"]}  # fmt: skip
     assert "High Street" in off[0]["address"] and "KT1 1AA" in psc[0]["address"] and off[1]["address"] is None
+    assert off[0]["officer_id"] == "AbCdEfGhIjKlMnOp_123" and off[1]["officer_id"] is None
     assert off[1]["resigned"] == "2026-10-01" and off[1]["role"] == "corporate secretary" and off[1]["corporate"]
     assert psc[0]["control"] == ["owns 75% or more of the shares"] and psc[0]["person"] and psc[0]["kind"] == "individual"
     assert psc[1]["ceased"] and psc[1]["kind"] == "corporate-entity" and not psc[1]["person"]
@@ -86,6 +88,22 @@ def test_officers_and_controllers_are_one_list_each_person_once() -> None:
     assert jane["text"].startswith("director since 2015-02-01; controls it: owns 75% or more of the shares, since 2016-04-06; address on the register: ")
     assert jane["text"].count("High Street") == 1 and jane["conf"]["level"] == "high" and "named twice" in " ".join(jane["conf"]["reasons"])
     assert people["items"][1]["text"].startswith("no longer in control (ceased 2026-11-01)")
+    assert jane["subject"] == "officer:AbCdEfGhIjKlMnOp_123" and "subject" not in people["items"][1]  # an officer opens their appointments
+
+
+def test_an_officers_appointments_are_read_without_birth_dates() -> None:
+    a = N.parse_appointments({"name": "SMITH, Jane", "total_results": 3, "date_of_birth": {"month": 1, "year": 1970}, "items": [
+        {"appointed_to": {"company_name": "ACME LIMITED", "company_number": "01234567", "company_status": "active"}, "officer_role": "director",
+         "appointed_on": "2015-02-01"},
+        {"appointed_to": {"company_name": "OLD CO LTD", "company_number": "07654321", "company_status": "dissolved"}, "officer_role": "secretary",
+         "appointed_on": "2001-01-01", "resigned_on": "2009-05-05"},
+        {"appointed_to": {}, "officer_role": "director"}]})  # fmt: skip
+    assert a["name"] == "SMITH, Jane" and a["total"] == 3 and len(a["items"]) == 2 and "1970" not in repr(a)
+    assert a["items"][1] == {"company": "OLD CO LTD", "number": "07654321", "status": "dissolved", "role": "secretary",
+                             "appointed": "2001-01-01", "resigned": "2009-05-05"}  # fmt: skip
+    assert N.officer_id({"appointments": "/officers/../x/appointments"}) is None
+    from app.modules.enrich import profile as P
+
     assert P.person_key("JONES, Alex James") == P.person_key("Mr Alex Jones") == ("jones", "alex")
 
 

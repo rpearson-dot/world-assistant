@@ -239,6 +239,37 @@ async def owned_property(engine: Any, number: str, limit: int = 15, name: str | 
     return found
 
 
+APPOINTED = rate([(4, "recorded on the public register"), (1, "found by the register's own id for this officer, not by name")])
+
+
+async def about_officer(officer: str, clients: Any) -> tuple[str, dict[str, Any], list[dict[str, Any]], list[str]]:
+    """A company officer, reached from a company's list: the companies the register says they serve or served, and
+    nothing else (no other source, no search by name), each a company to open in turn. Current appointments first."""
+    if not clients.ch:
+        return officer, {}, [], ["Companies House is not set up."]
+    from app.modules.enrich.profile import person_name
+
+    try:
+        d = await clients.ch.appointments(officer)
+    except Exception as exc:  # noqa: BLE001 - say so rather than fail
+        return officer, {}, [], [f"Companies House could not be asked ({exc})."]
+    name = person_name(d.get("name") or "") or "An officer"
+    items = sorted(d.get("items") or [], key=lambda a: (bool(a.get("resigned")), str(a.get("company"))))
+    if not items:
+        return name, {}, [], ["The register lists no appointments for this officer."]
+    now = [a for a in items if not a.get("resigned")]
+    head = f"Companies they serve: {len(now)} now, {len(items) - len(now)} before"
+    url = f"https://find-and-update.company-information.service.gov.uk/officers/{officer}/appointments"
+    found = [G.finding("companies-house", head, "Every appointment on the Companies House register under this officer's id"
+                       + (f" (the first {len(items)} of {d['total']})." if d.get("total", 0) > len(items) else "."), conf=APPOINTED, url=url)]  # fmt: skip
+    for a in items:
+        when = f"since {a['appointed']}" if not a.get("resigned") else f"{a.get('appointed') or '?'} to {a['resigned']}"
+        status = f", {a['status'].replace('-', ' ')}" if a.get("status") and a["status"] != "active" else ""
+        found.append(G.finding("companies-house", a["company"], f"{a.get('role') or 'officer'}, {when}{status}", conf=APPOINTED, under=head,
+                               subject="ch:" + a["number"] if R.CH.match("ch:" + a["number"]) else None))  # fmt: skip
+    return name, {"url": url}, found, []
+
+
 async def register_of(request: Any, number: str, clients: Any) -> list[dict[str, Any]]:
     """An organisation found on Wikidata with a Companies House number: who runs it and who controls it, from the
     register (its current directors and officers, and its people with significant control), and the number itself as a
@@ -535,6 +566,9 @@ async def build(request: Any, sid: str, *, clients: Any, wd: Any, site: Any = No
         more, p = await company_markets(wd, markets, ch_number=val, link_item=True)  # listed? where? its LEI and group
         found += more
         problems += p
+    elif typ == "officer":
+        kind = "person"
+        name, props, found, problems = await about_officer(val, clients)
     elif typ == "lei":
         from app.modules.subject.plan_company import about_lei
 

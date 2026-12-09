@@ -585,3 +585,22 @@ def test_the_line_to_the_company_says_near_its_registered_office() -> None:
 
     md = RP.markdown(RP.build({"id": "ch:01234567", "name": "Acme Ltd", "kind": "organisation", "findings": G.merge_same(fs), "problems": []}))
     assert "Air quality, near its registered office" in md
+
+
+async def test_a_director_opens_the_companies_they_serve_by_the_registers_id_only() -> None:
+    asked: list[str] = []
+
+    class Ch:
+        async def appointments(self, officer: str) -> dict[str, Any]:
+            asked.append(officer)
+            return {"name": "SMITH, Jane Anne", "total": 2, "items": [
+                {"company": "OLD CO LTD", "number": "07654321", "status": "dissolved", "role": "secretary", "appointed": "2001-01-01", "resigned": "2009-05-05"},
+                {"company": "ACME LIMITED", "number": "01234567", "status": "active", "role": "director", "appointed": "2015-02-01", "resigned": None}]}  # fmt: skip
+
+    assert R.parse("officer:AbCdEfGhIjKlMnOp_123") == ("officer", "AbCdEfGhIjKlMnOp_123") and R.parse("officer:../x") is None
+    name, props, found, problems = await PL.about_officer("AbCdEfGhIjKlMnOp_123", SimpleNamespace(ch=Ch()))
+    assert name == "Jane Anne Smith" and problems == [] and asked == ["AbCdEfGhIjKlMnOp_123"]
+    assert found[0]["title"] == "Companies they serve: 1 now, 1 before" and props["url"].endswith("/officers/AbCdEfGhIjKlMnOp_123/appointments")
+    assert [f["title"] for f in found[1:]] == ["ACME LIMITED", "OLD CO LTD"]  # current first
+    assert found[1]["subject"] == "ch:01234567" and found[2]["text"] == "secretary, 2001-01-01 to 2009-05-05, dissolved"
+    assert {f["source"] for f in found} == {"companies-house"}  # nothing else is looked up about a private individual
