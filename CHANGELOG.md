@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.118.1] - 2026-12-09
+
 ### Fixed
 
 - **Tell me about: a website's checks were missing unless the subject was an organisation.** Any subject's official website on Wikidata (an award, a work, a place) is now the "Website" link to the website as a subject of its own, with who registered it, its email protection and whether it is the official site, instead of a plain line of text.
