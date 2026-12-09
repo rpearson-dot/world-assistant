@@ -416,6 +416,11 @@ async def parliament_of(parl: Any, mid: str) -> list[dict[str, Any]]:
     return [G.finding("parliament", r["title"], r["text"], conf=official, url=r["url"] or None) for r in rows]
 
 
+def official_web(ent: dict[str, Any]) -> str | None:
+    """Its official website (Wikidata P856), the first one that is a web address."""
+    return next((str(c["value"]) for c in ent["claims"].get("P856", []) if str(c["value"]).startswith(("http://", "https://"))), None)
+
+
 async def about_item(
     wd: Any, qid: str, site: Any = None, parl: Any = None, media: Any = None, markets: Any = None
 ) -> tuple[str, str, dict[str, Any], list[dict[str, Any]], list[str]]:
@@ -469,6 +474,13 @@ async def about_item(
         found.insert(0, G.finding("wikidata", "Is a: " + ", ".join(types), "", conf=rate(base)))
     if ent["description"]:
         found.insert(0, G.finding("wikidata", ent["description"][:90], "", conf=rate(base)))
+    if web := official_web(ent):  # the website as a subject of its own (whoever's it is): who runs it, its email, what it shares
+        from app.modules.subject.sources.web.normalise import domain_of
+
+        if dom := domain_of(web):
+            found = [f for f in found if not f["title"].lower().startswith("website: http")]  # said once, as this link
+            found.append(G.finding("wikidata", "Website: " + dom, "Its official website, as Wikidata records it. Open it for who registered "
+                                   "it, its email protection and whether it is the official site.", conf=rate(base), url=web, subject="web:" + dom))  # fmt: skip
     if kind == "organisation":
         if ent.get("article"):
             try:
@@ -476,13 +488,7 @@ async def about_item(
                     found.append(f)
             except Exception as exc:  # noqa: BLE001 - a source failing must not lose the others
                 log.info("subject: infobox failed: %s", exc)
-        web = next((c["value"] for c in ent["claims"].get("P856", []) if str(c["value"]).startswith(("http://", "https://"))), None)
-        from app.modules.subject.sources.web.normalise import domain_of
-
-        if web and (dom := domain_of(web)):  # the website as a subject of its own: who runs it, its email, what it shares
-            found = [f for f in found if not f["title"].lower().startswith("website: http")]  # said once, as this link
-            found.append(G.finding("wikidata", "Website: " + dom, "Its official website, as Wikidata records it.", conf=rate(base),
-                                   url=web, subject="web:" + dom))  # fmt: skip
+        web = official_web(ent)
         if web and site is not None:
             try:
                 found += site_findings(await site.read(web))

@@ -565,3 +565,12 @@ def test_a_chartered_body_without_a_number_in_the_file_is_found_by_its_exact_nam
     assert "THE GOVERNOR AND COMPANY OF THE BANK OF ENGLAND" in names and "BANK OF ENGLAND" in names
     assert all("company_no IS NULL" in s for s, p in asked if p and "names" in p)  # never a numbered company's land
     assert PL.formal_names("Ab") == []
+
+
+async def test_any_subjects_official_website_opens_as_a_website_subject() -> None:
+    doc = _entity("Q7", "The Example Awards", "annual comedy awards", {"P31": [_claim("Q618779")], "P856": [_claim("http://www.example.co.uk/awards")]})
+    _name, kind, _props, found, _p = await PL.about_item(FakeWd(doc, "Q7"), "Q7")
+    assert kind != "organisation"
+    site = [f for f in found if f["title"].lower().startswith("website")]
+    assert len(site) == 1 and site[0]["title"] == "Website: example.co.uk" and site[0]["subject"] == "web:example.co.uk"
+    assert site[0]["url"] == "http://www.example.co.uk/awards"
