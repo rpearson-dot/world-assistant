@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.121.0] - 2026-12-11
+
+### Changed
+- **Faster merge and release.** No separate release pull request: `scripts/bump-version.sh X.Y.Z` sets the version in the pull request being released. The release gate counts the pull request's green checks when `main` has exactly its files, instead of waiting for CI to run again. CI runs the staged-update, PostgreSQL-upgrade, OpenBao and supermarket checks only when a change touches what they test (`scripts/ci-changes.sh`), and everything every night.
+
 ## [0.120.1] - 2026-12-11
 
 ### Fixed

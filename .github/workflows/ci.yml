@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:   # the automatic-update workflow starts CI on main after it merges
+  schedule:
+    - cron: "23 2 * * *"  # nightly, everything: the slow checks a change skipped (scripts/ci-changes.sh) still run daily
 
 permissions:
   contents: read
@@ -14,6 +16,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    # Which slow checks this change needs (scripts/ci-changes.sh). Unsure, scheduled or manual: all of them.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      rollout: ${{ steps.f.outputs.rollout }}
+      pg_upgrade: ${{ steps.f.outputs.pg_upgrade }}
+      openbao: ${{ steps.f.outputs.openbao }}
+      supermarket: ${{ steps.f.outputs.supermarket }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: f
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: bash scripts/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
+
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -172,6 +194,8 @@ jobs:
           exit-code: "1"
 
   supermarket:
+    needs: changes
+    if: needs.changes.outputs.supermarket == 'true'
     # The supermarket service (services/supermarket): its tests, its image, and the same scan a release does.
     # The compose overlays for shopping must also hold together with the main file.
     runs-on: ubuntu-24.04
@@ -248,6 +272,8 @@ jobs:
           retention-days: 14
 
   rollout:
+    needs: changes
+    if: needs.changes.outputs.rollout == 'true'
     # A staged update for real: the previous release, behind the front door with requests running, updated to this
     # checkout (scripts/rollout.sh). Every request answered, the old version passing every check on the new
     # database, and a version that will not start refused while the old one carries on.
@@ -262,6 +288,8 @@ jobs:
         run: bash scripts/ci-rollout.sh
 
   pg-upgrade:
+    needs: changes
+    if: needs.changes.outputs.pg_upgrade == 'true'
     # An existing install's move from PostgreSQL 16 to 18 (scripts/pg-upgrade.sh): a failure goes back by itself,
     # the upgrade keeps every row, and --rollback returns to the old folder.
     runs-on: ubuntu-24.04
@@ -274,6 +302,8 @@ jobs:
         run: bash scripts/ci-pg-upgrade.sh
 
   openbao-upgrade:
+    needs: changes
+    if: needs.changes.outputs.openbao == 'true'
     # The bundled vault's move from file storage (OpenBao 2.6) to raft (2.7): `scripts/openbao.sh upgrade`.
     runs-on: ubuntu-24.04
     timeout-minutes: 15

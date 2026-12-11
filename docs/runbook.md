@@ -16,13 +16,23 @@ Optional extras: add `-f docker-compose.routing.yml` for Valhalla and
 ## Run a released image (immutable)
 
 Releases are published to `ghcr.io/rpearson-dot/world-assistant`. Deploy by digest, never by tag.
-To make a release: update `CHANGELOG.md`, merge to `main`, wait for CI, then GitHub > Actions >
-Release > Run workflow and enter the version (for example `0.1.0`). It creates the tag `vX.Y.Z`.
+To make a release: in the pull request being released, run `scripts/bump-version.sh X.Y.Z` (it sets
+`pyproject.toml`'s version and moves the `## [Unreleased]` entries under `## [X.Y.Z] - today`), merge it, then
+GitHub > Actions > Release > Run workflow and enter the version. It creates the tag `vX.Y.Z`. There is no separate
+release pull request.
 
 The release is **gated** (`scripts/release-gate.sh`, no override). It refuses to start unless the commit is
-the tip of `main`, the version has not been released before, and the CI checks `test`, `secrets` and
-`image` have succeeded on that commit. If CI is still running it waits up to 5 minutes; if a check has
-failed it stops at once. To retry after a red build, fix it on `main` and run the release again.
+the tip of `main`, the version has not been released before, the files say they are that version, and the CI
+checks `test`, `secrets`, `image`, `stack` and `rollout` have succeeded. A squash merge makes a new commit with
+the pull request's files, so when the commit on `main` has exactly the files of the pull request's last commit, the
+checks that passed on the pull request count and the release does not wait for CI to run again on `main`. If `main`
+moved on while the pull request was open, `main`'s own CI must pass. If CI is still running it waits up to 5
+minutes; if a check has failed it stops at once.
+
+CI skips its slow checks when a change cannot affect them (`scripts/ci-changes.sh`): the staged update
+(`rollout`) runs only for migrations, the deploy and update scripts, the compose files, the image and its locked
+dependencies and the start-up code; the PostgreSQL and OpenBao upgrades and the supermarket service only for their
+own files. Everything runs every night on `main`, so nothing goes unchecked for more than a day.
 
 1. Find the digest in the GitHub release notes and verify the signature
    ([docs/security.md](security.md)).
