@@ -670,7 +670,7 @@ BUILTIN: tuple[Module, ...] = (
                 {"hour": {3}, "minute": {33}, "timeout": 300, "max_tries": 1},
             ),
         ),
-        tools=("charger",),
+        tools=("charger", "charge_now"),
         provides={
             "assistant.tools": "app.modules.ocpp.tools:TOOLS",
             "ocpp.energy_hours": "app.modules.ocpp.energy:hours",

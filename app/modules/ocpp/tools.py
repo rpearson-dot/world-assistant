@@ -34,6 +34,22 @@ async def charger(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     return {"text": " ".join(parts), "data": d}
 
 
+async def charge_now(request: Request, args: dict[str, Any]) -> dict[str, Any]:
+    from app.modules.ocpp import chargenow
+
+    engine, redis = request.app.state.engine, request.app.state.redis
+    if args.get("stop"):
+        d = await chargenow.end(engine, redis, "asked the assistant")
+        text = ("Charge now ended: back to " + str(d.get("mode") or "auto").capitalize() + ".") if "mode" in d else "Charge now was not on."
+        return {"text": text, "data": d}
+    d = await chargenow.start(engine, redis, "asked the assistant")
+    if not d["chargers"]:
+        return {"text": "No charger has connected to World Assistant, so there is nothing to start.", "data": d}
+    failed = [f"{cid}: {v.get('error')}" for cid, x in d["chargers"].items() for v in x.values() if isinstance(v, dict) and v.get("ok") is False]
+    text = "Charging now, whatever the plan or the target say. " + d["note"] + (" But: " + "; ".join(failed) if failed else "")
+    return {"text": text, "data": d}
+
+
 TOOLS: list[Tool] = [
     Tool(
         "charger",
@@ -45,5 +61,17 @@ TOOLS: list[Tool] = [
         summary="Whether the car charger is connected and charging, its power, and recent restarts, drops and faults.",
         phrases=("is the car charging", "what's the charger doing"),
         kind="query",
+    ),
+    Tool(
+        "charge_now",
+        "Start charging the car now, whatever else is set: the charger goes to On (the charging plan, Home Assistant, the "
+        "planner and the car's target are ignored), any current limit is lifted and a charge is started, until the car is "
+        "unplugged; then back to the mode from before. stop=true ends it early. The car's own charge limit still applies.",
+        {"type": "object", "properties": _props(stop=("boolean", "true to end Charge now and go back to the mode from before"))},
+        charge_now,
+        title="Charge the car now",
+        summary="Start charging the car straight away, ignoring the plan, until it is unplugged.",
+        phrases=("charge the car now", "start charging the car", "stop charge now"),
+        kind="action",
     ),
 ]

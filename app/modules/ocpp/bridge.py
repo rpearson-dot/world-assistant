@@ -306,8 +306,15 @@ class Bridge:
             await self._record(cid, events=[("command", f"Home Assistant asked to {want.lower()}: {ha.REFUSED}", {})])
             return
         if what == "mode/set":
+            from app.modules.ocpp import chargenow
+
             mode = want.lower()
+            if mode == "charge now":
+                await chargenow.start(self.engine, self.redis, "from Home Assistant")
+                ha.changed(self, cid)
+                return
             if mode in store.MODES:
+                await chargenow.end(self.engine, self.redis, "a mode was chosen in Home Assistant", apply_mode=False)
                 async with self.engine.begin() as conn:
                     st = await store.settings(conn)
                     await store.save_settings(conn, {**st, "mode": mode})

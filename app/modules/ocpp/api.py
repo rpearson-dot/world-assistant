@@ -176,6 +176,9 @@ async def put_mode(request: Request, body: ModeIn) -> dict[str, Any]:
     """The master switch: off (the charger refuses to charge), on (charges whenever the car is plugged in) or auto
     (Home Assistant's charging plan decides). Kept, and applied to every connected charger now."""
     engine = request.app.state.engine
+    from app.modules.ocpp import chargenow
+
+    await chargenow.end(engine, request.app.state.redis, "a mode was chosen", apply_mode=False)  # a mode chosen ends Charge now
     async with engine.begin() as conn:
         st = await store.settings(conn)
         await store.save_settings(conn, {**st, "mode": body.mode})
@@ -193,6 +196,24 @@ async def put_mode(request: Request, body: ModeIn) -> dict[str, Any]:
         except LookupError as exc:
             applied[cid] = {"ok": False, "error": str(exc)}
     return {"mode": body.mode, "backend": backend, "applied": applied}
+
+
+@router.post("/charge-now")
+async def post_charge_now(request: Request) -> dict[str, Any]:
+    """Charge now, whatever else is set: the charger to On (which the charging plan, Home Assistant's switch, the
+    planner and the car's target guard leave alone), any current limit lifted, and a charge started. Until the car is
+    unplugged (or a day passes), then back to the mode from before. The car's own charge limit still applies."""
+    from app.modules.ocpp import chargenow
+
+    return await chargenow.start(request.app.state.engine, request.app.state.redis)
+
+
+@router.delete("/charge-now")
+async def delete_charge_now(request: Request) -> dict[str, Any]:
+    """End Charge now: back to the mode and current limit from before."""
+    from app.modules.ocpp import chargenow
+
+    return await chargenow.end(request.app.state.engine, request.app.state.redis)
 
 
 async def _send(request: Request, cid: str, action: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -352,6 +373,9 @@ async def ocpp_watch(ctx: dict[str, Any]) -> Any:
         from app.modules.ocpp import guard
 
         stopped = await guard.enforce(engine, ctx.get("redis"))  # in Auto, no charge past the car's target
+        from app.modules.ocpp import chargenow
+
+        over = await chargenow.watch(engine, ctx.get("redis"))  # Charge now lasts until the car is unplugged
         sent = 0
         for r in new:
             res = await notify.send(engine, "home", f"ocpp:event:{r[0]}", "Charger restarted" if r[3] == "boot" else "Charger fault",
@@ -371,7 +395,7 @@ async def ocpp_watch(ctx: dict[str, Any]) -> Any:
                                         f"{c['id']} has said nothing since {seen.astimezone().strftime('%H:%M %d %b')}.",
                                         tags=["electric_plug", "warning"], click="/charger")  # fmt: skip
                 sent += bool(res.get("sent"))
-        return {"notified": sent, **({"stopped_at_target": stopped} if stopped else {})}
+        return {"notified": sent, **({"stopped_at_target": stopped} if stopped else {}), **({"charge_now": over} if over else {})}
 
     return await tracked(engine, "ocpp_watch", work, record_every=QUIET)
 

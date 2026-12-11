@@ -56,6 +56,13 @@ target is 80%"). Home Assistant's start, and the restart after the charger stops
 reason. With no fresh reading it does nothing, so a car whose OVMS is offline still charges on the plan. On is
 unaffected: it is the "charge it to full" setting.
 
+**Charge now** (the button under the switch, "Charge now" in `select.wa_ocpp_mode`, or ask the assistant "charge the
+car now"): charges straight away whatever else is set. The charger goes to On (so the plan, Home Assistant's switch,
+the planner and the car's target are all ignored), any maximum current set on the charger is lifted, and a charge is
+started. It is a one-off: when the car is unplugged (or after a day), the charger goes back to the mode it was in and
+its current limit comes back. **End charge now** goes back early; choosing Off, On or Auto ends it and keeps the mode
+chosen. The car's own charge limit (set in the car or its app) still applies: nothing here can override it.
+
 In Off and On, Home Assistant's start and stop are refused and recorded ("not done, the charger is set to On").
 The setting is kept and applied again whenever the charger reconnects. Everything else (allowed chargers, meter
 readings, restarts, configuration, the raw messages) is under "Settings and tools".
@@ -137,7 +144,7 @@ Assistant's session number, which the charger does not know.
 Over MQTT, as the device "Charger U1HKP": `sensor.wa_ocpp_status`, `sensor.wa_ocpp_power` (kW),
 `sensor.wa_ocpp_energy` (kWh meter), `sensor.wa_ocpp_session_energy`, `sensor.wa_ocpp_current`,
 `sensor.wa_ocpp_error`, `sensor.wa_ocpp_last_boot`, `binary_sensor.wa_ocpp_connected`, `select.wa_ocpp_mode` (Off,
-On, Auto: always there, a manual override), and, only with **Let Home Assistant start and stop charging** ticked on the
+On, Auto, Charge now: always there, a manual override), and, only with **Let Home Assistant start and stop charging** ticked on the
 Charger page, `switch.wa_ocpp_charging` (on starts a session, off stops it; obeyed in Auto).
 
 That setting is **off by default**: World Assistant's planner decides when to charge. Unticking it removes the switch
@@ -154,6 +161,7 @@ device of its own, "Car charging" ([planner](planner.md#in-home-assistant)), wit
 | `GET /v1/ocpp` | every charger, its state, the week's restarts, drops and faults, and its current session |
 | `PUT /v1/ocpp/settings` | allowed chargers, meter reading interval, Home Assistant on or off |
 | `PUT /v1/ocpp/mode` | `{"mode": "off" \| "on" \| "auto"}`, applied to every connected charger |
+| `POST /v1/ocpp/charge-now`, `DELETE` | Charge now (On, no current limit, a charge started, until unplugged), or end it early |
 | `PUT /v1/ocpp/backend` | `{"backend": "builtin" \| "ocpp2mqtt", "mqtt_base"?: "wa/ocpp"}`, switch the backend live |
 | `POST /v1/ocpp/{id}/start`, `/stop` | start or stop a session once |
 | `POST /v1/ocpp/{id}/command` | `{"action": "Reset", "args": {"type": "Soft"}}`, GetConfiguration, ChangeConfiguration, TriggerMessage, UnlockConnector, ChangeAvailability, ClearCache |

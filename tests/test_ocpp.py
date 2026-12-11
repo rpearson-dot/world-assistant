@@ -528,7 +528,7 @@ def test_the_master_switch_is_offered_to_home_assistant() -> None:
 
     topics = {t: json.loads(p) for t, p, _ in ha.discovery("U1HKP")}
     sel = next(v for t, v in topics.items() if "/select/" in t)
-    assert sel["options"] == ["Off", "On", "Auto"] and sel["command_topic"].endswith(
+    assert sel["options"] == ["Off", "On", "Auto", "Charge now"] and sel["command_topic"].endswith(
         "/ocpp/U1HKP/mode/set"
     )
     assert ha.state({"status": "Charging"}, None, "on")["mode"] == "on"
