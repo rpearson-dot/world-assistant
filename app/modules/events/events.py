@@ -134,21 +134,10 @@ async def mutes(engine: Any) -> dict[str, list[str]]:
     }
 
 
-def _norm(s: str | None) -> str:
-    return " ".join(str(s or "").lower().split())
-
-
-def is_muted(e: dict[str, Any], m: dict[str, list[str]]) -> str | None:
-    """Why an event is muted (its name, or a word in it), or None."""
-    name = _norm(e.get("name"))
-    if name and name in {_norm(n) for n in m.get("names") or []}:
-        return "the event"
-    hay = " ".join(_norm(e.get(k)) for k in ("name", "venue", "description", "town"))
-    for w in m.get("words") or []:
-        w = _norm(w)
-        if w and w in hay:
-            return f'the word "{w}"'
-    return None
+from app.modules.events.mute import (  # noqa: F401 - kept apart from the page (graph uses it)
+    _norm,
+    is_muted,
+)
 
 
 def upcoming(out: dict[str, Any], now: datetime) -> dict[str, Any]:
@@ -497,7 +486,7 @@ async function search() {
       if (e.url) { const a = el('a', null, 'Details and tickets'); a.href = e.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; row.append(a); }
       const mb = el('button', 'small', e.muted ? 'Muted (' + e.muted + ')' : 'Mute'); mb.type = 'button'; mb.disabled = !!e.muted;
       mb.onclick = () => saveMutes({ names: MUTES.names.concat(e.name), words: MUTES.words }); row.append(mb);
-      if (e.venue) { const wb = el('button', 'small', 'Who is behind the venue'), slot = el('div'); wb.type = 'button';
+      if (e.venue && WA.has('enrich')) { const wb = el('button', 'small', 'Who is behind the venue'), slot = el('div'); wb.type = 'button';
         wb.onclick = () => behind(e, slot, wb); row.append(wb); c.append(row, slot); } else c.append(row);
       $('list').append(c);
     }

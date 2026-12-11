@@ -10,6 +10,7 @@ Home Assistant stays the source of truth for the rooms; needs its address and to
 | Reads | Home Assistant: floors, rooms, devices, room temperature sensors and radiator valves |
 | Gives | notifications: radiator valve batteries |
 | **Controls** | the radiator valves in Home Assistant: their target temperature, a couple of degrees at a time and at most hourly (an on/off switch on the Rooms page) |
+| Uses when there | [airstage](../airstage/), [ecodan](../ecodan/), [household](../household/), [nest](../nest/) |
 | Endpoints | `/v1/rooms`, `/rooms` |
 | Scheduled jobs | `rooms_step`, `rooms_preheat` |
 

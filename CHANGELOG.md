@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.123.0] - 2026-12-11
+
+### Changed
+- **Modules switch off cleanly, a step towards separate products.** The knowledge graph builds from whatever is installed: a part whose module is not there is skipped instead of failing the rebuild. Its checks and event mutes no longer bring in the Home Assistant and Events page code. The bike garage reaches watched-route corridors only through the National Highways module (`corridors.list`, `corridors.delete`) and the rain gauges through the environment module's named calls. Every page is told which modules are on (`window.WA_ON`, `WA.has`), and the Events page's "Who is behind the venue" hides when enrichment is off. A module that calls another module's API must declare it; a test holds every module to that.
+
 ## [0.122.0] - 2026-12-11
 
 ### Added

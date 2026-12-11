@@ -122,6 +122,24 @@ async def upsert_corridor(
         )
 
 
+async def corridors_of(engine: AsyncEngine, source: str) -> list[tuple[str, list[list[float]]]]:
+    """The enabled corridors another module saved (by its source word): (id, centreline). For "corridors.list"."""
+    async with engine.connect() as conn:
+        rows = await conn.execute(
+            text("SELECT id, centreline FROM nh_corridor WHERE source = :s AND enabled"), {"s": source}
+        )
+        return [(r[0], r[1]) for r in rows]
+
+
+async def delete_corridor(engine: AsyncEngine, corridor_id: str, source: str) -> bool:
+    """Forget a corridor another module saved, only if that module saved it. For "corridors.delete"."""
+    async with engine.begin() as conn:
+        r = await conn.execute(
+            text("DELETE FROM nh_corridor WHERE id = :i AND source = :s"), {"i": corridor_id, "s": source}
+        )
+    return bool(r.rowcount)
+
+
 async def save_events(
     engine: AsyncEngine,
     events: Sequence[RoadEvent],

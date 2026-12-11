@@ -11,7 +11,7 @@ How to use it: [docs/trip-conditions.md](../../../docs/trip-conditions.md).
 | Gives | Home Assistant: road events |
 | Keys | `nh_subscription_key`, `nh_subscription_key_secondary` |
 | Scheduled jobs | `capture_job`, `poll_live`, `poll_planned` |
-| Plugs into | `corridors.save`, `corridors.rematch` |
+| Plugs into | `corridors.save`, `corridors.rematch`, `corridors.list`, `corridors.delete` |
 
 ## Files
 

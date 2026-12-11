@@ -9,6 +9,7 @@ Pick the data sources on the page; nothing is read until you do
 | Role | Processor: works from other data |
 | Reads | Home Assistant: the long-term energy statistics you pick (solar, grid, battery, house, car, heat pump) |
 | Gives | a flow drawing and hourly figures for the tariff comparison |
+| Uses when there | [planner](../planner/) |
 | Endpoints | `/v1/energyflow`, `/energyflow` |
 | Scheduled jobs | `energyflow_sync` |
 | Assistant tools | `energy_flow` |

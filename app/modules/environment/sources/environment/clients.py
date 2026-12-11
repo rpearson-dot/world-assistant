@@ -658,3 +658,10 @@ async def overflows_near(client: httpx.AsyncClient, lat: float, lon: float, km: 
         "source": OVERFLOW_ATTRIBUTION,
         "note": "Indicative: a monitor reports that the overflow is spilling, not how much or how dirty.",
     }  # fmt: skip
+
+
+# The Environment Agency's gauges, for other modules (the bike garage's "was the ride wet?"): the same calls, by name.
+stations = _stations
+station_detail = _detail
+measures = _measures
+recent = _recent

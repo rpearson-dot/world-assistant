@@ -24,17 +24,14 @@ from app.mqtt_config import MqttConf, from_env, load
 
 router = APIRouter(prefix="/v1/setup", tags=["status"], dependencies=[Depends(require_token)])
 
-# States, best first: ready (working), limited (works, better with a key), waiting (set up, no run yet),
-# off (turned off here), missing (needs a key or a step), failing (set up, but the last run failed).
-READY, LIMITED, WAITING, OFF, MISSING, FAILING = (
-    "ready",
-    "limited",
-    "waiting",
-    "off",
-    "missing",
-    "failing",
+from app.setup_states import (
+    FAILING,
+    LIMITED,
+    MISSING,
+    OFF,
+    READY,
+    WAITING,
 )
-
 
 # A data source on this list is a module (app/modules). The row for each comes from its declaration.
 Source = Module
