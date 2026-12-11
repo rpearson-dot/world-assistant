@@ -1,0 +1,88 @@
+# Adds Pocket ID, a sign-in service that signs people in with passkeys, on your tailnet: https://id.<tailnet>.ts.net
+# On trial: World Assistant only links each person's account there and checks the two agree; it grants nothing yet
+# (docs/pocket-id.md). Who someone is still comes from Tailscale.
+#
+#   add docker-compose.pocketid.yml to COMPOSE_FILE in .env (scripts/setup.sh asks), then docker compose up -d
+#
+# Pocket ID has no port on your LAN: browsers reach it through its own Tailscale device (tailscale serve, HTTPS,
+# Funnel off). Passkeys are tied to that address for good, so keep the name. World Assistant reaches it by name on the
+# internal network (http://pocket-id:1411).
+#
+# Secrets (scripts/init-secrets.sh makes the first): pocketid_encryption_key (encrypts its signing keys; keep it with
+# your backups: without it the data cannot be read), and pocketid_tailscale_authkey, a Tailscale auth key for the first
+# start only (its identity is then kept in WA_DATA_DIR/pocketid-tailscale).
+# Its data lives in WA_DATA_DIR/pocket-id (SQLite): include that folder in your appdata backup. World Assistant's own
+# backups hold only World Assistant's tables.
+
+services:
+  pocket-id:
+    image: ghcr.io/pocket-id/pocket-id:${WA_POCKETID_TAG:-v3.0.0}
+    restart: unless-stopped
+    labels:
+      net.unraid.docker.icon: "http://127.0.0.1:${WA_API_PORT:-8010}/icons/vault.png"
+    networks: [internal]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TZ: ${TZ:-Europe/London}
+      APP_URL: https://${WA_POCKETID_TAILSCALE_NAME:-id}.${WA_TAILNET:?set WA_TAILNET in .env to your tailnet name, e.g. tail1234.ts.net}
+      TRUST_PROXY: "true"
+      ENCRYPTION_KEY_FILE: /run/secrets/pocketid_encryption_key
+      # No heartbeat and no version check: World Assistant's updates decide its version.
+      ANALYTICS_DISABLED: "true"
+      VERSION_CHECK_DISABLED: "true"
+      PUID: ${WA_POCKETID_UID:-1000}
+      PGID: ${WA_POCKETID_GID:-1000}
+    secrets:
+      - pocketid_encryption_key
+    volumes:
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/pocket-id:/app/data
+    healthcheck:
+      test: ["CMD", "/app/pocket-id", "healthcheck"]
+      interval: 90s
+      timeout: 5s
+      retries: 2
+      start_period: 15s
+
+  pocketid-tailscale:
+    image: tailscale/tailscale:${WA_TAILSCALE_TAG:-stable}
+    restart: unless-stopped
+    labels:
+      net.unraid.docker.icon: "http://127.0.0.1:${WA_API_PORT:-8010}/icons/vault.png"
+    networks: [internal]
+    environment:
+      TZ: ${TZ:-Europe/London}
+      TS_HOSTNAME: ${WA_POCKETID_TAILSCALE_NAME:-id}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+      TS_AUTH_ONCE: "true"
+      TS_EXTRA_ARGS: ${WA_POCKETID_TAILSCALE_ARGS:-}
+    secrets:
+      - pocketid_tailscale_authkey
+    volumes:
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/pocketid-tailscale:/var/lib/tailscale
+      - ./deploy/pocketid-tailscale:/config:ro
+    # As in docker-compose.tailscale.yml: the key comes from the secret, and an OAuth client secret gets
+    # ?ephemeral=false (an ordinary auth key must not).
+    entrypoint:
+      - sh
+      - -c
+      - |
+        key="$$(tr -d '[:space:]' < /run/secrets/pocketid_tailscale_authkey 2>/dev/null || true)"
+        case "$$key" in
+          tskey-client-*) export TS_AUTHKEY="$$key?ephemeral=false" ;;
+          ?*) export TS_AUTHKEY="$$key" ;;
+        esac
+        exec /usr/local/bin/containerboot
+    depends_on:
+      - pocket-id
+
+  api:
+    environment:
+      WA_POCKETID_URL: https://${WA_POCKETID_TAILSCALE_NAME:-id}.${WA_TAILNET:-}
+
+secrets:
+  pocketid_encryption_key:
+    file: ${WA_SECRETS_DIR:-/mnt/user/appdata/world-assistant/secrets}/pocketid_encryption_key.txt
+  pocketid_tailscale_authkey:
+    file: ${WA_SECRETS_DIR:-/mnt/user/appdata/world-assistant/secrets}/pocketid_tailscale_authkey.txt

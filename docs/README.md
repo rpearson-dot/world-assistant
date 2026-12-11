@@ -10,6 +10,7 @@ New here? Read the [project README](../README.md) first: what World Assistant is
 | [Runbook](runbook.md) | Installing, updating (staged, with no gap), the updater, troubleshooting |
 | [Backups](backup.md) | Taking, downloading and restoring backups |
 | [Tailscale](tailscale.md) | Reaching it from your phone anywhere, with HTTPS |
+| [Pocket ID](pocket-id.md) | A passkey sign-in service, on trial: link and compare only |
 | [Notifications](notifications.md) | Alerts on your phone through ntfy |
 | [Secrets and key vaults](secrets.md), [OpenBao](openbao.md) | Where keys and passwords live |
 | [Security](security.md) | Who needs a token, what is protected, the supply chain |

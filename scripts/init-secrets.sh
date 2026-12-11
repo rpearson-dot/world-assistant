@@ -95,6 +95,10 @@ make_secret tailscale_authkey ""
 make_secret kitchenowl_jwt_secret "$(gen)"
 make_secret kitchenowl_tailscale_authkey ""
 make_secret supermarket_api_token "$(gen)"
+# Only needed with docker-compose.pocketid.yml (Pocket ID, the sign-in service on trial): the key that encrypts its
+# signing keys (keep it with your backups), and a Tailscale auth key for its own device (first start only).
+make_secret pocketid_encryption_key "$(gen)"
+make_secret pocketid_tailscale_authkey ""
 # Only needed if you use a Vault / OpenBao key vault (docs/secrets.md); leave empty otherwise.
 make_secret vault_token ""
 make_secret vault_role_id ""

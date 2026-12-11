@@ -510,6 +510,9 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/me/access` | My Access |
 | POST | `/v1/me/backup-codes` | New Codes |
 | DELETE | `/v1/me/credentials/{cid}` | Remove Mine |
+| DELETE | `/v1/me/oidc` | Unlink |
+| GET | `/v1/me/oidc` | The trial's state and your own link to it. |
+| POST | `/v1/me/oidc/link` | Start linking (or re-testing) your account there: the address to open. Nothing is granted by it. |
 | POST | `/v1/me/passkey/begin` | Passkey Begin |
 | POST | `/v1/me/passkey/finish` | Passkey Finish |
 | POST | `/v1/me/totp/begin` | Totp Begin |
@@ -636,6 +639,9 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/people/break-glass` | Whether there is a break-glass account, its username, when it was made and last used. Never the password. |
 | POST | `/v1/people/break-glass` | Make the break-glass account (or replace it: the old username and password stop working). The username and password are in this answer only: World Assistant keeps a hash of the password and cannot show it again. |
 | GET | `/v1/people/me` | Me |
+| GET | `/v1/people/oidc` | The trial's settings, the return address to give the provider, and who has linked an account. |
+| PUT | `/v1/people/oidc` | Put Oidc Settings |
+| POST | `/v1/people/oidc/check` | Can World Assistant reach the provider, and does it describe itself as expected? |
 | GET | `/v1/people/shadow` | What would have needed elevated rights, from the audit log (nothing is refused yet). |
 | PATCH | `/v1/people/{pid}` | Change Person |
 | DELETE | `/v1/people/{pid}/credentials` | When someone has lost their authenticator and passkey: the other admin clears them, and the person adds new ones. Needs elevated rights (shadow for now). |

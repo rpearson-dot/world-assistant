@@ -64,6 +64,30 @@ PAGE = r"""<!doctype html>
   <p class="dim"><span id="left"></span> <button id="newcodes" type="button">Make new backup codes</button></p>
 </div>
 
+<div class="card" id="oidc" hidden><h2>Sign-in service (Pocket ID): on trial</h2>
+  <p class="dim">Pocket ID is a separate sign-in service that signs you in with a passkey. It is being tried out: link your account
+  there and World Assistant checks that the two agree. It grants nothing yet: who you are here still comes from Tailscale.</p>
+  <p id="oidcme" class="dim"></p>
+  <div class="row"><button id="oidclink" class="primary" type="button">Link my Pocket ID</button>
+  <button id="oidcunlink" type="button" hidden>Unlink</button></div>
+  <p id="oidcmsg" class="dim" aria-live="polite"></p>
+  <div id="oidcadm" hidden>
+    <h3>Settings (admins)</h3>
+    <p class="dim">In Pocket ID, add an OIDC client for World Assistant with the callback URL below, and give it the
+    groups who may use it. Then copy its client ID and secret here.</p>
+    <p>Callback URL <code class="k" id="oidcback"></code> <button id="oidcbackcp" type="button">Copy</button></p>
+    <div class="form">
+      <div class="row"><label>Trial <select id="oidcmode"><option value="off">Off</option><option value="shadow">On: link and compare only</option></select></label></div>
+      <div class="row"><label>Pocket ID address <input id="oidciss" placeholder="https://id.your-tailnet.ts.net" maxlength="200" style="width:320px"></label></div>
+      <div class="row"><label>Client ID <input id="oidccid" maxlength="200" style="width:320px"></label></div>
+      <div class="row"><label>Client secret <input id="oidcsec" type="password" autocomplete="off" placeholder="unchanged" style="width:320px"></label> <span id="oidcsecst" class="dim"></span></div>
+      <div class="row"><label>Internal address <input id="oidcint" maxlength="200" style="width:320px"></label></div>
+      <div class="row"><button id="oidcsave" class="primary" type="button">Save</button> <button id="oidctest" type="button">Test connection</button></div>
+    </div>
+    <p id="oidcamsg" class="dim" aria-live="polite"></p>
+    <table class="t" id="oidct"></table>
+  </div></div>
+
 <div class="card" id="ppl" hidden><h2>People</h2>
   <p class="dim">The people who use this server. Change a name, make someone an admin or not, or set the Tailscale login that identifies them, then Save.
   A person is recognised by the login their phone or laptop sends through Tailscale. Authenticator apps and passkeys are set up by
@@ -153,7 +177,7 @@ async function load() {
   if (!(me.credentials || []).length) ul.append(el('li', 'dim', 'None yet.'));
   $('left').textContent = (me.backup_codes_left || 0) + ' backup codes left.';
   paintAdmin();
-  loadPeople(); loadBreakGlass(); loadShadow();
+  loadPeople(); loadBreakGlass(); loadShadow(); loadOidc();
 }
 async function loadPeople() {
   // admins manage people; a device that is not matched to anyone can too (how the first admin is added), a plain user cannot
@@ -286,6 +310,60 @@ $('admpk').onclick = async () => {
   } catch (e) { $('admmsg').textContent = e.message; }
 };
 $('admoff').onclick = async () => { try { await api('/v1/elevate', { method: 'DELETE' }); me.elevated_until = null; paintAdmin(); } catch (e) { $('admmsg').textContent = e.message; } };
+
+// --- the sign-in service on trial (Pocket ID): link and compare only --------------------------------------------
+const OIDC_SAY = { linked: 'Linked. World Assistant will compare it each time you test it.', match: 'Tested: it is the same account as before.',
+  other: 'That was a different Pocket ID account from the one linked. The link is unchanged.', taken: 'That Pocket ID account is already linked to someone else.',
+  cancelled: 'Cancelled.', failed: 'It did not work: ', refused: 'Refused: ' };
+function when(t) { return t ? new Date(t).toLocaleString() : ''; }
+async function loadOidc() {
+  let d; try { d = await api('/v1/me/oidc'); } catch (e) { return; }
+  const isAdmin = !me.person || me.person.role === 'admin';
+  $('oidc').hidden = d.mode === 'off' && !isAdmin;
+  const l = d.link;
+  $('oidcme').textContent = d.mode === 'off' ? 'The trial is off.' : !d.configured ? 'The trial is on but not set up yet.'
+    : l ? 'Linked to ' + (l.username || l.email || 'an account') + (l.groups && l.groups.length ? ' (groups: ' + l.groups.join(', ') + ')' : '') + '. Last tested ' + when(l.checked_at) + '.'
+    : 'Not linked yet.';
+  $('oidclink').hidden = d.mode === 'off' || !d.configured || !me.person; $('oidclink').textContent = l ? 'Test again' : 'Link my Pocket ID';
+  $('oidcunlink').hidden = !l;
+  const q = new URLSearchParams(location.search), r = q.get('oidc');
+  if (r) { $('oidcmsg').textContent = (OIDC_SAY[r] || r) + (q.get('why') || ''); history.replaceState(null, '', '/people'); }
+  if (isAdmin) loadOidcAdmin();
+}
+async function loadOidcAdmin() {
+  let d; try { d = await api('/v1/people/oidc'); } catch (e) { return; }
+  $('oidcadm').hidden = false;
+  $('oidcback').textContent = d.redirect_uri || 'open this page on its https tailnet address to see it';
+  $('oidcmode').value = d.mode; $('oidciss').value = d.issuer; $('oidccid').value = d.client_id; $('oidcint').value = d.internal_url;
+  $('oidcsecst').textContent = d.secret_set ? 'set' : 'not set';
+  const t = $('oidct'); t.textContent = '';
+  const th = el('tr'); ['Person', 'Pocket ID account', 'Groups', 'Last test', 'Result'].forEach(h => th.append(el('th', '', h))); t.append(th);
+  d.people.forEach(p => { const tr = el('tr'), l = p.link || {};
+    [p.name, l.username || l.email || '-', (l.groups || []).join(', '), when(l.checked_at), l.last_result || 'not linked'].forEach(v => tr.append(el('td', '', v))); t.append(tr); });
+}
+$('oidcbackcp').onclick = () => copyText($('oidcback').textContent, $('oidcamsg'));
+$('oidcsave').onclick = async () => {
+  $('oidcamsg').textContent = '';
+  try {
+    if ($('oidcsec').value.trim()) { await api('/v1/settings/keys/pocketid_client_secret', { method: 'PUT', body: JSON.stringify({ value: $('oidcsec').value.trim() }) }); $('oidcsec').value = ''; }
+    await api('/v1/people/oidc', { method: 'PUT', body: JSON.stringify({ mode: $('oidcmode').value, issuer: $('oidciss').value, client_id: $('oidccid').value, internal_url: $('oidcint').value }) });
+    $('oidcamsg').textContent = 'Saved.'; loadOidc();
+  } catch (e) { $('oidcamsg').textContent = e.message; }
+};
+$('oidctest').onclick = async () => {
+  $('oidcamsg').textContent = 'Testing...';
+  try { const r = await api('/v1/people/oidc/check', { method: 'POST' });
+    $('oidcamsg').textContent = r.ok ? 'Reached ' + r.issuer + ': ' + r.keys + ' signing key(s)' + (r.secret_set ? '.' : '. The client secret is not set.') : 'Not working: ' + r.error; }
+  catch (e) { $('oidcamsg').textContent = e.message; }
+};
+$('oidclink').onclick = async () => {
+  $('oidcmsg').textContent = '';
+  try { location.href = (await api('/v1/me/oidc/link', { method: 'POST' })).url; } catch (e) { $('oidcmsg').textContent = e.message; }
+};
+$('oidcunlink').onclick = async () => {
+  if (!confirm('Unlink your Pocket ID account?')) return;
+  try { await api('/v1/me/oidc', { method: 'DELETE' }); $('oidcmsg').textContent = 'Unlinked.'; loadOidc(); } catch (e) { $('oidcmsg').textContent = e.message; }
+};
 
 // --- sign-in methods ------------------------------------------------------------------------------------------
 let pending = null;

@@ -131,6 +131,8 @@ jobs:
           for f in requirements.lock requirements-dev.lock requirements-ci-tools.lock; do
             echo "== $f"; pip-audit -r "$f" --disable-pip --no-deps --progress-spinner off
           done
+      - name: The optional sign-in service overlay is valid compose (Pocket ID, docs/pocket-id.md)
+        run: WA_TAILNET=example.ts.net docker compose -f docker-compose.yml -f docker-compose.pocketid.yml config -q
       - name: Dockerfiles (hadolint)
         run: |
           for f in Dockerfile deploy/tests/Dockerfile deploy/updater/Dockerfile services/supermarket/Dockerfile; do
