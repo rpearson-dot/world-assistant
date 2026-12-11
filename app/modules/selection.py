@@ -51,12 +51,18 @@ class Selection:
 
 
 def enabled_ids(modules: list[Module], sel: Selection) -> set[str]:
-    """The ids that are on. Core modules always are; what an enabled module needs is switched on with it."""
+    """The ids that are on. Core modules always are; what an enabled module needs is switched on with it. A module of a
+    product this install does not run (WA_PRODUCTS, app/products.py) is off."""
     by_id = {m.id: m for m in modules}
     if sel.mode == "only" and sel.chosen:
         wanted = set(sel.on)
     else:
         wanted = {m.id for m in modules if m.id not in sel.off}
+    from app.products import allowed_modules
+
+    allowed = allowed_modules()  # WA_PRODUCTS: the modules of a product not installed here stay off
+    if allowed is not None:
+        wanted &= allowed
     wanted |= {m.id for m in modules if m.core}
     stack = list(wanted)
     while stack:  # dependencies come along

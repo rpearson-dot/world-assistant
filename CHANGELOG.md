@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.124.0] - 2026-12-11
+
+### Added
+- **Products.** World Assistant, World Graph and Bike Assistant are now named products on one core, with shared modules for outside data (`app/products.py`, docs/products.md). `WA_PRODUCTS` in `.env` chooses which an install runs; empty runs all of them, as before. A module may need only the core, the shared modules or its own product; a test holds every module to that.
+
 ## [0.123.0] - 2026-12-11
 
 ### Changed
