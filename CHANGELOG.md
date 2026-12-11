@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.120.0] - 2026-12-11
+
 ### Added
 
 - **Charge now.** One button on the Charger page (also "Charge now" in Home Assistant's charger mode, and the `charge_now` assistant tool, "charge the car now") that charges straight away whatever else is set: the charger goes to On (so the charging plan, Home Assistant's switch, the planner and the car's target are ignored), any current limit is lifted, and a charge is started. When the car is unplugged (or after a day) it goes back to the mode and current limit from before; End charge now goes back early, and choosing a mode ends it. The car's own charge limit still applies.
