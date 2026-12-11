@@ -67,7 +67,7 @@ In Off and On, Home Assistant's start and stop are refused and recorded ("not do
 The setting is kept and applied again whenever the charger reconnects. Everything else (allowed chargers, meter
 readings, restarts, configuration, the raw messages) is under "Settings and tools".
 
-- While it charges, World Assistant asks for meter readings every minute (the Sync EV never sends them by itself).
+- While a car is plugged in, World Assistant asks for meter readings every minute (the Sync EV never sends them by itself), and it asks every connected charger for its status every 5 minutes, so a change missed while the charger dropped off is put right. The page shows when the last reading came; a stale one shows as "no reading" rather than 0 kW.
 - The Sync EV on its 2020 firmware has no current setting, so charging is start and stop at about 4.6 kW.
 
 ## Server WebSocket settings (needed for control)

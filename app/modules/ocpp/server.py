@@ -405,15 +405,25 @@ class Hub:
                 await apply_mode(self, link.cid, await self.mode(), reason="on connecting")
 
     async def _meter(self, link: Link, every: int) -> None:
-        """While it charges, ask for meter readings (some chargers, the Sync EV among them, never send them)."""
+        """While a car is plugged in, ask for meter readings (some chargers, the Sync EV among them, never send them),
+        and ask for its status every few minutes so a missed change does not stick."""
         await asyncio.sleep(5)
+        step = max(15, every)
+        since_status = 0.0
         with contextlib.suppress(Exception):
             await self.command(
                 link.cid, "TriggerMessage", {"requestedMessage": "StatusNotification"}, 20
             )
         while True:
-            await asyncio.sleep(max(15, every))
-            if link.status == "Charging":
+            await asyncio.sleep(step)
+            since_status += step
+            if since_status >= protocol.STATUS_EVERY_S:
+                since_status = 0.0
+                with contextlib.suppress(Exception):
+                    await self.command(
+                        link.cid, "TriggerMessage", {"requestedMessage": "StatusNotification"}, 20
+                    )
+            if link.status in protocol.PLUGGED_IN:
                 with contextlib.suppress(Exception):
                     await self.command(
                         link.cid,

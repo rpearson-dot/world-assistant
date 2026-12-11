@@ -673,7 +673,7 @@ def test_ocpp2mqtt_state_is_recorded_and_a_session_inferred(
     asyncio.run(go())
 
 
-def test_the_meter_is_asked_for_only_while_charging_and_not_too_often() -> None:
+def test_the_meter_is_asked_for_while_a_car_is_plugged_in_and_not_too_often() -> None:
     """The Sync EV never sends meter values unprompted, so over ocpp2mqtt they have to be asked for."""
     from app.modules.ocpp.bridge import meter_due
 
@@ -681,9 +681,42 @@ def test_the_meter_is_asked_for_only_while_charging_and_not_too_often() -> None:
     assert not meter_due("Charging", True, 100.0, 130.0, 60)  # asked 30 s ago
     assert meter_due("Charging", True, 100.0, 160.0, 60)
     assert meter_due("Charging", True, 100.0, 116.0, 5)  # never faster than every 15 s
-    assert not meter_due("Preparing", True, None, 100.0, 60) and not meter_due(
-        "Charging", False, None, 100.0, 60
-    )
+    assert not meter_due("Charging", False, None, 100.0, 60)  # not connected
+    assert not meter_due("Available", True, None, 100.0, 60)  # nothing plugged in
+    # A missed change to Charging (the charger drops off now and then) must not stop the readings: 0 kW all charge.
+    for plugged in ("Preparing", "SuspendedEV", "SuspendedEVSE", "Finishing"):
+        assert meter_due(plugged, True, None, 100.0, 60)
+
+
+def test_a_connected_charger_is_asked_its_status_every_few_minutes() -> None:
+    from app.modules.ocpp.bridge import status_due
+
+    assert status_due(True, None, 100.0)
+    assert not status_due(True, 100.0, 200.0)
+    assert status_due(True, 100.0, 400.0)
+    assert not status_due(False, None, 100.0)
+
+
+def test_power_drawn_while_not_known_to_be_charging_asks_the_status_at_once() -> None:
+    import asyncio
+
+    from app.modules.ocpp import bridge as b
+
+    br = b.Bridge()
+    br.status["CP1"] = "SuspendedEV"
+    br.status_asked["CP1"] = 1.0
+    recorded: list = []
+
+    async def rec(cid, **kw):
+        recorded.append(kw)
+
+    br._record = rec  # type: ignore[method-assign]
+    asyncio.run(br._state("CP1", "power_active_import", "7100"))
+    assert "CP1" not in br.status_asked and recorded[0]["meter"]["power_w"] == 7100
+    br.status["CP1"] = "Charging"
+    br.status_asked["CP1"] = 1.0
+    asyncio.run(br._state("CP1", "power_active_import", "7100"))
+    assert br.status_asked["CP1"] == 1.0
 
 
 # --- the target guard (app/modules/ocpp/guard.py) and the ocpp2mqtt fixes of 0.105 ------------------------------------

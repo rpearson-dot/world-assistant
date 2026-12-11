@@ -54,11 +54,21 @@ def _now() -> datetime:
 def meter_due(
     status: str | None, connected: bool, last: float | None, now: float, every: int
 ) -> bool:
-    """Whether to ask the charger for a meter reading now: it is charging and has not been asked within `every` seconds
-    (at least 15). The Sync EV never sends meter values unprompted, so without this the page shows 0 kW and no energy."""
+    """Whether to ask the charger for a meter reading now: a car is plugged in and it has not been asked within `every`
+    seconds (at least 15). The Sync EV never sends meter values unprompted, so without this the page shows 0 kW and no
+    energy. Any plugged-in status counts, not only "Charging": if the change to Charging was missed, asking only while
+    charging meant never asking."""
     return bool(
-        connected and status == "Charging" and (last is None or now - last >= max(15, every))
+        connected
+        and status in protocol.PLUGGED_IN
+        and (last is None or now - last >= max(15, every))
     )
+
+
+def status_due(connected: bool, last: float | None, now: float, every: int = protocol.STATUS_EVERY_S) -> bool:
+    """Whether to ask a connected charger for its status again, so a status change missed while it was dropping off
+    (or while World Assistant restarted) does not stick."""
+    return bool(connected and (last is None or now - last >= every))
 
 
 class Bridge:
@@ -75,6 +85,7 @@ class Bridge:
         self.asked: dict[
             str, float
         ] = {}  # station -> when a meter reading was last asked for (monotonic seconds)
+        self.status_asked: dict[str, float] = {}  # station -> when its status was last asked for
         self.quiet_until: dict[
             str, float
         ] = {}  # station -> until when an "Accepted" answer is not worth logging
@@ -132,8 +143,9 @@ class Bridge:
                 await asyncio.sleep(15)
 
     async def _poll_meter(self) -> None:
-        """While a charger is charging, ask it for meter readings every `meter_every_s` seconds (TriggerMessage
-        MeterValues, as the built-in server does); the answers arrive as the usual state topics."""
+        """While a car is plugged in, ask the charger for meter readings every `meter_every_s` seconds, and ask any
+        connected charger for its status every few minutes (TriggerMessage, as the built-in server does); the answers
+        arrive as the usual state topics."""
         while True:
             await asyncio.sleep(10)
             with contextlib.suppress(Exception):
@@ -142,14 +154,15 @@ class Bridge:
                     rows = await store.chargers(conn)
                 now = asyncio.get_running_loop().time()
                 for r in rows:
-                    cid = r["id"]
-                    if meter_due(
-                        r["status"],
-                        bool(r["connected"]),
-                        self.asked.get(cid),
-                        now,
-                        int(st.get("meter_every_s") or 60),
-                    ):
+                    cid, up = r["id"], bool(r["connected"])
+                    if status_due(up, self.status_asked.get(cid), now):
+                        self.status_asked[cid] = now
+                        self.quiet_until[cid] = now + 15
+                        await publish_command(self.engine, cid, "trigger_message",
+                                              {"requested_message": "StatusNotification", "connector_id": 1},
+                                              quiet=True)  # fmt: skip
+                    if meter_due(r["status"], up, self.asked.get(cid), now,
+                                 int(st.get("meter_every_s") or 60)):  # fmt: skip
                         self.asked[cid] = now
                         self.quiet_until[cid] = now + 15
                         await publish_command(
@@ -221,6 +234,8 @@ class Bridge:
             n = _num(value)
             if n is not None:
                 await self._record(cid, meter={_METER[param]: n, "at": _now().isoformat()})
+                if param == "power_active_import" and n > 200 and self.status.get(cid) != "Charging":
+                    self.status_asked.pop(cid, None)  # drawing power but not known to be charging: ask its status now
             return
         if param == "transaction_id":  # the charger's own number for its charge (ocpp2mqtt hands it out; not ours)
             n = _num(value)
@@ -237,6 +252,7 @@ class Bridge:
                                events=[("connected" if up else "disconnected",
                                         "Connected (ocpp2mqtt)" if up else "Disconnected (ocpp2mqtt)", {})])  # fmt: skip
             if up:
+                self.status_asked.pop(cid, None)  # ask its status again soon after it comes back
                 ha.changed(self, cid, with_discovery=True)
                 asyncio.create_task(self._apply_after_connect(cid))
             return

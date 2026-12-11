@@ -70,6 +70,7 @@ details.box > summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
 <div class="card"><details class="box"><summary>Settings and tools</summary>
 <p class="dim" id="seen"></p>
 <div class="stats" id="stats"></div>
+<p class="dim" id="powerwhen"></p>
 <h3>Settings</h3>
   <div class="form">
     <div class="row"><label>Charger backend <select id="backend"><option value="builtin">Built-in (WA WebSocket server)</option><option value="ocpp2mqtt">ocpp2mqtt (over MQTT)</option></select></label>
@@ -158,7 +159,14 @@ async function draw() {
   $('cp').hidden = data.chargers.length < 2;
   const kwh = live && s.meter_start_wh != null && (s.last_meter_wh ?? m.energy_wh) != null ? (((s.last_meter_wh ?? m.energy_wh) - s.meter_start_wh) / 1000).toFixed(2) : null;
   const st = $('stats'); st.replaceChildren();
-  for (const [k, v] of [['Power', state0(c) === 'Charging' && m.power_w != null ? (m.power_w / 1000).toFixed(2) + ' kW' : '0 kW'],
+  // Power from the last meter reading while it is fresh, whatever the status says (a missed status change used to
+  // show 0 kW all charge); stale or missing readings say so rather than showing a 0 that looks real.
+  const every = Number(data.settings.meter_every_s) || 60, age = m.at ? (Date.now() - Date.parse(m.at)) / 1000 : null;
+  const fresh = m.power_w != null && (age == null ? state0(c) === 'Charging' : age < Math.max(180, 3 * every));
+  const plugged = ['Preparing', 'Charging', 'SuspendedEV', 'SuspendedEVSE', 'Finishing'].includes(c.status);
+  const power = fresh ? (m.power_w / 1000).toFixed(2) + ' kW' : plugged ? 'no reading' : '0 kW';
+  $('powerwhen').textContent = m.at && m.power_w != null ? 'Last meter reading ' + ago(m.at) + (fresh ? '' : ': too old to show as the power now') + '.' : '';
+  for (const [k, v] of [['Power', power],
       ['This session', kwh != null ? kwh + ' kWh' : '–'], ['Meter', m.energy_wh != null ? (m.energy_wh / 1000).toFixed(1) + ' kWh' : '–'],
       ['Restarts this week', c.week.boots], ['Drops this week', c.week.drops], ['Faults this week', c.week.faults]]) {
     const d = el('div', k, 'dim'); d.appendChild(el('b', String(v))); st.appendChild(d);
