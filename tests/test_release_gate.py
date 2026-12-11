@@ -14,6 +14,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 GATE = ROOT / "scripts" / "release-gate.sh"
 SHA = "a" * 40
+HEAD = "b" * 40  # a pull request's last commit
 
 STUB = r"""#!/usr/bin/env bash
 # stand-in for: gh api <path> [--jq expr]
@@ -27,6 +28,9 @@ case "$path" in
   repos/*/releases/tags/*) [ -e "$S/release_exists" ] || exit 1; echo '{}' ;;
   repos/*/contents/pyproject.toml*) cat "$S/pyproject.toml" ;;
   repos/*/contents/CHANGELOG.md*) cat "$S/CHANGELOG.md" ;;
+  repos/*/commits/*/pulls) [ -e "$S/pulls.json" ] && emit "$S/pulls.json" || echo '[]' ;;
+  repos/*/git/commits/*) c="${path##*/}"; jq -n --arg t "$(jq -r --arg c "$c" '.[$c] // empty' "$S/trees.json" 2>/dev/null)" '{tree: {sha: $t}}' > "$S/tree.out"; emit "$S/tree.out" ;;
+  repos/*/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/check-runs*) emit "$S/head_checks.json" ;;
   repos/*/commits/*/check-runs*)
     n=$(( $(cat "$S/calls" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$S/calls"
     f="$S/checks.$n.json"; [ -e "$f" ] || f="$(ls "$S"/checks.*.json | sort -V | tail -1)"
@@ -68,7 +72,8 @@ def gate(tmp_path: Path):  # type: ignore[no-untyped-def]
 
     def run(*sequence: dict, tip: str = SHA, tag: bool = False, release: bool = False,
             event: str = "dispatch", wait: int = 3, files_version: str = "1.2.3",
-            changelog: str = "## [1.2.3] - 2026-10-21\n") -> subprocess.CompletedProcess[str]:  # fmt: skip
+            changelog: str = "## [1.2.3] - 2026-10-21\n", head: dict | None = None,
+            same_tree: bool = True) -> subprocess.CompletedProcess[str]:  # fmt: skip
         for old in sc.iterdir():  # every call starts from a clean scenario
             old.unlink()
         (sc / "tip.json").write_text(json.dumps({"object": {"sha": tip}}))
@@ -76,6 +81,10 @@ def gate(tmp_path: Path):  # type: ignore[no-untyped-def]
         (sc / "CHANGELOG.md").write_text("# Changelog\n\n" + changelog)
         for i, seq in enumerate(sequence or (runs(**GREEN),), start=1):
             (sc / f"checks.{i}.json").write_text(json.dumps(seq))
+        if head is not None:  # the commit came from a pull request whose last commit is HEAD
+            (sc / "pulls.json").write_text(json.dumps([{"number": 7, "head": {"sha": HEAD}}]))
+            (sc / "trees.json").write_text(json.dumps({SHA: "t1", HEAD: "t1" if same_tree else "t2"}))
+            (sc / "head_checks.json").write_text(json.dumps(head))
         if tag:
             (sc / "tag_exists").write_text("")
         if release:
@@ -171,3 +180,27 @@ def test_refuses_files_that_do_not_say_this_version(gate) -> None:  # type: igno
     assert r.returncode == 1 and "pyproject.toml says version 1.2.2, not 1.2.3" in r.stderr
     r = gate(changelog="## [Unreleased]\n")
     assert r.returncode == 1 and "no '## [1.2.3]' heading" in r.stderr
+
+
+NOT_RUN: dict = {"check_runs": []}  # main's own CI has not started
+
+
+def test_green_checks_on_the_pull_request_count_when_the_files_are_the_same(gate) -> None:  # type: ignore[no-untyped-def]
+    r = gate(NOT_RUN, head=runs(**GREEN), wait=2)
+    assert r.returncode == 0 and "pull request #7" in r.stdout
+
+
+def test_a_pull_request_with_other_files_does_not_count(gate) -> None:  # type: ignore[no-untyped-def]
+    r = gate(NOT_RUN, head=runs(**GREEN), same_tree=False, wait=2)
+    assert r.returncode == 1 and "did not finish" in r.stderr
+
+
+def test_a_failure_on_the_pull_request_falls_back_to_main(gate) -> None:  # type: ignore[no-untyped-def]
+    r = gate(runs(**GREEN), head=runs(**{**GREEN, "test": "completed/failure"}))
+    assert r.returncode == 0 and "pull request" not in r.stdout
+
+
+def test_a_skipped_rollout_counts_but_no_other_skip_does(gate) -> None:  # type: ignore[no-untyped-def]
+    assert gate(runs(**{**GREEN, "rollout": "completed/skipped"})).returncode == 0
+    r = gate(runs(**{**GREEN, "stack": "completed/skipped"}))
+    assert r.returncode == 1 and "'stack' finished as 'skipped'" in r.stderr
