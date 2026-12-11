@@ -18,6 +18,7 @@ import uuid
 from typing import Any
 
 from sqlalchemy import text
+from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import get_settings
@@ -267,6 +268,27 @@ WHERE s.coords_ok AND NOT s.permanent_closure
 """
 
 
+async def _rows(conn: Any, sql: str, params: dict[str, Any] | None = None) -> list[Any]:
+    """One query, in a savepoint. A table that does not exist (its module is not installed, as when World Graph runs on
+    its own) gives no rows rather than spoiling the rebuild; any other error still stops it."""
+    try:
+        async with conn.begin_nested():
+            return list(await conn.execute(text(sql), params or {}))
+    except ProgrammingError as exc:
+        if "does not exist" not in str(exc.orig if getattr(exc, "orig", None) else exc):
+            raise
+        logging.getLogger(__name__).debug("graph: skipped a part whose table is not here: %s", str(exc).splitlines()[0])
+        return []
+
+
+async def _union(conn: Any, sql: str, params: dict[str, Any] | None = None) -> list[Any]:
+    """A UNION ALL of parts, each run on its own, so a missing table drops only its part."""
+    out: list[Any] = []
+    for part in sql.split("\nUNION ALL\n"):
+        out += await _rows(conn, part, params)
+    return out
+
+
 async def read(
     engine: AsyncEngine, near_km: float, along_km: float, area_kinds: list[str] | None = None
 ) -> dict[str, Any]:
@@ -275,15 +297,15 @@ async def read(
     area_kinds = area_kinds or ["region", "county", "district"]
     async with engine.connect() as conn:
         for name, sql in QUERIES.items():
-            out[name] = [dict(r._mapping) for r in await conn.execute(text(sql))]
-        out["event_corridors"] = [tuple(r) for r in await conn.execute(text(EVENT_CORRIDORS))]
-        out["flood_rows"] = [dict(r._mapping) for r in await conn.execute(text(FLOODS))]
-        out["flood_covers"] = [tuple(r) for r in await conn.execute(text(FLOOD_COVERS))]
-        out["flood_crosses"] = [tuple(r) for r in await conn.execute(text(FLOOD_CROSSES))]
-        out["disruption_rows"] = [dict(r._mapping) for r in await conn.execute(text(DISRUPTIONS))]
-        out["local_event_rows"] = [dict(r._mapping) for r in await conn.execute(text(LOCAL_EVENTS), {"tz": get_settings().local_tz})]
+            out[name] = [dict(r._mapping) for r in await _rows(conn, sql)]
+        out["event_corridors"] = [tuple(r) for r in await _rows(conn, EVENT_CORRIDORS)]
+        out["flood_rows"] = [dict(r._mapping) for r in await _rows(conn, FLOODS)]
+        out["flood_covers"] = [tuple(r) for r in await _rows(conn, FLOOD_COVERS)]
+        out["flood_crosses"] = [tuple(r) for r in await _rows(conn, FLOOD_CROSSES)]
+        out["disruption_rows"] = [dict(r._mapping) for r in await _rows(conn, DISRUPTIONS)]
+        out["local_event_rows"] = [dict(r._mapping) for r in await _rows(conn, LOCAL_EVENTS, {"tz": get_settings().local_tz})]
         try:  # muted events (by name or word, set on the Events page) are left out here too
-            from app.modules.events.events import is_muted
+            from app.modules.events.mute import is_muted
 
             async with conn.begin_nested():  # a savepoint: a missing table must not spoil the rest
                 row = (
@@ -296,31 +318,24 @@ async def read(
                 out["local_event_rows"] = [e for e in out["local_event_rows"] if not is_muted(e, m)]
         except Exception:
             logging.getLogger(__name__).debug("no event mutes", exc_info=True)
-        out["venue_rows"] = [dict(r._mapping) for r in await conn.execute(text(VENUES))]
+        out["venue_rows"] = [dict(r._mapping) for r in await _rows(conn, VENUES)]
         kinds = {"kinds": area_kinds}
-        out["area_rows"] = [dict(r._mapping) for r in await conn.execute(text(AREAS), kinds)]
-        out["inside_pairs"] = [tuple(r) for r in await conn.execute(text(INSIDE_PAIRS), kinds)]
-        out["area_parents"] = [tuple(r) for r in await conn.execute(text(AREA_PARENTS), kinds)]
-        out["disruption_corridors"] = [tuple(r) for r in await conn.execute(
-            text(DISRUPTION_CORRIDORS), {"along_m": along_km * 1000.0})]  # fmt: skip
-        out["calls_at"] = [tuple(r) for r in await conn.execute(text(CALLS_AT))]
-        out["work_corridors"] = [tuple(r) for r in await conn.execute(
-            text(WORK_CORRIDORS), {"along_m": along_km * 1000.0})]  # fmt: skip
-        out["street_work_rows"] = [dict(r._mapping) for r in await conn.execute(
-            text(STREET_WORKS), {"ids": [w for w, _ in out["work_corridors"]], "near_m": near_km * 1000.0})]  # fmt: skip
-        out["near_pairs"] = [tuple(r) for r in await conn.execute(
-            text(NEAR_PAIRS), {"near_m": near_km * 1000.0})]  # fmt: skip
-        out["along_pairs"] = [tuple(r) for r in await conn.execute(
-            text(ALONG_PAIRS), {"along_m": along_km * 1000.0})]  # fmt: skip
+        out["area_rows"] = [dict(r._mapping) for r in await _rows(conn, AREAS, kinds)]
+        out["inside_pairs"] = [tuple(r) for r in await _union(conn, INSIDE_PAIRS, kinds)]
+        out["area_parents"] = [tuple(r) for r in await _rows(conn, AREA_PARENTS, kinds)]
+        out["disruption_corridors"] = [tuple(r) for r in await _rows(conn, DISRUPTION_CORRIDORS, {"along_m": along_km * 1000.0})]  # fmt: skip
+        out["calls_at"] = [tuple(r) for r in await _rows(conn, CALLS_AT)]
+        out["work_corridors"] = [tuple(r) for r in await _rows(conn, WORK_CORRIDORS, {"along_m": along_km * 1000.0})]  # fmt: skip
+        out["street_work_rows"] = [dict(r._mapping) for r in await _rows(conn, STREET_WORKS, {"ids": [w for w, _ in out["work_corridors"]], "near_m": near_km * 1000.0})]  # fmt: skip
+        out["near_pairs"] = [tuple(r) for r in await _union(conn, NEAR_PAIRS, {"near_m": near_km * 1000.0})]  # fmt: skip
+        out["along_pairs"] = [tuple(r) for r in await _rows(conn, ALONG_PAIRS, {"along_m": along_km * 1000.0})]  # fmt: skip
         out["charge_along"] = [
-            tuple(r) for r in await conn.execute(text(CHARGE_ALONG), {"along_m": along_km * 1000.0})
+            tuple(r) for r in await _rows(conn, CHARGE_ALONG, {"along_m": along_km * 1000.0})
         ]
         charge_along_ids = sorted({s for s, _, _ in out["charge_along"]})
-        out["charge_site_rows"] = [dict(r._mapping) for r in await conn.execute(
-            text(CHARGE_SITES), {"along": charge_along_ids, "near_m": near_km * 1000.0})]  # fmt: skip
+        out["charge_site_rows"] = [dict(r._mapping) for r in await _rows(conn, CHARGE_SITES, {"along": charge_along_ids, "near_m": near_km * 1000.0})]  # fmt: skip
         chargers: dict[str, list[dict[str, Any]]] = {}
-        for r in await conn.execute(
-            text(CHARGERS), {"ids": [s["id"] for s in out["charge_site_rows"]]}
+        for r in await _rows(conn, CHARGERS, {"ids": [s["id"] for s in out["charge_site_rows"]]}
         ):
             chargers.setdefault(r.site_id, []).append({"id": r.id, "status": r.status, "connectors": r.connectors or [],
                                                        "max_kw": r.max_kw})  # fmt: skip
@@ -329,7 +344,7 @@ async def read(
         ]:  # chargers counted as boxes in the car park, as the API does
             got = summary(chargers.get(s["id"], []), {})
             s.update({k: got[k] for k in ("total", "working", "free", "max_kw")})
-        out["inside_pairs"] += [tuple(r) for r in await conn.execute(text(INSIDE_MORE), {
+        out["inside_pairs"] += [tuple(r) for r in await _union(conn, INSIDE_MORE, {
             **kinds, "near_m": near_km * 1000.0, "stations": sorted({s for s, _, _ in out["along_pairs"]}),
             "works": [w["id"] for w in out["street_work_rows"]], "charge": charge_along_ids})]  # fmt: skip
     return out

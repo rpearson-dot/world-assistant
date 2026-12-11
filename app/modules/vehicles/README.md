@@ -5,7 +5,7 @@ What a trip costs in fuel or electricity for a saved vehicle.
 | | |
 |---|---|
 | Role | Processor: works from other data |
-| Uses when there | [fuel](../fuel/), [gridserve](../gridserve/), [nh](../nh/), [octopus](../octopus/) |
+| Uses when there | [fuel](../fuel/), [gridserve](../gridserve/), [nh](../nh/), [octopus](../octopus/), [ovms](../ovms/), [vehiclechecks](../vehiclechecks/) |
 | Endpoints | `/v1/vehicles`, `/vehicles`, `re:/v1/trips/[^/]+/cost` |
 | Assistant tools | `trip_cost` |
 | Plugs into | `assistant.tools` |

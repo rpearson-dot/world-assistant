@@ -113,9 +113,17 @@ A module plugs in with `provides={"<point>": "app.modules.<id>.<file>:<name>"}`.
 | `naptan.station_types` | the stop types that count as stations on the national map |
 | `postcodes.local` | `async (engine, postcode) -> Located or None`: a local postcode table |
 | `corridors.save`, `corridors.rematch` | keep a routed trip's corridor, and match stored events to every corridor |
+| `corridors.list`, `corridors.delete` | the corridors a module saved under its own source word, and forgetting one of them (only its own) |
 | `events.search` | `async (request, name, lat, lon, ...) -> events`: what is on near a point |
 
 A new point is added to `POINTS` in `app/modules/sdk.py`, with the core code that asks for it, in the same change.
+
+## Another module's API, and switching off
+A module may call another module's API (from its code or its page) only when it declares that module: `needs` for one it
+cannot work without, `uses` for one it copes without. `tests/test_module_cross_calls.py` holds every module to it. Every
+page is told which modules are on: `window.WA_ON` (the ids) and `WA.has("enrich")`, true when that module is on (or when
+it cannot be told). A control that needs a module you only `use` hides when it is off, rather than failing when pressed.
+Reading another module's tables directly is not allowed; ask through an extension point.
 
 ## More of what a module declares
 

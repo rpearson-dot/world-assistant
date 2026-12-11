@@ -23,13 +23,13 @@ async def _gauge(client: httpx.AsyncClient, lat: float, lon: float, start: datet
                  km: float = 15, skip: set[str] | None = None) -> tuple[float, str, float, str] | None:  # fmt: skip
     """The rain (mm) from `start` to `end` at the nearest gauge with readings within `km` (not one in `skip`): (mm,
     its name, how far, its reference); None when there is none."""
-    for s in (await E._stations(client, lat, lon, km, parameter="rainfall"))[:2]:
+    for s in (await E.stations(client, lat, lon, km, parameter="rainfall"))[:2]:
         if skip and s["stationReference"] in skip:
             return None  # the nearest is one already counted
         m = next(
             (
                 m
-                for m in E._measures(s)
+                for m in E.measures(s)
                 if "rainfall" in str(m.get("parameter", "")) or "rainfall" in str(m.get("@id", ""))
             ),
             None,
@@ -38,7 +38,7 @@ async def _gauge(client: httpx.AsyncClient, lat: float, lon: float, start: datet
             m = next(
                 (
                     m
-                    for m in E._measures(await E._detail(client, s["stationReference"]))
+                    for m in E.measures(await E.station_detail(client, s["stationReference"]))
                     if m.get("parameter") == "rainfall"
                 ),
                 None,
@@ -47,7 +47,7 @@ async def _gauge(client: httpx.AsyncClient, lat: float, lon: float, start: datet
             continue
         got = [
             (t, v)
-            for t, v in await E._recent(client, m["@id"], start)
+            for t, v in await E.recent(client, m["@id"], start)
             if t <= end + timedelta(minutes=15)
         ]
         if not got:

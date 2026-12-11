@@ -132,6 +132,8 @@ BUILTIN: tuple[Module, ...] = (
         provides={
             "corridors.save": "app.modules.nh.sources.nationalhighways.store:upsert_corridor",
             "corridors.rematch": "app.modules.nh.sources.nationalhighways.store:rematch_all",
+            "corridors.list": "app.modules.nh.sources.nationalhighways.store:corridors_of",
+            "corridors.delete": "app.modules.nh.sources.nationalhighways.store:delete_corridor",
         },
     ),
     Module(
@@ -179,7 +181,7 @@ BUILTIN: tuple[Module, ...] = (
             "assistant.tools": "app.modules.tfl.tools:TOOLS",
             "key.test": "app.modules.tfl.keytest:test_key",
         },
-        uses=("nr",),
+        uses=("nr", "tflstations"),
     ),
     Module(
         "nr",
@@ -247,6 +249,7 @@ BUILTIN: tuple[Module, ...] = (
             "assistant.tools": "app.modules.events.tools:TOOLS",
             "events.search": "app.modules.events.events:search",
         },
+        uses=("enrich",),
     ),
     Module(
         "pollen",
@@ -305,6 +308,7 @@ BUILTIN: tuple[Module, ...] = (
             "ha.energy_device": "app.modules.octopus.ha:energy_device",
             "ha.energy_retired": "app.modules.octopus.ha:RETIRED",
         },
+        uses=("ukpn",),
     ),
     Module(
         "floods",
@@ -345,7 +349,7 @@ BUILTIN: tuple[Module, ...] = (
         ),
         tools=("air_quality", "river_levels", "tides", "storm_overflows", "watch_rivers"),
         provides={"assistant.tools": "app.modules.environment.tools:TOOLS"},
-        uses=("pollen",),
+        uses=("pollen", "floods"),
     ),
     Module(
         "tflroads",
@@ -773,6 +777,7 @@ BUILTIN: tuple[Module, ...] = (
             ("Start air conditioners ahead of a comfortable range", "Rooms page: Let it start the units", "off"),
             ("Nudge a room's radiator valves", "Rooms page: each room's valves Automation", "off"),
         ),
+        uses=("airstage", "ecodan", "household", "nest"),
     ),
     Module(
         "nest",
@@ -943,6 +948,7 @@ BUILTIN: tuple[Module, ...] = (
             "assistant.tools": "app.modules.energyflow.tools:TOOLS",
             "energy.hours": "app.modules.energyflow.api:hours_by_target",
         },
+        uses=("planner",),
     ),
     Module(
         "network",
@@ -957,9 +963,7 @@ BUILTIN: tuple[Module, ...] = (
         tools=("network_devices",),
         provides={"assistant.tools": "app.modules.network.tools:TOOLS"},
         note="Turned on with the UniFi gateway log, Pi-hole or Discovery. Nothing goes to Home Assistant",
-        uses=(
-            "ocpp",
-        ),  # the syslog listener routes the charger's own log lines to the charger's log
+        uses=("ocpp", "pihole"),  # the syslog listener routes the charger's own log lines to the charger's log
         tabs=(("networking", "network", "/network", "Devices"),),
         routers=("app.modules.network.api:router", "app.modules.network.page:page_router"),
         prefixes=("/v1/network", "/network"),
@@ -1139,7 +1143,7 @@ BUILTIN: tuple[Module, ...] = (
         prefixes=("/v1/vehicles", "/vehicles", "re:/v1/trips/[^/]+/cost"),
         tools=("trip_cost",),
         provides={"assistant.tools": "app.modules.vehicles.tools:TOOLS"},
-        uses=("fuel", "gridserve", "nh", "octopus"),
+        uses=("fuel", "gridserve", "nh", "octopus", "ovms", "vehiclechecks"),
     ),
     Module(
         "vehiclechecks",
@@ -1232,7 +1236,7 @@ BUILTIN: tuple[Module, ...] = (
         prefixes=("/v1/here", "/here"),
         tools=("here",),
         provides={"assistant.tools": "app.modules.here.tools:TOOLS"},
-        uses=("codepoint",),
+        uses=("codepoint", "bods", "busdisruptions", "crime", "environment", "events", "floods", "food", "fuel", "gridserve", "pollen", "tflroads", "tflstations", "ukpn"),
     ),
     Module(
         "crime",
@@ -1538,7 +1542,7 @@ BUILTIN: tuple[Module, ...] = (
             "shutdown": "app.modules.graph.store:close",
             "setup.check": "app.modules.graph.checks:graph",
         },
-        uses=("events", "gridserve"),
+        uses=("events", "gridserve", "subject"),
     ),
     Module(
         "routing",

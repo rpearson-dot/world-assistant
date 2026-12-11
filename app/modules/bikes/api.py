@@ -237,17 +237,10 @@ async def _routes(engine: AsyncEngine, rider: str) -> list[dict[str, Any]]:
             "SELECT id, started, km, route, indoor, title FROM bike_ride WHERE rider_id = :r AND route IS NOT NULL "
             "AND NOT indoor AND started > now() - make_interval(days => :d)"),
             {"r": rider, "d": round(365.25 * float(st["routes_years"]))})).mappings().all()]  # fmt: skip
-        try:
-            watched = [
-                (x[0], x[1])
-                for x in await c.execute(
-                    text(
-                        "SELECT id, centreline FROM nh_corridor WHERE source = 'rides' AND enabled"
-                    )
-                )
-            ]
-        except Exception:  # noqa: BLE001 - no corridors kept (the National Highways module is off)
-            watched = []
+    from app.modules import registry
+
+    listing = registry.provider("corridors.list")  # road events are kept by the National Highways module, when it is on
+    watched = await listing(engine, "rides") if listing else []
     out = RR.common(rows, datetime.now(UTC), float(st["routes_years"]), int(st["routes_more_than"]))
     for g in out:
         shape = RR.resample(g["route"])
@@ -306,10 +299,12 @@ async def unwatch_route(request: Request, route_id: str, rider: str = Query(...)
     )
     if g is None or not g["watched"]:
         raise HTTPException(404, "that route is not watched")
-    async with request.app.state.engine.begin() as c:
-        await c.execute(
-            text("DELETE FROM nh_corridor WHERE id = :i AND source = 'rides'"), {"i": g["watched"]}
-        )
+    from app.modules import registry
+
+    forget = registry.provider("corridors.delete")
+    if forget is None:
+        raise HTTPException(409, "road events are kept by the National Highways module: turn it on to change watched routes")
+    await forget(request.app.state.engine, g["watched"], "rides")
 
 
 # --- bikes, sets and parts -------------------------------------------------------------------------------------------

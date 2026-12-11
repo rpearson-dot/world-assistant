@@ -12,7 +12,7 @@ How to use it: [docs/trains.md](../../../docs/trains.md).
 | Reads | TfL Unified API: arrivals, boards, road works |
 | Gives | Home Assistant: train boards |
 | Keys | `tfl_app_key` (optional) |
-| Uses when there | [nr](../nr/) |
+| Uses when there | [nr](../nr/), [tflstations](../tflstations/) |
 | Endpoints | `/v1/tfl`, `/trains` |
 | Assistant tools | `trains`, `train_stops`, `trains_home` |
 | Plugs into | `assistant.tools`, `key.test` |

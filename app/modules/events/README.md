@@ -12,6 +12,7 @@ How to use it: [docs/data-sources.md](../../../docs/data-sources.md).
 | Reads | Skiddle; Ticketmaster; Data Thistle |
 | Gives | Home Assistant: events near home |
 | Keys | `skiddle_api_key`, `ticketmaster_api_key`, `datathistle_token`, `datathistle_refresh_token` |
+| Uses when there | [enrich](../enrich/) |
 | Endpoints | `/v1/events`, `/events` |
 | Scheduled jobs | `events_sync`, `datathistle_renew` |
 | Assistant tools | `events_near` |
@@ -21,6 +22,7 @@ How to use it: [docs/data-sources.md](../../../docs/data-sources.md).
 
 - `eventplace.py`: Event listings put in the wrong place: a provider's map position that disagrees with the venue's own postcode.
 - `events.py`: What's on near a saved place: live Skiddle search, cached briefly. Nothing is stored.
+- `mute.py`: Muted events (by name, or a word in them, set on the Events page): kept apart from the Events page so the graph can leave them out without bringing in the...
 - `sources/datathistle/client.py`: Data Thistle: the UK's live-events listings (theatre, comedy, gigs, exhibitions, family days out, festivals).
 - `sources/localevents/sync.py`: What's on near your places, copied from Skiddle and Ticketmaster so it can be held, related and drawn.
 - `sources/skiddle/client.py`: Skiddle events: what is on near a point.

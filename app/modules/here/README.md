@@ -10,7 +10,7 @@ How to use it: [docs/here.md](../../../docs/here.md).
 |---|---|
 | Role | Output: gets things to you |
 | Keys | `what3words_api_key` (optional) |
-| Uses when there | [codepoint](../codepoint/) |
+| Uses when there | [codepoint](../codepoint/), [bods](../bods/), [busdisruptions](../busdisruptions/), [crime](../crime/), [environment](../environment/), [events](../events/), [floods](../floods/), [food](../food/), [fuel](../fuel/), [gridserve](../gridserve/), [pollen](../pollen/), [tflroads](../tflroads/), [tflstations](../tflstations/), [ukpn](../ukpn/) |
 | Endpoints | `/v1/here`, `/here` |
 | Assistant tools | `here` |
 | Plugs into | `assistant.tools` |

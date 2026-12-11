@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.config import Settings
-from app.setup_checklist import FAILING, OFF, READY, WAITING
+from app.setup_states import FAILING, OFF, READY, WAITING
 
 
 async def graph(s: Settings) -> dict[str, Any]:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from starlette.requests import HTTPConnection
 
 from app import themes
@@ -327,6 +329,24 @@ HEAD = (
 )
 
 
+def modules_on() -> list[str] | None:
+    """The modules switched on, for a page to show or hide a control that needs another module (window.WA_ON). None when
+    it cannot be told: a page then shows the control, as before."""
+    try:
+        from app.modules import registry, selection
+
+        return sorted(selection.enabled_ids(list(registry.modules()), selection._cache["sel"]))
+    except Exception:  # noqa: BLE001 - never why a page fails
+        return None
+
+
+def on_script() -> str:
+    """window.WA_ON (the modules switched on) and WA.has(id): true when the module is on, or when it cannot be told."""
+    on = modules_on()
+    return ("<script>window.WA_ON=" + json.dumps(on) + ";window.WA=window.WA||{};"
+            "WA.has=function(m){return !window.WA_ON||window.WA_ON.indexOf(m)>=0};</script>")  # fmt: skip
+
+
 def themed(page: str, here: str, request: HTTPConnection | None = None) -> str:
     """Fill the style, head and nav placeholders of a page. From the local network, the token box goes away."""
     sec = SECTION_OF.get(here, here)
@@ -342,7 +362,7 @@ def themed(page: str, here: str, request: HTTPConnection | None = None) -> str:
         nav += PAGE_SNIPPET
     if request is not None and request.query_params.get("embed") == "1":
         nav = EMBED
-    page = page.replace("</head>", HEAD + "</head>", 1).replace("<body>", '<body class="app">', 1)
+    page = page.replace("</head>", HEAD + on_script() + "</head>", 1).replace("<body>", '<body class="app">', 1)
     page = page.replace(
         'content="width=device-width, initial-scale=1"',
         'content="width=device-width, initial-scale=1, viewport-fit=cover"',
