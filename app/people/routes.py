@@ -110,3 +110,53 @@ async def change_person(request: Request, pid: str, body: PersonPatch) -> dict[s
         raise HTTPException(409, "another person already has that login") from exc
     forget_cache()
     return {"id": pid}
+
+
+# --- the outside sign-in service (Pocket ID), on trial: link and compare only (app/people/oidc.py) ------------------
+class OIDCIn(BaseModel):
+    mode: str = Field("off", pattern="^(off|shadow)$", description="off, or shadow: people can link and test; nothing is granted")
+    issuer: str = Field("", max_length=200, description="the provider's https address, e.g. https://id.<tailnet>.ts.net")
+    client_id: str = Field("", max_length=200)
+    internal_url: str = Field("http://pocket-id:1411", max_length=200, description="how this server reaches it on the compose network")
+
+
+@router.get("/oidc")
+async def oidc_settings(request: Request) -> dict[str, Any]:
+    """The trial's settings, the return address to give the provider, and who has linked an account."""
+    from app.people import oidc as O
+
+    async with request.app.state.engine.connect() as conn:
+        s = await O.settings(conn)
+        linked = await O.links(conn)
+        people = await store.all_people(conn)
+    try:
+        back = O.redirect_uri(request.headers.get("host", ""))
+    except O.OIDCError:
+        back = None
+    rows = [{"id": str(p["id"]), "name": p["name"], "link": linked.get(str(p["id"]))} for p in people]
+    return {**s, "secret_set": bool(O.client_secret()), "secret_key": O.KEY, "redirect_uri": back, "people": rows}
+
+
+@router.put("/oidc")
+async def put_oidc_settings(body: OIDCIn, request: Request) -> dict[str, Any]:
+    from app.people import oidc as O
+
+    try:
+        s = O.check_settings(body.model_dump())
+    except O.OIDCError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    async with request.app.state.engine.begin() as conn:
+        await O.save_settings(conn, s)
+    return s
+
+
+@router.post("/oidc/check")
+async def check_oidc(request: Request) -> dict[str, Any]:
+    """Can World Assistant reach the provider, and does it describe itself as expected?"""
+    from app.people import oidc as O
+
+    async with request.app.state.engine.connect() as conn:
+        s = await O.settings(conn)
+    if not s["issuer"]:
+        raise HTTPException(409, "give the provider's address first")
+    return await O.check(s)

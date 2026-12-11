@@ -1567,7 +1567,7 @@ BUILTIN: tuple[Module, ...] = (
         category="service",
         core=True,
         listed=False,
-        routers=("app.people.me_routes:router", "app.people.page:page_router"),
+        routers=("app.people.me_routes:router", "app.people.oidc_routes:router", "app.people.page:page_router", "app.people.oidc_routes:page_router"),
         prefixes=("/v1/me", "/v1/elevate", "/people"),
     ),
     Module(

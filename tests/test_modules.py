@@ -74,6 +74,7 @@ def test_every_key_the_keys_page_saves_has_a_field_there() -> None:
         "sainsburys_password",
         "ocado_email",
         "ocado_password",
+        "pocketid_client_secret",  # People and access (the sign-in service card)
     }  # Shopping
     shown = {k for m in registry.modules() if m.listed for k in (*m.keys, *m.more_keys)}
     assert not sorted(secretstore.WEB_KEYS - shown - elsewhere)

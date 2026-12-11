@@ -175,6 +175,7 @@ KNOWN: tuple[Known, ...] = (
     Known("ocado_password", False, "Ocado login password"),
     Known("redis_password", False, "Password of the stack's own Redis"),
     Known("mqtt_password", False, "MQTT broker password"),
+    Known("pocketid_client_secret", False, "Pocket ID client secret for World Assistant (the sign-in service, on trial)"),
 )
 
 
@@ -378,6 +379,7 @@ def _external(name: str, directory: Path) -> str | None:
 
 # Keys the Settings page may save: the data sources' own keys. Never the API token, a password or a vault login.
 WEB_KEYS = frozenset({
+    "pocketid_client_secret",
     "nh_subscription_key", "nh_subscription_key_secondary", "fuel_finder_client_id", "fuel_finder_client_secret",
     "tfl_app_key", "nr_access_token", "ticketmaster_api_key", "skiddle_api_key", "datathistle_token", "datathistle_refresh_token", "what3words_api_key", "octopus_api_key", "octopus_account", "bods_api_key",
     "tfwm_app_id", "tfwm_app_key", "pollen_api_key", "ukpn_api_key",

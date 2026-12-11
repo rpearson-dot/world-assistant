@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.122.0] - 2026-12-11
+
+### Added
+- **Pocket ID, a passkey sign-in service, on trial** (`docker-compose.pocketid.yml`, docs/pocket-id.md). Optional: `scripts/setup.sh` asks. It runs on its own tailnet address (`https://id.<tailnet>.ts.net`). On the People and access page, each person can link their Pocket ID account and test it again; World Assistant checks the sign-in properly (PKCE, signature, issuer, audience, expiry, nonce) and records which account and whether it agrees. It grants nothing yet: who you are still comes from Tailscale.
+
 ## [0.121.0] - 2026-12-11
 
 ### Changed

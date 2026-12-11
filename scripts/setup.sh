@@ -108,7 +108,7 @@ files="$(env_or COMPOSE_FILE docker-compose.yml)"
 # keep any other overlays (vault, graph, traefik); the broker and routing ones are decided below
 files="$(printf '%s' "$files" | tr ':' '\n' | grep -v -e '^docker-compose.mqtt.yml$' -e '^docker-compose.routing.yml$' \
   -e '^docker-compose.graph.yml$' -e '^docker-compose.tailscale.yml$' -e '^docker-compose.kitchenowl.yml$' \
-  -e '^docker-compose.supermarket.yml$' -e '^docker-compose.tests.yml$' | paste -sd: - || true)"
+  -e '^docker-compose.supermarket.yml$' -e '^docker-compose.pocketid.yml$' -e '^docker-compose.tests.yml$' | paste -sd: - || true)"
 files="${files:-docker-compose.yml}"
 case "$mq" in
   1)
@@ -178,6 +178,18 @@ esac
 say "Pricing the list at Sainsbury's and Ocado (unofficial, personal use; it can break when they change their sites)."
 smq="$(ask "Add the supermarket service? (y/n)" "$has_sm")"
 case "$smq" in y|Y|yes) files="$files:docker-compose.supermarket.yml" ;; esac
+
+hr "Sign-in service (optional, on trial)"
+has_pid=n
+case ":$(env_get COMPOSE_FILE):" in *:docker-compose.pocketid.yml:*) has_pid=y ;; esac
+say "Pocket ID: sign in with a passkey, on its own tailnet address (docs/pocket-id.md). On trial: it grants nothing yet."
+say "It gets its own Tailscale device, so it needs another auth key and your tailnet's name."
+pidq="$(ask "Add Pocket ID? (y/n)" "$has_pid")"
+case "$pidq" in
+  y|Y|yes)
+    files="$files:docker-compose.pocketid.yml"
+    env_set WA_TAILNET "$(ask "Your tailnet's DNS name (Tailscale admin console > DNS), e.g. tail1234.ts.net" "$(env_get WA_TAILNET)")" ;;
+esac
 hr "Where to keep your keys"
 sb_now="$(env_or WA_SECRETS_BACKEND files)"
 say "World Assistant reads every key through one place. You can change this later in .env."
@@ -218,6 +230,12 @@ case "$koq" in
   y|Y|yes)
     k="$(secret_ask "Tailscale auth key for KitchenOwl's own device (Enter to keep the one you have)")"
     [ -n "$k" ] && { printf '%s' "$k" > "$dir/kitchenowl_tailscale_authkey.txt"; chmod 644 "$dir/kitchenowl_tailscale_authkey.txt"; }
+    ;;
+esac
+case "$pidq" in
+  y|Y|yes)
+    k="$(secret_ask "Tailscale auth key for Pocket ID's own device (Enter to keep the one you have)")"
+    [ -n "$k" ] && { printf '%s' "$k" > "$dir/pocketid_tailscale_authkey.txt"; chmod 644 "$dir/pocketid_tailscale_authkey.txt"; }
     ;;
 esac
 if [ "$mq" = 1 ]; then
