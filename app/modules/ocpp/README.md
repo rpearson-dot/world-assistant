@@ -15,13 +15,14 @@ How to use it: [docs/ocpp.md](../../../docs/ocpp.md).
 | Uses when there | [ovms](../ovms/), [vehicles](../vehicles/) |
 | Endpoints | `/v1/ocpp`, `/charger`, `/ocpp` |
 | Scheduled jobs | `ocpp_watch`, `ocpp_housekeep` |
-| Assistant tools | `charger` |
+| Assistant tools | `charger`, `charge_now` |
 | Plugs into | `assistant.tools`, `ocpp.energy_hours`, `device.describe`, `startup`, `shutdown`, `listen`, `unlisten` |
 
 ## Files
 
 - `api.py`: The charger API (/v1/ocpp): how each charger stands, its settings, starting and stopping, other commands, and its record (events, messages, sessions). Plus...
 - `bridge.py`: The charger over MQTT, through the external ocpp2mqtt bridge (https://github.com/gyzod/ocpp2mqtt).
+- `chargenow.py`: Charge now: start charging the car straight away, whatever else is set.
 - `devices.py`: The charger as a device (`device.describe`; module SDK 8): its power and energy. Starting, stopping and the charge current stay with its own page and the...
 - `energy.py`: The car's charging electricity by the hour (`ocpp.energy_hours`), for the energy flow and the planner. Two ways, the larger taken for each hour: from the...
 - `guard.py`: The target guard: in Auto, the charger does not take the car past the charge target set on it.

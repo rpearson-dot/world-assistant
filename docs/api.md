@@ -570,6 +570,8 @@ pages themselves hold no data: each one calls these endpoints.
 |---|---|---|
 | GET | `/v1/ocpp` | Every charger World Assistant has heard from, with its state, the last week's restarts, drops and faults, and the address to give a charger. |
 | PUT | `/v1/ocpp/backend` | Switch which OCPP central system drives the charger, live and without a redeploy: "builtin" (World Assistant's own WebSocket server) or "ocpp2mqtt" (the external bridge, driven over MQTT). Both run; this chooses the one in charge. Optionally set the MQTT base path ocpp2mqtt publishes under. |
+| DELETE | `/v1/ocpp/charge-now` | End Charge now: back to the mode and current limit from before. |
+| POST | `/v1/ocpp/charge-now` | Charge now, whatever else is set: the charger to On (which the charging plan, Home Assistant's switch, the planner and the car's target guard leave alone), any current limit lifted, and a charge started. Until the car is unplugged (or a day passes), then back to the mode from before. The car's own charge limit still applies. |
 | PUT | `/v1/ocpp/mode` | The master switch: off (the charger refuses to charge), on (charges whenever the car is plugged in) or auto (Home Assistant's charging plan decides). Kept, and applied to every connected charger now. |
 | PUT | `/v1/ocpp/settings` | Which chargers may connect (by id; none listed: any on the home network), how often to ask for meter readings while charging, whether to publish the charger to Home Assistant, and whether Home Assistant may control it. |
 | POST | `/v1/ocpp/{cid}/command` | Any of the commands in protocol.COMMANDS: Reset {type: Soft\|Hard}, GetConfiguration {keys}, ChangeConfiguration {key, value}, TriggerMessage {message}, UnlockConnector, ChangeAvailability {type}, ClearCache. |

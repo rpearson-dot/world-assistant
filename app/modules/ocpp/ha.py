@@ -97,7 +97,7 @@ def discovery(cid: str, control: bool = True) -> list[tuple[str, str, bool]]:
     out.append((f"{s.mqtt_discovery_prefix}/select/{uid}/config", json.dumps({
         "name": "Charger mode", "unique_id": uid, "default_entity_id": "select.wa_ocpp_mode", "device": dev,
         "state_topic": _topic(cid, "state"), "value_template": "{{ value_json.mode | capitalize }}",
-        "command_topic": _topic(cid, "mode/set"), "options": ["Off", "On", "Auto"], "icon": "mdi:ev-station", **avail}), True))  # fmt: skip
+        "command_topic": _topic(cid, "mode/set"), "options": ["Off", "On", "Auto", "Charge now"], "icon": "mdi:ev-station", **avail}), True))  # fmt: skip
     return out
 
 
@@ -138,7 +138,11 @@ async def _snapshot(hub: Hub, cid: str) -> tuple[dict[str, Any], bool]:
         ses = (await conn.execute(text(
             "SELECT * FROM ocpp_session WHERE charger = :c ORDER BY started_at DESC LIMIT 1"), {"c": cid})).mappings().first()  # fmt: skip
     row = dict(row or {})
-    return state(row, dict(ses) if ses else None, await hub.mode()), bool(row.get("connected"))
+    from app.modules.ocpp import chargenow, store
+
+    async with hub.engine.connect() as conn:
+        shown = chargenow.shown_mode(await store.settings(conn))
+    return state(row, dict(ses) if ses else None, shown), bool(row.get("connected"))
 
 
 async def _publish(hub: Hub, cid: str, with_discovery: bool) -> None:
@@ -216,10 +220,17 @@ async def _listen(hub: Hub, cid: str) -> None:
                         await hub.keep(cid, events=[("command", f"Home Assistant asked to {want.lower()}: {REFUSED}", {})])
                         continue
                     if str(msg.topic).endswith("/mode/set"):
-                        from app.modules.ocpp import server, store
+                        from app.modules.ocpp import chargenow, server, store
 
                         mode = want.lower()
+                        if mode == "charge now":
+                            with contextlib.suppress(Exception):
+                                await chargenow.start(hub.engine, hub.redis, "from Home Assistant")
+                            changed(hub, cid)
+                            continue
                         if mode in store.MODES:
+                            with contextlib.suppress(Exception):
+                                await chargenow.end(hub.engine, hub.redis, "a mode was chosen in Home Assistant", apply_mode=False)
                             async with hub.engine.begin() as conn:
                                 st = await store.settings(conn)
                                 await store.save_settings(conn, {**st, "mode": mode})

@@ -55,7 +55,10 @@ details.box > summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
   <div class="batt"><svg id="batt" viewBox="0 0 132 52" width="132" height="52" role="img" aria-label="Car battery"></svg><b id="pct">–</b></div>
   <div class="now"><b id="status">–</b><span id="sub" class="dim"></span></div>
   </div>
-  <p class="dim" id="modewhy"></p><p id="cmsg" class="dim"></p>
+  <p class="dim" id="modewhy"></p>
+  <div class="row"><button type="button" id="chargenow" class="primary">Charge now</button>
+    <button type="button" id="chargenowoff" hidden>End charge now</button></div>
+  <p id="cmsg" class="dim"></p>
 </div>
 <div class="card"><details class="box" id="logbox" open><summary>What happened</summary>
   <div class="row"><label>Show <select id="kind"><option value="">everything</option><option value="boot">restarts</option>
@@ -165,11 +168,15 @@ async function draw() {
   $('status').style.color = state.tone === 'good' ? 'var(--good)' : state.tone === 'bad' ? 'var(--bad)' : '';
   $('sub').textContent = state.why;
   battery(state.word === 'Charging');
-  const mode = data.settings.mode || 'auto';
-  document.querySelectorAll('.seg button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.m === mode)); b.disabled = false; });
-  $('modewhy').textContent = { off: 'Off: the charger will not charge, even if the car is plugged in.',
-    on: 'On: charges whenever the car is plugged in, whatever the plan says.',
-    auto: 'Auto: World Assistant’s charging plan starts and stops it (cheap hours, free sessions, your target).' }[mode] +
+  const mode = data.settings.mode || 'auto', now = data.settings.charge_now;
+  document.querySelectorAll('.seg button').forEach(b => { b.setAttribute('aria-pressed', String(!now && b.dataset.m === mode)); b.disabled = false; });
+  $('chargenow').hidden = !!now; $('chargenowoff').hidden = !now;
+  $('modewhy').textContent = (now
+    ? 'Charge now: charging whatever the plan, the target or the current limit say, until the car is unplugged; then back to '
+      + String(now.mode || 'auto').replace(/^./, x => x.toUpperCase()) + '. The car’s own charge limit still applies.'
+    : { off: 'Off: the charger will not charge, even if the car is plugged in.',
+        on: 'On: charges whenever the car is plugged in, whatever the plan says.',
+        auto: 'Auto: World Assistant’s charging plan starts and stops it (cheap hours, free sessions, your target).' }[mode]) +
     (c.connected ? '' : ' The charger is not connected, so this applies when it next connects.');
   const ev = await api('GET', '/v1/ocpp/' + c.id + '/events?days=' + $('days').value + ($('kind').value ? '&kind=' + $('kind').value : ''));
   const box = $('events'); box.replaceChildren();
@@ -201,6 +208,20 @@ document.querySelectorAll('.seg button').forEach(b => b.onclick = async () => {
   } catch (e) { $('cmsg').textContent = e.message; }
   load();
 });
+$('chargenow').onclick = async () => {
+  $('chargenow').disabled = true; $('cmsg').textContent = 'Starting a charge…';
+  try { const r = await api('POST', '/v1/ocpp/charge-now');
+    const bad = Object.entries(r.chargers || {}).filter(([, d]) => Object.values(d).some(v => v && v.ok === false));
+    $('cmsg').textContent = bad.length ? 'Set; ' + bad.map(([k, d]) => k + ': ' + Object.values(d).filter(v => v && v.ok === false).map(v => v.error).join('; ')).join('; ') : r.note;
+  } catch (e) { $('cmsg').textContent = e.message; }
+  $('chargenow').disabled = false; setTimeout(load, 1500);
+};
+$('chargenowoff').onclick = async () => {
+  $('cmsg').textContent = 'Going back…';
+  try { const r = await api('DELETE', '/v1/ocpp/charge-now'); $('cmsg').textContent = 'Back to ' + String(r.mode || 'auto').replace(/^./, x => x.toUpperCase()) + '.'; }
+  catch (e) { $('cmsg').textContent = e.message; }
+  setTimeout(load, 1500);
+};
 $('soft').onclick = () => cmd('/command', { action: 'Reset', args: { type: 'Soft' } }, 'Restart the charger (soft)? A session in progress stops.');
 $('hard').onclick = () => cmd('/command', { action: 'Reset', args: { type: 'Hard' } }, 'Restart the charger (hard, like switching it off and on)? A session in progress stops.');
 $('trig').onclick = () => cmd('/command', { action: 'TriggerMessage', args: { message: 'StatusNotification' } });
