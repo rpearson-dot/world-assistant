@@ -4,6 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Fixed
+- **Charger showed 0 kW while the car charged.** Meter readings were asked for only while World Assistant believed the charger was "Charging", so a missed status change (after a drop-out) meant none all charge. Readings are now asked for whenever a car is plugged in, the status is asked for every 5 minutes, after each reconnect and as soon as power is seen without "Charging", and the page shows the last reading's age, with "no reading" instead of a 0 that looked real.
+
 ## [0.120.0] - 2026-12-11
 
 ### Added

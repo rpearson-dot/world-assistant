@@ -16,6 +16,10 @@ from typing import Any
 
 CALL, RESULT, ERROR = 2, 3, 4
 HEARTBEAT_S = 300
+# A car is plugged in (OCPP 1.6 connector statuses). Meter readings are asked for in all of these, not only "Charging":
+# a missed status change (the charger drops off now and then) otherwise left the page at 0 kW all charge.
+PLUGGED_IN = frozenset({"Preparing", "Charging", "SuspendedEV", "SuspendedEVSE", "Finishing"})
+STATUS_EVERY_S = 300  # how often to ask a connected charger for its status, so a missed change is put right
 ID_TAG = (
     "WorldAssistant"  # what World Assistant starts a charge with (the charger has no cards in use)
 )
