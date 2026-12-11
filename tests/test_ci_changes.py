@@ -59,6 +59,10 @@ def test_the_supermarket_service_and_the_vault(tmp_path: Path) -> None:
     assert _changes(tmp_path / "b", "scripts/openbao.sh")["openbao"] == "true"
 
 
+def test_a_change_to_ci_itself_checks_everything(tmp_path: Path) -> None:
+    assert set(_changes(tmp_path, ".github/workflows/ci.yml").values()) == {"true"}
+
+
 def test_unsure_or_scheduled_runs_check_everything(tmp_path: Path) -> None:
     assert set(_changes(tmp_path, "app/x.py", event="schedule").values()) == {"true"}
     assert set(_changes(tmp_path / "b", "app/x.py", base="0" * 40).values()) == {"true"}

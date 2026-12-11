@@ -18,6 +18,9 @@ if [ -z "${BASE:-}" ] || [[ "$BASE" =~ ^0+$ ]]; then all; fi
 git cat-file -e "$BASE^{commit}" 2>/dev/null || all
 files="$(git diff --name-only "$BASE" HEAD)" || all
 
+# A change to CI itself, or to this list, checks everything.
+grep -Eq '^\.github/workflows/ci\.yml$|^scripts/ci-changes\.sh$' <<<"$files" && all
+
 has() { grep -Eq "$1" <<<"$files" && echo "$2=true" || echo "$2=false"; }
 
 COMPOSE='^docker-compose[^/]*\.yml$|^COMPOSE_REVISION$'
