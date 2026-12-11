@@ -30,6 +30,8 @@ x-app: &app
     TZ: ${TZ:-Europe/London}
     WA_ENV: ${WA_ENV:-production}
     WA_LOG_LEVEL: ${WA_LOG_LEVEL:-INFO}
+    # The products this install runs, comma separated (world-assistant, world-graph, bike-assistant); empty: all of them.
+    WA_PRODUCTS: ${WA_PRODUCTS:-}
     WA_DB_HOST: wa-db
     # Default: the password-protected Redis in this stack. Leave WA_REDIS_URL unset in .env to use it.
     WA_REDIS_URL: ${WA_REDIS_URL:-redis://wa-redis:6379/0}
