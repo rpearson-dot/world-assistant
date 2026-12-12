@@ -109,24 +109,18 @@ if [ -n "${WA_CI_ZAP:-}" ]; then
   step "security scan of the running pages (OWASP ZAP baseline: spider, then passive rules; no attacks)"
   ZAP_OUT="${ZAP_OUT:-$WORK/zap}"; mkdir -p "$ZAP_OUT"; chmod 777 "$ZAP_OUT"
   # The scanner sends the API token, as a browser on the LAN would, so it sees the real pages and not a wall of 401s.
-  docker run --rm --network host -v "$ZAP_OUT:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:2.17.0 zap-baseline.py \
-    -t "$API/" -m 3 -T 10 -I -r zap.html -J zap.json \
+  # The hook (scripts/zap-hook.py) shows ZAP every page in the menu, not only what its spider finds from the start page.
+  cp scripts/zap-hook.py "$ZAP_OUT/zap-hook.py"
+  docker run --rm --network host -v "$ZAP_OUT:/zap/wrk:rw" -e ZAP_SEED_TOKEN="$TOKEN" -e ZAP_SEED_PATHS="/home,/settings" \
+    ghcr.io/zaproxy/zaproxy:2.17.1 zap-baseline.py \
+    -t "$API/" -m 3 -T 10 -I -r zap.html -J zap.json --hook=/zap/wrk/zap-hook.py \
     -z "-config replacer.full_list(0).description=token -config replacer.full_list(0).enabled=true \
 -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstring=Authorization \
 -config replacer.full_list(0).replacement=Bearer\ $TOKEN" >"$ZAP_OUT/zap.log" 2>&1 || { tail -40 "$ZAP_OUT/zap.log"; dump_and_fail; }
-  # High alerts fail the build; medium and low are listed as warnings (the report is uploaded to read them).
-  python3 - "$ZAP_OUT/zap.json" <<'PY' || dump_and_fail
-import json, sys
-alerts = [a for site in json.load(open(sys.argv[1])).get("site", []) for a in site.get("alerts", [])]
-high = [a for a in alerts if int(a.get("riskcode", 0)) >= 3]
-for a in alerts:
-    if int(a.get("riskcode", 0)) < 3:
-        print(f"::warning title=ZAP {a['riskdesc'].split()[0]}::{a['name']} ({a.get('count', '?')} places)")
-for a in high:
-    print(f"::error title=ZAP high::{a['name']}: {a.get('desc', '')[:200]}")
-print(f"{len(alerts)} alerts, {len(high)} high")
-sys.exit(1 if high else 0)
-PY
+  # High alerts, or a scan that reached fewer than 30 pages, fail the build; medium and low are warnings (and in the
+  # job summary; the report is uploaded to read them).
+  grep -E "zap-hook|^WARN|^FAIL|Total of|PASS: (Content Security|Anti-clickjacking|X-Content-Type)" "$ZAP_OUT/zap.log" | head -60 || true
+  python3 scripts/zap-verdict.py "$ZAP_OUT" 25 || dump_and_fail
 fi
 
 step "Home Assistant sensors over the bundled broker"

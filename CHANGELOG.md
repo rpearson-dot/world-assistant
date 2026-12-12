@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.128.1] - 2026-12-12
+
+### Security
+- **The CI security scan now looks at every page.** OWASP ZAP's baseline scan used to follow links from the start page only, and on these JavaScript pages it reached almost nothing. A hook (`scripts/zap-hook.py`) now shows it every page in the menu; `scripts/zap-verdict.py` fails the build on a High alert or on a scan that saw fewer than 30 pages, and lists the rest in the job summary. ZAP 2.17.1.
+
 ## [0.128.0] - 2026-12-12
 
 ### Security
