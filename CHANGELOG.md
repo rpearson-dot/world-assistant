@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.128.0] - 2026-12-12
+
+### Security
+- **Every World Assistant container is hardened by default**: no Linux capabilities and no way to gain privileges (`no-new-privileges`), in the base compose file rather than only in `docker-compose.hardened.yml`. The updater cannot gain privileges either. The hardened overlay keeps the read-only root filesystem and now puts `/tmp` on a volume: its 64 MB in-memory `/tmp` was too small for the boundary, street, Land Registry and bus timetable downloads.
+- Build actions brought up to date: sbom-action 0.24.4, cosign-installer 4.1.4, CodeQL 4.39.6 for every step.
+
 ## [0.127.0] - 2026-12-12
 
 ### Changed

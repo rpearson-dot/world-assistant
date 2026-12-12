@@ -20,6 +20,10 @@ x-app: &app
   image: ${WA_IMAGE:-world-assistant:local}
   restart: unless-stopped
   networks: [internal]
+  # Every World Assistant container runs as an ordinary user (10001, in the image), can never gain privileges, and holds no
+  # Linux capabilities. docker-compose.hardened.yml adds a read-only root filesystem on top.
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
   volumes:
     # Backups (status page, scripts/deploy.sh). Keep copies somewhere other than this server too.
     - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/backups:/backups
@@ -393,6 +397,7 @@ services:
       WA_IN_UPDATER: "1"
       AUTO_DEPLOY_API: http://wa-proxy:8000
       DOCKER_CONFIG: ${WA_DOCKER_CONFIG:-/root/.docker}
+    security_opt: ["no-new-privileges:true"]  # drives docker through its socket; never needs to gain privileges
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # The same paths as on the server, so compose finds the files and folders it names
