@@ -22,12 +22,12 @@ LINK = re.compile(r"""href=["'](/[^"'#?\s]*)""")
 def _get(url: str) -> str:
     if not url.startswith(("http://", "https://")):
         return ""
-    req = urllib.request.Request(url)  # noqa: S310  # nosec B310 - http(s) only, to the CI's own container
+    req = urllib.request.Request(url)  # nosec B310 - http(s) only, to the CI's own container
     token = os.environ.get("ZAP_SEED_TOKEN", "")
     if token:
         req.add_header("Authorization", "Bearer " + token)
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310  # nosec B310
+        with urllib.request.urlopen(req, timeout=15) as r:  # nosec B310
             if "html" not in r.headers.get("content-type", ""):
                 return ""
             return r.read(2_000_000).decode("utf-8", "replace")
