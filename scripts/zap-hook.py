@@ -49,7 +49,7 @@ def zap_started(zap, target):
             zap.core.access_url(base + q, followredirects=True)
         except Exception:  # noqa: BLE001, S112 - one page that fails does not stop the rest
             continue
-    print(f"zap-hook: asked ZAP for {len(seen)} pages")
+    print(f"zap-hook: asked ZAP for {len(seen)} pages: {' '.join(seen[:80])}")
 
 
 def zap_pre_shutdown(zap):

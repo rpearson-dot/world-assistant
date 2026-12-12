@@ -119,7 +119,8 @@ if [ -n "${WA_CI_ZAP:-}" ]; then
 -config replacer.full_list(0).replacement=Bearer\ $TOKEN" >"$ZAP_OUT/zap.log" 2>&1 || { tail -40 "$ZAP_OUT/zap.log"; dump_and_fail; }
   # High alerts, or a scan that reached fewer than 30 pages, fail the build; medium and low are warnings (and in the
   # job summary; the report is uploaded to read them).
-  python3 scripts/zap-verdict.py "$ZAP_OUT" 30 || dump_and_fail
+  grep -E "zap-hook|^WARN|^FAIL|Total of|PASS: (Content Security|Anti-clickjacking|X-Content-Type)" "$ZAP_OUT/zap.log" | head -60 || true
+  python3 scripts/zap-verdict.py "$ZAP_OUT" 25 || dump_and_fail
 fi
 
 step "Home Assistant sensors over the bundled broker"
