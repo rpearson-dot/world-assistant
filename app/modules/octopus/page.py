@@ -128,6 +128,7 @@ function sessionTiles(s) {
 
 // Power cuts at home and nearby, and what supplies home (UK Power Networks). Hidden when home is not on their network.
 async function power() {
+  if (!WA.has('ukpn')) { $('powercard').hidden = true; return; }  // UK Power Networks module off: no card
   try {
     const [s, c, h] = await Promise.all([get('/v1/power/supply'), get('/v1/power/cuts?km=5'), get('/v1/power/history?days=365')]);
     if (!s.checked || !s.on_network) { $('powercard').hidden = true; return; }

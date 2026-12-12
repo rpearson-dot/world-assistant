@@ -121,8 +121,11 @@ addEventListener('message', e => {
 });
 async function house() {
   if (!$('house').children.length) { const c = el('div', null, 'card'); c.append(el('h2', 'Whole house')); for (const [id, title, path] of SECTIONS) c.append(section(id, title, path)); $('house').append(c); }
-  const [nest, eco, ac] = await Promise.all([get('/v1/nest'), get('/v1/ecodan'), get('/v1/airstage')]);
+  // Each from its own module, when it is on: one that is off (or failing) shows as not set up, not as a broken page.
+  const opt = (on, p) => on ? get(p).catch(() => ({ off: true })) : Promise.resolve({ off: true });
+  const [nest, eco, ac] = await Promise.all([opt(WA.has('nest'), '/v1/nest'), opt(WA.has('ecodan'), '/v1/ecodan'), opt(WA.has('airstage'), '/v1/airstage')]);
   const n = $('sec-nest'), h = $('sec-ecodan'), a = $('sec-aircon');
+  n.hidden = !WA.has('nest'); h.hidden = !WA.has('ecodan'); a.hidden = !WA.has('airstage');  // a module that is off: no section
   if (nest.off || nest.not_set_up) say(n, 'Set up', false, 'Nest thermostat');
   else { const t = (nest.thermostats || [])[0];
     if (!t) say(n, 'No reading', false, 'Nest thermostat');
