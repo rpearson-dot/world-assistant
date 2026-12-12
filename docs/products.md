@@ -24,7 +24,9 @@ WA_PRODUCTS=world-assistant,bike-assistant
 ```
 
 Empty (the default) runs all of them, as every install did before products existed. The modules of a product that is
-not installed are off whatever the Modules page says, and their pages leave the menu. Their data stays in the database,
+not installed are off whatever the Modules page says, and their pages leave the menu (so does any page whose module you
+switch off at /modules). An install running one product shows that product's name in the bar, and one that does not run
+World Assistant itself opens on its first product's front door. Their data stays in the database,
 so adding the product back brings it back.
 
 ## How products stay apart

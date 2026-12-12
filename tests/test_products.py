@@ -54,3 +54,27 @@ def test_a_product_not_installed_is_off(monkeypatch: pytest.MonkeyPatch) -> None
     assert on < everything
     monkeypatch.setenv("WA_PRODUCTS", "")
     assert selection.enabled_ids(mods, selection.Selection()) == everything
+
+
+def test_the_menu_shows_only_what_is_on() -> None:
+    from app import pagestyle as S
+
+    every = S.shown_pages(None, ())
+    assert {"bikes", "graph", "home", "settings"} <= every
+    graph_only = S.shown_pages(frozenset({"graph", "subject", "enrich", "here", "events", "environment", "people", "logs",
+                                          "notifications"}), ("world-graph",))  # fmt: skip
+    assert {"graph", "here", "map", "places", "settings", "people"} <= graph_only
+    assert not graph_only & {"home", "bikes", "energy", "networking", "ha", "bus", "rooms"}
+    nav = S.build_nav(graph_only, "World Graph")
+    assert "<span>World Graph</span>" in nav and 'href="/bikes"' not in nav and 'data-g="inside"' not in nav
+    assert 'href="/graph"' in nav and 'href="/settings"' in nav
+
+
+async def test_the_front_door_is_the_product_installed(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from app.webapp import start
+
+    monkeypatch.setenv("WA_PRODUCTS", "bike-assistant")
+    r = await start(SimpleNamespace())  # type: ignore[arg-type]
+    assert r.headers["location"] == "/bikes"

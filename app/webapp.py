@@ -81,7 +81,13 @@ async def service_worker() -> Response:
 
 @router.get("/")
 async def start(request: Request) -> RedirectResponse:
-    """Open on the map once there is a home; before that, on Settings, where the setup wizard starts."""
+    """Open on the map once there is a home; before that, on Settings, where the setup wizard starts. An install that
+    does not run World Assistant itself (WA_PRODUCTS) opens on its first product's front door."""
+    from app.products import installed
+
+    prods = installed()
+    if "world-assistant" not in {p.id for p in prods}:
+        return RedirectResponse(prods[0].home, status_code=307)
     try:
         async with request.app.state.engine.connect() as conn:
             home = (
