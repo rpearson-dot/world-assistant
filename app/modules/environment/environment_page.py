@@ -81,6 +81,7 @@ async function air() {
   } catch (e) { failed(c, e); }
 }
 async function floods() {
+  if (WA.has('floods')) {  // the flood warnings come from the Floods module: no card without it
   const w = card('Flood warnings');
   try {
     const d = await api('/v1/floods/at' + P() + '&within_km=5');
@@ -88,6 +89,7 @@ async function floods() {
     for (const x of d.warnings) { const b = el('div', 'warn' + (x.level <= 2 ? ' sev' : '')); b.append(el('b', null, x.severity + ': ' + x.area), el('div', 'small', (x.message || '').slice(0, 400)),
       el('div', 'dim small', 'Raised ' + when(x.raised_at))); w.append(b); }
   } catch (e) { failed(w, e); }
+  }
   const r = card('Rivers');
   try {
     const d = await api('/v1/environment/rivers' + P() + '&km=8');

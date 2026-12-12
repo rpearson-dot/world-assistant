@@ -96,6 +96,7 @@ function drawFlow(st) {
     add('text', { x: x + 24, y: y + h / 2 - 2, class: 'b' }, con[i][2]); add('text', { x: x + 24, y: y + h / 2 + 14, class: 'dimt' }, v > 0 ? kw1(v) + ' kW' : 'idle'); });
 }
 async function flowView(view) {
+  if (!WA.has('planner')) { $('fnote').textContent = 'The flow comes from the Planner module, which is off.'; return; }
   document.querySelectorAll('#fv button').forEach(b => b.classList.toggle('primary', b.dataset.v === view));
   try { const live = await api('/v1/planner/live'), st = flowState(live, view); drawFlow(st);
     $('fsay').textContent = st.none ? 'Nothing is planned to move in the next day or so (see the Planner page for why).' : '';

@@ -150,7 +150,8 @@ function battery(charging) {
 }
 function state0(c) { return c.state ? c.state.word : c.status; }
 async function draw() {
-  try { const o = await api('GET', '/v1/ovms'); const car = o.cars.find(x => x.soc != null); soc = car ? car.soc : null; } catch (e) { soc = null; }
+  if (!WA.has('ovms')) soc = null;  // no OVMS module: the car's charge is not known here
+  else try { const o = await api('GET', '/v1/ovms'); const car = o.cars.find(x => x.soc != null); soc = car ? car.soc : null; } catch (e) { soc = null; }
   const c = cur(); if (!c) return;
   const m = c.meter || {}, s = c.session, live = s && !s.stopped_at;
   const b = c.boot || {};

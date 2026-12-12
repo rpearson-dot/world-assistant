@@ -598,6 +598,7 @@ function closureLine(card, a) {
   card.insertBefore(p, card.children[1] || null);
 }
 async function closuresFor(b, card) {
+  if (!WA.has('tflstations')) { liftState.off = true; drawLifts(); return; }  // the TfL stations module is off: say nothing
   try {
     const r = await api('GET', '/v1/stations/alerts?station=' + encodeURIComponent(b.station));
     liftState.updated = r.updated; liftState.loaded = r.stations_loaded > 0;

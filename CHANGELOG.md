@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.127.0] - 2026-12-12
+
+### Changed
+- **Pages cope with a module that is off.** Where a page shows something from another module, it now hides it when that module is off instead of showing an error or asking for it anyway: fuel types from your vehicles, station closures on Trains, power cuts on Energy, flood warnings on Environment, the Nest, Ecodan and Airstage sections of Rooms, the energy flow (Planner), the week's menu on Home and life (Shopping), the car's charge on the charger page (OVMS), and "Tell me about" on the Graph page. The Here page leaves out the parts of a product this install does not run, rather than listing them as switched off. A test now requires every such page to check.
+
 ## [0.126.0] - 2026-12-12
 
 ### Changed

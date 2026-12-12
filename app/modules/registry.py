@@ -174,6 +174,25 @@ def provided_on(point: str) -> list[tuple[str, Any]]:
     return [(m, fn) for m, fn in got if m in on]
 
 
+def in_this_install(module_id: str) -> bool:
+    """Whether a module belongs to a product this install runs (WA_PRODUCTS). Switched off by you still counts: that is
+    worth saying; a product not installed is not."""
+    from app.products import allowed_modules
+
+    allowed = allowed_modules()
+    return allowed is None or module_id in allowed
+
+
+def owner_of(path: str) -> str | None:
+    """The module whose API serves a path ("/v1/floods/at" -> "floods"), or None."""
+    best = ("", None)
+    for m in modules():
+        for p in m.prefixes:
+            if not p.startswith("re:") and (path == p or path.startswith(p + "/")) and len(p) > len(best[0]):
+                best = (p, m.id)
+    return best[1]
+
+
 def provider(point: str) -> Any | None:
     """The first module's object at an extension point, or None when no module provides it."""
     got = provided(point)

@@ -73,7 +73,9 @@ def all_parts() -> tuple[tuple[str, str, str, dict[str, Any]], ...]:
             if p[0] not in known:
                 known.add(p[0])
                 extra.append((p[0], p[1], p[2], dict(p[3])))
-    return PARTS + tuple(extra)
+    every = PARTS + tuple(extra)
+    # A part whose module belongs to a product this install does not run is left out altogether (not "switched off").
+    return tuple(p for p in every if (m := registry.owner_of(p[2])) is None or registry.in_this_install(m))
 
 
 def words(part: str, d: dict[str, Any]) -> str:

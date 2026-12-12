@@ -271,6 +271,7 @@ function fillFuels() {  // only the fuels your vehicles use, unless you ask for 
 }
 async function loadVehicles() {
   mine = new Map();
+  if (!WA.has('vehicles')) { fillFuels(); return; }  // no Vehicles module: every fuel is offered
   try {
     for (const v of await get('/v1/vehicles')) {
       if (v.kind !== 'ev' && FUELS.some(([c]) => c === v.fuel)) mine.set(v.fuel, [...(mine.get(v.fuel) || []), v.name]);

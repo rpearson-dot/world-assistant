@@ -301,6 +301,7 @@ async function loadRooms() {
     return box; }));
 }
 async function loadMenu() {  // KitchenOwl's planner, when the Shopping module is on and set up
+  if (!WA.has('shopping')) { $('menucard').hidden = true; return; }
   try {
     const m = await api('GET', '/v1/shopping/menu?days=7');
     $('menu').replaceChildren(...m.days.map(d => { const c = el('div', 'd' + (d.recipes.length ? '' : ' none')); c.append(el('b', null, day(d.date)));
