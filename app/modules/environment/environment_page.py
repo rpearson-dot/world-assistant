@@ -48,8 +48,11 @@ table.env { width: 100%; border-collapse: collapse; font-size: 14px; } table.env
 const $ = id => document.getElementById(id), tok = $('t'), msg = $('msg');
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
+let OLDEST = null, FRESH = false;  // the oldest "as of" among this view's answers; Refresh asks every one fresh
 async function api(path) {
+  if (FRESH) path += (path.includes('?') ? '&' : '?') + 'fresh=1';
   const r = await fetch(path, { headers: { Authorization: 'Bearer ' + tok.value } });
+  const at = r.headers.get('X-Data-As-Of'); if (at && (!OLDEST || at < OLDEST)) OLDEST = at;
   let d = null; try { d = await r.json(); } catch (e) {}
   if (!r.ok) { let m = d && d.detail; if (Array.isArray(m)) m = m.map(x => x.msg).join('; '); throw new Error(m || ('HTTP ' + r.status)); }
   return d;
@@ -148,7 +151,15 @@ async function overflows() {
 async function show() {
   $('out').replaceChildren(); $('h').textContent = TITLES[TAB] || 'Environment';
   QS = '?' + await waWhere($('place'));
+  OLDEST = null;
   await ({ air, floods, tides, overflows }[TAB] || air)();
+  FRESH = false;
+  if (!OLDEST) return;
+  const t = new Date(OLDEST), line = el('p', 'dim small'), b = el('button', 'link small', 'Refresh'); b.type = 'button';
+  line.append(document.createTextNode('As of ' + t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) +
+    '. Readings are kept 15 minutes (air quality an hour). '), b);
+  b.onclick = () => { FRESH = true; show(); };
+  $('out').prepend(line);
 }
 async function start() {
   const ps = await api('/v1/places'), sel = $('place'), list = ps.places || ps;

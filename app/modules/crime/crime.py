@@ -26,7 +26,7 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from app import clock
+from app import clock, freshness
 from app.auth import require_token
 from app.ttlcache import BoundedDict
 
@@ -52,7 +52,10 @@ class CrimeError(Exception):
 
 def _fresh(key: tuple[Any, ...], ttl: float) -> Any:
     got = _cache.get(key)
-    return got[1] if got and time.time() - got[0] < ttl else None
+    if not got or time.time() - got[0] >= ttl or freshness.wanted_fresh():
+        return None
+    freshness.note(got[0])
+    return got[1]
 
 
 GAP_S = (
@@ -150,7 +153,7 @@ async def categories(client: httpx.AsyncClient) -> dict[str, str]:
 async def crimes(
     client: httpx.AsyncClient, lat: float, lon: float, month: str
 ) -> list[dict[str, Any]]:
-    key = ("crimes", round(lat, 4), round(lon, 4), month)
+    key = ("crimes", round(lat, 3), round(lon, 3), month)
     got = _fresh(key, DAY)
     if got is not None:
         return got  # type: ignore[no-any-return]

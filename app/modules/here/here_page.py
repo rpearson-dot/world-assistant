@@ -130,7 +130,7 @@ function secs(into, list) {  // a part's sections as things to open: a title and
     into.append(d);
   }
 }
-let CARDS = {}, OFF = [];
+let CARDS = {}, OFF = [], FRESH = false;
 const STATUS = { refused: 'Refused', no_answer: 'Did not respond', not_set_up: 'Not set up', error: 'Problem' };
 const evAnchor = e => 'ev-' + String(e.source || '') + '-' + String(e.id || e.name || '').replace(/[^A-Za-z0-9_-]+/g, '-');
 function part(p) {  // one part's answer into its card
@@ -149,9 +149,22 @@ function part(p) {  // one part's answer into its card
     if (p.data.attribution) c.append(el('div', 'dim small', p.data.attribution));
   } else c.append(el('p', 'txt' + (p.ok ? '' : ' dim'), p.text));
   if (p.part === 'crime' && p.ok && (p.data.trend || []).length > 1) crimeExtras(c, p.data);
+  if (p.ok && p.as_of) c.append(asOf(p.as_of, async () => {  // kept from earlier: when, and a button to ask again
+    const d = await api('GET', '/v1/here?lat=' + point.lat + '&lon=' + point.lon + '&parts=' + encodeURIComponent(p.part) + '&fresh=1');
+    for (const q of d.parts || []) part(q); }));
+}
+function asOf(iso, again) {  // "as of 14:05 · Refresh"
+  const t = new Date(iso), box = el('div', 'dim small asof'), b = el('button', 'link small', 'Refresh'); b.type = 'button';
+  const same = t.toDateString() === new Date().toDateString();
+  box.append(document.createTextNode('As of ' + t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) +
+    (same ? '' : ' ' + t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })) + ' · '), b);
+  b.onclick = async () => { b.disabled = true; b.textContent = 'Asking...';
+    try { await again(); } catch (e) { b.disabled = false; b.textContent = 'Refresh'; box.append(el('span', 'err', ' ' + e.message)); } };
+  return box;
 }
 async function streamLook(q) {  // the head, then each part as it answers (up to 45 seconds each)
   OFF = [];
+  if (FRESH) { q += '&fresh=1'; FRESH = false; }  // "Ask again": every source fresh
   const r = await fetch('/v1/here/stream?' + q, { headers: { Authorization: 'Bearer ' + tok.value } });
   if (!r.ok) { let m = r.status; try { m = (await r.json()).detail || m; } catch (e) {} throw new Error(m); }
   const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
@@ -177,6 +190,7 @@ async function look() {
   }
   try {
     const p = { lat: Math.round(c.latitude * 1e5) / 1e5, lon: Math.round(c.longitude * 1e5) / 1e5 };
+    try { sessionStorage.setItem('wa_here', JSON.stringify({ lat: p.lat.toFixed(5), lon: p.lon.toFixed(5), t: Date.now() })); } catch (e) {}  // other pages use this fix
     $('where').textContent = 'Asking every source about ' + p.lat + ', ' + p.lon + ' (accurate to ' + Math.round(c.accuracy) + ' m)...';
     await streamLook('lat=' + p.lat + '&lon=' + p.lon);
   } catch (e) { $('hmsg').textContent = e.message; $('where').textContent = ''; } finally { $('go').disabled = false; }
@@ -195,7 +209,7 @@ async function lookPoint(la, lo) {  // a point given in the address (a saved pla
   $('hmsg').textContent = ''; $('where').textContent = 'Asking every source about ' + la + ', ' + lo + '...';
   try { await streamLook('lat=' + la + '&lon=' + lo); } catch (e) { $('hmsg').textContent = e.message; $('where').textContent = ''; }
 }
-$('go').onclick = look; $('again').onclick = () => (last || look)();
+$('go').onclick = look; $('again').onclick = () => { FRESH = true; (last || look)(); };
 $('pc').onsubmit = e => { e.preventDefault(); lookPostcode(); };
 $('auth').onsubmit = e => { e.preventDefault(); try { sessionStorage.setItem('wa_token', tok.value); } catch (x) {} msg.textContent = '';
   const q = new URLSearchParams(location.search); if (q.get('lat') && q.get('lon')) lookPoint(Number(q.get('lat')), Number(q.get('lon'))); };

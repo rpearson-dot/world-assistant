@@ -274,7 +274,7 @@ async def test_rivers_rain_and_tides_from_the_ea() -> None:
     async with httpx.AsyncClient(transport=ea()) as c:
         rv = await C.rivers_near(c, *HOME, now=NOW)
         rn = await C.rain_near(c, *HOME, now=NOW)
-        td = await C.tides_near(c, *HOME, km=60, now=NOW)
+        td = await C.tides_near(c, *HOME, km=80, now=NOW)  # Sheerness is about 70 km away
     assert rv["count"] == 1  # the coastal gauge is not a river
     r = rv["rivers"][0]
     assert (r["river"], r["level_m"], r["state"], r["trend"]) == (
@@ -428,7 +428,7 @@ async def test_overflows_near_and_on_watched_rivers() -> None:
     async with httpx.AsyncClient(transport=hub(pages, seen)) as c:
         r = await C.overflows_near(c, *HOME, km=3, rivers=["hogsmill", "Thames"], now=NOW)
     assert (
-        seen[0]["distance"] == ["15000"]
+        seen[0]["distance"] == ["15150"]  # 150 m more: the point is rounded to about 100 m
         and seen[0]["inSR"] == ["4326"]
         and seen[1]["resultOffset"] == ["2"]
     )
@@ -440,7 +440,7 @@ async def test_overflows_near_and_on_watched_rivers() -> None:
     C.forget()
     async with httpx.AsyncClient(transport=hub([pages[0]], seen)) as c:
         near = await C.overflows_near(c, *HOME, km=3, now=NOW)
-    assert seen[-1]["distance"] == ["3000"] and near["rivers"] == [] and near["river_km"] is None
+    assert seen[-1]["distance"] == ["3150"] and near["rivers"] == [] and near["river_km"] is None
 
 
 def test_an_overflow_reads_words_or_numbers() -> None:

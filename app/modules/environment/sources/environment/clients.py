@@ -25,12 +25,23 @@ from typing import Any
 
 import httpx
 
+from app import freshness
 from app.ttlcache import BoundedDict
 
 UKAIR = "https://uk-air.defra.gov.uk/sos-ukair/api/v1"
 EA = "https://environment.data.gov.uk/flood-monitoring"
 USER_AGENT = "world-assistant (self-hosted)"
-CACHE_S = 600
+# How long answers are kept, by how often each source changes: EA gauges report every 15 minutes, UK-AIR hourly, and
+# which gauges are near a point almost never changes. Readings are asked from the quarter hour (or the hour), so the
+# same question in the same quarter is the same address and is answered from here.
+CACHE_S = 900
+UKAIR_S = 3600
+NEAR_S = 86400
+QUARTER = timedelta(minutes=15)
+# The gauges near a point are asked for once, over the widest area any page uses, from the point to about 100 m; each
+# page then keeps those within its own distance. Here and the Environment page, a few metres apart, share one search.
+NEAR_KM = {"Coastal": 50.0}
+NEAR_KM_ELSE = 25.0
 UKAIR_ATTRIBUTION = "Defra UK-AIR, Open Government Licence v3.0"
 EA_ATTRIBUTION = "Environment Agency flood and river level data, Open Government Licence v3.0"
 
@@ -40,7 +51,8 @@ class EnvError(Exception):
 
 
 # One summary asks for a few hundred addresses, so the ceiling is high; what keeps it small is dropping what has expired.
-_cache: dict[str, tuple[float, Any]] = BoundedDict(2048)
+# Each entry: (monotonic time stored, how long it is kept, wall-clock time fetched, the answer).
+_cache: dict[str, tuple[float, float, float, Any]] = BoundedDict(2048)
 
 
 def forget() -> None:
@@ -49,20 +61,25 @@ def forget() -> None:
     _nrfa.clear()
 
 
-def _keep(key: str, data: Any) -> None:
+def _keep(key: str, data: Any, ttl: float = CACHE_S) -> None:
     """Remember an answer; once the cache is large, first forget what is older than it is kept for."""
     now = time.monotonic()
     if len(_cache) >= 256:
-        for k in [k for k, (at, _) in _cache.items() if now - at >= CACHE_S]:
+        for k in [k for k, (at, keep, _w, _d) in _cache.items() if now - at >= keep]:
             del _cache[k]
-    _cache[key] = (now, data)
+    wall = time.time()
+    freshness.note(wall)
+    _cache[key] = (now, ttl, wall, data)
 
 
-async def _json(client: httpx.AsyncClient, url: str, params: dict[str, Any] | None = None) -> Any:
+async def _json(client: httpx.AsyncClient, url: str, params: dict[str, Any] | None = None,
+                ttl: float = CACHE_S) -> Any:  # fmt: skip
+    """GET a JSON answer, kept `ttl` seconds (a request with ?fresh=1 asks again)."""
     key = url + "?" + "&".join(f"{k}={v}" for k, v in sorted((params or {}).items()))
     hit = _cache.get(key)
-    if hit and time.monotonic() - hit[0] < CACHE_S:
-        return hit[1]
+    if hit and time.monotonic() - hit[0] < hit[1] and not freshness.wanted_fresh():
+        freshness.note(hit[2])
+        return hit[3]
     try:
         r = await client.get(
             url, params=params, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
@@ -75,7 +92,7 @@ async def _json(client: httpx.AsyncClient, url: str, params: dict[str, Any] | No
         data = r.json()
     except ValueError as exc:
         raise EnvError(f"{_host(url)} did not send JSON") from exc
-    _keep(key, data)
+    _keep(key, data, ttl)
     return data
 
 
@@ -238,7 +255,7 @@ async def air_near(client: httpx.AsyncClient, lat: float, lon: float, km: float 
     for dist, sid, label, pt in placed[:10]:
         if len(readings) == len(POLLUTANTS):
             break
-        series = await _json(client, f"{UKAIR}/timeseries", {"station": sid, "expanded": "true"})
+        series = await _json(client, f"{UKAIR}/timeseries", {"station": sid, "expanded": "true"}, ttl=UKAIR_S)
         for ts in series if isinstance(series, list) else []:
             p = None
             for name in (  # the phenomenon's label, then the series' own and its station's, which name the pollutant in words
@@ -262,10 +279,10 @@ async def air_near(client: httpx.AsyncClient, lat: float, lon: float, km: float 
                 continue
             mean = value
             if MEAN_HOURS[p] > 1:
-                span = f"PT{MEAN_HOURS[p]}H/{now.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+                span = f"PT{MEAN_HOURS[p]}H/{_floor(now, timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M:%SZ')}"
                 vals = _values(
                     await _json(
-                        client, f"{UKAIR}/timeseries/{ts['id']}/getData", {"timespan": span}
+                        client, f"{UKAIR}/timeseries/{ts['id']}/getData", {"timespan": span}, ttl=UKAIR_S
                     ),
                     str(ts["id"]),
                 )
@@ -294,6 +311,12 @@ async def air_near(client: httpx.AsyncClient, lat: float, lon: float, km: float 
 # --- rivers, rain and tides ---------------------------------------------------------------------------------------
 
 
+def _floor(t: datetime, step: timedelta) -> datetime:
+    """`t` rounded down to a whole `step` (a quarter hour, an hour), so a question asked again soon is the same one."""
+    epoch = datetime(2000, 1, 1, tzinfo=t.tzinfo or UTC)
+    return t - (t - epoch) % step
+
+
 def _https(url: str) -> str:
     return url.replace("http://", "https://", 1)
 
@@ -301,15 +324,18 @@ def _https(url: str) -> str:
 async def _stations(
     client: httpx.AsyncClient, lat: float, lon: float, km: float, **filters: str
 ) -> list[dict[str, Any]]:
-    data = await _json(
-        client, f"{EA}/id/stations", {"lat": lat, "long": lon, "dist": km, "_limit": 50, **filters}
-    )
+    wide = max(km, NEAR_KM.get(filters.get("type", ""), NEAR_KM_ELSE))
+    data = await _json(client, f"{EA}/id/stations",
+                       {"lat": round(lat, 3), "long": round(lon, 3), "dist": wide, "_limit": 2000, **filters},
+                       ttl=NEAR_S)  # fmt: skip
     out = []
     for s in (data or {}).get("items") or []:
         slat, slon = _num(s.get("lat")), _num(s.get("long"))
         if slat is None or slon is None or not s.get("stationReference"):
             continue
-        out.append({**s, "_km": km_between(lat, lon, slat, slon)})
+        d = km_between(lat, lon, slat, slon)
+        if d <= km:
+            out.append({**s, "_km": d})
     return sorted(out, key=lambda s: s["_km"])
 
 
@@ -330,7 +356,7 @@ async def _recent(
     data = await _json(
         client,
         _https(measure) + "/readings",
-        {"since": since.strftime("%Y-%m-%dT%H:%M:%SZ"), "_sorted": "", "_limit": 500},
+        {"since": _floor(since, QUARTER).strftime("%Y-%m-%dT%H:%M:%SZ"), "_sorted": "", "_limit": 500},
     )
     out = []
     for r in (data or {}).get("items") or []:
@@ -623,8 +649,8 @@ async def overflows_near(client: httpx.AsyncClient, lat: float, lon: float, km: 
     for company, url in OVERFLOW_FEEDS.items():
         offset = 0
         for _ in range(5):  # at most 5 pages
-            params = {"where": "1=1", "geometry": f"{lon},{lat}", "geometryType": "esriGeometryPoint", "inSR": "4326",
-                      "spatialRel": "esriSpatialRelIntersects", "distance": str(int(reach * 1000)),
+            params = {"where": "1=1", "geometry": f"{round(lon, 3)},{round(lat, 3)}", "geometryType": "esriGeometryPoint", "inSR": "4326",
+                      "spatialRel": "esriSpatialRelIntersects", "distance": str(int(reach * 1000) + 150),
                       "units": "esriSRUnit_Meter", "outFields": "*", "returnGeometry": "false", "f": "json",
                       "resultOffset": str(offset), "resultRecordCount": "1000"}  # fmt: skip
             try:

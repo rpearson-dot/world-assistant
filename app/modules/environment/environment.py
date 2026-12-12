@@ -11,7 +11,8 @@
     GET /v1/environment/summary             all of it for home, the index for every place, tides where there are
                                             (Home Assistant's "Air and water" sensors come from this)
 
-Read live from UK-AIR and the Environment Agency and kept ten minutes (app/modules/environment/sources/environment/clients.py).
+Read live from UK-AIR and the Environment Agency, kept 15 minutes (air quality an hour, the gauges near a point a day;
+app/modules/environment/sources/environment/clients.py). ?fresh=1 asks again.
 The EA's data covers England only.
 
     docker compose exec api python -m app.modules.environment.environment [place]     what each source sends, to check it works

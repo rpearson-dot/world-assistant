@@ -30,7 +30,8 @@ class BoundedDict(dict):  # type: ignore[type-arg]
 
 
 class TTLCache:
-    """Values that expire after `ttl` seconds, at most `limit` of them."""
+    """Values that expire after `ttl` seconds, at most `limit` of them. A hit is reported to app.freshness (so the
+    reply can say how old it is), and a request that asked for fresh data misses."""
 
     def __init__(self, ttl: float, limit: int = 128) -> None:
         self.ttl = ttl
@@ -38,17 +39,24 @@ class TTLCache:
         self._items: BoundedDict = BoundedDict(limit)
 
     def get(self, key: Any) -> Any | None:
+        from app import freshness
+
         hit = self._items.get(key)
-        if hit is None:
+        if hit is None or freshness.wanted_fresh():
             return None
-        stored, value = hit
+        stored, wall, value = hit
         if time.monotonic() - stored > self.ttl:
             self._items.pop(key, None)
             return None
+        freshness.note(wall)
         return value
 
     def put(self, key: Any, value: Any) -> None:
-        self._items[key] = (time.monotonic(), value)
+        from app import freshness
+
+        now = time.time()
+        freshness.note(now)
+        self._items[key] = (time.monotonic(), now, value)
 
     def clear(self) -> None:
         self._items.clear()
