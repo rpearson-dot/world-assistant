@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.125.0] - 2026-12-12
+
+### Changed
+- **The menu shows only what is on.** A page whose module is switched off, or that belongs to a product this install does not run, leaves the menu, and a group with nothing left goes too. An install running one product shows its name in the bar, and one without World Assistant itself opens on its product's front door (`/graph`, `/bikes`).
+
 ## [0.124.0] - 2026-12-11
 
 ### Added

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 
 from starlette.requests import HTTPConnection
@@ -280,10 +281,49 @@ def _page(pid: str) -> tuple[str, str, str, str, bool]:
     return next(p for p in PAGES if p[0] == pid)
 
 
-def _groups() -> tuple[str, str, str]:
-    """The top row of groups, the row of pages under each (shown for the current group only), and the phone's menu."""
+# Menu pages that no module owns: the product they belong to ("shared" and "core" pages are always shown).
+PAGE_PRODUCT = {"home": "world-assistant", "networking": "world-assistant", "ha": "world-assistant",
+                "map": "shared", "places": "shared", "settings": "core"}  # fmt: skip
+
+
+@functools.cache
+def _page_owner() -> dict[str, str]:
+    """Menu page -> the module that serves it (by its path). Fixed for the life of the process."""
+    try:
+        from app.modules import registry
+
+        pref = sorted(((p, m.id) for m in registry.modules() for p in m.prefixes if not p.startswith("re:")),
+                      key=lambda x: -len(x[0]))  # fmt: skip
+    except Exception:  # noqa: BLE001 - the menu must never be why a page fails
+        return {}
+    return {pid: next((m for p, m in pref if path == p or path.startswith(p + "/")), "") for pid, path, *_ in PAGES}
+
+
+def shown_pages(on: frozenset[str] | None, products: tuple[str, ...]) -> frozenset[str]:
+    """The menu pages to show: a page whose module is switched off, or of a product this install does not run, is left
+    out. With nothing known (on is None) every page is shown, as before."""
+    if on is None:
+        return frozenset(p[0] for p in PAGES)
+    owner = _page_owner()
+    out = set()
+    for pid, *_ in PAGES:
+        mod = owner.get(pid)
+        if mod:
+            if mod in on:
+                out.add(pid)
+        elif PAGE_PRODUCT.get(pid, "core") in ("core", "shared", *products):
+            out.add(pid)
+    return frozenset(out)
+
+
+def _groups(shown: frozenset[str]) -> tuple[str, str, str]:
+    """The top row of groups, the row of pages under each (shown for the current group only), and the phone's menu.
+    A group with none of its pages shown is left out; its button opens its first page that is."""
     top, rows, sheet = [], [], []
     for gid, label, icon, pids in GROUPS:
+        pids = tuple(p for p in pids if p in shown)
+        if not pids:
+            continue
         first = _page(pids[0])
         top.append(f'<a href="{first[1]}" data-g="{gid}">{_icon(icon)}<span>{label}</span></a>')
         if len(pids) > 1:
@@ -292,21 +332,47 @@ def _groups() -> tuple[str, str, str]:
     return "".join(top), "".join(rows), "".join(sheet)
 
 
-_TOP, _ROWS, _SHEET = _groups()
-NAV = (
-    '<header class="appbar"><button type="button" class="burger" aria-label="Menu" aria-expanded="false" aria-controls="sheet">'
-    + _icon("burger")
-    + '</button><a class="brand" href="/" aria-label="World Assistant">'
-    '<img src="/static/app/icon-192.png" alt="" width="28" height="28"><span>World Assistant</span></a>'
-    '<nav class="tabs" aria-label="Sections">' + _TOP + "</nav></header>"
-    + _ROWS
-    + '<div id="sheet" class="sheet" hidden><div class="sheet-grid">' + _SHEET + "</div></div>"
-    "<script>(()=>{const b=document.querySelector('.burger'),s=document.getElementById('sheet');"
-    "const c=()=>{s.hidden=true;b.setAttribute('aria-expanded','false')};"
-    "b.onclick=()=>{const o=s.hidden;s.hidden=!o;b.setAttribute('aria-expanded',o)};"
-    "s.onclick=e=>{if(e.target===s)c()};document.addEventListener('keydown',e=>{if(e.key==='Escape')c()});"
-    "if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('/sw.js').catch(()=>{});})()</script>"
-)
+def build_nav(shown: frozenset[str], brand: str = "World Assistant") -> str:
+    top, rows, sheet = _groups(shown)
+    return (
+        '<header class="appbar"><button type="button" class="burger" aria-label="Menu" aria-expanded="false" aria-controls="sheet">'
+        + _icon("burger")
+        + f'</button><a class="brand" href="/" aria-label="{brand}">'
+        f'<img src="/static/app/icon-192.png" alt="" width="28" height="28"><span>{brand}</span></a>'
+        '<nav class="tabs" aria-label="Sections">' + top + "</nav></header>"
+        + rows
+        + '<div id="sheet" class="sheet" hidden><div class="sheet-grid">' + sheet + "</div></div>"
+        "<script>(()=>{const b=document.querySelector('.burger'),s=document.getElementById('sheet');"
+        "const c=()=>{s.hidden=true;b.setAttribute('aria-expanded','false')};"
+        "b.onclick=()=>{const o=s.hidden;s.hidden=!o;b.setAttribute('aria-expanded',o)};"
+        "s.onclick=e=>{if(e.target===s)c()};document.addEventListener('keydown',e=>{if(e.key==='Escape')c()});"
+        "if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('/sw.js').catch(()=>{});})()</script>"
+    )
+
+
+NAV = build_nav(frozenset(p[0] for p in PAGES))
+_NAV_CACHE: dict[tuple[frozenset[str], str], str] = {}
+
+
+def current_nav() -> str:
+    """The menu for this install: the pages of the modules and products that are on, under the product's name when it
+    runs only one."""
+    try:
+        from app.products import installed
+
+        prods = tuple(p.id for p in installed())
+        brand = installed()[0].name if len(prods) == 1 else "World Assistant"
+    except Exception:  # noqa: BLE001
+        prods, brand = (), "World Assistant"
+    on = modules_on()
+    shown = shown_pages(frozenset(on) if on is not None else None, prods)
+    key = (shown, brand)
+    if key not in _NAV_CACHE:
+        if len(_NAV_CACHE) > 32:
+            _NAV_CACHE.clear()
+        _NAV_CACHE[key] = build_nav(shown, brand)
+    return _NAV_CACHE[key]
+
 
 SETUP_JS = (
     "<script>(function(){var m=[].slice.call(document.querySelectorAll('[data-setup]'));if(!m.length)return;"
@@ -351,7 +417,7 @@ def themed(page: str, here: str, request: HTTPConnection | None = None) -> str:
     """Fill the style, head and nav placeholders of a page. From the local network, the token box goes away."""
     sec = SECTION_OF.get(here, here)
     top = sec
-    nav = NAV.replace(f'data-p="{top}"', f'class="here" aria-current="page" data-p="{top}"')
+    nav = current_nav().replace(f'data-p="{top}"', f'class="here" aria-current="page" data-p="{top}"')
     group = GROUP_OF.get(top)
     if group:  # the group's own button is lit, and its row of pages opens below
         label = next(g[1] for g in GROUPS if g[0] == group)
