@@ -46,3 +46,17 @@ def test_no_service_asks_for_more_than_it_needs(file: str, name: str, svc: dict)
 
 def test_there_are_compose_files_to_check() -> None:
     assert len(FILES) >= 3
+
+
+def test_world_assistant_containers_are_hardened_by_default() -> None:
+    """Every container from World Assistant's own image runs with no capabilities and cannot gain privileges, without
+    any extra file; the updater cannot gain privileges either (docs/security.md)."""
+    base = yaml.safe_load((Path(__file__).resolve().parent.parent / "docker-compose.yml").read_text())
+    ours = [n for n, s in base["services"].items() if "WA_IMAGE" in str(s.get("image", ""))]
+    assert {"api", "worker", "migrate"} <= set(ours)
+    for n in ours:
+        s = base["services"][n]
+        assert s.get("cap_drop") == ["ALL"], n
+        assert "no-new-privileges:true" in s.get("security_opt", []), n
+        assert not s.get("cap_add") and s.get("user") in (None, "10001:10001"), n
+    assert "no-new-privileges:true" in base["services"]["wa-updater"].get("security_opt", [])

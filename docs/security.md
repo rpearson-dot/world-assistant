@@ -59,9 +59,13 @@ token, no secret is ever in the repository or the image, and what runs is exactl
 ## Containers
 
 - The image is built in two stages; the final image holds only the virtualenv and the app.
-- Runs as a non-root user (uid 10001) with no shell. `docker-compose.hardened.yml` adds a read-only
-  root filesystem, a small `noexec` tmpfs for `/tmp`, all capabilities dropped, no privilege
-  escalation, and a process limit.
+- Runs as a non-root user (uid 10001) with no shell, with **all capabilities dropped and no way to gain privileges**
+  (`no-new-privileges`), in the base compose file: every World Assistant container, by default. The updater cannot gain
+  privileges either. `docker-compose.hardened.yml` adds a read-only root filesystem (with `/tmp` on a volume, as the
+  large map and register downloads unpack there) and a process limit.
+- Standing rule for every app (World Assistant, Tariff Compare, Revision Assistant): containers run as an ordinary user,
+  drop every capability they do not need, cannot gain privileges, and are read-only where they can be. Rootless Docker and
+  user-namespace remapping are not used: Unraid does not support them, and the gain over this is small.
 - Valhalla publishes no port; only stack containers can reach it.
 - The updater (`wa-updater`) has the server's Docker socket, which is full control of the server, so it can update
   the stack. It publishes no port, accepts no requests, and acts only on two stored requests (the nightly switch and

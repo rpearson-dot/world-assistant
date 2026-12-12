@@ -2,17 +2,16 @@
 #
 #   docker compose -f docker-compose.yml -f docker-compose.hardened.yml up -d
 #
-# The application only needs to write to /tmp, so the root filesystem is read-only, all
-# Linux capabilities are dropped and privilege escalation is blocked. (The Postgres
-# container is left alone: it needs to write its data directory and change user at start.)
+# The base file already runs every World Assistant container as an ordinary user with no capabilities and no way
+# to gain privileges. This adds a read-only root filesystem: the application writes only to its volumes and /tmp.
+# /tmp is a volume, not a small in-memory tmpfs, because the boundary, street (USRN), Land Registry and bus timetable
+# downloads unpack there and run to hundreds of megabytes. (The Postgres container is left alone: it needs to write
+# its data directory and change user at start.)
 
 x-hardened: &hardened
   read_only: true
-  tmpfs:
-    - /tmp:size=64m,noexec,nosuid,nodev
-  cap_drop: [ALL]
-  security_opt:
-    - no-new-privileges:true
+  volumes:
+    - wa-tmp:/tmp
   pids_limit: 256
 
 services:
@@ -22,3 +21,6 @@ services:
     <<: *hardened
   worker:
     <<: *hardened
+
+volumes:
+  wa-tmp: {}
