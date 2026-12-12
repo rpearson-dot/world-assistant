@@ -40,6 +40,7 @@ CORE: dict[str, str] = {
     "app.housetemp": "the whole-house temperature: Sample, combine (many room sensors weighted into one reading)",
     "app.corridor": "a route's corridor (centreline and buffer)",
     "app.ratelimit": "the shared rate limiter for outside services",
+    "app.freshness": "note (when kept outside data was fetched, for the X-Data-As-Of header) and wanted_fresh (?fresh=1: skip the cache)",
     "app.clock": "now (UTC), today and local_now (the household's zone, WA_LOCAL_TZ): the one place a module asks what time it is",
     "app.gdelt": "get: ask GDELT, retrying a refusal that clears seconds later before anything is paused",
     "app.feeds": "Pause, rate_limited, blocked: switch a key or keyless source off, and pause it for a while when it refuses us for asking too often",

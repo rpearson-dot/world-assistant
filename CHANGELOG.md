@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.129.0] - 2026-12-12
+
+### Changed
+- **Outside data is kept as long as it takes to change, and Here and Environment share it.** Opening Environment after Here no longer asks every source again: river, rain, tide and overflow readings are kept 15 minutes, air quality an hour, the gauges near a point a day, events six hours and food hygiene ratings a day. Points within about 100 m share one answer, readings are asked from the quarter hour (they were asked from the second, so nothing was ever reused), and each page asks about one search area wide enough for both. Pages reuse the location found in the last ten minutes instead of asking for a new fix. Buses and trains are still asked live; floods, fuel, chargers, roads and power cuts were already read from World Assistant's own copy.
+- **Each part says how old it is.** Here shows "As of 14:05 · Refresh" on any part answered from kept data, and Environment shows it once for the page. Refresh, "Ask again" and `?fresh=1` on any endpoint ask the sources again. Replies carry the time in an `X-Data-As-Of` header (`app/freshness.py`).
+
 ## [0.128.1] - 2026-12-12
 
 ### Security

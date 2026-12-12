@@ -43,7 +43,7 @@ one is a line in `OVERFLOW_FEEDS` (app/modules/environment/sources/environment/c
 - **API:** `/v1/environment/air`, `/rivers`, `/rain`, `/tides`, `/overflows` (each takes `place` and `km`),
   `/overflows/rivers` (GET or PUT) and `/summary`.
 
-Answers are kept for ten minutes; the sources update every 15 minutes (rivers, rain, tides) or hourly (air).
+Answers are kept as long as the sources take to change: readings 15 minutes (rivers, rain, tides, overflows), air quality an hour, and the list of gauges near a point a day. Points within about 100 m share one answer, so the Here page and this one do not ask twice. The page says when its data was fetched; Refresh asks again (`?fresh=1` on any endpoint).
 
 ## Checking it works
 

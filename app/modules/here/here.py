@@ -23,6 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from app import freshness
 from app.auth import require_token
 from app.config import get_settings
 
@@ -349,12 +350,15 @@ async def _one(c: httpx.AsyncClient, lat: float, lon: float, postcode: str, part
         "blank": _blank(part, d),
         "text": words(part, d),
         "data": d,
+        "as_of": r.headers.get(freshness.HEADER),  # when the outside data was fetched, if it was kept from earlier
     }
 
 
 def _client(request: Request) -> httpx.AsyncClient:
     token = get_settings().api_token
     headers = {"Authorization": f"Bearer {token}"} if token else {}
+    if freshness.wanted_fresh():
+        headers["Cache-Control"] = "no-cache"  # ?fresh=1 on Here asks every part fresh too
     return httpx.AsyncClient(
         transport=httpx.ASGITransport(app=request.app),
         base_url="http://wa.internal",

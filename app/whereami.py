@@ -1,4 +1,5 @@
-"""The place list every location page shares: "Where I am" first (the browser's location, asked once a page), then
+"""The place list every location page shares: "Where I am" first (the browser's location, asked once a page,
+and reused for ten minutes across pages in the same browser tab session, so the Here page and this one ask about the same point), then
 home, then the other saved places A to Z. Where the location cannot be had (refused, not found, or the page is not on
 the https address) the page falls back to home and says why.
 
@@ -18,12 +19,17 @@ function waOrder(ps) {
   const h = waHome(ps);
   return ps.slice().sort((a, b) => (b.id === h) - (a.id === h) || String(a.name || a.id).localeCompare(String(b.name || b.id)));
 }
+const WA_KEEP_MS = 10 * 60 * 1000;  // a fix from the last ten minutes (this page or Here) is used again, not asked anew
 function waLocate() {
   if (WA_ASKED) return WA_ASKED;
+  try { const k = JSON.parse(sessionStorage.getItem('wa_here') || 'null');
+    if (k && Date.now() - k.t < WA_KEEP_MS) { WA_HERE = { lat: k.lat, lon: k.lon }; return (WA_ASKED = Promise.resolve(WA_HERE)); } } catch (e) {}
   WA_ASKED = new Promise(done => {
     if (!navigator.geolocation || !isSecureContext) { WA_WHY = 'your location needs the https address'; return done(null); }
     navigator.geolocation.getCurrentPosition(
-      p => { WA_HERE = { lat: p.coords.latitude.toFixed(5), lon: p.coords.longitude.toFixed(5) }; WA_WHY = ''; done(WA_HERE); },
+      p => { WA_HERE = { lat: p.coords.latitude.toFixed(5), lon: p.coords.longitude.toFixed(5) }; WA_WHY = '';
+        try { sessionStorage.setItem('wa_here', JSON.stringify({ ...WA_HERE, t: Date.now() })); } catch (e) {}
+        done(WA_HERE); },
       e => { WA_WHY = e.code === 1 ? 'location not allowed' : 'location not found'; done(null); },
       { timeout: 8000, maximumAge: 120000 });
   });

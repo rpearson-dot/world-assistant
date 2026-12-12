@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from app import freshness
 from app.auth import require_token
 from app.config import get_settings
 from app.modules.events import eventplace
@@ -36,7 +37,7 @@ from app.ratelimit import SlidingWindowLimiter
 from app.whereami import WHERE_JS
 
 router = APIRouter(prefix="/v1/events", tags=["events"], dependencies=[Depends(require_token)])
-CACHE_SECONDS = 600
+CACHE_SECONDS = 6 * 3600  # listings change daily; a point within about 100 m shares the answer
 
 
 def _client(request: Request) -> SkiddleClient:
@@ -281,7 +282,7 @@ async def search(
         "wa:events:"
         + hashlib.sha256(
             json.dumps(
-                [lat, lon, radius_km, days, type, keyword, limit, today.isoformat(), active]
+                [round(lat, 3), round(lon, 3), radius_km, days, type, keyword, limit, today.isoformat(), active]
             ).encode()
         ).hexdigest()[:24]
     )
@@ -291,9 +292,13 @@ async def search(
     except Exception:  # noqa: BLE001 - the cache is optional
         cached = None
     engine = getattr(request.app.state, "engine", None)
+    if cached and freshness.wanted_fresh():
+        cached = None
     if cached:
+        got = json.loads(cached)
+        freshness.note(float(got.get("fetched_at") or datetime.now(UTC).timestamp()))
         return await apply_mutes(
-            engine, upcoming({**json.loads(cached), "cached": True}, datetime.now(zone)), show_muted
+            engine, upcoming({**got, "cached": True}, datetime.now(zone)), show_muted
         )
 
     async def from_skiddle() -> dict[str, Any]:
@@ -360,6 +365,8 @@ async def search(
             auth = await dt_state(request.app.state.engine)
             if auth.get("error"):
                 out["datathistle"]["warning"] = f"Token renewal failed: {auth['error']}"
+    out["fetched_at"] = datetime.now(UTC).timestamp()
+    freshness.note(out["fetched_at"])
     if not errors:
         with contextlib.suppress(Exception):  # the cache is optional
             await redis.set(key, json.dumps(out), ex=cache_seconds)

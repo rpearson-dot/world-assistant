@@ -23,6 +23,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import text
 
+from app import freshness
 from app.auth import require_token
 from app.ttlcache import BoundedDict
 
@@ -34,6 +35,7 @@ ATTRIBUTION = "Food Standards Agency data, licensed under the Open Government Li
 KEY = "food_alerts"  # app_setting: the last check, the alerts seen and the matches
 KEEP_DAYS = 60
 KINDS = {"AA": "Allergy alert", "PRIN": "Product recall", "FAFA": "Food alert for action"}
+HYGIENE_S = 86400  # ratings change after inspections, published daily; a point within about 100 m shares the answer
 _cache: dict[tuple[Any, ...], tuple[float, Any]] = BoundedDict(256)  # keyed by place or route: capped so a long run cannot grow it for ever
 STOP = {"and", "the", "with", "for", "pack", "packs", "of", "in", "a", "x", "g", "kg", "ml", "l", "free", "range", "organic",
         "fresh", "large", "small", "medium", "mini", "family", "size", "multipack", "each", "value"}  # fmt: skip
@@ -71,9 +73,10 @@ def place_of(e: dict[str, Any]) -> dict[str, Any]:
 
 async def hygiene(lat: float, lon: float, miles: float = 0.5, name: str | None = None, limit: int = 10,
                   client: httpx.AsyncClient | None = None) -> dict[str, Any]:  # fmt: skip
-    key = ("hyg", round(lat, 4), round(lon, 4), miles, (name or "").lower(), limit)
+    key = ("hyg", round(lat, 3), round(lon, 3), miles, (name or "").lower(), limit)
     got = _cache.get(key)
-    if got and time.time() - got[0] < 6 * 3600:
+    if got and time.time() - got[0] < HYGIENE_S and not freshness.wanted_fresh():
+        freshness.note(got[0])
         return got[1]  # type: ignore[no-any-return]
     params: dict[str, Any] = {"latitude": f"{lat:.6f}", "longitude": f"{lon:.6f}", "maxDistanceLimit": miles,
                               "sortOptionKey": "Distance", "pageSize": limit, "pageNumber": 1}  # fmt: skip
@@ -101,6 +104,7 @@ async def hygiene(lat: float, lon: float, miles: float = 0.5, name: str | None =
     total = ((d.get("meta") or {}).get("totalCount")) or len(places)
     out = {"places": places, "total": total, "miles": miles, "attribution": ATTRIBUTION}
     _cache[key] = (time.time(), out)
+    freshness.note(_cache[key][0])
     return out
 
 

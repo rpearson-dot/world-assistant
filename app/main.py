@@ -18,6 +18,7 @@ from sqlalchemy import text
 
 from app.config import get_settings
 from app.db import make_engine
+from app.freshness import Freshness
 from app.logging import configure_logging
 from app.modules import registry
 from app.modules.gate import ModuleGate
@@ -190,6 +191,7 @@ from app.clients import Audit
 app.add_middleware(Audit)  # who changed what (app/clients.py)
 from app.loopwatch import Requests as _LoopRequests
 
+app.add_middleware(Freshness)  # how old the outside data in a reply is (X-Data-As-Of), and ?fresh=1 (app/freshness.py)
 app.add_middleware(_LoopRequests)  # outermost: each request is noted while it runs, for the stall log
 
 
