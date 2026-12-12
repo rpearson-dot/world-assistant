@@ -31,7 +31,7 @@ def _get(url: str) -> str:
             if "html" not in r.headers.get("content-type", ""):
                 return ""
             return r.read(2_000_000).decode("utf-8", "replace")
-    except Exception:
+    except Exception:  # noqa: BLE001 - a page that fails is still requested through ZAP below
         return ""
 
 
@@ -47,7 +47,7 @@ def zap_started(zap, target):
     for q in seen:
         try:
             zap.core.access_url(base + q, followredirects=True)
-        except Exception:  # noqa: S112 - one page that fails does not stop the rest
+        except Exception:  # noqa: BLE001, S112 - one page that fails does not stop the rest
             continue
     print(f"zap-hook: asked ZAP for {len(seen)} pages")
 
@@ -55,7 +55,7 @@ def zap_started(zap, target):
 def zap_pre_shutdown(zap):
     try:
         n = len(zap.core.urls())
-    except Exception:
+    except Exception:  # noqa: BLE001
         n = 0
     with open("/zap/wrk/urls.txt", "w") as f:
         f.write(str(n))
