@@ -272,6 +272,8 @@ FLOWS: dict[str, dict[str, Any]] = {
         ),
     },
     "here": {"role": "output", "reads": ()},
+    "homemap": {"role": "output", "reads": ("Places, trips and vehicles", "Road corridors and events", "Fuel, charging, stations and stops", "Floods, power cuts and works", "Local events and areas"),
+                "gives": ("the knowledge graph: World Assistant's home map",)},
     "buzz": {"role": "source", "reads": ("Bluesky (public post search)", "GDELT and the Guardian (news coverage counts)", "Here (transport, roads, flood and power)"),
              "gives": ("notifications: an area has read its history; an alert for areas and trips you switch on",)},
     "subject": {"role": "output", "reads": ("Wikidata and Wikipedia (public figures, organisations, places)", "Who is behind a place", "Social chatter", "Here")},

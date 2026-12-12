@@ -23,6 +23,12 @@ With it switched off, every graph endpoint answers 503 and says so. Nothing else
 
 ## What is in it
 
+Your places come from the graph itself. Everything else is given by other modules: World Assistant's home map (the
+`homemap` module: trips, vehicles, corridors and their events, fuel and charging, stations and stops, floods, power,
+local events and areas) at the extension point `graph.rows`, and enrichment's organisations at `graph.contribute`.
+Running World Graph on its own (docs/products.md), the graph holds your places and what enrichment finds; switch the
+home map off at /modules to leave it out.
+
 | Node | One per | Carries |
 | --- | --- | --- |
 | `Place` | saved place | name, kind, postcode, position |

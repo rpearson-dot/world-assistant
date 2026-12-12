@@ -162,6 +162,18 @@ def provided(point: str) -> list[tuple[str, Any]]:
     return out
 
 
+def provided_on(point: str) -> list[tuple[str, Any]]:
+    """As provided(), but only from modules that are switched on (all of them when that cannot be told)."""
+    got = provided(point)
+    try:
+        from app.modules import selection
+
+        on = selection.enabled_ids(list(modules()), selection._cache["sel"])
+    except Exception:  # noqa: BLE001 - not known yet: every provider counts
+        return got
+    return [(m, fn) for m, fn in got if m in on]
+
+
 def provider(point: str) -> Any | None:
     """The first module's object at an extension point, or None when no module provides it."""
     got = provided(point)

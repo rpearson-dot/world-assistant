@@ -50,12 +50,18 @@ class Selection:
         )
 
 
+# Modules split out of another (child: parent): an install that chose its modules gets the new one with the old.
+FOLLOWS = {"homemap": "graph"}
+
+
 def enabled_ids(modules: list[Module], sel: Selection) -> set[str]:
     """The ids that are on. Core modules always are; what an enabled module needs is switched on with it. A module of a
     product this install does not run (WA_PRODUCTS, app/products.py) is off."""
     by_id = {m.id: m for m in modules}
     if sel.mode == "only" and sel.chosen:
         wanted = set(sel.on)
+        # A module split out of another is on wherever that one was chosen, unless you switched it off yourself.
+        wanted |= {child for child, parent in FOLLOWS.items() if parent in wanted and child not in sel.off}
     else:
         wanted = {m.id for m in modules if m.id not in sel.off}
     from app.products import allowed_modules

@@ -1253,6 +1253,20 @@ BUILTIN: tuple[Module, ...] = (
         uses=("codepoint",),
     ),
     Module(
+        "homemap",
+        "Home map in the graph",
+        "Your trips, vehicles and the places Home Assistant watches in the knowledge graph, with the road corridors and their "
+        "events, fuel and charging, stations and stops, floods, power cuts and works, local events and the areas around them",
+        category="place",
+        provides={
+            "graph.rows": "app.modules.homemap.rows:rows",
+            "graph.tables": "app.modules.homemap.rows:tables",
+        },
+        uses=("graph", "nh", "fuel", "tflstations", "bus", "ukpn", "gridserve", "floods", "events", "boundary", "naptan",
+              "vehicles"),
+        sdk=4,
+    ),
+    Module(
         "buzz",
         "Social chatter",
         "Whether Bluesky is unusually busy with talk of an incident in an area (police, fire, road closed...), and roughly how "

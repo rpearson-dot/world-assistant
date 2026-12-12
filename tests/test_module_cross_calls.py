@@ -62,15 +62,15 @@ async def test_the_graph_skips_what_is_not_installed() -> None:
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import NullPool
 
-    from app.modules.graph import build as B
+    from app.db import rows_if_present, union_if_present
 
     e = create_async_engine(URL, poolclass=NullPool)  # type: ignore[arg-type]
     try:
         async with e.connect() as conn:
-            assert await B._rows(conn, "SELECT id FROM no_such_module_table") == []
-            got = await B._union(conn, "SELECT 1 AS x\nUNION ALL\nSELECT 2 FROM no_such_module_table\nUNION ALL\nSELECT 3")
+            assert await rows_if_present(conn, "SELECT id FROM no_such_module_table") == []
+            got = await union_if_present(conn, "SELECT 1 AS x\nUNION ALL\nSELECT 2 FROM no_such_module_table\nUNION ALL\nSELECT 3")
             assert [r[0] for r in got] == [1, 3]
             with pytest.raises(ProgrammingError):  # a real mistake still stops the rebuild
-                await B._rows(conn, "SELEC 1")
+                await rows_if_present(conn, "SELEC 1")
     finally:
         await e.dispose()

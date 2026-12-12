@@ -46,7 +46,7 @@ PRODUCTS: tuple[Product, ...] = (
             "nh", "fuel", "tfl", "nr", "bods", "tfwm", "tflroads", "tflstations", "ukpn", "gridserve", "busdisruptions",
             "bus", "buslog", "conditions", "ocpp", "ovms", "airstage", "rooms", "nest", "ecodan", "solar", "sunsynk",
             "energyflow", "network", "unifi", "pihole", "discovery", "planner", "tariffs", "octopus", "vehicles",
-            "vehiclechecks", "shopping", "household", "epaper", "wishlist", "outdoors",
+            "vehiclechecks", "shopping", "household", "epaper", "wishlist", "outdoors", "homemap",
         }),
     ),
     Product(
