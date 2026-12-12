@@ -44,3 +44,26 @@ async def database_size(conn: Any) -> int:
         )
         _size["at"] = time.monotonic()
     return int(_size["bytes"])
+
+
+async def rows_if_present(conn: Any, sql: str, params: dict[str, Any] | None = None) -> list[Any]:
+    """One query, in a savepoint. A table that does not exist (its module is not installed) gives no rows instead of an
+    error; any other error is raised. For readers that gather from several modules' tables (the knowledge graph)."""
+    from sqlalchemy import text
+    from sqlalchemy.exc import ProgrammingError
+
+    try:
+        async with conn.begin_nested():
+            return list(await conn.execute(text(sql), params or {}))
+    except ProgrammingError as exc:
+        if "does not exist" not in str(getattr(exc, "orig", None) or exc):
+            raise
+        return []
+
+
+async def union_if_present(conn: Any, sql: str, params: dict[str, Any] | None = None) -> list[Any]:
+    """A UNION ALL of parts, each run on its own (rows_if_present), so a missing table drops only its part."""
+    out: list[Any] = []
+    for part in sql.split("\nUNION ALL\n"):
+        out += await rows_if_present(conn, part, params)
+    return out

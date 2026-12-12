@@ -6178,7 +6178,7 @@
       "code": "92 LOCAL_EVENTS = (\n93     \"SELECT e.id, e.source, e.name, e.day, e.starts, e.ends, e.type, e.venue, e.venue_id, e.town, e.url, e.lat, e.lon \"\n94     \"FROM local_event e WHERE \" + LIVE_EVENT\n95 )\n",
       "col_offset": 4,
       "end_col_offset": 31,
-      "filename": "app/modules/graph/build.py",
+      "filename": "app/modules/homemap/rows.py",
       "issue_confidence": "LOW",
       "issue_cwe": {
         "id": 89,

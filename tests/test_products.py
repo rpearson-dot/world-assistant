@@ -78,3 +78,46 @@ async def test_the_front_door_is_the_product_installed(monkeypatch: pytest.Monke
     monkeypatch.setenv("WA_PRODUCTS", "bike-assistant")
     r = await start(SimpleNamespace())  # type: ignore[arg-type]
     assert r.headers["location"] == "/bikes"
+
+
+async def test_the_graph_takes_the_home_map_from_world_assistant(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.modules import registry
+    from app.modules.graph import build as B
+
+    class _Conn:
+        async def __aenter__(self) -> _Conn:  # noqa: PYI034
+            return self
+
+        async def __aexit__(self, *a: object) -> None:
+            return None
+
+    class _Engine:
+        def connect(self) -> _Conn:
+            return _Conn()
+
+    async def places(conn: object, sql: str, params: object = None) -> list[object]:
+        assert "FROM place" in sql
+        return []
+
+    monkeypatch.setattr(B, "rows_if_present", places)
+    monkeypatch.setattr(registry, "provided_on", lambda point: [])  # World Graph on its own
+    alone = await B.read(_Engine(), 1.0, 1.0)  # type: ignore[arg-type]
+    assert alone["trip_rows"] == [] and alone["vehicle_rows"] == [] and "near_pairs" not in alone
+
+    async def homemap(engine: object, ctx: dict) -> dict:
+        return {"vehicle_rows": [{"id": "v1", "name": "Car", "kind": "car"}], "nonsense": [1]}
+
+    monkeypatch.setattr(registry, "provided_on", lambda point: [("homemap", homemap)])
+    withwa = await B.read(_Engine(), 1.0, 1.0)  # type: ignore[arg-type]
+    assert withwa["vehicle_rows"][0]["id"] == "v1" and "nonsense" not in withwa
+    src = (__import__("pathlib").Path(B.__file__)).read_text()
+    for table in ("nh_corridor", "fuel_station", "ha_location", "vehicle", "trip", "ukpn_fault"):
+        assert f"FROM {table}" not in src, f"the graph still reads {table}"
+
+
+def test_the_home_map_comes_on_with_the_graph_for_a_chosen_set() -> None:
+    mods = list(registry.modules())
+    chosen = selection.Selection(mode="only", on=frozenset({"graph"}), chosen=True)
+    assert "homemap" in selection.enabled_ids(mods, chosen)
+    off = selection.Selection(mode="only", on=frozenset({"graph"}), off=frozenset({"homemap"}), chosen=True)
+    assert "homemap" not in selection.enabled_ids(mods, off)

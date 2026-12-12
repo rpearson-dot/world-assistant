@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.126.0] - 2026-12-12
+
+### Changed
+- **The knowledge graph's home map now comes from World Assistant** (a new module, "Home map in the graph", at the extension point `graph.rows`), so World Graph names none of World Assistant's tables and runs cleanly on its own. Nothing changes in the graph you see; switch the module off to leave the home map out.
+
 ## [0.125.0] - 2026-12-12
 
 ### Changed
