@@ -21,6 +21,9 @@ from sqlalchemy import text
 from app.modules.enrich.sources.planit import client as PI
 from app.modules.schools import ees as E
 from app.modules.schools import gias as G
+from app.modules.schools import nations as N
+from app.modules.schools import sync as SY
+from app.modules.schools import xlsx as X
 
 URL = os.environ.get("WA_TEST_DATABASE_URL")
 HEAD = ["URN", "LA (code)", "LA (name)", "EstablishmentName", "TypeOfEstablishment (name)", "EstablishmentTypeGroup (name)",
@@ -141,17 +144,19 @@ def test_nearby_by_name_and_one_school_with_its_results_kept_a_month(db: str, mo
         engine = create_async_engine(db)
         req: Any = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=engine, redis=None)))
         try:
-            loaded = await G.load(engine, G.read_text(gias_csv(PRIMARY, SECONDARY, CLOSED)))
+            loaded = await SY.load(engine, "eng", G.read_text(gias_csv(PRIMARY, SECONDARY, CLOSED)), 30_000)
+            wal = await SY.load(engine, "wal", N.wales_rows(WALES), 1_000)
             near = await A.get_near(req, 51.4075, -0.3045, 2.0, None, 15)
             found = await A.get_search(req, "testtown academy")
-            one = await A.get_school(req, 100002)
-            again = await A.get_school(req, 100002)
+            one = await A.get_school(req, "100002")
+            again = await A.get_school(req, "100002")
+            welsh = await A.get_school(req, "wal-6622001")
             secs = await A.subject_sections(req, "place", {"name": "x", "lat": 51.4075, "lon": -0.3045})
-            return loaded, near, found, one, again, secs
+            return loaded, near, found, one, again, secs, wal, welsh
         finally:
             await engine.dispose()
 
-    loaded, near, found, one, again, secs = asyncio.run(go())
+    loaded, near, found, one, again, secs, wal, welsh = asyncio.run(go())
     assert loaded["schools"] == 3 and not loaded["whole"] and loaded["removed"] == 0  # a short file removes nothing
     names = [s["name"] for s in near["schools"]]
     assert names == ["St Mary’s CofE Primary School", "Testtown Academy"]  # nearest first; the closed one left out
@@ -163,6 +168,91 @@ def test_nearby_by_name_and_one_school_with_its_results_kept_a_month(db: str, mo
     assert again["performance"] == one["performance"]
     assert asked.count("/statistics/v1/data-sets/19e39901-a96c-be76-b9c2-6af54ae076d2/query") == 1  # kept: asked once
     assert secs[0]["title"] == "Schools within 1.5 km" and secs[0]["items"][0]["more"] == "/v1/schools/100001"
+    assert wal["schools"] == 2 and wal["placed"] == 2  # one by latitude and longitude, one by British National Grid
+    assert welsh["school"]["language"] == "Welsh medium" and welsh["performance"] == []
+    assert "England only" in welsh["problems"][0] and "Estyn" in welsh["links"][0]["label"]
+
+
+WALES = {"type": "FeatureCollection", "features": [
+    {"id": "maintained_schools_wg.1", "geometry": {"type": "Point", "coordinates": [-3.1791, 51.4816]},
+     "properties": {"school_code": "6622001", "school_name": "Ysgol Gymraeg Example", "sector": "Primary", "governance": "Community",
+                    "welsh_medium": "Welsh medium", "religious_character": "Non-denominational", "address_1": "Heol Example",
+                    "address_4": "Cardiff", "postcode": "CF10 1AA", "pupils": "210", "local_authority": "Cardiff"}},
+    {"geometry": {"type": "Point", "coordinates": [318000, 176000]},
+     "properties": {"school_code": "6624002", "school_name": "Example High", "sector": "Secondary", "pupils": "900"}},
+    {"properties": {"school_name": "No code"}},
+]}  # fmt: skip
+
+
+def xlsx_of(sheets: dict[str, list[list[Any]]]) -> bytes:
+    """A small spreadsheet built by hand, as a government list would be (inline strings and numbers)."""
+    import zipfile
+    from xml.sax.saxutils import escape
+
+    def col(i: int) -> str:
+        return chr(65 + i)
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        wb = "".join(f'<sheet name="{escape(n)}" sheetId="{i + 1}" r:id="rId{i + 1}"/>' for i, n in enumerate(sheets))
+        z.writestr("xl/workbook.xml", '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                   'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + wb + "</sheets></workbook>")
+        rels = "".join(f'<Relationship Id="rId{i + 1}" Target="worksheets/sheet{i + 1}.xml" Type="x"/>' for i in range(len(sheets)))
+        z.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rels + "</Relationships>")
+        for i, rows in enumerate(sheets.values()):
+            body = ""
+            for r, row in enumerate(rows):
+                cells = "".join((f'<c r="{col(c)}{r + 1}"><v>{v}</v></c>' if isinstance(v, (int, float))
+                                 else f'<c r="{col(c)}{r + 1}" t="inlineStr"><is><t>{escape(str(v))}</t></is></c>') for c, v in enumerate(row) if v != "")
+                body += f'<row r="{r + 1}">{cells}</row>'
+            z.writestr(f"xl/worksheets/sheet{i + 1}.xml", '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+                       + body + "</sheetData></worksheet>")  # fmt: skip
+    return buf.getvalue()
+
+
+def test_wales_from_its_map_service_in_either_coordinate_system() -> None:
+    rows = N.wales_rows(WALES)
+    assert [r["id"] for r in rows] == ["wal-6622001", "wal-6624002"]
+    assert rows[0]["lat"] == 51.4816 and rows[0]["phase"] == "Primary" and rows[0]["language"] == "Welsh medium"
+    assert rows[1]["easting"] == 318000 and rows[1]["lat"] is None and rows[1]["pupils"] == 900
+
+
+def test_scotland_from_its_spreadsheet_found_on_the_publication_page() -> None:
+    book = X.sheets(xlsx_of({
+        "Notes": [["School contact details, September 2026"]],
+        "Open Schools": [["School contact details"], [],
+                         ["SeedCode", "LA Name", "School Name", "Address 1", "Post Code", "Primary Department", "Secondary Department",
+                          "Special Department", "Denomination", "Pupil Roll", "Gaelic Unit"],
+                         [5244439, "Aberdeen City", "Aberdeen Grammar School", "Skene Street", "AB10 1HT", "No", "Yes", "No", "Non-denominational", 1100, "No"],
+                         [5500000, "Example Council", "St Example's Primary", "Main Street", "G1 1AA", "Yes", "No", "No", "Roman Catholic", 300, "Yes"]],
+        "Closed Schools": [["SeedCode", "School Name"], [1234567, "Gone School"]],
+    }))  # fmt: skip
+    rows = N.scotland_rows(book)
+    assert [(r["id"], r["phase"]) for r in rows] == [("sco-5244439", "Secondary"), ("sco-5500000", "Primary")]
+    assert rows[0]["pupils"] == 1100 and rows[0]["postcode"] == "AB10 1HT" and rows[1]["language"] == "Gaelic medium"
+    assert rows[1]["religion"] == "Roman Catholic"
+    page = '<a href="/binaries/content/documents/govscot/publications/factsheet/2026/09/contact.xlsx">Excel</a><a href="/x.pdf">pdf</a>'
+    assert N.links(page, N.SCOTLAND_PAGE) == ["https://www.gov.scot/binaries/content/documents/govscot/publications/factsheet/2026/09/contact.xlsx"]
+
+
+def test_northern_ireland_from_its_school_level_spreadsheets() -> None:
+    book = X.sheets(xlsx_of({"Primary": [["Table 1: primary schools 2025/26"],
+                                          ["DE ref", "School name", "Management type", "Address 1", "Town", "Postcode", "Total enrolment"],
+                                          ["101-1234", "Example Primary School", "Controlled", "1 Road", "Belfast", "BT1 1AA", 250]]}))  # fmt: skip
+    rows = N.ni_rows(book, "primary")
+    assert rows[0]["id"] == "ni-1011234" and rows[0]["phase"] == "Primary" and rows[0]["pupils"] == 250
+    pages = N.ni_pages(__import__("datetime").datetime(2026, 12, 13))
+    assert pages[0].endswith("school-enrolment-school-level-data-20262027") and pages[1].endswith("-202627")
+
+
+def test_a_spreadsheet_too_large_to_be_a_school_list_is_refused() -> None:
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("xl/workbook.xml", "0" * (X.MAX_PART + 1))
+    with pytest.raises(ValueError):
+        X.sheets(buf.getvalue())
 
 
 def test_planit_applications_nearest_first_linking_to_the_council() -> None:
@@ -208,3 +298,19 @@ def test_planit_is_asked_gently_and_a_429_pauses_everyone() -> None:
     errs = asyncio.run(go())
     assert len(sent) == 1 and paused == [PI.PAUSE_S] and "not being asked" in errs[1]
     assert sent[0].url.params["lat"] == "51.411" and "WorldAssistant/" in sent[0].headers["User-Agent"]
+
+
+def test_northern_ireland_postcodes_are_placed_through_postcodes_io_a_hundred_at_a_time() -> None:
+    rows = [{**N.blank("ni", str(i), f"School {i}"), "postcode": f"BT{i} 1AA"} for i in range(150)]
+    calls: list[int] = []
+
+    def answer(req: httpx.Request) -> httpx.Response:
+        asked = json.loads(req.content)["postcodes"]
+        calls.append(len(asked))
+        return httpx.Response(200, json={"result": [{"query": p, "result": {"latitude": 54.6, "longitude": -5.9}} for p in asked]})
+
+    async def go() -> int:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as c:
+            return await N.geocode_ni(c, rows)
+
+    assert asyncio.run(go()) == 150 and calls == [100, 50] and rows[0]["lat"] == 54.6

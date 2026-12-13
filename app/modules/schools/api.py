@@ -1,12 +1,12 @@
-"""Schools: every school and college in England from Get Information about Schools (GIAS), with its results and pupils
-from Explore Education Statistics (EES).
+"""Schools across the UK: England from Get Information about Schools (GIAS), with each school's results and pupils
+from Explore Education Statistics (EES); Wales, Scotland and Northern Ireland from their own governments' lists.
 
     GET /v1/schools/near?lat=&lon=&km=&phase=   open schools around a point, nearest first (a Here part)
-    GET /v1/schools/search?q=                   by name, town, postcode or URN
-    GET /v1/schools/{urn}                       one school: the register entry, its latest results and pupils, and links
+    GET /v1/schools/search?q=                   by name, town, postcode, URN or reference
+    GET /v1/schools/{id}                        one school: its entry, its latest results (England) and links
 
-The register is fetched weekly (schools_sync, a daily job that acts only when a week has passed). Results are asked of
-EES when a school is first looked at and kept for 30 days: they are published once a year.
+The lists are fetched weekly (schools_sync, a daily job that acts on each nation only when a week has passed). Results
+are asked of EES when an English school is first looked at and kept for 30 days: they are published once a year.
 """
 
 from __future__ import annotations
@@ -23,7 +23,9 @@ from app.auth import require_token
 from app.jobs import tracked
 from app.modules.schools import ees as E
 from app.modules.schools import gias as G
+from app.modules.schools import nations as N
 from app.modules.schools import store as S
+from app.modules.schools import sync as SY
 
 log = logging.getLogger("wa.schools")
 router = APIRouter(prefix="/v1/schools", tags=["schools"], dependencies=[Depends(require_token)])
@@ -34,6 +36,16 @@ NEAR_KM = 1.5
 
 def gias_url(urn: int) -> str:
     return f"https://get-information-schools.service.gov.uk/Establishments/Establishment/Details/{quote(str(urn))}"
+
+
+def home_url(s: dict[str, Any]) -> str:
+    """Where to read more: the school's own site, else its government's register entry or list."""
+    if s.get("website"):
+        return str(s["website"])
+    if s.get("urn"):
+        return gias_url(s["urn"])
+    return {"wal": "https://www.estyn.gov.wales/", "sco": "https://education.gov.scot/parentzone/find-a-school/",
+            "ni": "https://www.education-ni.gov.uk/services/schools-plus"}.get(s.get("nation") or "", "https://www.gov.uk/find-school-in-england")  # fmt: skip
 
 
 def ages(s: dict[str, Any]) -> str | None:
@@ -51,17 +63,29 @@ def describe(s: dict[str, Any]) -> str:
     insp = _when(s.get("ofsted_date"))
     bits = [s.get("phase"), ages(s), (s.get("gender") or "").lower() or None, s.get("kind"),
             f"in {s['trust']}" if s.get("trust") else None, size,
-            s.get("religion") if s.get("religion") and s["religion"].lower() not in ("none", "does not apply") else None,
+            f"{s['fsm_pct']:g}% eligible for free school meals" if s.get("fsm_pct") is not None else None,
+            s.get("religion") if s.get("religion") and s["religion"].lower() not in ("none", "does not apply", "non-denominational") else None,
+            s.get("language"),
             f"last Ofsted inspection {insp}" + (f" ({s['ofsted']})" if s.get("ofsted") else "") if insp else None,
             s.get("status") if s.get("status") and not s["status"].lower().startswith("open") else None]  # fmt: skip
     return ", ".join(b for b in bits if b)
 
 
 def links(s: dict[str, Any]) -> list[dict[str, str]]:
-    urn = s["urn"]
-    out = [{"label": "Get Information about Schools", "url": gias_url(urn)},
-           {"label": "Ofsted reports", "url": f"https://reports.ofsted.gov.uk/search?q={urn}"},
-           {"label": "School performance (DfE)", "url": f"https://www.compare-school-performance.service.gov.uk/school/{urn}"}]  # fmt: skip
+    urn, name = s.get("urn"), quote(str(s.get("name") or ""))
+    if urn:
+        out = [{"label": "Get Information about Schools", "url": gias_url(urn)},
+               {"label": "Ofsted reports", "url": f"https://reports.ofsted.gov.uk/search?q={urn}"},
+               {"label": "School performance (DfE)", "url": f"https://www.compare-school-performance.service.gov.uk/school/{urn}"}]  # fmt: skip
+    elif s.get("nation") == "wal":
+        out = [{"label": "Estyn inspection reports", "url": f"https://www.estyn.gov.wales/search?search_api_fulltext={name}"},
+               {"label": "My Local School (Welsh Government)", "url": "https://mylocalschool.gov.wales/"}]  # fmt: skip
+    elif s.get("nation") == "sco":
+        out = [{"label": "Education Scotland inspection reports", "url": "https://education.gov.scot/inspection-and-review/find-an-inspection-report/"},
+               {"label": "Parentzone Scotland: find a school", "url": "https://education.gov.scot/parentzone/find-a-school/"}]  # fmt: skip
+    else:
+        out = [{"label": "Education and Training Inspectorate reports", "url": "https://www.etini.gov.uk/"},
+               {"label": "Schools Plus (Department of Education)", "url": "https://www.education-ni.gov.uk/services/schools-plus"}]  # fmt: skip
     if s.get("website"):
         out.insert(0, {"label": "The school's website", "url": s["website"]})
     return out
@@ -69,7 +93,16 @@ def links(s: dict[str, Any]) -> list[dict[str, str]]:
 
 def _item(s: dict[str, Any]) -> dict[str, Any]:
     return {"label": s["name"], "text": (f"{s['km']} km. " if s.get("km") is not None else "") + describe(s),
-            "url": s.get("website") or gias_url(s["urn"]), "more": f"/v1/schools/{s['urn']}"}  # fmt: skip
+            "url": home_url(s), "more": f"/v1/schools/{s['id']}"}  # fmt: skip
+
+
+SOURCES = {"eng": "the Department for Education's register (Get Information about Schools)",
+           "wal": "the Welsh Government's list of schools", "sco": "the Scottish Government's school contact details",
+           "ni": "the Department of Education (Northern Ireland)"}  # fmt: skip
+
+
+def source_words(rows: list[dict[str, Any]]) -> str:
+    return "From " + " and ".join(SOURCES[n] for n in dict.fromkeys(r.get("nation") or "eng" for r in rows)) + "."
 
 
 def near_sections(rows: list[dict[str, Any]], km: float) -> list[dict[str, Any]]:
@@ -78,11 +111,12 @@ def near_sections(rows: list[dict[str, Any]], km: float) -> list[dict[str, Any]]
     by: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
         by.setdefault(r.get("phase") or "Other", []).append(r)
-    order = ["Nursery", "Primary", "Middle deemed primary", "Middle deemed secondary", "Secondary", "All-through", "16 plus", "Other"]
+    order = ["Nursery", "Primary", "Middle", "Middle deemed primary", "Middle deemed secondary", "Secondary", "All-through",
+             "16 plus", "Special", "Pupil referral unit", "Other"]  # fmt: skip
     secs = []
     for ph in sorted(by, key=lambda p: order.index(p) if p in order else len(order)):
         secs.append({"title": f"{ph if ph != 'Other' else 'Other schools and colleges'} within {km:g} km",
-                     "text": "From the Department for Education's register (Get Information about Schools).",
+                     "text": source_words(by[ph]),
                      "items": [_item(s) for s in by[ph][:8]], "conf": "high"})  # fmt: skip
     return secs
 
@@ -90,7 +124,7 @@ def near_sections(rows: list[dict[str, Any]], km: float) -> list[dict[str, Any]]
 async def _empty_note(engine: Any) -> str | None:
     async with engine.connect() as conn:
         n = await S.count(conn)
-    return None if n else "The schools register has not been loaded yet; it is fetched by the weekly schools_sync job."
+    return None if n else "The schools lists have not been loaded yet; they are fetched by the weekly schools_sync job."
 
 
 @router.get("/near")
@@ -140,7 +174,7 @@ async def performance(request: Request, s: dict[str, Any], client: Any = None) -
     own = client is None
     client = client or E.Ees(limiter=SlidingWindowLimiter(redis, "schools-ees", 30, 60.0) if redis is not None else None)
     try:
-        for ds in E.for_school(s):
+        for ds in (E.for_school(s) if s.get("nation") == "eng" and s.get("urn") else []):
             try:
                 meta = await _cached(engine, f"meta:{ds['id']}", META_TTL_S, lambda ds=ds: client.meta(ds["id"]))
                 ids = [i["id"] for i in meta.get("indicators") or [] if i.get("id")]
@@ -162,12 +196,15 @@ async def performance(request: Request, s: dict[str, Any], client: Any = None) -
     return blocks, problems
 
 
-@router.get("/{urn}")
-async def get_school(request: Request, urn: int) -> dict[str, Any]:
+@router.get("/{key}")
+async def get_school(request: Request, key: str) -> dict[str, Any]:
+    """One school by its id: a URN in England, or the nation and its reference elsewhere (wal-6622001, sco-5244439, ni-1234567)."""
+    if len(key) > 24:
+        raise HTTPException(422, "That is not a school id.")
     async with request.app.state.engine.connect() as conn:
-        s = await S.one(conn, urn)
+        s = await S.one(conn, key)
     if s is None:
-        raise HTTPException(404, "No school with that URN in the register (it may not be loaded yet).")
+        raise HTTPException(404, "No school with that id in the lists (they may not be loaded yet).")
     try:
         perf, problems = await asyncio.wait_for(performance(request, s), 40)
     except TimeoutError:
@@ -176,12 +213,14 @@ async def get_school(request: Request, urn: int) -> dict[str, Any]:
     for b in perf:
         lines.append(f"{b['title']}, {b['period']}: " + "; ".join(f"{h['label']} {h['value']}" for h in b["headline"]) + ".")
     addr = ", ".join(x for x in (s.get("address"), s.get("town"), s.get("postcode")) if x)
+    if s.get("nation") != "eng":
+        problems.append("School-by-school results are published as open data for England only.")
     secs = [{"title": f"{b['title']}, {b['period']}", "text": "Explore Education Statistics (DfE).",
              "items": [{"label": h["label"], "text": h["value"]} for h in b["headline"]], "conf": "high"} for b in perf]
     secs.append({"title": "More about it", "text": addr, "items": [{"label": x["label"], "text": "", "url": x["url"]} for x in links(s)]})
     return {"school": s, "summary": describe(s), "address": addr, "performance": perf, "links": links(s), "sections": secs,
             "problems": problems, "text": " ".join(lines),
-            "attribution": f"{G.ATTRIBUTION}; {E.ATTRIBUTION}"}  # fmt: skip
+            "attribution": f"{G.ATTRIBUTION}; {E.ATTRIBUTION}" if s.get("nation") == "eng" else N.ATTRIBUTION.get(s.get("nation") or "", "")}  # fmt: skip
 
 
 # --- Tell me about (the subject.sections point) --------------------------------------------------------------------
@@ -195,7 +234,7 @@ async def subject_sections(request: Any, kind: str, about: dict[str, Any]) -> li
         rows = await S.near(conn, float(about["lat"]), float(about["lon"]), NEAR_KM, 10)
     if not rows:
         return []
-    return [{"title": f"Schools within {NEAR_KM:g} km", "text": "From the Department for Education's register (Get Information about Schools).",
+    return [{"title": f"Schools within {NEAR_KM:g} km", "text": source_words(rows),
              "items": [_item(r) for r in rows],
              "conf": "high"}]  # fmt: skip
 
@@ -204,14 +243,9 @@ async def subject_sections(request: Any, kind: str, about: dict[str, Any]) -> li
 
 
 async def schools_sync(ctx: dict[str, Any]) -> Any:
-    """Daily; fetches the register only when it is missing or a week old."""
+    """Daily; fetches each nation's list only when it is missing or a week old."""
 
     async def run() -> Any:
-        if not await G.due(ctx["engine"]):
-            return "up to date"
-        try:
-            return await G.sync(ctx["engine"])
-        except G.GiasError as exc:
-            return {"problem": str(exc)}
+        return await SY.sync_all(ctx["engine"])
 
     return await tracked(ctx["engine"], "schools_sync", run)

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from typing import Any
 
 from sqlalchemy import text
 
-FIELDS = ("urn, name, kind, type_group, status, phase, low_age, high_age, gender, religion, admissions, sixth_form, nursery, "
+FIELDS = ("id, nation, ref, urn, name, kind, type_group, status, phase, low_age, high_age, gender, religion, admissions, sixth_form, nursery, language, "
           "capacity, pupils, fsm_pct, trust, trust_code, la, address, town, postcode, website, phone, ofsted, ofsted_date, "
           "ukprn, opened, closed, urban_rural, constituency, ward, lat, lon")  # fmt: skip
 OPEN = "status IS NULL OR status NOT ILIKE 'closed%'"
@@ -35,16 +36,17 @@ async def near(conn: Any, lat: float, lon: float, km: float = 1.5, limit: int = 
     return out[:limit]
 
 
-async def one(conn: Any, urn: int) -> dict[str, Any] | None:
-    r = (await conn.execute(text(f"SELECT {FIELDS} FROM school WHERE urn = :u"), {"u": urn})).mappings().first()  # nosec B608 - fixed column names; values are bound
+async def one(conn: Any, key: str) -> dict[str, Any] | None:
+    """By id (a URN in England, nation-ref elsewhere such as sco-5244439)."""
+    r = (await conn.execute(text(f"SELECT {FIELDS} FROM school WHERE id = :k"), {"k": str(key).strip().lower()})).mappings().first()  # nosec B608 - fixed column names; values are bound
     return dict(r) if r else None
 
 
 async def search(conn: Any, q: str, limit: int = 10) -> list[dict[str, Any]]:
     """By name (all its words, any order), postcode or URN; open schools first."""
     q = " ".join(q.split())[:80]
-    if q.isdigit():
-        rows = (await conn.execute(text(f"SELECT {FIELDS} FROM school WHERE urn = :u"), {"u": int(q)})).mappings().all()  # nosec B608 - fixed column names; values are bound
+    if q.isdigit() or re.fullmatch(r"(wal|sco|ni)-\d+", q.lower()):
+        rows = (await conn.execute(text(f"SELECT {FIELDS} FROM school WHERE id = :k OR ref = :k"), {"k": q.lower()})).mappings().all()  # nosec B608 - fixed column names; values are bound
         return [dict(r) for r in rows]
     words = [w for w in q.lower().split() if w not in ("school", "the", "of")] or [q.lower()]
     cond = " AND ".join(f"(lower(name) LIKE :w{i} OR lower(coalesce(town,'')) LIKE :w{i} OR replace(lower(coalesce(postcode,'')),' ','') LIKE :p{i})"

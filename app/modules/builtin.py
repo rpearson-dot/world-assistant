@@ -1405,14 +1405,15 @@ BUILTIN: tuple[Module, ...] = (
     Module(
         "schools",
         "Schools",
-        "Every school and college in England from the Department for Education's register (Get Information about "
-        "Schools): phase, ages, type, trust, size, religious character and last Ofsted inspection; and each school's "
-        "latest results and pupils from Explore Education Statistics (key stage 2, GCSE, 16 to 18, January census)",
+        "Every school and college in the UK from each nation's own list: England's register (Get Information about "
+        "Schools: phase, ages, type, trust, size, religious character, last Ofsted inspection) with each school's latest "
+        "results and pupils from Explore Education Statistics; Wales', Scotland's and Northern Ireland's governments' lists",
         category="place",
         jobs=("schools_sync",),
         link="https://get-information-schools.service.gov.uk/",
-        note="No key. Open Government Licence v3.0. The register (about 50,000 rows) is fetched weekly; a school's "
-        "results are asked for when it is first looked at and kept 30 days. No headteacher's or anyone else's name is kept.",
+        note="No key. Open Government Licence v3.0. Each nation's list is fetched weekly; an English school's results are "
+        "asked for when it is first looked at and kept 30 days (no other nation publishes them openly). No headteacher's "
+        "or anyone else's name is kept.",
         routers=("app.modules.schools.api:router",),
         prefixes=("/v1/schools",),
         worker=(

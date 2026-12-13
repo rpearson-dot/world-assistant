@@ -19,15 +19,15 @@ async def schools_near_tool(request: Request, args: dict[str, Any]) -> dict[str,
         lat, lon = await _point_of(request, args)
     km = float(args.get("km") or A.NEAR_KM)
     d = await A.get_near(request, float(lat), float(lon), min(max(km, 0.2), 10.0), args.get("phase"), 15)
-    lines = [f"{s['name']} (URN {s['urn']}, {s['km']} km): {A.describe(s)}" for s in d["schools"]]
+    lines = [f"{s['name']} (id {s['id']}, {s['km']} km): {A.describe(s)}" for s in d["schools"]]
     return {"text": d["text"] + ("\n" + "\n".join(lines) if lines else ""), "data": {"schools": d["schools"]}}
 
 
 async def school_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     from app.modules.schools import api as A
 
-    urn = str(args.get("urn") or "").strip()
-    if not urn.isdigit():
+    urn = str(args.get("urn") or args.get("id") or "").strip().lower()
+    if not (urn.isdigit() or urn.startswith(("wal-", "sco-", "ni-"))):
         name = str(args.get("name") or "").strip()
         if not name:
             raise ToolError("Give the school's URN or its name.")
@@ -35,11 +35,11 @@ async def school_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
         if not found:
             raise ToolError(f"No school called {name!r} in the register.")
         if len(found) > 1 and found[0]["name"].lower() != name.lower():
-            return {"text": "Which one? " + "; ".join(f"{s['name']}, {s.get('town') or ''} (URN {s['urn']})" for s in found[:8]),
+            return {"text": "Which one? " + "; ".join(f"{s['name']}, {s.get('town') or s.get('la') or ''} (id {s['id']})" for s in found[:8]),
                     "data": {"schools": found[:8]}}  # fmt: skip
-        urn = str(found[0]["urn"])
+        urn = str(found[0]["id"])
     try:
-        d = await A.get_school(request, int(urn))
+        d = await A.get_school(request, urn)
     except HTTPException as exc:
         raise ToolError(str(exc.detail)) from exc
     more = "\n".join(f"{x['label']}: {x['url']}" for x in d["links"])
@@ -49,8 +49,9 @@ async def school_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
 TOOLS: list[Tool] = [
     Tool(
         "schools_near",
-        "Schools and colleges around a place in England, nearest first, from the Department for Education's register "
-        "(Get Information about Schools): phase, ages, type, trust, size, religious character and last Ofsted inspection.",
+        "Schools and colleges around a place anywhere in the UK, nearest first, from each nation's own list (England: "
+        "Get Information about Schools, with ages, trust and last Ofsted inspection; Wales, Scotland and Northern Ireland: "
+        "their governments' lists): phase, type, size, religious character and, in Wales and Scotland, Welsh or Gaelic medium.",
         {"type": "object", "properties": _props(
             lat=("number", "latitude"), lon=("number", "longitude"),
             postcode=("string", "a UK postcode instead of lat and lon"),
@@ -66,11 +67,11 @@ TOOLS: list[Tool] = [
     ),
     Tool(
         "school",
-        "One school or college in England: its register entry (Get Information about Schools) and latest results and pupil "
-        "numbers from Explore Education Statistics (key stage 2, GCSE, 16 to 18, January census), with links to Ofsted and "
-        "the school's website. By its URN, or by name (asks which if several match).",
+        "One school or college in the UK: its entry in its nation's list and, in England, its latest results and pupil "
+        "numbers from Explore Education Statistics (key stage 2, GCSE, 16 to 18, January census), with links to the "
+        "inspectorate and the school's website. By its id (a URN in England, e.g. sco-5244439 elsewhere) or by name.",
         {"type": "object", "properties": _props(
-            urn=("string", "the school's unique reference number (URN)"),
+            urn=("string", "the school's id: its URN in England, or as given by schools_near elsewhere (sco-5244439)"),
             name=("string", "the school's name, if the URN is not known"),
         )},
         school_tool,

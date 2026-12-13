@@ -1,6 +1,13 @@
 # Schools
 
-Every school and college in England, from the Department for Education, with no key.
+Every school and college in the UK, each nation from its own government's open list, with no key.
+
+- **Wales**: the Welsh Government's DataMapWales layers of maintained schools and pupil referral units (code, sector, governance, Welsh-medium category, type, religious character, address, pupils, position).
+- **Scotland**: the Scottish Government's "School contact details" spreadsheet (SEED code, authority, departments, denomination, roll, Gaelic medium), placed by postcode from Code-Point Open.
+- **Northern Ireland**: the Department of Education's school-level enrolment spreadsheets (DE reference, management type, enrolment, free school meals where given), placed by postcode through postcodes.io.
+- School ids are the URN in England and `wal-`, `sco-` or `ni-` and the nation's reference elsewhere. Results are England only: no other nation publishes them school by school as open data. Each nation is fetched weekly and on its own: one list failing leaves the others.
+
+## England
 
 - **The register** comes from [Get Information about Schools](https://get-information-schools.service.gov.uk/) (GIAS): its daily "all establishment data" file, fetched weekly by the `schools_sync` job (a daily job that acts only when the register is a week old). About 50,000 schools, open and closed; only open ones are shown nearby. Kept: phase, ages, type, trust, size and capacity, free school meals, religious character, admissions, sixth form, last Ofsted inspection, address, website and phone. **Not kept:** the headteacher's name, or anyone else's.
 - **Results and pupils** come from [Explore Education Statistics](https://explore-education-statistics.service.gov.uk/) (EES) when a school is first looked at, and are kept 30 days (they are published once a year):
