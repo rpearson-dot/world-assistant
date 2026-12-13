@@ -35,7 +35,7 @@ CORE = frozenset({"core", "people", "notifications", "secrets", "logs", "mqtt", 
 # Outside data any product may use: places and postcodes, areas, stops, weather and the environment, what is on.
 SHARED = frozenset({
     "codepoint", "boundary", "usrn", "naptan", "weather", "environment", "floods", "pollen", "crime", "food", "events",
-    "routing", "here",
+    "routing", "here", "schools",
 })  # fmt: skip
 
 PRODUCTS: tuple[Product, ...] = (

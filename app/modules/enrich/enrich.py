@@ -43,7 +43,7 @@ from app.ratelimit import SlidingWindowLimiter
 log = logging.getLogger("wa.enrich")
 router = APIRouter(prefix="/v1/enrich", tags=["enrich"], dependencies=[Depends(require_token)])
 ATTRIBUTION = ("Company data from Companies House; land from HM Land Registry; charities from the Charity Commission; "
-               "planning from planning.data.gov.uk (Open Government Licence v3.0); press from the Guardian Open Platform and GDELT")
+               "planning from planning.data.gov.uk (Open Government Licence v3.0) and applications gathered by PlanIt (planit.org.uk); press from the Guardian Open Platform and GDELT")
 
 
 @asynccontextmanager
@@ -51,6 +51,7 @@ async def open_clients(redis: Any, settings: Any = None) -> AsyncIterator[P.Clie
     """The sources that are set up, each sharing one rate budget across the api and the worker."""
     from app.modules.enrich.sources.charity.client import CharityCommission
     from app.modules.enrich.sources.companieshouse.client import LIMIT, WINDOW_S, CompaniesHouse
+    from app.modules.enrich.sources.planit.client import PlanIt
     from app.modules.enrich.sources.planning.client import Planning
     from app.modules.enrich.sources.press.client import Press
 
@@ -66,6 +67,7 @@ async def open_clients(redis: Any, settings: Any = None) -> AsyncIterator[P.Clie
         if s.charity_commission_api_key:
             c.cc = await stack.enter_async_context(CharityCommission(s.charity_commission_api_key, limiter=lim("cc", 60)))
         c.planning = await stack.enter_async_context(Planning(limiter=lim("planning", 30)))
+        c.planit = await stack.enter_async_context(PlanIt(limiter=lim("planit", 1, 5.0), cooldown=Pause("planit", "PlanIt said we ask too often (HTTP 429)")))  # gently: one request every five seconds
         c.press = await stack.enter_async_context(Press(s.guardian_api_key, guardian_limiter=lim("guardian", 30),
                                                         gdelt_limiter=SlidingWindowLimiter(redis, "gdelt", 1, 8.0) if redis is not None else None,
                                                         gdelt_cooldown=Pause("gdelt", "GDELT said we ask too often (HTTP 429)")))  # fmt: skip  # one budget with the buzz module's news check

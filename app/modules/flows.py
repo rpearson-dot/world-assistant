@@ -292,6 +292,12 @@ FLOWS: dict[str, dict[str, Any]] = {
         "reads": ("the dates other modules know (a car's MOT and tax)", "who is acting (app.people)"),
         "gives": ("notifications: household jobs due, to each person's own topic",),
     },
+    "schools": {
+        "role": "source",
+        "reads": ("Get Information about Schools (the Department for Education's register)",
+                  "Explore Education Statistics (school results and pupils)"),
+        "gives": ("schools near a place, and one school's results and pupils, on Here, Tell me about and the assistant",),
+    },
     "gazette": {
         "role": "source",
         "reads": ("The Gazette: company and place notices (Open Government Licence; never notices about people)",),
