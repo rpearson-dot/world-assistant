@@ -10,7 +10,7 @@ A self-contained module. Other modules reach it only through registry points (`g
 | `charity_commission_api_key` | Charity Commission | Free. Optional; adds charities and trustees. |
 | `guardian_api_key` | Guardian Open Platform | Free developer key, non-commercial use. Optional. Headline, outlet, date and link are kept, nothing else. |
 
-Planning (planning.data.gov.uk) and GDELT need no key. GDELT is paced to about one request per five seconds. An empty planning result never means "none": council coverage varies.
+Planning (planning.data.gov.uk, and planning applications from PlanIt, which gathers about 420 councils' planning portals) and GDELT need no key. PlanIt is asked at most once a week per point and paced to one request every five seconds. GDELT is paced to about one request per five seconds. An empty planning result never means "none": council coverage varies.
 
 ## What it records
 - Organisations matched to venues, food businesses and saved places, with a confidence (exact, likely, possible). Treat "possible" as a lead, not a fact.

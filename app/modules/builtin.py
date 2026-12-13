@@ -1403,6 +1403,33 @@ BUILTIN: tuple[Module, ...] = (
         sdk=14,
     ),
     Module(
+        "schools",
+        "Schools",
+        "Every school and college in England from the Department for Education's register (Get Information about "
+        "Schools): phase, ages, type, trust, size, religious character and last Ofsted inspection; and each school's "
+        "latest results and pupils from Explore Education Statistics (key stage 2, GCSE, 16 to 18, January census)",
+        category="place",
+        jobs=("schools_sync",),
+        link="https://get-information-schools.service.gov.uk/",
+        note="No key. Open Government Licence v3.0. The register (about 50,000 rows) is fetched weekly; a school's "
+        "results are asked for when it is first looked at and kept 30 days. No headteacher's or anyone else's name is kept.",
+        routers=("app.modules.schools.api:router",),
+        prefixes=("/v1/schools",),
+        worker=(
+            Job(
+                "app.modules.schools.api:schools_sync",
+                {"hour": {4}, "minute": {41}, "timeout": 1800, "max_tries": 1},
+            ),
+        ),
+        tools=("schools_near", "school"),
+        provides={
+            "assistant.tools": "app.modules.schools.tools:TOOLS",
+            "here.parts": "app.modules.schools.herepart:PARTS",
+            "subject.sections": "app.modules.schools.api:subject_sections",
+        },
+        sdk=14,
+    ),
+    Module(
         "gazette",
         "The Gazette",
         "Notices from the UK's official public record: planning, road traffic orders, environment, water and energy "

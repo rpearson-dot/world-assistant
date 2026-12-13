@@ -38,6 +38,7 @@ Free keys: Companies House (who controls a company), the Charity Commission, the
 - `sources/landregistry/normalise.py`: HM Land Registry's company-ownership data as plain dicts. Pure.
 - `sources/landregistry/pricepaid.py`: HM Land Registry Price Paid Data as plain dicts. Pure.
 - `sources/landregistry/records.py`: HM Land Registry's Registered Leases and Restrictive Covenants as plain dicts. Pure.
+- `sources/planit/client.py`: PlanIt (planit.org.uk): planning applications from local councils' own planning portals, gathered in one place.
 - `sources/planning/client.py`: planning.data.gov.uk: no key, Open Government Licence v3.0. Its guidance asks for polite rate-limiting between requests and has no batch endpoint, so every...
 - `sources/planning/normalise.py`: planning.data.gov.uk (the Planning Data platform, Open Government Licence v3.0) as plain dicts. Pure.
 - `sources/press/client.py`: Newspaper mentions: the Guardian's Open Platform (a free developer key for non-commercial use, kept in the guardian_api_key secret) and GDELT's DOC API (no...

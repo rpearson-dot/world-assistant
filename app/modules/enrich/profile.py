@@ -26,6 +26,7 @@ from app.modules.enrich.sources.companieshouse.normalise import TROUBLED
 from app.modules.enrich.sources.landregistry import pricepaid as PP
 from app.modules.enrich.sources.landregistry import records as RR
 from app.modules.enrich.sources.landregistry.normalise import title_words
+from app.modules.enrich.sources.planit import client as PI
 from app.modules.enrich.sources.planning import normalise as PN
 from app.modules.enrich.sources.press import normalise as RN
 
@@ -33,6 +34,8 @@ log = logging.getLogger("wa.enrich")
 
 CARD_TTL_S = 6 * 3600
 PLANNING_TTL_S = 7 * 86400
+APPS_KM, APPS_DAYS = 0.5, 365  # planning applications: this far, this long ago (PlanIt, asked at most weekly per point)
+APPLICATIONS_S = 25.0  # PlanIt can be slow; it gets longer than the other sources
 SOURCE_S = 10.0  # an outside source (planning, food hygiene) gets this long; the Land Registry part is shown without it
 PRESS_TTL_S = 14 * 86400
 PRESS_RETRY_S = 6 * 3600  # a press look-up that failed is not tried again for this long (GDELT allows few requests: retrying every run kept it refusing)
@@ -47,6 +50,7 @@ class Clients:
     ch: Any = None
     cc: Any = None
     planning: Any = None
+    planit: Any = None
     press: Any = None
 
 
@@ -380,7 +384,7 @@ async def place_profile(engine: Any, clients: Clients, lat: float, lon: float, p
     """A point's profile: what constrains it, who owns the company-owned land around it, what has changed nearby, and the
     businesses that can be looked into."""
     problems: list[str] = []
-    out: dict[str, Any] = {"lat": lat, "lon": lon, "problems": problems, "constraints": [], "titles": [], "changes": [], "businesses": [], "sales": [], "sales_summary": {"n": 0}, "leases": [], "lease_n": 0, "covenants": [], "covenant_n": 0}
+    out: dict[str, Any] = {"lat": lat, "lon": lon, "problems": problems, "constraints": [], "titles": [], "changes": [], "businesses": [], "sales": [], "sales_summary": {"n": 0}, "leases": [], "lease_n": 0, "covenants": [], "covenant_n": 0, "applications": []}
     async def constraints() -> None:
         if clients.planning is None:
             return
@@ -422,7 +426,21 @@ async def place_profile(engine: Any, clients: Clients, lat: float, lon: float, p
         except TimeoutError:
             problems.append(f"the food hygiene register did not answer within {SOURCE_S:.0f} seconds")
 
-    await asyncio.gather(constraints(), titles(), sales(), records(), businesses())
+    async def applications() -> None:
+        if getattr(clients, "planit", None) is None:
+            return
+        try:
+            got, _ = await asyncio.wait_for(
+                _cached(engine, f"planit:{lat:.3f},{lon:.3f}", PLANNING_TTL_S, lambda: clients.planit.near(lat, lon, APPS_KM, APPS_DAYS)),
+                APPLICATIONS_S)
+            out["applications"] = got
+        except TimeoutError:
+            problems.append(f"PlanIt did not answer within {APPLICATIONS_S:.0f} seconds")
+        except Exception as exc:  # noqa: BLE001
+            log.warning("enrich: the planning applications lookup failed: %s", exc)
+            problems.append(str(exc))
+
+    await asyncio.gather(constraints(), titles(), sales(), records(), businesses(), applications())
     out["sections"] = place_sections(out)
     out["text"] = place_words(out)
     out["blank"] = not (out["sections"])
@@ -433,6 +451,8 @@ def place_words(o: dict[str, Any]) -> str:
     bits = []
     if o["constraints"]:
         bits.append(PN.constraint_words(o["constraints"]))
+    if o.get("applications"):
+        bits.append(PI.words(o["applications"], APPS_KM, APPS_DAYS))
     if o["titles"]:
         t = o["titles"][0]
         bits.append(f"Company-owned land here: {title_words(t)}.")
@@ -456,6 +476,11 @@ def place_sections(o: dict[str, Any]) -> list[dict[str, Any]]:
         secs.append({"title": "Planning constraints", "text": PN.constraint_words(o["constraints"]),
                      "items": [{"label": c["kind"], "text": (c.get("name") or "") + (f" (since {c['since']})" if c.get("since") else ""), "url": c.get("url")} for c in o["constraints"][:8]],
                      "conf": REGISTER})  # fmt: skip
+    if o.get("applications"):
+        councils = sorted({a["authority"] for a in o["applications"] if a.get("authority")})
+        secs.append({"title": "Planning applications nearby", "text": PI.words(o["applications"], APPS_KM, APPS_DAYS)
+                     + " Each links to the council's own planning page" + (f" ({', '.join(councils)})" if councils else "") + ". Gathered by PlanIt.",
+                     "items": [PI.item(a) for a in o["applications"][:10]], "conf": REGISTER})  # fmt: skip
     if o["titles"]:
         secs.append({"title": "Company-owned land nearby (Land Registry)", "text": "Land owned by people is not in this data.",
                      "items": [{"label": t.get("address") or t["title_no"], "text": title_words(t),
