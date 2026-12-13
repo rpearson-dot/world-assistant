@@ -15,8 +15,11 @@ authenticator app, passkeys and backup codes you have now. Enforcing comes later
    the encryption key, adds `docker-compose.pocketid.yml`, and makes Pocket ID's data folder (owned by user 65532, which
    Pocket ID runs as). On Unraid it uses the pool's own path (`/mnt/<pool>/...`) when the folder is on one pool:
    SQLite on the merged `/mnt/user` view can be corrupted. Then `docker compose up -d`.
-3. Open `https://id.<your tailnet>.ts.net/setup` straight away and create the first (admin) account with a passkey, before
-   anyone else can.
+3. Open `https://id.<your tailnet>.ts.net` (the address itself, not `/setup`, which is the sign-in page) straight away.
+   It shows **Set up Pocket ID**: create the admin account and add a passkey. Until you do, anyone who can reach the
+   address can create it.
+   Then, under Administration: add a group, the World Assistant OIDC client (allowing that group), and each person
+   with **Login code…** so they can add their own passkey.
 4. Share the `id` device with the family in the Tailscale admin console, as you did for World Assistant.
 
 Pocket ID has no port on your home network: browsers reach it through its own Tailscale device (HTTPS, Funnel off).
