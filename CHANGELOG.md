@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.129.1] - 2026-12-13
+
+### Fixed
+- **Pocket ID starts on a new install.** It runs as user 65532 whatever `PUID` says, so its data folder, made by root, was not writable and it restarted every minute. `scripts/setup.sh` now makes the folder owned by 65532, and on Unraid puts it on the pool's own path (`WA_POCKETID_DATA_DIR`, `/mnt/<pool>/...`) where the folder is on one pool: SQLite on the merged `/mnt/user` view can be corrupted. The unused `PUID`/`PGID` settings are gone.
+- **A new Tailscale key for Pocket ID is used.** Its container kept the device it had saved, and once that was removed in the admin console it failed with "node not found" forever. Giving setup.sh a new key now clears the saved device.
+
 ## [0.129.0] - 2026-12-12
 
 ### Changed

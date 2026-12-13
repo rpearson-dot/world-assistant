@@ -12,7 +12,9 @@ authenticator app, passkeys and backup codes you have now. Enforcing comes later
 ## Add it
 1. In the Tailscale admin console, create one more auth key (for Pocket ID's own device).
 2. Run `scripts/setup.sh` and answer **y** to *Add Pocket ID?* It asks for your tailnet's name and the auth key, makes
-   the encryption key, and adds `docker-compose.pocketid.yml`. Then `docker compose up -d`.
+   the encryption key, adds `docker-compose.pocketid.yml`, and makes Pocket ID's data folder (owned by user 65532, which
+   Pocket ID runs as). On Unraid it uses the pool's own path (`/mnt/<pool>/...`) when the folder is on one pool:
+   SQLite on the merged `/mnt/user` view can be corrupted. Then `docker compose up -d`.
 3. Open `https://id.<your tailnet>.ts.net/setup` straight away and create the first (admin) account with a passkey, before
    anyone else can.
 4. Share the `id` device with the family in the Tailscale admin console, as you did for World Assistant.
@@ -49,8 +51,14 @@ The client secret is a key (`pocketid_client_secret`), kept with World Assistant
 Settings are in `app_setting` (`people.oidc`). Endpoints: `GET /v1/me/oidc`, `POST /v1/me/oidc/link`,
 `DELETE /v1/me/oidc`; for admins `GET|PUT /v1/people/oidc` and `POST /v1/people/oidc/check`.
 
+## If it does not start
+- **"isn't writable by user 65532"**: `chown -R 65532:65532` the folder in `WA_POCKETID_DATA_DIR` (setup.sh does this).
+- **The Tailscale container logs "node not found"**: its saved device was removed in the admin console. Make a new auth
+  key and give it to `scripts/setup.sh`, which clears the saved device. Remove the old `id` machine first, so the new
+  one keeps the name.
+
 ## Backups and updates
-- Pocket ID keeps its data in `WA_DATA_DIR/pocket-id` (SQLite). World Assistant's own backups hold only World
+- Pocket ID keeps its data in `WA_POCKETID_DATA_DIR` (default `WA_DATA_DIR/pocket-id`; SQLite). World Assistant's own backups hold only World
   Assistant's tables, so include that folder in your appdata backup, **and keep `pocketid_encryption_key.txt` with it**:
   without the key the data cannot be read.
 - Its version is pinned in the compose file (`WA_POCKETID_TAG`) and moves with World Assistant's releases. Its

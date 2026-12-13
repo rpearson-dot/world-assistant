@@ -224,3 +224,21 @@ def test_pocket_id_gets_its_own_tailscale_key_and_encryption_key(project: Path) 
     s = project / "secrets"
     assert (s / "pocketid_tailscale_authkey.txt").read_text() == "pid-key"
     assert len((s / "pocketid_encryption_key.txt").read_text()) >= 32
+
+
+def _direct_path(mnt: Path, path: str) -> str:
+    fn = (ROOT / "scripts" / "setup.sh").read_text().split("direct_path() {", 1)[1].split("\n}\n", 1)[0]
+    script = "direct_path() {" + fn + "\n}\ndirect_path \"$1\""
+    r = subprocess.run(["bash", "-c", script, "x", path], env={"WA_MNT": str(mnt), "PATH": "/usr/bin:/bin"},
+                       capture_output=True, text=True, check=True)  # fmt: skip
+    return r.stdout
+
+
+def test_pocket_ids_database_goes_on_the_pools_own_path(tmp_path: Path) -> None:
+    """SQLite on Unraid's merged /mnt/user view can be corrupted; a folder on one pool gets that pool's path."""
+    (tmp_path / "user/appdata/wa/pocket-id").mkdir(parents=True)
+    (tmp_path / "cache/appdata/wa/pocket-id").mkdir(parents=True)
+    assert _direct_path(tmp_path, f"{tmp_path}/user/appdata/wa/pocket-id") == f"{tmp_path}/cache/appdata/wa/pocket-id"
+    (tmp_path / "disk1/appdata/wa/pocket-id").mkdir(parents=True)  # now on two: stays on the merged view
+    assert _direct_path(tmp_path, f"{tmp_path}/user/appdata/wa/pocket-id") == f"{tmp_path}/user/appdata/wa/pocket-id"
+    assert _direct_path(tmp_path, "/srv/wa/pocket-id") == "/srv/wa/pocket-id"  # not Unraid: unchanged

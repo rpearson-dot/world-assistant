@@ -31,6 +31,19 @@ secret_ask() {
 }
 
 # env_get KEY -> its value in .env ("" if unset or commented out)
+# On Unraid, /mnt/user/... is a merged (FUSE) view of the disks, where SQLite can be corrupted. When the folder lives
+# on exactly one pool, give its direct path (/mnt/<pool>/...): the same files, without the merge layer.
+direct_path() {
+  mnt="${WA_MNT:-/mnt}"  # (tests point this elsewhere)
+  case "$1" in "$mnt"/user/*) ;; *) printf '%s' "$1"; return ;; esac
+  rest="${1#"$mnt"/user/}"; hits=""
+  for m in "$mnt"/*/; do
+    m="${m%/}"; case "${m##*/}" in user|user0|disks|remotes|addons|rootshare) continue ;; esac
+    [ -e "$m/$rest" ] && hits="$hits $m/$rest"
+  done
+  set -- $hits
+  if [ "$#" = 1 ]; then printf '%s' "$1"; else printf '%s' "$mnt/user/$rest"; fi
+}
 env_get() { if [ -f .env ]; then sed -n "s/^$1=//p" .env | tail -n 1; fi; }
 
 # env_or KEY DEFAULT -> its value in .env, or DEFAULT
@@ -188,7 +201,14 @@ pidq="$(ask "Add Pocket ID? (y/n)" "$has_pid")"
 case "$pidq" in
   y|Y|yes)
     files="$files:docker-compose.pocketid.yml"
-    env_set WA_TAILNET "$(ask "Your tailnet's DNS name (Tailscale admin console > DNS), e.g. tail1234.ts.net" "$(env_get WA_TAILNET)")" ;;
+    env_set WA_TAILNET "$(ask "Your tailnet's DNS name (Tailscale admin console > DNS), e.g. tail1234.ts.net" "$(env_get WA_TAILNET)")"
+    # Its SQLite database: on a pool's own path where there is one, owned by the user Pocket ID runs as (65532).
+    mkdir -p "$data/pocket-id"
+    pdir="$(env_or WA_POCKETID_DATA_DIR "$(direct_path "$(cd "$data" && pwd)/pocket-id")")"
+    case "$pdir" in /mnt/user/*) say "Pocket ID's database stays on $pdir (it is on more than one disk); SQLite is safer on a single pool." ;; esac
+    env_set WA_POCKETID_DATA_DIR "$pdir"
+    mkdir -p "$pdir"
+    chown -R 65532:65532 "$pdir" 2>/dev/null || say "Could not give $pdir to user 65532: run  chown -R 65532:65532 $pdir  as root." ;;
 esac
 hr "Where to keep your keys"
 sb_now="$(env_or WA_SECRETS_BACKEND files)"
@@ -235,7 +255,17 @@ esac
 case "$pidq" in
   y|Y|yes)
     k="$(secret_ask "Tailscale auth key for Pocket ID's own device (Enter to keep the one you have)")"
-    [ -n "$k" ] && { printf '%s' "$k" > "$dir/pocketid_tailscale_authkey.txt"; chmod 644 "$dir/pocketid_tailscale_authkey.txt"; }
+    if [ -n "$k" ]; then
+      printf '%s' "$k" > "$dir/pocketid_tailscale_authkey.txt"; chmod 644 "$dir/pocketid_tailscale_authkey.txt"
+      # A new key means a new device: the saved one is forgotten, or the container keeps using it (and fails with
+      # "node not found" once it is removed in the admin console). Remove the old machine there first, so the new one
+      # keeps the name.
+      if [ -n "$(ls -A "$data/pocketid-tailscale" 2>/dev/null)" ]; then
+        rm -rf "${data:?}/pocketid-tailscale/"*
+        say "Pocket ID's saved Tailscale device was cleared; it joins again with the new key. Remove the old 'id' machine"
+        say "in the Tailscale admin console first, so the new one is called 'id' too (passkeys are tied to the address)."
+      fi
+    fi
     ;;
 esac
 if [ "$mq" = 1 ]; then

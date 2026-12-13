@@ -11,7 +11,7 @@
 # Secrets (scripts/init-secrets.sh makes the first): pocketid_encryption_key (encrypts its signing keys; keep it with
 # your backups: without it the data cannot be read), and pocketid_tailscale_authkey, a Tailscale auth key for the first
 # start only (its identity is then kept in WA_DATA_DIR/pocketid-tailscale).
-# Its data lives in WA_DATA_DIR/pocket-id (SQLite): include that folder in your appdata backup. World Assistant's own
+# Its data lives in WA_POCKETID_DATA_DIR (default WA_DATA_DIR/pocket-id; SQLite, owned by 65532): include that folder in your appdata backup. World Assistant's own
 # backups hold only World Assistant's tables.
 
 services:
@@ -30,12 +30,12 @@ services:
       # No heartbeat and no version check: World Assistant's updates decide its version.
       ANALYTICS_DISABLED: "true"
       VERSION_CHECK_DISABLED: "true"
-      PUID: ${WA_POCKETID_UID:-1000}
-      PGID: ${WA_POCKETID_GID:-1000}
     secrets:
       - pocketid_encryption_key
     volumes:
-      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/pocket-id:/app/data
+      # Owned by 65532, the user Pocket ID runs as. scripts/setup.sh gives a pool's direct path (/mnt/<pool>/...) where
+      # it can: SQLite on Unraid's merged /mnt/user view can be corrupted.
+      - ${WA_POCKETID_DATA_DIR:-${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/pocket-id}:/app/data
     healthcheck:
       test: ["CMD", "/app/pocket-id", "healthcheck"]
       interval: 90s
