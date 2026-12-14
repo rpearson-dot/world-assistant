@@ -172,12 +172,12 @@ def address(value: str) -> tuple[str, str]:
 
 
 def when(value: str) -> datetime | None:
-    """A forwarded Date or Sent line: RFC 2822 when it is, else the usual mail apps' forms."""
+    """A forwarded Date or Sent line: RFC 2822 when it is, else the usual mail apps' forms (in the household's time zone)."""
     v = re.sub(r"\s+", " ", (value or "").replace(" at ", " ")).strip().rstrip(".")
     try:
         d = parsedate_to_datetime(v)
         if d is not None:
-            return d
+            return d if d.tzinfo is not None else d.replace(tzinfo=_local())
     except (TypeError, ValueError, IndexError):
         pass
     v = re.sub(r"\b(GMT|BST|UTC)\b.*$", "", v).strip()
@@ -186,10 +186,18 @@ def when(value: str) -> datetime | None:
                 "%A, %d %B %Y %H:%M", "%A, %d %B %Y %I:%M %p", "%A, %B %d, %Y, %I:%M %p", "%a, %d %b %Y %I:%M %p", "%d/%m/%Y %H:%M",
                 "%A, %d %B %Y, %H:%M", "%A %d %B %Y %H:%M", "%a %d %b %Y %H:%M", "%d %b %Y %H:%M", "%A, %B %d, %Y %H:%M"):  # fmt: skip
         try:
-            return datetime.strptime(v, fmt)  # noqa: DTZ007 - a local time as written; the caller places it in the household's zone
+            return datetime.strptime(v, fmt).replace(tzinfo=_local())  # a time as written: the household's
         except ValueError:
             continue
     return None
+
+
+def _local() -> Any:
+    from zoneinfo import ZoneInfo
+
+    from app.config import get_settings
+
+    return ZoneInfo(get_settings().local_tz)
 
 
 def _inline(text: str) -> tuple[str, dict[str, str], str] | None:

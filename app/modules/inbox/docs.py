@@ -244,12 +244,12 @@ def ics_time(value: str, params: dict[str, str], tz: Any) -> tuple[datetime | da
     v = value.strip()
     try:
         if params.get("VALUE") == "DATE" or re.fullmatch(r"\d{8}", v):
-            return datetime.strptime(v[:8], "%Y%m%d").date(), True  # noqa: DTZ007 - a whole day
-        dt = datetime.strptime(v.rstrip("Z")[:15], "%Y%m%dT%H%M%S")  # noqa: DTZ007 - its zone is applied next
+            return date(int(v[:4]), int(v[4:6]), int(v[6:8])), True
+        dt = datetime.strptime(v.rstrip("Z")[:15], "%Y%m%dT%H%M%S").replace(tzinfo=UTC)  # the zone is set below
     except ValueError:
         return None, False
     if v.endswith("Z"):
-        return dt.replace(tzinfo=UTC), False
+        return dt, False
     zone = tz
     if params.get("TZID"):
         try:

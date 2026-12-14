@@ -64,7 +64,7 @@ def test_a_gmail_forward_gives_the_school_as_sender_and_its_date() -> None:
             "Date: Fri, 11 Dec 2026 at 09:15\nSubject: Year 6 trip\nTo: <a@example.test>\n\nDear parents,\nThe trip is on Friday 9 January.")  # fmt: skip
     u = unwrap.unwrap(_outer(body))
     assert (u.from_addr, u.from_name, u.subject, u.how) == ("office@school.sch.uk", "Office", "Year 6 trip", "inline")
-    assert u.date is not None and u.date.tzinfo is None and u.date.replace(tzinfo=UTC) == datetime(2026, 12, 11, 9, 15, tzinfo=UTC) and u.note == "Can we do this one?"
+    assert u.date == datetime(2026, 12, 11, 9, 15, tzinfo=TZ) and u.note == "Can we do this one?"
     assert u.text.startswith("Dear parents") and "Forwarded" not in u.text
 
 
@@ -77,7 +77,7 @@ def test_apple_mail_and_outlook_forwards() -> None:
                "To: Person A <a@example.test>\nSubject: Your order\n\nArriving Saturday.")  # fmt: skip
     u = unwrap.unwrap(_outer(outlook))
     assert (u.from_addr, u.subject, u.note) == ("orders@shop.example", "Your order", "FYI")
-    assert u.date is not None and u.date.replace(tzinfo=UTC) == datetime(2026, 12, 10, 9, 0, tzinfo=UTC)  # a local time as written
+    assert u.date == datetime(2026, 12, 10, 9, 0, tzinfo=TZ)  # a time as written: the household's
 
 
 def test_a_forward_of_a_forward_is_unwrapped_to_the_innermost() -> None:
