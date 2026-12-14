@@ -1,0 +1,66 @@
+"""Which emails are read: only those from a person allowed to email Home and life, proved to come from their address.
+
+The proof is the receiving server's own verdict. Gmail writes an Authentication-Results header on every message it
+receives, above anything the sender wrote; the topmost one, written by mx.google.com, says whether the message's DKIM
+signature verified and for which domain, and whether it passed DMARC. A message is admitted when that header says DKIM
+passed for the From address's domain (or a domain it belongs to), or DMARC passed for it. Anything else, and anything
+from an address no permitted person has, is quarantined: its sender, subject and date are kept, its body is never read.
+"""
+
+from __future__ import annotations
+
+import re
+from email.message import Message
+from typing import Any
+
+TRUSTED = ("mx.google.com",)
+_RESULT = re.compile(r"\b(dkim|spf|dmarc)\s*=\s*([a-z]+)([^;]*)", re.IGNORECASE)
+_PROP = re.compile(r"\b(header\.d|header\.i|header\.from)\s*=\s*\"?([^\s;\"]+)", re.IGNORECASE)
+
+
+def verdict(msg: Message, trusted: tuple[str, ...] = TRUSTED) -> dict[str, Any]:
+    """The receiving server's results from the topmost Authentication-Results header, when a trusted server wrote it:
+    {by, dkim: [(result, domain)], dmarc: (result, domain)}; {} when there is no such header."""
+    values = msg.get_all("Authentication-Results") or []
+    if not values:
+        return {}
+    v = " ".join(str(values[0]).split())
+    by = v.split(";", 1)[0].strip().lower()
+    if by not in trusted:
+        return {"by": by, "untrusted": True}
+    out: dict[str, Any] = {"by": by, "dkim": [], "dmarc": None}
+    for part in v.split(";")[1:]:
+        m = _RESULT.search(part)
+        if not m:
+            continue
+        kind, result = m.group(1).lower(), m.group(2).lower()
+        props = {k.lower(): p.lower() for k, p in _PROP.findall(m.group(3))}
+        dom = (props.get("header.d") or props.get("header.i") or props.get("header.from") or "").rsplit("@", 1)[-1]
+        if kind == "dkim":
+            out["dkim"].append((result, dom))
+        elif kind == "dmarc" and out["dmarc"] is None:
+            out["dmarc"] = (result, dom)
+    return out
+
+
+def _belongs(signed: str, sender: str) -> bool:
+    """A DKIM domain that is the sender's domain, or one the sender's domain is part of (mail.x.org signs for x.org)."""
+    return bool(signed) and (sender == signed or sender.endswith("." + signed) or signed.endswith("." + sender))
+
+
+def check(msg: Message, from_addr: str, senders: dict[str, Any], trusted: tuple[str, ...] = TRUSTED) -> tuple[Any | None, str]:
+    """(the person it is from, or None, and why). `senders` is app.people.mail_senders: {address: Person}."""
+    person = senders.get(from_addr.lower())
+    if person is None:
+        return None, "not from an address allowed to email Home and life"
+    dom = from_addr.rsplit("@", 1)[-1].lower()
+    v = verdict(msg, trusted)
+    if not v:
+        return None, "no Authentication-Results header from the mailbox's own server"
+    if v.get("untrusted"):
+        return None, f"the topmost Authentication-Results header is from {v['by']}, not the mailbox's own server"
+    if any(r == "pass" and _belongs(d, dom) for r, d in v["dkim"]):
+        return person, "DKIM passed"
+    if v["dmarc"] and v["dmarc"][0] == "pass" and _belongs(v["dmarc"][1] or dom, dom):
+        return person, "DMARC passed"
+    return None, "its signature did not check out (DKIM and DMARC did not pass for " + dom + ")"

@@ -1387,6 +1387,37 @@ BUILTIN: tuple[Module, ...] = (
         sdk=14,
     ),
     Module(
+        "inbox",
+        "Shared inbox",
+        "School, club and shopping emails forwarded to one shared address, read for you: who first sent each, its PDFs "
+        "(scanned letters too), calendar files and trusted links, then events, things to do and shopping suggested on "
+        "Home and life. Accepted events go to each person's own calendar as invitations; things to do are reminded like "
+        "any household job. Only people allowed to (People page) can send to it; anyone else's email is set aside unread",
+        category="home",
+        keys=("inbox_app_password",),
+        link="https://myaccount.google.com/apppasswords",
+        more_keys=("inbox_ical_url", "inbox_llm_api_key"),
+        jobs=("inbox_collect", "inbox_read", "inbox_daily"),
+        note="Needs the shared mailbox's app password (Gmail: 2-Step Verification, then an app password). A model to read "
+        "the wording is optional: one you run (Ollama or OpenAI-compatible), the bundled Ollama (docker-compose.ollama.yml) "
+        "or Claude's API. Nothing is added until it is accepted, unless a kind of sender is set to act by itself.",
+        routers=("app.modules.inbox.api:router", "app.modules.inbox.page:page_router"),
+        prefixes=("/v1/inbox", "/inbox"),
+        worker=(
+            Job("app.modules.inbox.api:inbox_collect", {"minute": {2, 17, 32, 47}, "timeout": 840, "max_tries": 1}),
+            Job("app.modules.inbox.api:inbox_read", {"minute": set(range(4, 60, 5)), "timeout": 290, "max_tries": 1}),
+            Job("app.modules.inbox.api:inbox_daily", {"hour": {7}, "minute": {53}, "timeout": 300, "max_tries": 1}),
+        ),
+        tools=("inbox_coming_up",),
+        provides={"assistant.tools": "app.modules.inbox.tools:TOOLS", "household.due": "app.modules.inbox.pipeline:household_due"},
+        uses=("shopping",),
+        tabs=(("household", "inbox", "/inbox", "Inbox"),),
+        services=("docker-compose.ollama.yml",),
+        acts=(("Accepts events and things to do from chosen kinds of sender, and sends their invitations", "Inbox page: Acting by itself", "off"),),
+        people="aware",
+        sdk=15,
+    ),
+    Module(
         "epaper",
         "E-paper screen",
         "A picture of what matters now for an e-paper screen that wakes, fetches it and sleeps: 800 by 480, black and "

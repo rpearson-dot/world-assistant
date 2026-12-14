@@ -92,6 +92,7 @@ def test_settings_send_once_and_quiet_hours(tables: Any, monkeypatch: pytest.Mon
             "buses": True,
             "chatter": True,
             "household": True,
+            "inbox": True,
         }
     )
     assert (

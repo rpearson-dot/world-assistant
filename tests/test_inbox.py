@@ -1,0 +1,569 @@
+"""The shared inbox: forwards unwrapped (attached, Gmail, Apple Mail, Outlook, nested), only permitted people's mail read
+(and only when Gmail says its signature passed), senders sorted, dates read, attachments turned into text, links sorted
+so nothing that acts is opened, the model's answer checked, invitations built, and the whole path from a collected email
+to proposals, an accepted event's invitation and an accepted thing to do on Home and life."""
+
+from __future__ import annotations
+
+import asyncio
+import importlib
+import io
+import json
+import os
+import uuid
+import zipfile
+from datetime import UTC, date, datetime, time
+from email.message import EmailMessage
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import pytest
+import sqlalchemy as sa
+from sqlalchemy import text
+
+from app.modules.inbox import admit, docs, extract, invite, links, llm, sort, unwrap
+from app.modules.inbox import dates as D
+
+URL = os.environ.get("WA_TEST_DATABASE_URL")
+TZ = ZoneInfo("Europe/London")
+AR_PASS = "mx.google.com; dkim=pass header.i=@example.test header.s=s1 header.b=abc; spf=pass smtp.mailfrom=a@example.test; dmarc=pass (p=NONE) header.from=example.test"
+
+
+# --- dates ------------------------------------------------------------------------------------------------------------
+
+
+def test_dates_in_the_ways_letters_write_them() -> None:
+    ref = date(2026, 12, 14)  # a Monday
+    got = [f.day for f in D.dates("Trip on Friday 9 January; forms by 9th Jan 2027, or 09/01/27. Party tomorrow and next Monday.", ref)]
+    assert got == [date(2027, 1, 9), date(2027, 1, 9), date(2027, 1, 9), date(2026, 12, 15), date(2026, 12, 21)]
+    assert [f.day for f in D.dates("January 16th", ref)] == [date(2027, 1, 16)]
+    assert [f.day for f in D.dates("on 10 December", ref)] == [date(2026, 12, 10)]  # within the week before: this year
+
+
+def test_times_and_money() -> None:
+    t = D.times("Doors 3.30-5pm, then 18:00 to 19:30 and lunch at noon")
+    assert (t[0][1], t[0][2]) == (time(15, 30), time(17, 0))
+    assert (t[1][1], t[1][2]) == (time(18, 0), time(19, 30))
+    assert t[2][1] == time(12, 0)
+    assert D.amounts("It costs £12.50 (or £1,200 for the term)") == ["£12.50", "£1,200"]
+
+
+# --- unwrapping forwards ----------------------------------------------------------------------------------------------
+
+
+def _outer(body: str, subject: str = "Fwd: Year 6 trip", sender: str = "Person A <a@example.test>") -> EmailMessage:
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"], m["Date"] = sender, "family@example.test", subject, "Mon, 14 Dec 2026 20:00:00 +0000"
+    m["Authentication-Results"] = AR_PASS
+    m.set_content(body)
+    return m
+
+
+def test_a_gmail_forward_gives_the_school_as_sender_and_its_date() -> None:
+    body = ("Can we do this one?\n\n---------- Forwarded message ---------\nFrom: Office <office@school.sch.uk>\n"
+            "Date: Fri, 11 Dec 2026 at 09:15\nSubject: Year 6 trip\nTo: <a@example.test>\n\nDear parents,\nThe trip is on Friday 9 January.")  # fmt: skip
+    u = unwrap.unwrap(_outer(body))
+    assert (u.from_addr, u.from_name, u.subject, u.how) == ("office@school.sch.uk", "Office", "Year 6 trip", "inline")
+    assert u.date == datetime(2026, 12, 11, 9, 15, tzinfo=TZ) and u.note == "Can we do this one?"
+    assert u.text.startswith("Dear parents") and "Forwarded" not in u.text
+
+
+def test_apple_mail_and_outlook_forwards() -> None:
+    apple = ("Begin forwarded message:\n\nFrom: Cubs Leader <leader@scouts.example>\nSubject: Camp\nDate: 10 December 2026 at 18:02:11 GMT\n"
+             "To: a@example.test\n\nCamp is 14-16 February.")  # fmt: skip
+    u = unwrap.unwrap(_outer(apple))
+    assert (u.from_addr, u.subject, u.date) == ("leader@scouts.example", "Camp", datetime(2026, 12, 10, 18, 2, 11, tzinfo=UTC))
+    outlook = ("FYI\n\n________________________________\nFrom: Shop <orders@shop.example>\nSent: Thursday, December 10, 2026 9:00 AM\n"
+               "To: Person A <a@example.test>\nSubject: Your order\n\nArriving Saturday.")  # fmt: skip
+    u = unwrap.unwrap(_outer(outlook))
+    assert (u.from_addr, u.subject, u.note) == ("orders@shop.example", "Your order", "FYI")
+    assert u.date == datetime(2026, 12, 10, 9, 0, tzinfo=TZ)  # a time as written: the household's
+
+
+def test_a_forward_of_a_forward_is_unwrapped_to_the_innermost() -> None:
+    body = ("from B\n\n---------- Forwarded message ---------\nFrom: Person B <b@example.test>\nDate: Fri, 11 Dec 2026 at 10:00\n"
+            "Subject: Fwd: Letter\n\nsee below\n\n---------- Forwarded message ---------\nFrom: Office <office@school.sch.uk>\n"
+            "Date: Thu, 10 Dec 2026 at 08:00\nSubject: Letter\n\nNon-uniform day on Friday 18 December.")  # fmt: skip
+    u = unwrap.unwrap(_outer(body))
+    assert u.from_addr == "office@school.sch.uk" and u.note == "from B" and u.text.startswith("Non-uniform")
+
+
+def test_forwarded_as_an_attachment_keeps_the_original_whole() -> None:
+    orig = EmailMessage()
+    orig["From"], orig["Subject"], orig["Date"] = "Office <office@school.sch.uk>", "Letter", "Thu, 10 Dec 2026 08:00:00 +0000"
+    orig.set_content("Please return the form by 6 January.")
+    orig.add_attachment(b"%PDF-1.4 not really", maintype="application", subtype="pdf", filename="letter.pdf")
+    outer = _outer("see attached")
+    outer.add_attachment(orig)
+    u = unwrap.unwrap(outer)
+    assert (u.from_addr, u.subject, u.how, u.note) == ("office@school.sch.uk", "Letter", "attached", "see attached")
+    assert [a.name for a in u.attachments] == ["letter.pdf"]
+
+
+def test_a_message_that_is_not_a_forward_is_its_own_original() -> None:
+    u = unwrap.unwrap(_outer("Just a note: buy milk", subject="milk"))
+    assert (u.from_addr, u.forwarded, u.text) == ("a@example.test", False, "Just a note: buy milk")
+
+
+# --- admitting --------------------------------------------------------------------------------------------------------
+
+
+def test_only_permitted_people_with_a_passing_signature_are_read() -> None:
+    from app.people import Person
+
+    who = {"a@example.test": Person("pa", "Person A", "user")}
+    m = _outer("x")
+    assert admit.check(m, "a@example.test", who)[0] is not None
+    assert admit.check(m, "c@example.test", who)[0] is None  # not allowed
+    bad = _outer("x")
+    del bad["Authentication-Results"]
+    bad["Authentication-Results"] = "mx.google.com; dkim=fail header.i=@example.test; dmarc=fail header.from=example.test"
+    assert admit.check(bad, "a@example.test", who)[0] is None
+    forged = _outer("x")
+    del forged["Authentication-Results"]
+    forged["Authentication-Results"] = "evil.example; dkim=pass header.i=@example.test"
+    assert "not the mailbox's own server" in admit.check(forged, "a@example.test", who)[1]
+    other = _outer("x")
+    del other["Authentication-Results"]
+    other["Authentication-Results"] = "mx.google.com; dkim=pass header.i=@attacker.example; dmarc=fail header.from=example.test"
+    assert admit.check(other, "a@example.test", who)[0] is None  # signed, but by someone else's domain
+
+
+# --- sorting and links ------------------------------------------------------------------------------------------------
+
+
+def test_senders_are_sorted_by_known_services_then_rules() -> None:
+    assert sort.category("noreply@parentpay.com", {})[0] == "school"
+    assert sort.category("office@stmary.herts.sch.uk", {})[0] == "school"
+    assert sort.category("x@onlinescoutmanager.co.uk", {})[0] == "activities"
+    assert sort.category("orders@mail.tesco.com", {})[0] == "shopping"
+    assert sort.category("club@example.org", {})[0] == "unsorted"
+    assert sort.category("club@example.org", {"example.org": "activities"})[0] == "activities"
+    assert sort.category("club@example.org", {"club@example.org": "other", "example.org": "activities"})[0] == "other"
+
+
+def test_links_that_act_are_never_read() -> None:
+    s = "office@school.sch.uk"
+    assert links.sort("https://www.parentpay.com/pay?x=1", s, [])["how"] == "open-yourself"
+    assert links.sort("https://school.sch.uk/unsubscribe?id=3", s, [])["how"] == "open-yourself"
+    assert links.sort("https://forms.gle/abc", s, [])["how"] == "open-yourself"
+    assert links.sort("https://www.school.sch.uk/letters/trip.pdf", s, [])["how"] == "read"  # the sender's own site
+    assert links.sort("https://newsletter.example/dec", s, [])["how"] == "listed"
+    assert links.sort("https://newsletter.example/dec", s, ["newsletter.example"])["how"] == "read"
+    safe = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fwww.school.sch.uk%2Fterm-dates&data=x"
+    assert links.decode(safe) == "https://www.school.sch.uk/term-dates"
+    assert links.sort(safe, s, [])["how"] == "read"
+    assert links.sort("https://u1.ct.sendgrid.net/ls/click?upn=" + "A" * 80, s, [])["how"] == "open-yourself"
+
+
+def test_the_reader_refuses_private_addresses() -> None:
+    async def resolve(host: str) -> list[str]:
+        return ["10.0.0.5"]
+
+    async def go() -> None:
+        r = links.Reader(resolve=resolve)
+        try:
+            with pytest.raises(links.FetchError):
+                await r._check("https://school.example/x")
+        finally:
+            await r.aclose()
+
+    asyncio.run(go())
+
+
+# --- documents --------------------------------------------------------------------------------------------------------
+
+
+def _pdf(text_: str) -> bytes:
+    """A one-page PDF with a line of text (enough for pdftotext)."""
+    stream = f"BT /F1 12 Tf 72 720 Td ({text_}) Tj ET".encode()
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]  # fmt: skip
+    out, offs = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out))
+        out += f"{i} 0 obj\n".encode() + o + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode() + b"".join(f"{o:010d} 00000 n \n".encode() for o in offs)
+    return out + f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+
+
+@pytest.mark.skipif(not docs.available()["pdftotext"], reason="needs poppler-utils")
+def test_a_pdf_is_read_page_by_page() -> None:
+    d = docs.read("letter.pdf", "application/pdf", _pdf("Trip on Friday 9 January, bring a packed lunch"), TZ)
+    assert d.kind == "pdf" and "packed lunch" in d.pages[0] and not d.form
+
+
+def test_word_and_excel_files_and_their_limits() -> None:
+    buf = io.BytesIO()
+    w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", f'<w:document xmlns:w="{w}"><w:body><w:p><w:r><w:t>Sports day</w:t></w:r></w:p>'
+                                        f"<w:p><w:r><w:t>Friday 3 July</w:t></w:r></w:p></w:body></w:document>")  # fmt: skip
+    assert docs.read("a.docx", "application/octet-stream", buf.getvalue(), TZ).pages == ["Sports day\nFriday 3 July"]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", '<!DOCTYPE x [<!ENTITY a "b">]><x>&a;</x>')
+    assert "DTD" in docs.read("b.docx", "", buf.getvalue(), TZ).note
+    s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("xl/sharedStrings.xml", f'<sst xmlns="{s}"><si><t>INSET day</t></si></sst>')
+        z.writestr("xl/worksheets/sheet1.xml", f'<worksheet xmlns="{s}"><sheetData><row><c t="s"><v>0</v></c><c><v>46027</v></c></row></sheetData></worksheet>')
+    assert docs.read("t.xlsx", "", buf.getvalue(), TZ).pages == ["INSET day | 2026-01-05"]
+
+
+def test_calendar_files_become_events() -> None:
+    ics = ("BEGIN:VCALENDAR\r\nMETHOD:PUBLISH\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Cubs camp\\, Hertford\r\nDTSTART;VALUE=DATE:20270214\r\n"
+           "DTEND;VALUE=DATE:20270217\r\nLOCATION:Camp site\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:2\r\nSUMMARY:Parents evening\r\n"
+           "DTSTART;TZID=Europe/London:20270120T173000\r\nDTEND:20270120T190000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")  # fmt: skip
+    d = docs.read("invite.ics", "text/calendar", ics.encode(), TZ)
+    ev = extract.from_calendar(d.events, TZ)
+    assert ev[0] == {"what": "Cubs camp, Hertford", "date": "2027-02-14", "end_date": "2027-02-16", "start_time": None, "end_time": None,
+                     "where": "Camp site", "who": [], "bring": None, "cost": None, "source": "calendar file", "repeats": False}  # fmt: skip
+    assert (ev[1]["date"], ev[1]["start_time"], ev[1]["end_time"]) == ("2027-01-20", "17:30", "19:00")
+
+
+# --- extracting -------------------------------------------------------------------------------------------------------
+
+
+def test_without_a_model_dated_lines_become_events_and_things_to_do() -> None:
+    found = extract.by_rules([("email", "The trip is on Friday 9 January, 9am-3pm.\nPlease return the consent form by 6 January, £12.")], date(2026, 12, 14))
+    assert found["events"][0]["date"] == "2027-01-09" and found["events"][0]["start_time"] == "09:00"
+    assert found["actions"][0]["due"] == "2027-01-06" and found["actions"][0]["cost"] == "£12"
+
+
+def test_payment_and_form_links_become_things_to_do_and_names_mean_people() -> None:
+    lk = [links.sort("https://www.parentpay.com/x", "a@school.sch.uk", []), links.sort("https://forms.gle/abc", "a@school.sch.uk", [])]
+    acts = extract.link_actions(lk, ["2027-01-06"])
+    assert [a["what"] for a in acts] == ["Pay online (www.parentpay.com)", "Reply on the form"] and acts[0]["due"] == "2027-01-06"
+    assert extract.people_for(["Year 6"], "", {"Year 6": "p1", "Cubs": "p2"}) == ["p1"]
+    assert extract.people_for([], "for cubs this week", {"Year 6": "p1", "Cubs": "p2"}) == ["p2"]
+
+
+def test_only_relevant_chunks_go_to_the_model() -> None:
+    secs = [("email", "Hello"), ("news.pdf page 1", "Our values and ethos " * 50), ("news.pdf page 2", "Non-uniform day on Friday 18 December, bring £1")]
+    got = extract.chunks(secs, [], date(2026, 12, 14))
+    assert len(got) == 1 and "[email]" in got[0] and "page 2" in got[0] and "page 1" not in got[0]
+
+
+def test_the_models_answer_is_checked_item_by_item() -> None:
+    got = llm.checked({"events": [{"what": "Trip", "date": "2027-01-09"}, {"date": "x"}], "actions": "nope", "orders": [], "info": "A trip"})
+    assert [e["what"] for e in got["events"]] == ["Trip"] and got["actions"] == [] and got["dropped"] == 1
+    assert llm.checked("not json")["dropped"] == 1
+    tidy = extract.tidy({"events": [{"what": "a", "date": "2027-13-01"}, {"what": "b", "date": "2027-01-02", "start_time": "25:00"}], "actions": [], "orders": []})
+    assert [(e["what"], e["start_time"]) for e in tidy["events"]] == [("b", None)]
+
+
+def test_a_hosted_model_needs_consent_and_each_kind_is_asked_its_own_way() -> None:
+    import httpx
+
+    seen: list[dict[str, Any]] = []
+    answer = {"events": [{"what": "Trip", "date": "2027-01-09"}], "actions": [], "orders": [], "info": "trip"}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append({"url": str(req.url), "headers": dict(req.headers), "body": json.loads(req.content)})
+        if "anthropic" in str(req.url):
+            return httpx.Response(200, json={"content": [{"type": "tool_use", "name": "record", "input": answer}]})
+        if "/api/chat" in str(req.url):
+            return httpx.Response(200, json={"message": {"content": json.dumps(answer)}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(answer)}}]})
+
+    async def go() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            with pytest.raises(llm.LLMError):
+                await llm.ask({"kind": "anthropic"}, "k", "x", "2026-12-14", client=c)
+            a = await llm.ask({"kind": "anthropic", "hosted_ok": True}, "k", "x", "2026-12-14", client=c)
+            o = await llm.ask({"kind": "ollama", "url": "http://ollama:11434", "model": "m"}, "", "x", "2026-12-14", client=c)
+            p = await llm.ask({"kind": "openai", "url": "http://lmstudio:1234/v1", "model": "m"}, "", "x", "2026-12-14", client=c)
+            assert a["events"][0]["what"] == o["events"][0]["what"] == p["events"][0]["what"] == "Trip"
+
+    asyncio.run(go())
+    assert seen[0]["headers"]["x-api-key"] == "k" and seen[0]["body"]["tool_choice"]["name"] == "record"
+    assert seen[1]["body"]["format"]["required"] == ["events", "actions", "orders", "info"] and seen[1]["body"]["options"]["num_thread"] == 6
+    assert seen[2]["url"] == "http://lmstudio:1234/v1/chat/completions" and "authorization" not in seen[2]["headers"]
+
+
+# --- invitations ------------------------------------------------------------------------------------------------------
+
+
+def test_an_invitation_is_a_proper_calendar_request() -> None:
+    ev = {"what": "Cubs camp, Hertford", "date": "2027-02-14", "end_date": "2027-02-16", "where": "Camp site"}
+    cal = invite.calendar("REQUEST", "u1@world-assistant", 0, ev, "family@example.test", ["a@example.test"], TZ, "Bring: a sleeping bag",
+                          now=datetime(2026, 12, 14, tzinfo=UTC))  # fmt: skip
+    assert "DTSTART;VALUE=DATE:20270214\r\n" in cal and "DTEND;VALUE=DATE:20270217\r\n" in cal
+    assert "SUMMARY:Cubs camp\\, Hertford" in cal and "METHOD:REQUEST" in cal and "ATTENDEE;" in cal
+    timed = {"what": "Parents evening", "date": "2027-01-20", "start_time": "17:30"}
+    cal = invite.calendar("CANCEL", "u1@world-assistant", 2, timed, "family@example.test", ["a@example.test"], TZ)
+    assert "DTSTART:20270120T173000Z" in cal and "DTEND:20270120T183000Z" in cal and "STATUS:CANCELLED" in cal and "SEQUENCE:2" in cal
+    m = invite.message("REQUEST", cal, timed, "family@example.test", ["a@example.test"], TZ, "")
+    assert any(p.get_content_type() == "text/calendar" and p.get_param("method") == "REQUEST" for p in m.walk())
+    assert all(len(line.encode()) <= 75 for line in invite.calendar("REQUEST", "u", 0, {**ev, "what": "x" * 200}, "f@e.test", [], TZ).split("\r\n"))
+    assert invite.feed_ok("https://calendar.google.com/calendar/ical/x%40group/private-abc/basic.ics")
+    assert not invite.feed_ok("http://calendar.google.com/calendar/ical/x/basic.ics") and not invite.feed_ok("https://evil.example/ical/x")
+
+
+# --- the whole path, with a database ----------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def db() -> Any:
+    if not URL:
+        pytest.skip("needs WA_TEST_DATABASE_URL")
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    sync = sa.create_engine(URL)
+    with sync.begin() as conn:
+        conn.execute(text("DROP TABLE IF EXISTS inbox_sent, inbox_proposal, inbox_rule, inbox_message, person_email, person_oidc, person CASCADE"))
+        conn.execute(text("CREATE TABLE IF NOT EXISTS app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"))
+        conn.execute(text("DELETE FROM app_setting WHERE key LIKE 'inbox.%'"))
+        conn.execute(text("CREATE TABLE person (id uuid primary key, name text, role text, login text, created_at timestamptz default now(), disabled_at timestamptz)"))
+        conn.execute(text("CREATE TABLE person_oidc (person_id uuid primary key references person(id) on delete cascade, issuer text, subject text, email text)"))
+        with Operations.context(MigrationContext.configure(conn)):
+            for name in ("0101_person_email", "0102_inbox"):
+                importlib.import_module(f"migrations.versions.{name}").upgrade()
+    yield URL
+    with sync.begin() as conn:
+        conn.execute(text("DROP TABLE IF EXISTS inbox_sent, inbox_proposal, inbox_rule, inbox_message, person_email, person_oidc, person CASCADE"))
+    sync.dispose()
+
+
+PA, PB, PC = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+
+
+def _people(conn: Any) -> None:
+    conn.execute(text("INSERT INTO person (id, name, role) VALUES (CAST(:a AS uuid), 'Person A', 'admin'), (CAST(:b AS uuid), 'Person B', 'user'), "
+                      "(CAST(:c AS uuid), 'Person C', 'user')"), {"a": PA, "b": PB, "c": PC})  # fmt: skip
+
+
+def test_addresses_come_from_pocket_id_and_the_people_page_and_a_shared_one_belongs_to_nobody(db: str) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.people import addresses_of, mail, mail_senders
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(_people)
+                await conn.execute(text("INSERT INTO person_oidc (person_id, issuer, subject, email) VALUES (CAST(:a AS uuid), 'i', 's', 'A@Example.test')"), {"a": PA})
+                await mail.add(conn, PA, "a.work@example.test")
+                await mail.add(conn, PB, "b@example.test")
+                await conn.execute(text("INSERT INTO person_oidc (person_id, issuer, subject, email) VALUES (CAST(:c AS uuid), 'i', 's2', 'b@example.test')"), {"c": PC})
+                await mail.set_permission(conn, PA, True)
+                await mail.set_permission(conn, PB, True)
+                with pytest.raises(ValueError):
+                    await mail.add(conn, PA, "not an address")
+            s = await mail_senders(engine)
+            assert set(s) == {"a@example.test", "a.work@example.test"}  # B's address is C's in Pocket ID too: a clash
+            assert s["a@example.test"].id == PA
+            assert sorted(await addresses_of(engine, PA)) == ["a.work@example.test", "a@example.test"]
+            async with engine.connect() as conn:
+                every = await mail.all_addresses(conn)
+            assert every[PB][0]["clash"] and every[PA][1]["sources"] == ["pocketid"]
+            async with engine.begin() as conn:
+                await conn.execute(text("UPDATE person SET disabled_at = now() WHERE id = CAST(:a AS uuid)"), {"a": PA})
+            assert await mail_senders(engine) == {}
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
+
+
+def _cal(m: EmailMessage) -> str:
+    return next(p.get_content() for p in m.walk() if p.get_content_type() == "text/calendar")
+
+
+def _letter() -> bytes:
+    body = ("Please add this\n\n---------- Forwarded message ---------\nFrom: Office <office@school.sch.uk>\nDate: Fri, 11 Dec 2026 at 09:15\n"
+            "Subject: Year 6 trip\nTo: <a@example.test>\n\nDear parents,\nYear 6 visit the museum on Friday 9 January, 9am-3pm.\n"
+            "Please return the consent form by 6 January.\nPay here: https://www.parentpay.com/x\n")  # fmt: skip
+    return bytes(_outer(body))
+
+
+def test_an_email_from_a_permitted_person_becomes_proposals_and_others_are_set_aside(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.inbox import mailbox
+    from app.modules.inbox import pipeline as P
+    from app.people import mail
+
+    told: list[tuple[str, str, str | None]] = []
+    sent: list[EmailMessage] = []
+
+    async def tell(engine: Any, key: str, title: str, body: str, person: str | None) -> None:
+        told.append((key, body, person))
+
+    async def send(cfg: dict[str, Any], pw: str, m: EmailMessage) -> None:
+        sent.append(m)
+
+    monkeypatch.setattr(P, "_tell", tell)
+    monkeypatch.setattr(mailbox, "send", send)
+    monkeypatch.setattr(P, "key_value", lambda name: "app-pw" if name == P.MAILBOX_KEY else "")
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(_people)
+                await mail.add(conn, PA, "a@example.test")
+                await mail.set_permission(conn, PA, True)
+            await P.save_settings(engine, {**P.DEFAULTS, "enabled": True, "address": "family@example.test", "aliases": {"Year 6": PB}})
+            stranger = bytes(_outer("Win a prize", subject="Prize", sender="x@spam.example"))
+            r = await P.collect(engine, fetched={"uidvalidity": 7, "messages": [(1, _letter(), None), (2, stranger, None)]})
+            assert r == {"admitted": 1, "quarantined": 1, "more": False}
+            again = await P.collect(engine, fetched={"uidvalidity": 7, "messages": [(1, _letter(), None)]})
+            assert again["admitted"] == 0  # each message once
+            async with engine.connect() as conn:
+                q = (await conn.execute(text("SELECT body_text, raw, why FROM inbox_message WHERE status = 'quarantined'"))).one()
+                m = (await conn.execute(text("SELECT * FROM inbox_message WHERE status = 'read'"))).mappings().one()
+                props = [dict(x) for x in (await conn.execute(text("SELECT * FROM inbox_proposal ORDER BY id"))).mappings()]
+                state = (await conn.execute(text("SELECT value FROM app_setting WHERE key = 'inbox.state'"))).scalar()
+            assert q[0] is None and q[1] is None and "not from an address allowed" in q[2]  # never read, never kept
+            assert (m["orig_from"], m["category"], m["model"]) == ("office@school.sch.uk", "school", "rules")
+            assert state["last"]["INBOX"] == [7, 2]
+            kinds = [(p["kind"], p["data"].get("date") or p["data"].get("due")) for p in props]
+            assert ("event", "2027-01-09") in kinds and ("action", "2027-01-06") in kinds
+            assert any(p["data"].get("link") == "https://www.parentpay.com/x" for p in props)
+            ev = next(p for p in props if p["kind"] == "event")
+            assert ev["people"] == [PB]  # "Year 6" means Person B
+            assert told[0][0].startswith("inbox:got:") and told[0][2] == PA and "Year 6 trip" in told[0][1]
+            assert told[1][0].startswith("inbox:read:") and "to review" in told[1][1]
+
+            # accept the event: an invitation to Person B's address (none yet: so only the shared address) ...
+            async with engine.begin() as conn:
+                await mail.add(conn, PB, "b@example.test")
+            out = await P.accept(engine, ev["id"], PA)
+            assert out["sent"]["ok"] and out["sent"]["to"] == ["b@example.test", "family@example.test"]
+            assert "METHOD:REQUEST" in _cal(sent[0]) and sent[0]["From"] == "Home and life <family@example.test>"
+            # ... and a later email moving the date proposes the change, which updates the same event
+            moved = _letter().replace(b"Friday 9 January", b"Friday 16 January")
+            await P.collect(engine, fetched={"uidvalidity": 7, "messages": [(3, moved, None)]})
+            async with engine.connect() as conn:
+                change = (await conn.execute(text("SELECT id, data FROM inbox_proposal WHERE replaces = :r"), {"r": ev["id"]})).one()
+            assert change[1]["change_of"] == "2027-01-09" and change[1]["date"] == "2027-01-16"
+            await P.accept(engine, change[0], PA)
+            first, second = (await P.proposal(engine, ev["id"])), (await P.proposal(engine, change[0]))
+            assert first["state"] == "replaced" and second["event_uid"] == first["event_uid"] and second["sequence"] == 1
+            assert "SEQUENCE:1" in _cal(sent[1])
+
+            # a thing to do, accepted, joins Home and life
+            act = next(p for p in props if p["kind"] == "action" and p["data"].get("due") == "2027-01-06")
+            await P.accept(engine, act["id"], PA)
+            due = await P.household_due(engine)
+            assert [(d["key"], d["due"], d["area"]) for d in due] == [(f"p{act['id']}", "2027-01-06", "family")]
+            # taken back: the event's invitation is cancelled
+            await P.cancel(engine, change[0], PA)
+            assert "METHOD:CANCEL" in _cal(sent[-1])
+            async with engine.connect() as conn:
+                log_ = (await conn.execute(text("SELECT method, ok FROM inbox_sent ORDER BY id"))).all()
+            assert [tuple(x) for x in log_] == [("REQUEST", True), ("REQUEST", True), ("CANCEL", True)]
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
+
+
+def test_a_sender_set_to_act_by_itself_has_events_accepted(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.inbox import mailbox
+    from app.modules.inbox import pipeline as P
+    from app.people import mail
+
+    async def tell(*a: Any, **k: Any) -> None:
+        return None
+
+    async def send(cfg: dict[str, Any], pw: str, m: EmailMessage) -> None:
+        return None
+
+    monkeypatch.setattr(P, "_tell", tell)
+    monkeypatch.setattr(mailbox, "send", send)
+    monkeypatch.setattr(P, "key_value", lambda name: "app-pw" if name == P.MAILBOX_KEY else "")
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(_people)
+                await mail.add(conn, PA, "a@example.test")
+                await mail.set_permission(conn, PA, True)
+            await P.save_settings(engine, {**P.DEFAULTS, "enabled": True, "address": "family@example.test", "auto": {"school": True}})
+            await P.collect(engine, fetched={"uidvalidity": 1, "messages": [(1, _letter(), None)]})
+            async with engine.connect() as conn:
+                rows = (await conn.execute(text("SELECT kind, state, via FROM inbox_proposal"))).all()
+            assert {(k, s, v) for k, s, v in rows if k == "event"} == {("event", "accepted", "auto")}
+            assert all(s == "accepted" for k, s, _ in rows if k in ("event", "action"))
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
+
+
+def test_the_inbox_api_lists_labels_and_accepts(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+    from fastapi import FastAPI
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app import people
+    from app.auth import require_token
+    from app.modules.inbox import api as A
+    from app.modules.inbox import pipeline as P
+    from app.people import mail
+
+    async def tell(*a: Any, **k: Any) -> None:
+        return None
+
+    async def current(request: Any) -> Any:
+        return people.Person(PA, "Person A", "admin")
+
+    monkeypatch.setattr(P, "_tell", tell)
+    monkeypatch.setattr(people, "current_person", current)
+    monkeypatch.setattr(P, "key_value", lambda name: "")
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        app = FastAPI()
+        app.state.engine = engine
+        app.include_router(A.router)
+        app.dependency_overrides[require_token] = lambda: None
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(_people)
+                await mail.add(conn, PA, "a@example.test")
+                await mail.set_permission(conn, PA, True)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+                st = (await c.get("/v1/inbox/settings")).json()
+                assert st["ai"]["kind"] == "none" and st["keys"]["app_password"] is False
+                body = {**{k: v for k, v in st.items() if k != "keys"}, "address": "Family@Example.test", "aliases": {"Year 6": PB, "x": "nobody"},
+                        "link_sites": ["https://news.example/"], "ai": {"kind": "anthropic", "model": ""}}  # fmt: skip
+                saved = (await c.put("/v1/inbox/settings", json=body)).json()
+                assert saved["address"] == "family@example.test" and saved["aliases"] == {"Year 6": PB} and saved["link_sites"] == ["news.example"]
+                assert saved["ai"]["hosted"] is True and saved["ai"]["hosted_ok"] is False
+                assert (await c.post("/v1/inbox/model/test")).status_code == 502  # no consent, no key: never sent
+                await P.save_settings(engine, {**saved, "ai": {**saved["ai"], "kind": "none"}})
+                await P.collect(engine, fetched={"uidvalidity": 1, "messages": [(1, _letter(), None)]})
+                d = (await c.get("/v1/inbox")).json()
+                assert d["senders"] == ["Person A"] and len(d["messages"]) == 1 and d["waiting"] >= 2
+                m = d["messages"][0]
+                one = (await c.get(f"/v1/inbox/messages/{m['id']}")).json()
+                assert one["orig_from"] == "office@school.sch.uk" and "museum" in one["body_text"]
+                lab = (await c.post(f"/v1/inbox/messages/{m['id']}/label", json={"category": "activities"})).json()
+                assert lab == {"rule": "school.sch.uk", "category": "activities"}
+                assert (await c.get("/v1/inbox/rules")).json()["rules"][0]["match"] == "school.sch.uk"
+                act = next(p for p in m["proposals"] if p["kind"] == "action")
+                bad = await c.post(f"/v1/inbox/proposals/{act['id']}/accept", json={"data": {"due": "soon"}})
+                assert bad.status_code == 422
+                ok = await c.post(f"/v1/inbox/proposals/{act['id']}/accept", json={"data": {"due": "2027-01-07"}, "people": [PA]})
+                assert ok.status_code == 200
+                assert (await c.post(f"/v1/inbox/proposals/{act['id']}/accept")).status_code == 409
+                cal = (await c.get("/v1/inbox/calendar?days=180")).json()
+                assert cal["feed"] is False
+                assert (await c.get(f"/v1/inbox/messages/{m['id']}/attachments/0")).status_code == 404
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())

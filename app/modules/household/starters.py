@@ -8,7 +8,8 @@ from __future__ import annotations
 from typing import Any
 
 AREAS = {"home": "Home", "kitchen": "Kitchen", "laundry": "Laundry", "garden": "Garden", "car": "Car", "money": "Money and admin",
-         "health": "Health", "safety": "Safety", "pets": "Pets"}  # fmt: skip
+         "health": "Health", "safety": "Safety", "pets": "Pets",
+         "family": "Family (school and clubs)"}  # fmt: skip
 
 STARTERS: list[tuple[str, str, str, dict[str, Any], int]] = [
     ("vacuum", "Vacuum", "home", {"every": 1, "unit": "week"}, 1),

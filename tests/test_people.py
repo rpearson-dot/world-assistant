@@ -28,8 +28,9 @@ async def engine() -> AsyncIterator[AsyncEngine]:
     sync = sa.create_engine(URL)  # type: ignore[arg-type]
     mig = importlib.import_module("migrations.versions.0080_people")
     mig_cred = importlib.import_module("migrations.versions.0085_people_credentials")
+    mig_mail = importlib.import_module("migrations.versions.0101_person_email")
     with sync.begin() as c:
-        c.execute(text("DROP TABLE IF EXISTS person_challenge, person_elevation, person_backup_code, person_credential; DROP TABLE IF EXISTS person CASCADE; DROP TABLE IF EXISTS audit_log"))
+        c.execute(text("DROP TABLE IF EXISTS person_email, person_challenge, person_elevation, person_backup_code, person_credential; DROP TABLE IF EXISTS person CASCADE; DROP TABLE IF EXISTS audit_log"))
         c.execute(
             text(
                 "CREATE TABLE audit_log (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), client text NOT NULL, method text NOT NULL, path text NOT NULL, status int NOT NULL, peer text)"
@@ -38,12 +39,13 @@ async def engine() -> AsyncIterator[AsyncEngine]:
         with Operations.context(MigrationContext.configure(c)):
             mig.upgrade()
             mig_cred.upgrade()
+            mig_mail.upgrade()
     P.forget()
     eng = create_async_engine(URL, poolclass=NullPool)  # type: ignore[arg-type]
     yield eng
     await eng.dispose()
     with sync.begin() as c:
-        c.execute(text("DROP TABLE IF EXISTS person_challenge, person_elevation, person_backup_code, person_credential; DROP TABLE IF EXISTS person CASCADE; DROP TABLE IF EXISTS audit_log"))
+        c.execute(text("DROP TABLE IF EXISTS person_email, person_challenge, person_elevation, person_backup_code, person_credential; DROP TABLE IF EXISTS person CASCADE; DROP TABLE IF EXISTS audit_log"))
     sync.dispose()
 
 
@@ -58,6 +60,24 @@ def _app(engine: AsyncEngine) -> Any:
     app.include_router(router)
     app.dependency_overrides[require_token] = lambda: None
     return app
+
+
+@needs_db
+async def test_email_addresses_and_who_may_email_home_and_life(engine: AsyncEngine) -> None:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app(engine)), base_url="http://t") as c:
+        a = (await c.post("/v1/people", json={"name": "Person A", "role": "admin"})).json()["id"]
+        b = (await c.post("/v1/people", json={"name": "Person B"})).json()["id"]
+        assert (await c.post(f"/v1/people/{a}/emails", json={"address": " A@Example.test "})).json() == {"address": "a@example.test"}
+        assert (await c.post(f"/v1/people/{b}/emails", json={"address": "a@example.test"})).status_code == 409  # one person's
+        assert (await c.post(f"/v1/people/{b}/emails", json={"address": "nope"})).status_code == 422
+        assert (await c.patch(f"/v1/people/{a}", json={"may_email_household": True})).status_code == 200
+        got = {p["id"]: p for p in (await c.get("/v1/people")).json()["people"]}
+        assert got[a]["emails"] == [{"address": "a@example.test", "sources": ["added"], "clash": False}] and got[a]["may_email_household"]
+        assert got[b]["emails"] == [] and got[b]["may_email_household"] is False
+        assert set(await P.mail_senders(engine)) == {"a@example.test"}
+        assert (await c.delete(f"/v1/people/{a}/emails/a@example.test")).status_code == 200
+        assert (await c.delete(f"/v1/people/{a}/emails/a@example.test")).status_code == 404
+        assert await P.mail_senders(engine) == {}
 
 
 @needs_db

@@ -1,0 +1,548 @@
+"""The shared inbox's steps: collect, admit, unwrap, sort, read the attachments and safe links, extract, propose.
+
+    collect  (inbox_collect, every 15 minutes): new messages from the mailbox. Each is admitted or quarantined (admit.py);
+             an admitted one is unwrapped, sorted, its attachments and trusted links read, and its sender told by ntfy
+             that it arrived. With no model chosen it is proposed from at once; otherwise it waits for the reader.
+    read     (inbox_read, every 5 minutes): one waiting email at a time through the chosen model, then proposed from.
+    propose  what was found becomes proposals on the Inbox page: an event (sent as a calendar invitation when accepted),
+             a thing to do (on Home and life when accepted), an order (items to the shopping list when accepted). A later
+             email that moves an accepted event's date proposes the change. Senders switched to act by themselves have
+             their events and things to do accepted without asking.
+    daily    (inbox_daily): raw emails past the retention time forgotten (what was found is kept), quarantined ones
+             forgotten after 30 days, and admins told once a day if any were quarantined. On Sundays each person is sent
+             their week ahead.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from datetime import UTC, date, datetime, timedelta
+from email import message_from_bytes
+from email.policy import default as default_policy
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import text
+
+from app.config import get_settings
+from app.modules.inbox import admit, docs, extract, invite, links, llm, mailbox, sort, unwrap
+
+log = logging.getLogger("wa.inbox")
+SETTINGS_KEY = "inbox.settings"
+STATE_KEY = "inbox.state"
+MAILBOX_KEY = "inbox_app_password"
+FEED = "inbox_ical_url"
+AUTO_KINDS = ("event", "action")
+DEFAULTS: dict[str, Any] = {
+    "enabled": False, "address": "", "imap_host": "imap.gmail.com", "smtp_host": "smtp.gmail.com", "folder": "INBOX",
+    "retention_days": 30, "link_sites": [], "aliases": {}, "invite_self": True, "default_invitees": [],
+    "auto": {c: False for c in sort.CATEGORIES}, "assistant": False, "digest": True,
+    "ai": {"kind": "none", "url": "", "model": "", "threads": 6, "hosted": False, "hosted_ok": False},
+}  # fmt: skip
+MAX_TRIES = 3
+READ_BUDGET_S = 240
+
+
+def tz() -> ZoneInfo:
+    return ZoneInfo(get_settings().local_tz)
+
+
+async def _get(conn: Any, key: str) -> dict[str, Any]:
+    v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})).scalar()
+    v = json.loads(v) if isinstance(v, str) else v
+    return dict(v or {})
+
+
+async def _put(conn: Any, key: str, value: dict[str, Any]) -> None:
+    await conn.execute(text("INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
+                            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"),
+                       {"k": key, "v": json.dumps(value)})  # fmt: skip
+
+
+async def settings(engine: Any) -> dict[str, Any]:
+    async with engine.connect() as conn:
+        v = await _get(conn, SETTINGS_KEY)
+    out = {**DEFAULTS, **v}
+    out["auto"] = {**DEFAULTS["auto"], **(v.get("auto") or {})}
+    out["ai"] = {**DEFAULTS["ai"], **(v.get("ai") or {})}
+    return out
+
+
+async def save_settings(engine: Any, st: dict[str, Any]) -> None:
+    async with engine.begin() as conn:
+        await _put(conn, SETTINGS_KEY, st)
+
+
+def key_value(name: str) -> str:
+    from app.config import read_secret
+
+    try:
+        return (read_secret(name) or "").strip()
+    except Exception:  # noqa: BLE001 - not set
+        return ""
+
+
+# --- collect ----------------------------------------------------------------------------------------------------------
+
+
+async def collect(engine: Any, fetched: dict[str, Any] | None = None, reader: Any = None) -> dict[str, Any]:
+    """New messages from the mailbox, admitted or quarantined. `fetched` and `reader` are for tests."""
+    from app.people import mail_senders
+
+    st = await settings(engine)
+    if fetched is None:
+        if not st["enabled"]:
+            return {"skipped": "the shared inbox is switched off (Inbox page)"}
+        pw = key_value(MAILBOX_KEY)
+        if not st["address"] or not pw:
+            return {"skipped": "set the shared address and its app password on the Inbox page"}
+        async with engine.connect() as conn:
+            state = await _get(conn, STATE_KEY)
+        last = (state.get("last") or {}).get(st["folder"])
+        fetched = await mailbox.fetch(st, pw, tuple(last) if last else None)
+    senders = await mail_senders(engine)
+    counts = {"admitted": 0, "quarantined": 0}
+    top = 0
+    for uid, raw, received in fetched["messages"]:
+        top = max(top, uid)
+        try:
+            _, status = await _take(engine, st, fetched["uidvalidity"], uid, raw, received, senders, reader)
+        except Exception as exc:
+            log.warning("inbox: message %s could not be taken: %s", uid, exc, exc_info=True)
+            continue
+        if status:
+            counts["admitted" if status != "quarantined" else "quarantined"] += 1
+    if top:
+        async with engine.begin() as conn:
+            state = await _get(conn, STATE_KEY)
+            was = (state.get("last") or {}).get(st["folder"])
+            if was and was[0] == fetched["uidvalidity"]:
+                top = max(top, int(was[1]))
+            state.setdefault("last", {})[st["folder"]] = [fetched["uidvalidity"], top]
+            await _put(conn, STATE_KEY, state)
+    return {**counts, "more": bool(fetched.get("more"))}
+
+
+async def _take(engine: Any, st: dict[str, Any], uv: int, uid: int, raw: bytes, received: datetime | None,
+                senders: dict[str, Any], reader: Any) -> tuple[int | None, str | None]:  # fmt: skip
+    async with engine.connect() as conn:
+        seen = (await conn.execute(text("SELECT 1 FROM inbox_message WHERE mailbox = :m AND uidvalidity = :v AND uid = :u"),
+                                   {"m": st["folder"], "v": uv, "u": uid})).first()  # fmt: skip
+    if seen:
+        return None, None
+    if not raw:
+        return await _store(engine, st, uv, uid, received, {"status": "quarantined", "why": "too large to read", "from_addr": "", "subject": ""}), "quarantined"
+    msg = message_from_bytes(raw, policy=default_policy)
+    frm, _ = unwrap.address(str(msg.get("From") or ""))
+    subject = str(msg.get("Subject") or "")[:300]
+    person, why = admit.check(msg, frm, senders)
+    if person is None:
+        mid = await _store(engine, st, uv, uid, received, {"status": "quarantined", "why": why, "from_addr": frm, "subject": subject})
+        return mid, "quarantined"
+    u = unwrap.unwrap(msg)
+    if u.date is not None and u.date.tzinfo is None:  # a forwarded "Date:" line as the mail app wrote it: the household's time
+        u.date = u.date.replace(tzinfo=tz())
+    rules = await _rules(engine)
+    cat, cat_why = sort.category(u.from_addr, rules)
+    parts = [docs.read(a.name, a.ctype, a.data, tz()) for a in u.attachments[:15]]
+    found = [links.sort(x, u.from_addr, st["link_sites"]) for x in links.found(u.text, u.html_links)]
+    pages = await _read_links(found, reader)
+    row = {"status": "queued" if st["ai"]["kind"] != "none" else "reading", "why": why + "; " + cat_why, "from_addr": frm,
+           "subject": subject, "person_id": person.id, "orig_from": u.from_addr, "orig_name": u.from_name,
+           "orig_date": u.date, "orig_subject": u.subject[:300], "note": u.note[:2000], "category": cat,
+           "body_text": extract.strip_quoted(u.text)[:100_000],
+           "parts": [_part(p) for p in parts] + pages, "links": found, "raw": raw}  # fmt: skip
+    mid = await _store(engine, st, uv, uid, received, row)
+    await _tell(engine, f"inbox:got:{mid}", "Got it", f"Got it: '{u.subject or subject}'"
+                + (f" (from {u.from_name or u.from_addr})" if u.forwarded else "") + ". Reading it now.", person.id)
+    if row["status"] == "reading":
+        await read_one(engine, mid)
+    return mid, row["status"]
+
+
+def _part(d: docs.Doc) -> dict[str, Any]:
+    ev = [{**e, "start": e["start"].isoformat(), "end": e["end"].isoformat() if e.get("end") else None} for e in d.events]
+    return {**d.view(), "texts": d.pages, "events_list": ev}
+
+
+async def _read_links(found: list[dict[str, Any]], reader: Any) -> list[dict[str, Any]]:
+    to_read = [f for f in found if f["how"] == "read"][: links.MAX_FETCH]
+    if not to_read:
+        return []
+    own = reader is None
+    reader = reader or links.Reader()
+    out = []
+    try:
+        for f in to_read:
+            try:
+                ctype, body, final = await reader.get(f["real"])
+            except links.FetchError as exc:
+                f["read"] = str(exc)
+                continue
+            if "pdf" in ctype or body[:5] == b"%PDF-":
+                d = docs.pdf(final.rsplit("/", 1)[-1] or "linked.pdf", body)
+                out.append({**_part(d), "kind": "linked pdf", "host": f["host"], "url": final})
+            elif "html" in ctype or "text/plain" in ctype:
+                t, _ = unwrap.html_text(body.decode("utf-8", errors="replace")) if "html" in ctype else (body.decode("utf-8", errors="replace"), [])
+                out.append({"name": f["host"], "kind": "page", "host": f["host"], "url": final, "texts": [t[: docs.MAX_TEXT]], "pages": 1})
+            f["read"] = "read"
+    finally:
+        if own:
+            await reader.aclose()
+    return out
+
+
+async def _store(engine: Any, st: dict[str, Any], uv: int, uid: int, received: datetime | None, row: dict[str, Any]) -> int:
+    cols = {"mailbox": st["folder"], "uidvalidity": uv, "uid": uid, "received_at": received, **row}
+    for k in ("parts", "links"):
+        if k in cols:
+            cols[k] = json.dumps(cols[k], default=str)
+    names = list(cols)
+    vals = ", ".join(f"CAST(:{n} AS jsonb)" if n in ("parts", "links") else f":{n}" for n in names)
+    async with engine.begin() as conn:
+        return int((await conn.execute(text(
+            f"INSERT INTO inbox_message ({', '.join(names)}) VALUES ({vals}) RETURNING id"), cols)).scalar())  # nosec B608 - fixed column names
+
+
+async def _rules(engine: Any) -> dict[str, str]:
+    async with engine.connect() as conn:
+        return {m: c for m, c in await conn.execute(text("SELECT match, category FROM inbox_rule"))}
+
+
+async def _tell(engine: Any, key: str, title: str, body: str, person: str | None) -> None:
+    from app import notify
+    from app.notify_jobs import page_link
+
+    try:
+        await notify.send(engine, "inbox", key, title, body, tags=["email"], person=person, click=page_link("/inbox"))
+    except Exception:
+        log.warning("inbox: a notification was not sent", exc_info=True)
+
+
+# --- read -------------------------------------------------------------------------------------------------------------
+
+
+async def read_waiting(engine: Any, budget_s: float = READ_BUDGET_S) -> dict[str, Any]:
+    """Emails waiting for the model, oldest first, until the time is used."""
+    start = datetime.now(UTC)
+    done = 0
+    while (datetime.now(UTC) - start).total_seconds() < budget_s:
+        async with engine.connect() as conn:
+            mid = (await conn.execute(text("SELECT id FROM inbox_message WHERE status = 'queued' ORDER BY collected_at LIMIT 1"))).scalar()
+        if mid is None:
+            break
+        await read_one(engine, int(mid))
+        done += 1
+    return {"read": done}
+
+
+async def read_one(engine: Any, mid: int, client: Any = None) -> dict[str, Any]:
+    st = await settings(engine)
+    async with engine.connect() as conn:
+        m = (await conn.execute(text("SELECT * FROM inbox_message WHERE id = :i"), {"i": mid})).mappings().first()
+    if m is None:
+        return {}
+    m = dict(m)
+    sent = (m["orig_date"] or m["received_at"] or m["collected_at"]).astimezone(tz())
+    parts = m["parts"] or []
+    secs = extract.sections(m["body_text"] or "", [{"name": p["name"], "pages": p.get("texts") or []} for p in parts if p.get("texts")], [])
+    cal_events = [e for p in parts for e in p.get("events_list") or []]
+    cal = extract.from_calendar(cal_events, tz())
+    dues = sorted({a for _, t in secs for a in [f.day.isoformat() for f in extract.D.dates(t, sent.date()) if extract.DUE.search(t)]})
+    linked = extract.link_actions(m["links"] or [], dues)
+    ai = st["ai"]
+    used, error = "rules", None
+    tries = int((m["extracted"] or {}).get("tries") or 0)
+    if ai["kind"] != "none":
+        names = list(st["aliases"])
+        try:
+            got: dict[str, Any] = {"events": [], "actions": [], "orders": [], "info": "", "dropped": 0}
+            for c in extract.chunks(secs, names, sent.date()):
+                a = await llm.ask(ai, key_value(llm.KEY), c, sent.strftime("%Y-%m-%d (%A)"), client=client)
+                for k in ("events", "actions", "orders"):
+                    got[k] += a[k]
+                got["info"] = got["info"] or a["info"]
+                got["dropped"] += a.get("dropped", 0)
+            found = extract.tidy(got)
+            used = ai["kind"] + ":" + (ai.get("model") or llm.DEFAULT_MODEL.get(ai["kind"], ""))
+        except llm.LLMError as exc:
+            error = str(exc)
+            if tries + 1 < MAX_TRIES:
+                async with engine.begin() as conn:
+                    await conn.execute(text("UPDATE inbox_message SET error = :e, extracted = CAST(:x AS jsonb) WHERE id = :i"),
+                                       {"e": error, "x": json.dumps({"tries": tries + 1}), "i": mid})  # fmt: skip
+                return {"waiting": error}
+            found = extract.by_rules(secs, sent.date())
+            error = f"read by rules only: the model failed {MAX_TRIES} times ({error})"
+    else:
+        found = extract.by_rules(secs, sent.date())
+    merged = extract.merge(found, cal, linked)
+    n = await propose(engine, st, m, merged)
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE inbox_message SET status = 'read', read_at = now(), model = :mo, error = :e, "
+                                "extracted = CAST(:x AS jsonb) WHERE id = :i"),
+                           {"mo": used, "e": error, "x": json.dumps({"info": merged.get("info", ""), "tries": tries, "counts": n}, default=str), "i": mid})  # fmt: skip
+    total = sum(n.values())
+    titles = await _titles(engine, mid)
+    await _tell(engine, f"inbox:read:{mid}", "To review" if total else "Read",
+                (f"{total} thing{'s' if total != 1 else ''} to review from '{m['orig_subject'] or m['subject']}': " + "; ".join(titles[:4]) + "."
+                 if total else f"Read '{m['orig_subject'] or m['subject']}': nothing to add."), m["person_id"] and str(m["person_id"]))  # fmt: skip
+    return {"proposals": n, "model": used, "error": error}
+
+
+async def _titles(engine: Any, mid: int) -> list[str]:
+    async with engine.connect() as conn:
+        rows = await conn.execute(text("SELECT kind, data FROM inbox_proposal WHERE message_id = :m AND state = 'proposed' ORDER BY id"), {"m": mid})
+        out = []
+        for kind, data in rows:
+            when = data.get("date") or data.get("due")
+            out.append(data.get("what") or ("order from " + (data.get("shop") or "a shop")) + (f" ({when})" if when else ""))
+        return out
+
+
+def _words(s: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", s.lower()) if len(w) >= 3}
+
+
+def similar(a: str, b: str) -> float:
+    x, y = _words(a), _words(b)
+    return len(x & y) / len(x | y) if x and y else 0.0
+
+
+async def propose(engine: Any, st: dict[str, Any], m: dict[str, Any], merged: dict[str, Any]) -> dict[str, int]:
+    """Proposals for one email; senders switched to act by themselves have their events and things to do accepted."""
+    alltext = (m["body_text"] or "") + " " + (m["orig_subject"] or "")
+    counts = {"event": 0, "action": 0, "order": 0}
+    auto = bool(st["auto"].get(m["category"] or "unsorted"))
+    async with engine.connect() as conn:
+        accepted = [dict(r) for r in (await conn.execute(text(
+            "SELECT p.id, p.data FROM inbox_proposal p JOIN inbox_message e ON e.id = p.message_id "
+            "WHERE p.kind = 'event' AND p.state = 'accepted' AND p.created_at > now() - interval '180 days' "
+            "AND coalesce(e.category, '') = coalesce(:c, '')"), {"c": m["category"]})).mappings()]  # fmt: skip
+    new_ids: list[tuple[int, str]] = []
+    async with engine.begin() as conn:
+        for kind, items in (("event", merged["events"]), ("action", merged["actions"]), ("order", merged["orders"])):
+            for it in items[:20]:
+                people = extract.people_for(it.get("who") or [], it.get("what", "") + " " + alltext if not it.get("who") else it.get("what", ""), st["aliases"])
+                replaces = None
+                if kind == "event":
+                    for old in accepted:
+                        if similar(old["data"].get("what", ""), it["what"]) >= 0.6 and old["data"].get("date") != it["date"]:
+                            replaces = old["id"]
+                            it = {**it, "change_of": old["data"].get("date")}
+                            break
+                pid = (await conn.execute(text(
+                    "INSERT INTO inbox_proposal (message_id, kind, data, people, source, replaces) "
+                    "VALUES (:m, :k, CAST(:d AS jsonb), CAST(:p AS jsonb), :s, :r) RETURNING id"),
+                    {"m": m["id"], "k": kind, "d": json.dumps(it, default=str), "p": json.dumps(people), "s": it.get("source"),
+                     "r": replaces})).scalar()  # fmt: skip
+                counts[kind] += 1
+                new_ids.append((int(pid), kind))
+    if auto:
+        for pid, kind in new_ids:
+            if kind in AUTO_KINDS:
+                try:
+                    await accept(engine, pid, None, via="auto")
+                except Exception:
+                    log.warning("inbox: proposal %s was not accepted by itself", pid, exc_info=True)
+    return counts
+
+
+# --- accepting --------------------------------------------------------------------------------------------------------
+
+
+async def proposal(engine: Any, pid: int) -> dict[str, Any] | None:
+    async with engine.connect() as conn:
+        r = (await conn.execute(text("SELECT * FROM inbox_proposal WHERE id = :i"), {"i": pid})).mappings().first()
+    return dict(r) if r else None
+
+
+async def accept(engine: Any, pid: int, who: str | None, via: str = "person", data: dict[str, Any] | None = None,
+                 people: list[str] | None = None) -> dict[str, Any]:  # fmt: skip
+    """Accept a proposal (with any changes): an event is sent as an invitation (a change of date updates the event it
+    replaces), a thing to do joins Home and life. An order's items go to the shopping list in the api (it needs KitchenOwl)."""
+    p = await proposal(engine, pid)
+    if p is None:
+        raise LookupError("no such proposal")
+    if p["state"] not in ("proposed",):
+        raise ValueError("already " + p["state"])
+    d = {**p["data"], **(data or {})}
+    ppl = people if people is not None else list(p["people"] or [])
+    out: dict[str, Any] = {"kind": p["kind"]}
+    uid, seq = p["event_uid"], p["sequence"]
+    if p["kind"] == "event":
+        if not extract.valid_date(d.get("date")):
+            raise ValueError("the event needs a date")
+        st = await settings(engine)
+        if p["replaces"]:
+            old = await proposal(engine, int(p["replaces"]))
+            if old and old["event_uid"]:
+                uid, seq = old["event_uid"], int(old["sequence"]) + 1
+        uid = uid or invite.uid_for(pid, st["address"] or "inbox")
+        out["sent"] = await send_invite(engine, st, "REQUEST", uid, seq, d, ppl, pid)
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE inbox_proposal SET state = 'accepted', data = CAST(:d AS jsonb), people = CAST(:p AS jsonb), "
+                                "decided_at = now(), decided_by = CAST(:w AS uuid), via = :v, event_uid = :u, sequence = :s WHERE id = :i"),
+                           {"d": json.dumps(d, default=str), "p": json.dumps(ppl), "w": who, "v": via, "u": uid, "s": seq, "i": pid})  # fmt: skip
+        if p["kind"] == "event" and p["replaces"]:
+            await conn.execute(text("UPDATE inbox_proposal SET state = 'replaced' WHERE id = :i"), {"i": p["replaces"]})
+    return out
+
+
+async def ignore(engine: Any, pid: int, who: str | None) -> None:
+    async with engine.begin() as conn:
+        r = await conn.execute(text("UPDATE inbox_proposal SET state = 'ignored', decided_at = now(), decided_by = CAST(:w AS uuid) "
+                                    "WHERE id = :i AND state = 'proposed'"), {"i": pid, "w": who})  # fmt: skip
+    if not r.rowcount:
+        raise ValueError("not a proposal waiting to be decided")
+
+
+async def cancel(engine: Any, pid: int, who: str | None) -> dict[str, Any]:
+    """Take back an accepted event (the invitation is cancelled) or thing to do."""
+    p = await proposal(engine, pid)
+    if p is None or p["state"] != "accepted":
+        raise ValueError("only something accepted can be taken back")
+    out: dict[str, Any] = {}
+    if p["kind"] == "event" and p["event_uid"]:
+        st = await settings(engine)
+        out["sent"] = await send_invite(engine, st, "CANCEL", p["event_uid"], int(p["sequence"]) + 1, p["data"], list(p["people"] or []), pid)
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE inbox_proposal SET state = 'cancelled', sequence = sequence + 1, decided_at = now(), "
+                                "decided_by = CAST(:w AS uuid) WHERE id = :i"), {"i": pid, "w": who})  # fmt: skip
+    return out
+
+
+async def invitees(engine: Any, st: dict[str, Any], people: list[str]) -> list[str]:
+    from app.people import addresses_of
+
+    ids = people or list(st.get("default_invitees") or [])
+    out: list[str] = []
+    for pid in ids:
+        for a in await addresses_of(engine, pid):
+            if a not in out:
+                out.append(a)
+    if st.get("invite_self") and st.get("address") and st["address"].lower() not in out:
+        out.append(st["address"].lower())
+    return out
+
+
+async def send_invite(engine: Any, st: dict[str, Any], method: str, uid: str, seq: int, ev: dict[str, Any], people: list[str],
+                      pid: int | None) -> dict[str, Any]:  # fmt: skip
+    """Send (or cancel) an invitation, only ever to people's own addresses (and the shared address), and log it."""
+    from app.notify_jobs import page_link
+
+    to = await invitees(engine, st, people)
+    pw = key_value(MAILBOX_KEY)
+    ok, err = False, None
+    if not to:
+        err = "nobody to invite: choose who it is for, or set who gets invitations on the Inbox page"
+    elif not st.get("address") or not pw:
+        err = "set the shared address and its app password on the Inbox page"
+    else:
+        desc = invite.description(ev, page_link("/inbox"))
+        cal = invite.calendar(method, uid, seq, ev, st["address"], to, tz(), desc)
+        try:
+            await mailbox.send(st, pw, invite.message(method, cal, ev, st["address"], to, tz(), desc))
+            ok = True
+        except mailbox.MailError as exc:
+            err = str(exc)
+    async with engine.begin() as conn:
+        await conn.execute(text("INSERT INTO inbox_sent (proposal_id, method, event_uid, sequence, recipients, ok, error) "
+                                "VALUES (:p, :m, :u, :s, CAST(:r AS jsonb), :ok, :e)"),
+                           {"p": pid, "m": method, "u": uid, "s": seq, "r": json.dumps(to), "ok": ok, "e": err})  # fmt: skip
+    return {"ok": ok, "to": to, "error": err}
+
+
+# --- for Home and life ------------------------------------------------------------------------------------------------
+
+
+async def household_due(engine: Any) -> list[dict[str, Any]]:
+    """Accepted things to do, as Home and life jobs (the household.due point): assigned, reminded and ticked off there."""
+    today = datetime.now(tz()).date()
+    async with engine.connect() as conn:
+        rows = (await conn.execute(text(
+            "SELECT p.id, p.data, p.decided_at FROM inbox_proposal p WHERE p.kind = 'action' AND p.state = 'accepted' "
+            "AND p.decided_at > now() - interval '120 days'"))).all()  # fmt: skip
+    out = []
+    for pid, data, decided in rows:
+        due = extract.valid_date(data.get("due")) or decided.astimezone(tz()).date().isoformat()
+        if date.fromisoformat(due) < today - timedelta(days=30):
+            continue
+        out.append({"key": f"p{pid}", "title": data.get("what", "")[:200], "area": "family", "due": due, "lead_days": 3,
+                    "link": data.get("link") or "/inbox"})  # fmt: skip
+    return out
+
+
+async def coming_up(engine: Any, days: int = 7, person: str | None = None) -> list[dict[str, Any]]:
+    """Accepted events and things to do in the next `days`, for one person (with the household's) or everyone."""
+    today = datetime.now(tz()).date()
+    end = today + timedelta(days=days)
+    async with engine.connect() as conn:
+        rows = [dict(r) for r in (await conn.execute(text(
+            "SELECT id, kind, data, people FROM inbox_proposal WHERE state = 'accepted' AND kind IN ('event', 'action')"))).mappings()]  # fmt: skip
+    out = []
+    for r in rows:
+        d = r["data"].get("date") if r["kind"] == "event" else r["data"].get("due")
+        if not extract.valid_date(d) or not today <= date.fromisoformat(d) <= end:
+            continue
+        if person and r["people"] and person not in r["people"]:
+            continue
+        out.append({"id": r["id"], "kind": r["kind"], "when": d, "time": r["data"].get("start_time"), "what": r["data"].get("what"),
+                    "where": r["data"].get("where"), "bring": r["data"].get("bring"), "people": r["people"]})  # fmt: skip
+    return sorted(out, key=lambda x: (x["when"], x["time"] or ""))
+
+
+# --- daily ------------------------------------------------------------------------------------------------------------
+
+
+async def daily(engine: Any, now: datetime | None = None) -> dict[str, Any]:
+    from app.people import everyone
+
+    now = (now or datetime.now(UTC)).astimezone(tz())
+    st = await settings(engine)
+    async with engine.begin() as conn:
+        a = await conn.execute(text("UPDATE inbox_message SET raw = NULL, body_text = NULL, parts = '[]'::jsonb "
+                                    "WHERE status <> 'quarantined' AND raw IS NOT NULL AND collected_at < now() - make_interval(days => :d)"),
+                               {"d": int(st["retention_days"])})  # fmt: skip
+        b = await conn.execute(text("DELETE FROM inbox_message WHERE status = 'quarantined' AND collected_at < now() - interval '30 days'"))
+        q = (await conn.execute(text("SELECT count(*) FROM inbox_message WHERE status = 'quarantined' AND collected_at > now() - interval '1 day'"))).scalar()
+    out: dict[str, Any] = {"forgotten": a.rowcount, "quarantine_removed": b.rowcount, "quarantined_today": int(q or 0)}
+    if q:
+        for p in await everyone(engine):
+            if p.is_admin:
+                await _tell(engine, f"inbox:quarantine:{now.date()}:{p.id}", "Set aside",
+                            f"{q} email{'s' if q != 1 else ''} to the shared inbox came from someone not allowed to send to it and "
+                            "were set aside unread. See the Inbox page.", p.id)  # fmt: skip
+    if st["digest"] and now.weekday() == 6:
+        out["digests"] = await digest(engine, now)
+    return out
+
+
+async def digest(engine: Any, now: datetime) -> int:
+    from app.people import everyone
+
+    sent = 0
+    for p in await everyone(engine):
+        items = await coming_up(engine, 7, p.id)
+        if not items:
+            continue
+        lines = [f"{date.fromisoformat(i['when']).strftime('%a %-d')}: {i['what']}" + (f" {i['time']}" if i.get("time") else "")
+                 + (" (to do)" if i["kind"] == "action" else "") for i in items[:12]]  # fmt: skip
+        await _tell(engine, f"inbox:week:{now.date()}:{p.id}", "Your week ahead", "\n".join(lines), p.id)
+        sent += 1
+    return sent
+
+
+# --- attachments, for the page ----------------------------------------------------------------------------------------
+
+
+def attachment(raw: bytes, n: int) -> tuple[str, str, bytes] | None:
+    """The n-th attachment of a stored email (as unwrapped): (name, type, bytes)."""
+    msg = message_from_bytes(raw, policy=default_policy)
+    u = unwrap.unwrap(msg)
+    if not 0 <= n < len(u.attachments):
+        return None
+    a = u.attachments[n]
+    return a.name, a.ctype, a.data
