@@ -68,7 +68,7 @@ def decode(url: str) -> str:
         host = (u.hostname or "").lower()
         if not any(host == t or host.endswith("." + t) for t in TRACKERS):
             return url
-        if host.endswith("google.com") and u.path != "/url":
+        if host in ("google.com", "www.google.com") and u.path != "/url":
             return url
         q = parse_qs(u.query)
         inner = next((unquote(q[k][0]) for k in ("url", "q", "u") if k in q and unquote(q[k][0]).startswith(("http://", "https://"))), None)

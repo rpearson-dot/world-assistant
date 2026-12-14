@@ -32,7 +32,7 @@ from app.modules.inbox import admit, docs, extract, invite, links, llm, mailbox,
 log = logging.getLogger("wa.inbox")
 SETTINGS_KEY = "inbox.settings"
 STATE_KEY = "inbox.state"
-PASSWORD = "inbox_app_password"
+MAILBOX_KEY = "inbox_app_password"
 FEED = "inbox_ical_url"
 AUTO_KINDS = ("event", "action")
 DEFAULTS: dict[str, Any] = {
@@ -75,7 +75,7 @@ async def save_settings(engine: Any, st: dict[str, Any]) -> None:
         await _put(conn, SETTINGS_KEY, st)
 
 
-def secret(name: str) -> str:
+def key_value(name: str) -> str:
     from app.config import read_secret
 
     try:
@@ -95,7 +95,7 @@ async def collect(engine: Any, fetched: dict[str, Any] | None = None, reader: An
     if fetched is None:
         if not st["enabled"]:
             return {"skipped": "the shared inbox is switched off (Inbox page)"}
-        pw = secret(PASSWORD)
+        pw = key_value(MAILBOX_KEY)
         if not st["address"] or not pw:
             return {"skipped": "set the shared address and its app password on the Inbox page"}
         async with engine.connect() as conn:
@@ -260,7 +260,7 @@ async def read_one(engine: Any, mid: int, client: Any = None) -> dict[str, Any]:
         try:
             got: dict[str, Any] = {"events": [], "actions": [], "orders": [], "info": "", "dropped": 0}
             for c in extract.chunks(secs, names, sent.date()):
-                a = await llm.ask(ai, secret(llm.KEY), c, sent.strftime("%Y-%m-%d (%A)"), client=client)
+                a = await llm.ask(ai, key_value(llm.KEY), c, sent.strftime("%Y-%m-%d (%A)"), client=client)
                 for k in ("events", "actions", "orders"):
                     got[k] += a[k]
                 got["info"] = got["info"] or a["info"]
@@ -434,7 +434,7 @@ async def send_invite(engine: Any, st: dict[str, Any], method: str, uid: str, se
     from app.notify_jobs import page_link
 
     to = await invitees(engine, st, people)
-    pw = secret(PASSWORD)
+    pw = key_value(MAILBOX_KEY)
     ok, err = False, None
     if not to:
         err = "nobody to invite: choose who it is for, or set who gets invitations on the Inbox page"

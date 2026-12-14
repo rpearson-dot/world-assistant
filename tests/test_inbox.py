@@ -402,7 +402,7 @@ def test_an_email_from_a_permitted_person_becomes_proposals_and_others_are_set_a
 
     monkeypatch.setattr(P, "_tell", tell)
     monkeypatch.setattr(mailbox, "send", send)
-    monkeypatch.setattr(P, "secret", lambda name: "app-pw" if name == P.PASSWORD else "")
+    monkeypatch.setattr(P, "key_value", lambda name: "app-pw" if name == P.MAILBOX_KEY else "")
 
     async def go() -> None:
         engine = create_async_engine(db)
@@ -482,7 +482,7 @@ def test_a_sender_set_to_act_by_itself_has_events_accepted(db: str, monkeypatch:
 
     monkeypatch.setattr(P, "_tell", tell)
     monkeypatch.setattr(mailbox, "send", send)
-    monkeypatch.setattr(P, "secret", lambda name: "app-pw" if name == P.PASSWORD else "")
+    monkeypatch.setattr(P, "key_value", lambda name: "app-pw" if name == P.MAILBOX_KEY else "")
 
     async def go() -> None:
         engine = create_async_engine(db)
@@ -522,7 +522,7 @@ def test_the_inbox_api_lists_labels_and_accepts(db: str, monkeypatch: pytest.Mon
 
     monkeypatch.setattr(P, "_tell", tell)
     monkeypatch.setattr(people, "current_person", current)
-    monkeypatch.setattr(P, "secret", lambda name: "")
+    monkeypatch.setattr(P, "key_value", lambda name: "")
 
     async def go() -> None:
         engine = create_async_engine(db)
@@ -543,7 +543,7 @@ def test_the_inbox_api_lists_labels_and_accepts(db: str, monkeypatch: pytest.Mon
                 saved = (await c.put("/v1/inbox/settings", json=body)).json()
                 assert saved["address"] == "family@example.test" and saved["aliases"] == {"Year 6": PB} and saved["link_sites"] == ["news.example"]
                 assert saved["ai"]["hosted"] is True and saved["ai"]["hosted_ok"] is False
-                assert (await c.post("/v1/inbox/model/test")).json()["ok"] is False  # no consent, no key: never sent
+                assert (await c.post("/v1/inbox/model/test")).status_code == 502  # no consent, no key: never sent
                 await P.save_settings(engine, {**saved, "ai": {**saved["ai"], "kind": "none"}})
                 await P.collect(engine, fetched={"uidvalidity": 1, "messages": [(1, _letter(), None)]})
                 d = (await c.get("/v1/inbox")).json()

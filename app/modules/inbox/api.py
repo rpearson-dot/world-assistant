@@ -48,7 +48,7 @@ async def _who(request: Request) -> str | None:
 
 
 def _keys() -> dict[str, bool]:
-    return {"app_password": bool(P.secret(P.PASSWORD)), "model_key": bool(P.secret(llm.KEY)), "calendar_feed": bool(P.secret(P.FEED))}
+    return {"app_password": bool(P.key_value(P.MAILBOX_KEY)), "model_key": bool(P.key_value(llm.KEY)), "calendar_feed": bool(P.key_value(P.FEED))}
 
 
 @router.get("")
@@ -228,7 +228,7 @@ async def calendar(request: Request, days: int = 60) -> dict[str, Any]:
     added = await P.coming_up(engine, days)
     shared: list[dict[str, Any]] = []
     why = None
-    url = P.secret(P.FEED)
+    url = P.key_value(P.FEED)
     if url:
         if not invite.feed_ok(url):
             why = "the calendar's private address must be Google Calendar's https …/ical/… address"
@@ -322,7 +322,7 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
 @router.post("/test")
 async def test(request: Request) -> dict[str, Any]:
     st = await P.settings(request.app.state.engine)
-    pw = P.secret(P.PASSWORD)
+    pw = P.key_value(P.MAILBOX_KEY)
     if not st["address"] or not pw:
         raise HTTPException(409, "set the shared address and save its app password first")
     return await mailbox.check(st, pw)
@@ -332,9 +332,9 @@ async def test(request: Request) -> dict[str, Any]:
 async def model_test(request: Request) -> dict[str, Any]:
     st = await P.settings(request.app.state.engine)
     try:
-        return await llm.test(st["ai"], P.secret(llm.KEY))
+        return await llm.test(st["ai"], P.key_value(llm.KEY))
     except llm.LLMError as exc:
-        return {"ok": False, "error": str(exc)}
+        raise HTTPException(502, str(exc)) from exc
 
 
 @router.post("/collect")
