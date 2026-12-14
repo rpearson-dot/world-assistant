@@ -80,8 +80,9 @@ def db() -> Any:
     sync = sa.create_engine(URL)  # type: ignore[arg-type]
     with sync.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS school, school_cache CASCADE"))
-        mig.op = Operations(MigrationContext.configure(conn))  # type: ignore[attr-defined]
-        mig.upgrade()
+        for m in (mig, importlib.import_module("migrations.versions.0100_school_funding_boards")):
+            m.op = Operations(MigrationContext.configure(conn))  # type: ignore[attr-defined]
+            m.upgrade()
     yield URL
     with sync.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS school, school_cache CASCADE"))
@@ -96,6 +97,9 @@ META = {
                    {"id": "EB", "label": "EBacc average point score", "unit": "", "decimalPlaces": 2}],
     "timePeriods": [{"code": "AY", "period": "2024/2025", "label": "2024/25"}, {"code": "AY", "period": "2023/2024", "label": "2023/24"}],
 }  # fmt: skip
+ROWS_DIS = [
+    {"timePeriod": {"code": "AY", "period": "2024/2025"}, "filters": {"F1": "dis"}, "values": {"A8": "30.1", "P8": "-0.4", "G5": "20", "EB": "2.9"}},
+]
 ROWS = [
     {"timePeriod": {"code": "AY", "period": "2023/2024"}, "filters": {"F1": "tot"}, "values": {"A8": "40.0", "P8": "0.1", "G5": "40", "EB": "3.5"}},
     {"timePeriod": {"code": "AY", "period": "2024/2025"}, "filters": {"F1": "dis"}, "values": {"A8": "30.1", "P8": "-0.4", "G5": "20", "EB": "2.9"}},
@@ -314,3 +318,111 @@ def test_northern_ireland_postcodes_are_placed_through_postcodes_io_a_hundred_at
             return await N.geocode_ni(c, rows)
 
     assert asyncio.run(go()) == 150 and calls == [100, 50] and rows[0]["lat"] == 54.6
+
+
+def test_disadvantaged_pupils_results_for_the_same_year() -> None:
+    period, _ = E.pick(ROWS, META)
+    dis = E.disadvantaged(ROWS, META, period)
+    assert dis["A8"] == "30.1"
+    assert E.disadvantaged([r for r in ROWS if r["filters"]["F1"] == "tot"], META, period) == {}
+
+
+def test_pupil_premium_and_pupil_development_grant_spreadsheets() -> None:
+    from app.modules.schools import funding as F
+
+    eng = X.sheets(xlsx_of({"LA": [["LA", "Total"], ["Somewhere", 1000]],
+                            "Schools": [["Pupil premium allocations 2025 to 2026"], [],
+                                        ["URN", "School name", "Number of FSM6 pupils", "Total pupil premium allocation (£)"],
+                                        [100001, "St Mary's", 98, "142,100"], [100002, "Testtown Academy", 300, 435000]]}))  # fmt: skip
+    rows = F.allocations(eng, "urn")
+    assert rows == [{"ref": "100001", "amount": 142100.0, "pupils": 98}, {"ref": "100002", "amount": 435000.0, "pupils": 300}]
+    wal = X.sheets(xlsx_of({"PDG": [["LA code", "School number", "School name", "Total allocation"], [662, 2001, "Ysgol Example", 25300]]}))
+    assert F.allocations(wal, "schoolnumber") == [{"ref": "6622001", "amount": 25300.0, "pupils": None}]
+
+
+@pytest.mark.skipif(not URL, reason="needs WA_TEST_DATABASE_URL")
+def test_allocations_land_on_their_schools(db: str) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.schools import api as A
+    from app.modules.schools import funding as F
+
+    async def go() -> tuple[int, Any]:
+        engine = create_async_engine(db)
+        try:
+            await SY.load(engine, "eng", G.read_text(gias_csv(PRIMARY, SECONDARY)), 30_000)
+            n = await F.apply(engine, "eng", "2025 to 2026", [{"ref": "100001", "amount": 142100.0, "pupils": 98}])
+            req: Any = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=engine, redis=None)))
+            return n, (await A.get_search(req, "100001"))["schools"][0]
+        finally:
+            await engine.dispose()
+
+    n, s = asyncio.run(go())
+    assert n == 1 and "pupil premium (deprivation element) £142,100 in 2025 to 2026 for 98 pupils" in s["summary"]
+
+
+def test_exam_boards_named_by_subject_on_the_schools_pages() -> None:
+    from app.modules.schools import boards as B
+
+    lines = B.text_lines("<h2>Biology</h2><p>GCSE Biology follows the AQA specification.</p><h3>Further Maths</h3><p>We use Edexcel.</p>"
+                         "<li>BTEC Sport (Pearson BTEC)</li><p>Our school is wonderful.</p><script>OCR</script>")  # fmt: skip
+    got = B.summarise(B.find(lines, "https://school.example.test/curriculum"))
+    assert [(g["subject"], g["level"], g["boards"]) for g in got] == [
+        ("Biology", "GCSE", ["AQA"]), ("Sport", "Vocational", ["Pearson (BTEC)"]), ("Further Mathematics", None, ["Pearson Edexcel"])]
+
+
+def test_exam_boards_read_politely_from_public_addresses_only() -> None:
+    from app.modules.schools import boards as B
+
+    pages = {
+        "/": '<a href="/curriculum/science">Curriculum: Science</a><a href="/news">News</a><a href="/private/exams">Exams</a>',
+        "/robots.txt": "User-agent: *\nDisallow: /private/",
+        "/curriculum/science": "<p>A level Chemistry: OCR A</p>",
+    }
+    asked: list[str] = []
+
+    def answer(req: httpx.Request) -> httpx.Response:
+        asked.append(req.url.path)
+        body = pages.get(req.url.path)
+        if body is None:
+            return httpx.Response(404)
+        ctype = "text/plain" if req.url.path.endswith(".txt") else "text/html"
+        return httpx.Response(200, text=body, headers={"content-type": ctype})
+
+    async def public(host: str) -> list[str]:
+        return ["93.184.216.34"]
+
+    async def private(host: str) -> list[str]:
+        return ["10.0.2.49"]
+
+    async def go(resolve: Any) -> Any:
+        r = B.Reader(transport=httpx.MockTransport(answer), resolve=resolve, pause=0)
+        try:
+            return await r.read("https://school.example.test/")
+        finally:
+            await r.aclose()
+
+    got = asyncio.run(go(public))
+    assert [(g["subject"], g["boards"]) for g in got["summary"]] == [("Chemistry", ["OCR"])]
+    assert "/private/exams" not in asked and "/news" not in asked  # robots.txt obeyed; only curriculum-like links
+    asked.clear()
+    with pytest.raises(B.BoardError, match="not a public address"):
+        asyncio.run(go(private))
+    assert asked == []
+
+
+def test_exam_boards_are_kept_until_the_next_summer_window() -> None:
+    from datetime import UTC, datetime
+
+    from app.modules.schools import boards as B
+
+    def at(*a: int) -> datetime:
+        return datetime(*a, tzinfo=UTC)
+
+    assert B.checkpoint(at(2026, 12, 14)) == at(2026, 10, 1)
+    assert B.checkpoint(at(2027, 3, 1)) == at(2026, 10, 1)
+    assert B.checkpoint(at(2027, 8, 15)) == at(2027, 8, 1)
+    assert B.fresh(at(2026, 10, 5), at(2027, 6, 30))  # read in October: good until July
+    assert not B.fresh(at(2026, 10, 5), at(2027, 7, 1))  # July: read again
+    assert not B.fresh(at(2027, 7, 20), at(2027, 8, 2))  # and each month to October
+    assert not B.fresh(None, at(2027, 1, 1))

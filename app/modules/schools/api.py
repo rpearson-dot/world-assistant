@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.auth import require_token
 from app.jobs import tracked
 from app.modules.schools import ees as E
+from app.modules.schools import funding as F
 from app.modules.schools import gias as G
 from app.modules.schools import nations as N
 from app.modules.schools import store as S
@@ -57,6 +58,14 @@ def _when(d: Any) -> str | None:
     return d.strftime("%-d %b %Y") if isinstance(d, date) else (str(d)[:10] if d else None)
 
 
+def funding_words(s: dict[str, Any]) -> str | None:
+    """"pupil premium £123,456 in 2025 to 2026 (for 98 pupils)"."""
+    if s.get("funding_amount") is None:
+        return None
+    who = f" for {s['funding_pupils']} pupils" if s.get("funding_pupils") else ""
+    return f"{(s.get('funding_kind') or 'funding').lower().replace('pupil development grant', 'Pupil Development Grant')} £{s['funding_amount']:,.0f} in {s.get('funding_year')}{who}"
+
+
 def describe(s: dict[str, Any]) -> str:
     """One line: phase, ages, who, type, size, faith, last inspection."""
     size = (f"{s['pupils']} pupils" + (f" of {s['capacity']} places" if s.get("capacity") else "")) if s.get("pupils") else None
@@ -64,6 +73,7 @@ def describe(s: dict[str, Any]) -> str:
     bits = [s.get("phase"), ages(s), (s.get("gender") or "").lower() or None, s.get("kind"),
             f"in {s['trust']}" if s.get("trust") else None, size,
             f"{s['fsm_pct']:g}% eligible for free school meals" if s.get("fsm_pct") is not None else None,
+            funding_words(s),
             s.get("religion") if s.get("religion") and s["religion"].lower() not in ("none", "does not apply", "non-denominational") else None,
             s.get("language"),
             f"last Ofsted inspection {insp}" + (f" ({s['ofsted']})" if s.get("ofsted") else "") if insp else None,
@@ -188,8 +198,10 @@ async def performance(request: Request, s: dict[str, Any], client: Any = None) -
             period, values = E.pick(rows, meta)
             head = E.headline(ds, meta, values)
             if head:
+                labels = {h["label"] for h in head}
+                dis = [h for h in E.headline(ds, meta, E.disadvantaged(rows, meta, period), 12) if h["label"] in labels]
                 blocks.append({"key": ds["key"], "title": ds["title"], "period": period, "headline": head,
-                               "values": E.all_values(meta, values)})  # fmt: skip
+                               "disadvantaged": dis, "values": E.all_values(meta, values)})  # fmt: skip
     finally:
         if own:
             await client.__aexit__(None, None, None)
@@ -212,15 +224,102 @@ async def get_school(request: Request, key: str) -> dict[str, Any]:
     lines = [f"{s['name']}: {describe(s)}."]
     for b in perf:
         lines.append(f"{b['title']}, {b['period']}: " + "; ".join(f"{h['label']} {h['value']}" for h in b["headline"]) + ".")
+        if b.get("disadvantaged"):
+            lines.append("Disadvantaged pupils (those the pupil premium is for): " + "; ".join(f"{h['label']} {h['value']}" for h in b["disadvantaged"]) + ".")
     addr = ", ".join(x for x in (s.get("address"), s.get("town"), s.get("postcode")) if x)
     if s.get("nation") != "eng":
         problems.append("School-by-school results are published as open data for England only.")
     secs = [{"title": f"{b['title']}, {b['period']}", "text": "Explore Education Statistics (DfE).",
-             "items": [{"label": h["label"], "text": h["value"]} for h in b["headline"]], "conf": "high"} for b in perf]
+             "items": [{"label": h["label"], "text": h["value"] + (f" (disadvantaged pupils: {d['value']})" if (d := next((x for x in b.get("disadvantaged") or [] if x["label"] == h["label"]), None)) else "")}
+                       for h in b["headline"]], "conf": "high"} for b in perf]
+    if s.get("website"):
+        secs.append({"title": "Exam boards", "text": "Which boards it uses for each subject, from its own website (asked when you tap).",
+                     "items": [{"label": "Look on the school's website", "text": "", "more": f"/v1/schools/{s['id']}/boards"}]})  # fmt: skip
     secs.append({"title": "More about it", "text": addr, "items": [{"label": x["label"], "text": "", "url": x["url"]} for x in links(s)]})
     return {"school": s, "summary": describe(s), "address": addr, "performance": perf, "links": links(s), "sections": secs,
             "problems": problems, "text": " ".join(lines),
             "attribution": f"{G.ATTRIBUTION}; {E.ATTRIBUTION}" if s.get("nation") == "eng" else N.ATTRIBUTION.get(s.get("nation") or "", "")}  # fmt: skip
+
+
+async def boards_for(engine: Any, s: dict[str, Any], refresh: bool = False) -> dict[str, Any]:
+    """The school's boards from its website: kept until the next 1 July to 1 October (boards change for a new school year)."""
+    from datetime import UTC, datetime
+
+    from app.modules.schools import boards as B
+
+    key = f"boards:{s['id']}"
+    if not refresh:
+        async with engine.connect() as conn:
+            at, body = await S.cache_row(conn, key)
+        if body is not None and B.fresh(at, datetime.now(UTC)):
+            return dict(body)
+    r = B.Reader()
+    try:
+        got = await r.read(s["website"])
+    finally:
+        await r.aclose()
+    async with engine.begin() as conn:
+        await S.cache_put(conn, key, got)
+    return got
+
+
+async def refresh_boards(engine: Any) -> dict[str, Any]:
+    """In July to October, read again (a few a day) the schools whose boards were asked about before this month's 1st."""
+    from datetime import UTC, datetime
+
+    from app.modules.schools import boards as B
+
+    now = datetime.now(UTC)
+    if now.month not in B.REFRESH_MONTHS:
+        return {"exam boards": "not the season (July to October)"}
+    async with engine.connect() as conn:
+        keys = await S.stale_keys(conn, "boards:", B.checkpoint(now), B.REFRESH_PER_DAY)
+    done, problems = 0, 0
+    for k in keys:
+        async with engine.connect() as conn:
+            s = await S.one(conn, k.split(":", 1)[1])
+        if not s or not s.get("website"):
+            continue
+        try:
+            await asyncio.wait_for(boards_for(engine, s, refresh=True), 90)
+            done += 1
+        except (B.BoardError, TimeoutError):
+            problems += 1
+    return {"exam boards": {"read again": done, "could not read": problems, "waiting": max(0, len(keys) - done - problems)}}
+
+
+@router.get("/{key}/boards")
+async def get_boards(request: Request, key: str) -> dict[str, Any]:
+    """Which exam boards the school says it uses, read from its own website (no official source says). Kept until the next
+    1 July to 1 October, when boards may change for a new school year."""
+    from app.modules.schools import boards as B
+
+    if len(key) > 24:
+        raise HTTPException(422, "That is not a school id.")
+    engine = request.app.state.engine
+    async with engine.connect() as conn:
+        s = await S.one(conn, key)
+    if s is None:
+        raise HTTPException(404, "No school with that id in the lists (they may not be loaded yet).")
+    if not s.get("website"):
+        return {"school": s["name"], "boards": [], "text": f"{s['name']} has no website in its government's list, so its exam boards could not be looked up."}
+
+    try:
+        got = await asyncio.wait_for(boards_for(engine, s), 60)
+    except TimeoutError:
+        return {"school": s["name"], "boards": [], "problem": "The school's website took too long to read.", "text": "The school's website took too long to read."}
+    except B.BoardError as exc:
+        return {"school": s["name"], "boards": [], "problem": str(exc), "text": f"{s['name']}: {exc}."}
+    found = got.get("summary") or []
+    if not found:
+        textv = (f"{s['name']}'s website ({len(got.get('pages') or [])} pages read) does not name its exam boards for its subjects. "
+                 "Its exams officer or the subject pages' specifications would say.")  # fmt: skip
+    else:
+        textv = f"Found on {s['name']}'s own website (not an official source; check with the school): " + "; ".join(
+            f"{f['subject']}{' (' + f['level'] + ')' if f['level'] else ''}: {', '.join(f['boards'])}" for f in found) + "."
+    return {"school": s["name"], "boards": found, "pages": got.get("pages") or [], "text": textv,
+            "sections": [{"title": "Exam boards, from the school's website", "text": "Not an official source: what the school's own pages say.",
+                          "items": [{"label": f"{f['subject']}{' (' + f['level'] + ')' if f['level'] else ''}", "text": ", ".join(f["boards"]), "url": f["page"]} for f in found]}] if found else []}  # fmt: skip
 
 
 # --- Tell me about (the subject.sections point) --------------------------------------------------------------------
@@ -246,6 +345,9 @@ async def schools_sync(ctx: dict[str, Any]) -> Any:
     """Daily; fetches each nation's list only when it is missing or a week old."""
 
     async def run() -> Any:
-        return await SY.sync_all(ctx["engine"])
+        out = await SY.sync_all(ctx["engine"])
+        out.update(await F.sync(ctx["engine"]))  # pupil premium and Pupil Development Grant, monthly
+        out.update(await refresh_boards(ctx["engine"]))  # exam boards already asked about, July to October
+        return out
 
     return await tracked(ctx["engine"], "schools_sync", run)

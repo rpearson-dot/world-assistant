@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.131.0] - 2026-12-14
+
+### Added
+- **Schools: disadvantaged pupils and their funding.** An English school's results now show, beside each headline figure, the same figure for disadvantaged pupils (those the pupil premium is for), when the Department for Education publishes it. Each English school's pupil premium allocation (the published deprivation element, for the financial year, from GOV.UK) and each Welsh school's Pupil Development Grant (from gov.wales) are read monthly and shown with the school.
+- **Which exam boards a school uses**, by subject, from its own website, when asked (no official source publishes it): its curriculum, subject and exam pages are read (robots.txt obeyed, public addresses only, at most 13 pages, one a second) and a board named beside a subject is recorded with the page it was on. Kept until the next 1 July, 1 August, 1 September or 1 October (boards change, if at all, for a new school year), and in those months `schools_sync` reads again, 20 a day, the schools already asked about; a site that does not say is reported as such. "Exam boards" on a school's card in Here, `GET /v1/schools/{id}/boards`, and the assistant's `school_exam_boards` tool.
+
 ## [0.130.0] - 2026-12-13
 
 ### Added

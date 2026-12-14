@@ -1407,7 +1407,9 @@ BUILTIN: tuple[Module, ...] = (
         "Schools",
         "Every school and college in the UK from each nation's own list: England's register (Get Information about "
         "Schools: phase, ages, type, trust, size, religious character, last Ofsted inspection) with each school's latest "
-        "results and pupils from Explore Education Statistics; Wales', Scotland's and Northern Ireland's governments' lists",
+        "results and pupils from Explore Education Statistics (all pupils and disadvantaged pupils) and its pupil premium; "
+        "Wales', Scotland's and Northern Ireland's governments' lists (Wales with its Pupil Development Grant); and, when "
+        "asked, which exam boards a school says on its own website that it uses",
         category="place",
         jobs=("schools_sync",),
         link="https://get-information-schools.service.gov.uk/",
@@ -1422,7 +1424,7 @@ BUILTIN: tuple[Module, ...] = (
                 {"hour": {4}, "minute": {41}, "timeout": 1800, "max_tries": 1},
             ),
         ),
-        tools=("schools_near", "school"),
+        tools=("schools_near", "school", "school_exam_boards"),
         provides={
             "assistant.tools": "app.modules.schools.tools:TOOLS",
             "here.parts": "app.modules.schools.herepart:PARTS",
