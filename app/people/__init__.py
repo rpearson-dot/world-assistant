@@ -101,3 +101,18 @@ async def current_person(request: Any) -> Person | None:
     """For a module that wants to know who is acting (declare Module(people="aware")). None means unknown: treat as
     you would have before people existed."""
     return await identify(request)
+
+
+async def mail_senders(engine: Any) -> dict[str, Person]:
+    """Who may email Home and life, by email address (lower case): active people with the switch on, at each address that
+    is theirs alone (their Pocket ID address and any added on the People page)."""
+    from app.people import mail
+
+    return {a: Person(p["id"], p["name"], p["role"]) for a, p in (await mail.senders(engine)).items()}
+
+
+async def addresses_of(engine: Any, person: str) -> list[str]:
+    """A person's email addresses (theirs alone), for a module that sends them something, such as a calendar invitation."""
+    from app.people import mail
+
+    return await mail.addresses_of(engine, person)

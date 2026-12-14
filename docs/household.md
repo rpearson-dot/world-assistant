@@ -105,3 +105,6 @@ as themselves.
 | `POST /v1/household/rooms/{id}/cleaning` | cleaning jobs for the room (`tasks`: `key`, optional `often`) |
 | `GET`/`PUT /v1/household/settings` | the reminder hour |
 | `GET /v1/shopping/menu?days=7` | (Shopping) each day's recipes from KitchenOwl's planner, the empty days, and the planner's link |
+
+## From the shared inbox
+Things to do accepted on the Inbox page (a form to return, a trip to pay for) join the list by themselves, in the Family area, with their link, and are reminded and ticked off like any job. See [inbox.md](inbox.md).

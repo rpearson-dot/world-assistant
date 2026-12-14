@@ -93,6 +93,8 @@ PAGE = r"""<!doctype html>
   A person is recognised by the login their phone or laptop sends through Tailscale. Authenticator apps and passkeys are set up by
   the person themselves, on their own device (under Your sign-in methods): the table shows who has what. Lost both? The other admin
   clears them here and the person adds new ones.</p>
+  <p class="dim">Email: a person's addresses are the one from Pocket ID (once they link) and any added here. Tick "May email Home and life"
+  for whoever forwards school, scout and shopping emails to the shared inbox: mail from anyone else is set aside unread.</p>
   <table class="t" id="pplt"></table>
   <div class="row"><input id="pplname" placeholder="Name" maxlength="60"><input id="ppllogin" placeholder="Tailscale login (optional)" maxlength="120">
   <select id="pplrole"><option value="user">User</option><option value="admin">Admin</option></select>
@@ -184,7 +186,7 @@ async function loadPeople() {
   if (me.person && me.person.role !== 'admin') { $('ppl').hidden = true; return; }
   try {
     const d = await api('/v1/people'), t = $('pplt'); t.textContent = '';
-    const th = el('tr'); ['Name', 'Role', 'Tailscale login', 'Sign-in methods', ''].forEach(h => th.append(el('th', '', h))); t.append(th);
+    const th = el('tr'); ['Name', 'Role', 'Tailscale login', 'Email', 'Sign-in methods', ''].forEach(h => th.append(el('th', '', h))); t.append(th);
     d.people.forEach(p => {
       const tr = el('tr'), nm = el('input'), rl = el('select'), lg = el('input'), self = me.person && p.id === me.person.id;
       nm.value = p.name; nm.maxLength = 60; nm.style.width = '140px'; nm.setAttribute('aria-label', 'Name');
@@ -216,10 +218,36 @@ async function loadPeople() {
       td.append(o);
       const c0 = el('td'); c0.append(nm); if (p.disabled_at) c0.append(el('span', 'dim small', ' (disabled)'));
       const c1 = el('td'), c2 = el('td'); c1.append(rl); c2.append(lg);
-      tr.append(c0, c1, c2, sc, td); t.append(tr);
+      tr.append(c0, c1, c2, emailCell(p), sc, td); t.append(tr);
     });
     $('ppl').hidden = false;
   } catch (e) { $('ppl').hidden = true; }
+}
+function emailCell(p) {
+  const c = el('td'), em = p.emails || [], ok = em.some(e => !e.clash);
+  em.forEach(e => {
+    const line = el('div', 'small'), src = e.sources.includes('added') ? (e.sources.includes('pocketid') ? 'from Pocket ID, kept here' : 'added here') : 'from Pocket ID';
+    line.append(el('span', '', e.address + ' '), el('span', 'dim', '(' + src + ')'));
+    if (e.clash) line.append(el('span', 'err', ' another person has it too: neither gets it'));
+    if (e.sources.includes('added')) { const x = el('button', '', 'Remove'); x.type = 'button'; x.style.marginLeft = '6px';
+      x.onclick = async () => { try { await api('/v1/people/' + p.id + '/emails/' + encodeURIComponent(e.address), { method: 'DELETE' }); loadPeople(); } catch (er) { $('pplmsg').textContent = er.message; } };
+      line.append(x); }
+    else { const k = el('button', '', 'Keep as an extra address'); k.type = 'button'; k.style.marginLeft = '6px';
+      k.title = 'So it stays if Pocket ID is unlinked or goes';
+      k.onclick = async () => { try { await api('/v1/people/' + p.id + '/emails', { method: 'POST', body: JSON.stringify({ address: e.address }) }); loadPeople(); } catch (er) { $('pplmsg').textContent = er.message; } };
+      line.append(k); }
+    c.append(line);
+  });
+  const row = el('div', 'small'), inp = el('input'), add = el('button', '', 'Add'); inp.placeholder = 'another address'; inp.maxLength = 254;
+  inp.style.width = '170px'; inp.setAttribute('aria-label', 'Add an email address for ' + p.name); add.type = 'button';
+  add.onclick = async () => { if (!inp.value.trim()) return;
+    try { await api('/v1/people/' + p.id + '/emails', { method: 'POST', body: JSON.stringify({ address: inp.value.trim() }) }); loadPeople(); } catch (er) { $('pplmsg').textContent = er.message; } };
+  row.append(inp, ' ', add); c.append(row);
+  const lab = el('label', 'small'), cb = el('input'); cb.type = 'checkbox'; cb.checked = !!p.may_email_household; cb.disabled = !ok && !p.may_email_household;
+  lab.append(cb, ' May email Home and life'); if (!ok) lab.title = 'Add an address first';
+  cb.onchange = async () => { try { await api('/v1/people/' + p.id, { method: 'PATCH', body: JSON.stringify({ may_email_household: cb.checked }) });
+    $('pplmsg').textContent = p.name + (cb.checked ? ' may now email Home and life.' : ' may no longer email Home and life.'); } catch (er) { cb.checked = !cb.checked; $('pplmsg').textContent = er.message; } };
+  c.append(lab); return c;
 }
 $('ppladd').onclick = async () => {
   try { await api('/v1/people', { method: 'POST', body: JSON.stringify({ name: $('pplname').value, role: $('pplrole').value, login: $('ppllogin').value || null }) });

@@ -9,7 +9,7 @@ and for the web app in a browser on your tailnet, no token is needed ([security]
 pages themselves hold no data: each one calls these endpoints.
 
 
-**Areas:** [access](#access) · [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [break-glass](#break-glass) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [buzz](#buzz) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [devices](#devices) · [discovery](#discovery) · [ecodan](#ecodan) · [elevate](#elevate) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [epaper](#epaper) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [gazette](#gazette) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [house](#house) · [household](#household) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [me](#me) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [people](#people) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [rooms](#rooms) · [schools](#schools) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [subject](#subject) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
+**Areas:** [access](#access) · [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [break-glass](#break-glass) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [buzz](#buzz) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [devices](#devices) · [discovery](#discovery) · [ecodan](#ecodan) · [elevate](#elevate) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [epaper](#epaper) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [gazette](#gazette) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [house](#house) · [household](#household) · [inbox](#inbox) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [me](#me) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [people](#people) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [rooms](#rooms) · [schools](#schools) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [subject](#subject) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
 
 
 ## access
@@ -475,6 +475,27 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/household/starters` | Starters |
 | POST | `/v1/household/starters` | Add Starters |
 
+## inbox
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/v1/inbox` | Overview |
+| GET | `/v1/inbox/calendar` | Calendar |
+| POST | `/v1/inbox/collect` | Collect Now |
+| GET | `/v1/inbox/messages/{mid}` | Message |
+| POST | `/v1/inbox/messages/{mid}/again` | Again |
+| GET | `/v1/inbox/messages/{mid}/attachments/{n}` | Attachment |
+| POST | `/v1/inbox/messages/{mid}/label` | Label |
+| POST | `/v1/inbox/model/test` | Model Test |
+| POST | `/v1/inbox/proposals/{pid}/accept` | Accept |
+| POST | `/v1/inbox/proposals/{pid}/cancel` | Cancel |
+| POST | `/v1/inbox/proposals/{pid}/ignore` | Ignore |
+| GET | `/v1/inbox/rules` | Rules |
+| DELETE | `/v1/inbox/rules/{rid}` | Delete Rule |
+| GET | `/v1/inbox/settings` | Get Settings  |
+| PUT | `/v1/inbox/settings` | Put Settings |
+| POST | `/v1/inbox/test` | Test |
+
 ## live-buses
 
 | Method | Path | What it does |
@@ -645,6 +666,8 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/people/shadow` | What would have needed elevated rights, from the audit log (nothing is refused yet). |
 | PATCH | `/v1/people/{pid}` | Change Person |
 | DELETE | `/v1/people/{pid}/credentials` | When someone has lost their authenticator and passkey: the other admin clears them, and the person adds new ones. Needs elevated rights (shadow for now). |
+| POST | `/v1/people/{pid}/emails` | An email address of theirs that Pocket ID does not give (or keep the one it gives, should Pocket ID go). |
+| DELETE | `/v1/people/{pid}/emails/{address}` | Forget an address added here (one from Pocket ID goes when they are unlinked or change it there). |
 
 ## pihole
 

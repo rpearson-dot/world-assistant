@@ -4,6 +4,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.132.0] - 2026-12-14
+
+### Added
+- **Shared inbox** (new module, a tab of Home and life; [docs/inbox.md](docs/inbox.md)). Forward school, club and shopping emails to one shared address and World Assistant reads them: the forward is unwrapped to its original sender and date (forwarded as an attachment, or inline from Gmail, Apple Mail, Outlook or Yahoo, nested too), the sender sorted (school, clubs and activities, shopping, or a rule you make), PDFs read page by page with OCR for scanned letters, Word, Excel and calendar files read, and links read only on trusted sites (anything that pays, replies, unsubscribes or needs a sign-in is never opened, only shown). What it finds is suggested on the Inbox page: events (accepted ones go to each person's own calendar as invitations from the shared address, and a later email that moves a date updates the same event), things to do (on Home and life, reminded like any job) and shopping (to the shopping list). Nothing is added until it is accepted, unless a kind of sender is set to act by itself. The mailbox is read over IMAP with an app password, read-only; the same password sends the invitations, so no Google Cloud project is needed. The sender is told by notification when their email arrives and when it has been read, and on Sundays each person gets their week ahead.
+- **Who may email Home and life.** People have email addresses (the one from Pocket ID once linked, and any added on the People page), and a new **May email Home and life** permission. Only those people's emails are read, and only when Gmail's own check says the signature passed; anything else is set aside unread (sender, subject and date only, for 30 days), with one notification a day to admins.
+- **A choice of model for reading the wording**: none (rules only), an Ollama you run, an OpenAI-compatible server (LM Studio, vLLM, llama.cpp, OpenAI), or Claude through Anthropic's API (only once you accept that email text is sent to it). `docker-compose.ollama.yml` adds a bundled Ollama for a server with none of its own: CPU only, no port and no route out, capped at 6 CPUs and 6 GB, with `scripts/ollama-pull.sh` to download a model.
+- **The assistant's `inbox_coming_up` tool** ("what's on for the kids this week?"), answering only when the Inbox page allows it, from what was accepted, never the emails.
+
+### Changed
+- The image includes poppler-utils and Tesseract (English), for reading PDFs and scanned letters.
+- Module SDK 15: `app.people.mail_senders` and `addresses_of`.
+
 ## [0.131.0] - 2026-12-14
 
 ### Added

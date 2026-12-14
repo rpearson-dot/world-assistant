@@ -124,6 +124,9 @@ KNOWN: tuple[Known, ...] = (
         False,
         "Pi-hole app password, for the Network module (Pi-hole: Settings, Web interface / API)",
     ),
+    Known("inbox_app_password", False, "The shared inbox's mailbox app password (Gmail: 2-Step Verification, then an app password)"),
+    Known("inbox_ical_url", False, "The shared calendar's private iCal address (Google Calendar: Integrate calendar), read-only"),
+    Known("inbox_llm_api_key", False, "A key for the shared inbox's model: Anthropic's API, or an OpenAI-compatible server"),
     Known(
         "dvla_api_key", False, "DVLA Vehicle Enquiry Service key: each vehicle's tax and MOT status"
     ),
@@ -388,7 +391,7 @@ WEB_KEYS = frozenset({
     "melcloud_email", "melcloud_password", "sunsynk_email", "sunsynk_password", "sunsynk_serial",
     "gridserve_api_key", "dvla_api_key", "dvsa_mot_api_key", "dvsa_mot_client_id", "dvsa_mot_client_secret", "dvsa_mot_scope_url",
     "dvsa_mot_token_url", "kitchenowl_token", "sainsburys_email", "sainsburys_password", "ocado_email", "ocado_password",
-    "pihole_app_password", "tariffcompare_url", "tariffcompare_token",
+    "pihole_app_password", "tariffcompare_url", "tariffcompare_token", "inbox_app_password", "inbox_ical_url", "inbox_llm_api_key",
 })  # fmt: skip
 
 

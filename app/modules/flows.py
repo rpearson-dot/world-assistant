@@ -292,6 +292,13 @@ FLOWS: dict[str, dict[str, Any]] = {
         "reads": ("the dates other modules know (a car's MOT and tax)", "who is acting (app.people)"),
         "gives": ("notifications: household jobs due, to each person's own topic",),
     },
+    "inbox": {
+        "role": "processor",
+        "reads": ("the shared mailbox (IMAP, read-only), with emails forwarded by the people allowed to",
+                  "their attachments and the links on trusted sites", "a model, if one is chosen (yours, the bundled Ollama, or an API)"),
+        "gives": ("events as calendar invitations, things to do on Home and life, items on the shopping list",
+                  "notifications: an email received, things to review, the week ahead"),
+    },
     "schools": {
         "role": "source",
         "reads": ("Get Information about Schools (the Department for Education's register)",

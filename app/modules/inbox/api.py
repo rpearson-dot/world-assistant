@@ -1,0 +1,377 @@
+"""/v1/inbox: the shared inbox for Home and life.
+
+    GET    /v1/inbox                              recent emails with their proposals, the set-aside ones, and the setup
+    GET    /v1/inbox/messages/{id}                one email: who sent it, the forward's note, its documents' text and links
+    GET    /v1/inbox/messages/{id}/attachments/{n} one of its attachments (while the email is kept)
+    POST   /v1/inbox/messages/{id}/label          its sender's kind (school, activities, shopping, other), kept as a rule
+    POST   /v1/inbox/messages/{id}/again          read it again (its undecided proposals are replaced)
+    POST   /v1/inbox/proposals/{id}/accept        accept, with any changes: an event is sent as an invitation, a thing to do
+                                                  joins Home and life, an order's items go on the shopping list
+    POST   /v1/inbox/proposals/{id}/ignore        not wanted
+    POST   /v1/inbox/proposals/{id}/cancel        take back something accepted (an event's invitation is cancelled)
+    GET    /v1/inbox/calendar                     what was added, and the shared calendar (its private address, if given)
+    GET/PUT /v1/inbox/settings                    the mailbox, who gets invitations, the model, names, sites, acting alone
+    POST   /v1/inbox/test                         sign in to read and to send (nothing is sent)
+    POST   /v1/inbox/model/test                   a made-up letter through the chosen model
+    POST   /v1/inbox/collect                      collect now
+    GET    /v1/inbox/rules;  DELETE /v1/inbox/rules/{id}
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+from sqlalchemy import text
+
+from app.auth import require_token
+from app.jobs import QUIET, tracked
+from app.modules.inbox import docs, invite, llm, mailbox, sort
+from app.modules.inbox import pipeline as P
+from app.ttlcache import TTLCache
+
+log = logging.getLogger("wa.inbox")
+router = APIRouter(prefix="/v1/inbox", tags=["inbox"], dependencies=[Depends(require_token)])
+_feed_cache: TTLCache = TTLCache(900, limit=2)
+
+
+async def _who(request: Request) -> str | None:
+    from app.people import current_person
+
+    p = await current_person(request)
+    return p.id if p else None
+
+
+def _keys() -> dict[str, bool]:
+    return {"app_password": bool(P.secret(P.PASSWORD)), "model_key": bool(P.secret(llm.KEY)), "calendar_feed": bool(P.secret(P.FEED))}
+
+
+@router.get("")
+async def overview(request: Request, limit: int = 40) -> dict[str, Any]:
+    engine = request.app.state.engine
+    st = await P.settings(engine)
+    limit = max(5, min(limit, 200))
+    async with engine.connect() as conn:
+        msgs = [dict(r) for r in (await conn.execute(text(
+            "SELECT id, collected_at, received_at, from_addr, subject, person_id::text AS person_id, status, why, orig_from, orig_name, "
+            "orig_date, orig_subject, note, category, model, error, extracted, read_at, raw IS NOT NULL AS kept, "
+            "jsonb_array_length(parts) AS n_parts FROM inbox_message WHERE status <> 'quarantined' ORDER BY collected_at DESC LIMIT :n"),
+            {"n": limit})).mappings()]  # fmt: skip
+        quarantined = [dict(r) for r in (await conn.execute(text(
+            "SELECT id, collected_at, from_addr, subject, why FROM inbox_message WHERE status = 'quarantined' "
+            "ORDER BY collected_at DESC LIMIT 30"))).mappings()]  # fmt: skip
+        ids = [m["id"] for m in msgs]
+        props = [dict(r) for r in (await conn.execute(text(
+            "SELECT id, message_id, kind, data, people, state, source, via, created_at, decided_at, replaces FROM inbox_proposal "
+            "WHERE message_id = ANY(:ids) ORDER BY id"), {"ids": ids})).mappings()] if ids else []  # fmt: skip
+        waiting = (await conn.execute(text("SELECT count(*) FROM inbox_proposal WHERE state = 'proposed'"))).scalar()
+        queued = (await conn.execute(text("SELECT count(*) FROM inbox_message WHERE status = 'queued'"))).scalar()
+    for m in msgs:
+        m["proposals"] = [p for p in props if p["message_id"] == m["id"]]
+        m["info"] = (m.pop("extracted") or {}).get("info")
+    from app.people import everyone, mail_senders
+
+    people = [{"id": p.id, "name": p.name} for p in await everyone(engine)]
+    senders = await mail_senders(engine)
+    from app.config import get_settings
+
+    return {"settings": st, "keys": _keys(), "messages": msgs, "quarantined": quarantined, "waiting": int(waiting or 0),
+            "queued": int(queued or 0), "people": people, "senders": sorted({p.name for p in senders.values()}),
+            "categories": sort.CATEGORIES, "models": llm.KINDS, "default_models": llm.DEFAULT_MODEL, "tools": docs.available(),
+            "bundled_ollama": bool(get_settings().ollama_url)}  # fmt: skip
+
+
+@router.get("/messages/{mid}")
+async def message(request: Request, mid: int) -> dict[str, Any]:
+    async with request.app.state.engine.connect() as conn:
+        m = (await conn.execute(text(
+            "SELECT id, collected_at, from_addr, subject, status, why, orig_from, orig_name, orig_date, orig_subject, note, category, "
+            "body_text, parts, links, model, error, extracted, raw IS NOT NULL AS kept FROM inbox_message WHERE id = :i AND status <> 'quarantined'"),
+            {"i": mid})).mappings().first()  # fmt: skip
+    if m is None:
+        raise HTTPException(404, "no such email")
+    out = dict(m)
+    out["parts"] = [{**{k: v for k, v in p.items() if k not in ("texts", "events_list")}, "text": "\n\n".join(p.get("texts") or [])[:20000]}
+                    for p in (out["parts"] or [])]  # fmt: skip
+    return out
+
+
+@router.get("/messages/{mid}/attachments/{n}")
+async def attachment(request: Request, mid: int, n: int) -> Response:
+    async with request.app.state.engine.connect() as conn:
+        raw = (await conn.execute(text("SELECT raw FROM inbox_message WHERE id = :i AND status <> 'quarantined'"), {"i": mid})).scalar()
+    if not raw:
+        raise HTTPException(404, "not kept any more (emails are kept for the time set on the Inbox page)")
+    got = P.attachment(bytes(raw), n)
+    if got is None:
+        raise HTTPException(404, "no such attachment")
+    name, ctype, data = got
+    inline = ctype in ("application/pdf", "image/png", "image/jpeg", "text/plain")
+    safe = "".join(c for c in name if c.isalnum() or c in "._- ")[:100] or "file"
+    return Response(data, media_type=ctype if inline else "application/octet-stream", headers={
+        "Content-Disposition": f'{"inline" if inline else "attachment"}; filename="{safe}"', "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'"})  # fmt: skip
+
+
+class LabelIn(BaseModel):
+    category: str = Field(..., pattern="^(school|activities|shopping|other)$")
+    whole_domain: bool = True
+
+
+@router.post("/messages/{mid}/label")
+async def label(request: Request, mid: int, body: LabelIn) -> dict[str, Any]:
+    async with request.app.state.engine.begin() as conn:
+        frm = (await conn.execute(text("SELECT orig_from FROM inbox_message WHERE id = :i"), {"i": mid})).scalar()
+        if not frm:
+            raise HTTPException(404, "no sender to label")
+        key = sort.rule_key(frm, body.whole_domain)
+        await conn.execute(text("INSERT INTO inbox_rule (match, category) VALUES (:m, :c) ON CONFLICT (match) DO UPDATE SET category = EXCLUDED.category"),
+                           {"m": key, "c": body.category})  # fmt: skip
+        await conn.execute(text("UPDATE inbox_message SET category = :c WHERE orig_from = :f OR orig_from LIKE :d"),
+                           {"c": body.category, "f": frm, "d": "%@" + key if body.whole_domain else frm})  # fmt: skip
+    return {"rule": key, "category": body.category}
+
+
+@router.post("/messages/{mid}/again")
+async def again(request: Request, mid: int) -> dict[str, Any]:
+    engine = request.app.state.engine
+    async with engine.begin() as conn:
+        r = await conn.execute(text("UPDATE inbox_message SET status = 'queued', error = NULL, extracted = NULL WHERE id = :i "
+                                    "AND status <> 'quarantined' AND body_text IS NOT NULL"), {"i": mid})  # fmt: skip
+        if not r.rowcount:
+            raise HTTPException(404, "not an email that can be read again (it may no longer be kept)")
+        await conn.execute(text("DELETE FROM inbox_proposal WHERE message_id = :i AND state = 'proposed'"), {"i": mid})
+    st = await P.settings(engine)
+    if st["ai"]["kind"] == "none":
+        return await P.read_one(engine, mid)
+    return {"queued": True}
+
+
+class AcceptIn(BaseModel):
+    data: dict[str, Any] | None = None
+    people: list[str] | None = Field(None, max_length=20)
+
+
+@router.post("/proposals/{pid}/accept")
+async def accept(request: Request, pid: int, body: AcceptIn | None = None) -> dict[str, Any]:
+    engine = request.app.state.engine
+    body = body or AcceptIn()
+    p = await P.proposal(engine, pid)
+    if p is None:
+        raise HTTPException(404, "no such proposal")
+    data = {k: v for k, v in (body.data or {}).items() if k in ("what", "date", "end_date", "start_time", "end_time", "where", "bring", "cost", "due",
+                                                                 "add_to_list", "items")}  # fmt: skip
+    for k in ("date", "end_date", "due"):
+        if k in data and data[k] and not P.extract.valid_date(data[k]):
+            raise HTTPException(422, f"{k} is not a date (YYYY-MM-DD)")
+    for k in ("start_time", "end_time"):
+        if k in data and data[k] and not P.extract.valid_time(data[k]):
+            raise HTTPException(422, f"{k} is not a time (HH:MM)")
+    try:
+        out = await P.accept(engine, pid, await _who(request), data=data, people=body.people)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    if p["kind"] == "order":
+        out["shopping"] = await _to_list(request, {**p["data"], **data})
+    return out
+
+
+async def _to_list(request: Request, d: dict[str, Any]) -> dict[str, Any]:
+    from app.modules import gate
+
+    wanted = [str(x) for x in (d.get("add_to_list") or [])][:20]
+    if not wanted:
+        return {"added": []}
+    if not await gate.is_enabled("shopping", request.app.state.engine):
+        return {"added": [], "why": "the Shopping module is off"}
+    from app.modules.shopping.shopping import add_item
+
+    added = []
+    for name in wanted:
+        try:
+            r = await add_item(request, name)
+            if r.get("added"):
+                added.append(r["item"]["name"])
+        except HTTPException as exc:
+            return {"added": added, "why": str(exc.detail)}
+    return {"added": added}
+
+
+@router.post("/proposals/{pid}/ignore")
+async def ignore(request: Request, pid: int) -> dict[str, Any]:
+    try:
+        await P.ignore(request.app.state.engine, pid, await _who(request))
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return {"ignored": True}
+
+
+@router.post("/proposals/{pid}/cancel")
+async def cancel(request: Request, pid: int) -> dict[str, Any]:
+    try:
+        return await P.cancel(request.app.state.engine, pid, await _who(request))
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.get("/calendar")
+async def calendar(request: Request, days: int = 60) -> dict[str, Any]:
+    engine = request.app.state.engine
+    days = max(1, min(days, 180))
+    added = await P.coming_up(engine, days)
+    shared: list[dict[str, Any]] = []
+    why = None
+    url = P.secret(P.FEED)
+    if url:
+        if not invite.feed_ok(url):
+            why = "the calendar's private address must be Google Calendar's https …/ical/… address"
+        else:
+            try:
+                shared = await _feed(url, days)
+            except (httpx.HTTPError, ValueError) as exc:
+                why = f"the shared calendar could not be read ({type(exc).__name__})"
+    return {"added": added, "shared": shared, "shared_note": why, "feed": bool(url)}
+
+
+async def _feed(url: str, days: int) -> list[dict[str, Any]]:
+    hit = _feed_cache.get(url)
+    if hit is None:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=False) as c:
+            r = await c.get(url)
+            r.raise_for_status()
+            hit = r.content[:5_000_000]
+        _feed_cache.put(url, hit)
+    d = docs.ics("calendar.ics", hit, P.tz())
+    now = datetime.now(UTC)
+    end = now + timedelta(days=days)
+    out = []
+    for e in d.events:
+        s = e["start"]
+        when = s if isinstance(s, datetime) else datetime.combine(s, datetime.min.time(), P.tz())
+        if now - timedelta(days=1) <= when <= end:
+            out.append({"what": e.get("summary") or "(busy)", "when": when.date().isoformat() if isinstance(s, date) and not isinstance(s, datetime) else when.astimezone(P.tz()).isoformat(),
+                        "all_day": not isinstance(s, datetime), "where": e.get("location"), "repeats": bool(e.get("rrule"))})  # fmt: skip
+    return sorted(out, key=lambda x: x["when"])[:200]
+
+
+class AIIn(BaseModel):
+    kind: str = Field("none", pattern="^(none|ollama|openai|anthropic)$")
+    url: str = Field("", max_length=300)
+    model: str = Field("", max_length=120)
+    threads: int = Field(6, ge=1, le=64)
+    hosted: bool = Field(False, description="an OpenAI-compatible server outside the house (OpenAI itself, say)")
+    hosted_ok: bool = Field(False, description="I accept that email text is sent to it")
+
+
+class SettingsIn(BaseModel):
+    enabled: bool = False
+    address: str = Field("", max_length=254)
+    imap_host: str = Field("imap.gmail.com", max_length=120, pattern=r"^[A-Za-z0-9.-]+$")
+    smtp_host: str = Field("smtp.gmail.com", max_length=120, pattern=r"^[A-Za-z0-9.-]+$")
+    folder: str = Field("INBOX", max_length=120)
+    retention_days: int = Field(30, ge=1, le=365)
+    link_sites: list[str] = Field(default_factory=list, max_length=100)
+    aliases: dict[str, str] = Field(default_factory=dict, description="a name, class, year group or section -> the person it means")
+    invite_self: bool = True
+    default_invitees: list[str] = Field(default_factory=list, max_length=20)
+    auto: dict[str, bool] = Field(default_factory=dict)
+    assistant: bool = False
+    digest: bool = True
+    ai: AIIn = AIIn()
+
+
+@router.get("/settings")
+async def get_settings_(request: Request) -> dict[str, Any]:
+    return {**await P.settings(request.app.state.engine), "keys": _keys()}
+
+
+@router.put("/settings")
+async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
+    from app.people import everyone
+    from app.people.mail import clean
+
+    engine = request.app.state.engine
+    ids = {p.id for p in await everyone(engine)}
+    st = body.model_dump()
+    if st["address"]:
+        try:
+            st["address"] = clean(st["address"])
+        except ValueError as exc:
+            raise HTTPException(422, "the shared address is not an email address") from exc
+    if any('"' in c or "\\" in c for c in [st["folder"]]):
+        raise HTTPException(422, "not a folder name")
+    st["link_sites"] = sorted({s.strip().lower().removeprefix("https://").removeprefix("http://").strip("/") for s in st["link_sites"] if s.strip()})
+    st["aliases"] = {k.strip()[:60]: v for k, v in st["aliases"].items() if k.strip() and v in ids}
+    st["default_invitees"] = [p for p in st["default_invitees"] if p in ids]
+    st["auto"] = {k: bool(v) for k, v in st["auto"].items() if k in sort.CATEGORIES}
+    if st["ai"]["kind"] == "anthropic":
+        st["ai"]["hosted"] = True
+    if st["ai"]["url"] and not st["ai"]["url"].startswith(("http://", "https://")):
+        raise HTTPException(422, "the model's address starts with http:// or https://")
+    await P.save_settings(engine, st)
+    return {**st, "keys": _keys()}
+
+
+@router.post("/test")
+async def test(request: Request) -> dict[str, Any]:
+    st = await P.settings(request.app.state.engine)
+    pw = P.secret(P.PASSWORD)
+    if not st["address"] or not pw:
+        raise HTTPException(409, "set the shared address and save its app password first")
+    return await mailbox.check(st, pw)
+
+
+@router.post("/model/test")
+async def model_test(request: Request) -> dict[str, Any]:
+    st = await P.settings(request.app.state.engine)
+    try:
+        return await llm.test(st["ai"], P.secret(llm.KEY))
+    except llm.LLMError as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@router.post("/collect")
+async def collect_now(request: Request) -> dict[str, Any]:
+    try:
+        return await P.collect(request.app.state.engine)
+    except mailbox.MailError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
+@router.get("/rules")
+async def rules(request: Request) -> dict[str, Any]:
+    async with request.app.state.engine.connect() as conn:
+        rows = [dict(r) for r in (await conn.execute(text("SELECT id, match, category, created_at FROM inbox_rule ORDER BY match"))).mappings()]
+    return {"rules": rows, "known": len(sort.KNOWN)}
+
+
+@router.delete("/rules/{rid}")
+async def delete_rule(request: Request, rid: int) -> dict[str, Any]:
+    async with request.app.state.engine.begin() as conn:
+        r = await conn.execute(text("DELETE FROM inbox_rule WHERE id = :i"), {"i": rid})
+    return {"removed": bool(r.rowcount)}
+
+
+# --- worker jobs ------------------------------------------------------------------------------------------------------
+
+
+async def inbox_collect(ctx: dict[str, Any]) -> Any:
+    """Every 15 minutes: new emails from the shared mailbox, admitted or set aside."""
+    return await tracked(ctx["engine"], "inbox_collect", lambda: P.collect(ctx["engine"]), record_every=QUIET)
+
+
+async def inbox_read(ctx: dict[str, Any]) -> Any:
+    """Every 5 minutes: emails waiting for the model, one at a time, for up to four minutes."""
+    return await tracked(ctx["engine"], "inbox_read", lambda: P.read_waiting(ctx["engine"]), record_every=QUIET)
+
+
+async def inbox_daily(ctx: dict[str, Any]) -> Any:
+    """Each morning: emails past their time forgotten, admins told of any set aside, and on Sundays the week ahead."""
+    return await tracked(ctx["engine"], "inbox_daily", lambda: P.daily(ctx["engine"]))

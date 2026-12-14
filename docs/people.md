@@ -33,5 +33,8 @@ person = await current_person(request)  # a Person(id, name, role), or None when
 
 None means unknown: behave as you did before people existed.
 
+## Email addresses, and who may email Home and life
+Each person's addresses are the one from their Pocket ID account (kept when they link or test; Pocket ID supplies the address and grants nothing) and any added on the People page. An address two people have belongs to neither until one is changed. **May email Home and life** lets a person forward mail to the shared inbox ([inbox.md](inbox.md)); it counts only while they are active and have an address. A module asks `app.people.mail_senders(engine)` and `addresses_of(engine, person)`.
+
 ## Nothing about a household in this repository
 The repository is public. It holds the mechanism only. No names, logins, addresses, enrolment links or recovery details appear in code, tests, docs, the changelog or commit messages: examples use `Person A` and `a@example.test`. The people themselves live only in the database on your server and in its backups. `scripts/check-private-names.py` reads a private list of words from `WA_PRIVATE_DENYLIST` (a CI secret, comma or newline separated) and fails the build if any appear in a tracked file; with the variable unset it does nothing.

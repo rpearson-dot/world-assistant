@@ -24,7 +24,8 @@ from __future__ import annotations
 # (BoundedDict, TTLCache: caches that cannot grow without limit).
 # 13: the subject.sections extension point (a module adds what it knows to "Tell me about").
 # 14: the household.due and household.checks points; app.people.everyone (the household's people); app.notify.send(person=...).
-SDK_VERSION = 14
+# 15: app.people.mail_senders and addresses_of (who may email Home and life, and where to send a person an invitation).
+SDK_VERSION = 15
 
 # The core's published interface, by module. Anything not listed is the core's own business and may change.
 CORE: dict[str, str] = {
@@ -47,7 +48,7 @@ CORE: dict[str, str] = {
     "app.jobs": "recording a worker job's run (Settings shows when it last worked)",
     "app.secretstore": "reading a secret (keys)",
     "app.keys": "the Modules page's view of a secret",
-    "app.people": "Person, current_person and everyone: who is acting, and the household's people (an opaque id, a name, admin or user). A module may ask or not care, and never keeps its own user details",
+    "app.people": "Person, current_person and everyone: who is acting, and the household's people (an opaque id, a name, admin or user); mail_senders and addresses_of: who may email Home and life, and a person's addresses. A module may ask or not care, and never keeps its own user details",
     "app.confidence": "rate, at_least, from_match: low/medium/high with the reasons, the same shape for every module",
     "app.notify": "phone notifications: send (to the household's topic, or with person= to that person's own), sent, settings",
     "app.notify_jobs": "send_many and page_link, for several notifications in one message",

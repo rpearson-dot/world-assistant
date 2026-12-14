@@ -43,13 +43,24 @@ class PersonPatch(BaseModel):
     login: str | None = Field(None, max_length=120)
     clear_login: bool = False
     disabled: bool | None = None
+    may_email_household: bool | None = Field(None, description="may email Home and life (the shared inbox)")
+
+
+class EmailIn(BaseModel):
+    address: str = Field(..., min_length=3, max_length=254)
 
 
 @router.get("")
 async def list_people(request: Request) -> dict[str, Any]:
+    from app.people import mail
+
     async with request.app.state.engine.connect() as conn:
         people = await store.all_people(conn)
-        for p in people:  # what each person has set up (never the secrets): the page shows it beside their name
+        emails = await mail.all_addresses(conn)
+        may = await mail.permissions(conn)
+        for p in people:
+            p["emails"] = emails.get(str(p["id"]), [])
+            p["may_email_household"] = may.get(str(p["id"]), False)  # what each person has set up (never the secrets): the page shows it beside their name
             creds = await cr.list_for(conn, p["id"])
             p["signin"] = {
                 "totp": any(c["kind"] == "totp" for c in creds),
@@ -106,10 +117,52 @@ async def change_person(request: Request, pid: str, body: PersonPatch) -> dict[s
                 clear_login=body.clear_login,
                 disabled=body.disabled,
             )
+            if body.may_email_household is not None:
+                from app.people import mail
+
+                await mail.set_permission(conn, pid, body.may_email_household)
     except IntegrityError as exc:
         raise HTTPException(409, "another person already has that login") from exc
     forget_cache()
     return {"id": pid}
+
+
+def _pid(pid: str) -> str:
+    try:
+        return str(uuid.UUID(pid))
+    except ValueError as exc:
+        raise HTTPException(422, "not a person id") from exc
+
+
+@router.post("/{pid}/emails", status_code=201)
+async def add_email(request: Request, pid: str, body: EmailIn) -> dict[str, Any]:
+    """An email address of theirs that Pocket ID does not give (or keep the one it gives, should Pocket ID go)."""
+    from app.people import mail
+
+    pid = _pid(pid)
+    try:
+        async with request.app.state.engine.begin() as conn:
+            if await store.get(conn, pid) is None:
+                raise HTTPException(404, "no such person")
+            address = await mail.add(conn, pid, body.address)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except IntegrityError as exc:
+        raise HTTPException(409, "another person already has that address") from exc
+    return {"address": address}
+
+
+@router.delete("/{pid}/emails/{address}")
+async def remove_email(request: Request, pid: str, address: str) -> dict[str, Any]:
+    """Forget an address added here (one from Pocket ID goes when they are unlinked or change it there)."""
+    from app.people import mail
+
+    pid = _pid(pid)
+    async with request.app.state.engine.begin() as conn:
+        gone = await mail.remove(conn, pid, address)
+    if not gone:
+        raise HTTPException(404, "that address was not added here")
+    return {"removed": True}
 
 
 # --- the outside sign-in service (Pocket ID), on trial: link and compare only (app/people/oidc.py) ------------------
