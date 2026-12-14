@@ -11,7 +11,8 @@ from sqlalchemy import text
 
 FIELDS = ("id, nation, ref, urn, name, kind, type_group, status, phase, low_age, high_age, gender, religion, admissions, sixth_form, nursery, language, "
           "capacity, pupils, fsm_pct, trust, trust_code, la, address, town, postcode, website, phone, ofsted, ofsted_date, "
-          "ukprn, opened, closed, urban_rural, constituency, ward, lat, lon")  # fmt: skip
+          "ukprn, opened, closed, urban_rural, constituency, ward, lat, lon, funding_kind, funding_year, "
+          "CAST(funding_amount AS float) AS funding_amount, funding_pupils")  # fmt: skip
 OPEN = "status IS NULL OR status NOT ILIKE 'closed%'"
 
 

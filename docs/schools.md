@@ -26,3 +26,12 @@ Every school and college in the UK, each nation from its own government's open l
 
 ## Licence
 Both sources are Crown copyright under the Open Government Licence v3.0.
+
+## Disadvantaged pupils and funding
+- **Results for disadvantaged pupils** (England): beside each headline figure, where Explore Education Statistics publishes a "Disadvantaged" breakdown for the school.
+- **Pupil premium** (England): each school's allocation for the financial year from GOV.UK's published spreadsheet. Only the deprivation (FSM6) element is published per school; the service and looked-after child elements are not.
+- **Pupil Development Grant** (Wales): each school's allocation for the academic year from gov.wales.
+- Both are read monthly by `schools_sync`.
+
+## Exam boards
+No official source says which board a school uses for each subject: the Department for Education's data names the qualification, not the awarding body, and the boards do not publish their centres. When asked (`GET /v1/schools/{id}/boards`, the `school_exam_boards` tool, or "Exam boards" on a school's card), World Assistant reads the school's own website: its home page and up to 12 pages linked from it about the curriculum, subjects, options, exams, GCSE, A level or the sixth form. A board (AQA, Pearson Edexcel, Pearson BTEC, OCR, WJEC, Eduqas, CCEA, SQA, Cambridge International, IB) named on the same line as a subject, or just after a subject heading, is recorded with its page. It obeys robots.txt, reads public addresses only, web pages only (no PDFs), one page a second, and keeps the answer 30 days. A site that does not say is reported as such; nothing is guessed.

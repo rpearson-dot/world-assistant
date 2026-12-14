@@ -111,6 +111,24 @@ def pick(results: list[dict[str, Any]], meta: dict[str, Any]) -> tuple[str | Non
     return label, (best or {}).get("values") or {}
 
 
+def disadvantaged(results: list[dict[str, Any]], meta: dict[str, Any], period_label: str | None) -> dict[str, Any]:
+    """The newest year's row for disadvantaged pupils (those the pupil premium is for): one filter at its "Disadvantaged"
+    option and the others at their totals. Empty when the data set has no such breakdown."""
+    label = {o["id"]: str(o.get("label") or "").strip().lower() for f in meta.get("filters") or [] for o in f.get("options") or [] if o.get("id")}
+    want = defaults(meta)
+    period = next((str(t.get("period")) for t in meta.get("timePeriods") or [] if t.get("label") == period_label), None)
+    periods = {str(r.get("timePeriod", {}).get("period")) for r in results}
+    period = period if period in periods else (max(periods) if periods else None)
+    for r in results:
+        if str(r.get("timePeriod", {}).get("period")) != period:
+            continue
+        fl = r.get("filters") or {}
+        dis = [k for k, v in fl.items() if label.get(v, "").startswith("disadvantaged")]
+        if len(dis) == 1 and all(v == want.get(k, v) for k, v in fl.items() if k not in dis):
+            return r.get("values") or {}
+    return {}
+
+
 def headline(ds: dict[str, Any], meta: dict[str, Any], values: dict[str, Any], n: int = 6) -> list[dict[str, Any]]:
     """The indicators worth showing first, as {label, value}; others follow up to n when the headline ones are missing."""
     inds = {i["id"]: i for i in meta.get("indicators") or [] if i.get("id")}

@@ -740,6 +740,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/schools/near` | Open schools around a point, as Here shows them: {text, blank, sections, schools}. |
 | GET | `/v1/schools/search` | Get Search |
 | GET | `/v1/schools/{key}` | One school by its id: a URN in England, or the nation and its reference elsewhere (wal-6622001, sco-5244439, ni-1234567). |
+| GET | `/v1/schools/{key}/boards` | Which exam boards the school says it uses, read from its own website (no official source says). Kept 30 days. |
 
 ## settings
 

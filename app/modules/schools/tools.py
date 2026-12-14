@@ -46,6 +46,22 @@ async def school_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     return {"text": d["text"] + "\n" + more, "data": {k: d[k] for k in ("school", "performance", "links", "problems")}}
 
 
+async def school_boards_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
+    from app.modules.schools import api as A
+
+    key = str(args.get("id") or args.get("urn") or "").strip().lower()
+    if not key:
+        found = (await A.get_search(request, str(args.get("name") or "")))["schools"] if args.get("name") else []
+        if not found:
+            raise ToolError("Give the school's id (from schools_near or school) or its name.")
+        key = str(found[0]["id"])
+    try:
+        d = await A.get_boards(request, key)
+    except HTTPException as exc:
+        raise ToolError(str(exc.detail)) from exc
+    return {"text": d["text"], "data": {k: d.get(k) for k in ("boards", "pages", "problem")}}
+
+
 TOOLS: list[Tool] = [
     Tool(
         "schools_near",
@@ -78,6 +94,21 @@ TOOLS: list[Tool] = [
         title="A school",
         summary="A school's register entry, results and pupils",
         phrases=("tell me about {name} school",),
+        kind="query",
+    ),
+    Tool(
+        "school_exam_boards",
+        "Which exam boards (AQA, Pearson Edexcel, OCR, WJEC Eduqas, CCEA, SQA...) a school uses for each subject, as its "
+        "own website says: no official source publishes this. Reads its curriculum, subject and exam pages (robots.txt "
+        "obeyed), kept 30 days. Says so when the site does not name them; never guesses.",
+        {"type": "object", "properties": _props(
+            id=("string", "the school's id (a URN in England; sco-, wal-, ni- elsewhere)"),
+            name=("string", "the school's name, if the id is not known"),
+        )},
+        school_boards_tool,
+        title="A school's exam boards",
+        summary="Exam boards by subject, from the school's own website",
+        phrases=("which exam boards does {name} use",),
         kind="query",
     ),
 ]
