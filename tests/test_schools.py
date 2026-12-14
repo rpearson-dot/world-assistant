@@ -409,3 +409,20 @@ def test_exam_boards_read_politely_from_public_addresses_only() -> None:
     with pytest.raises(B.BoardError, match="not a public address"):
         asyncio.run(go(private))
     assert asked == []
+
+
+def test_exam_boards_are_kept_until_the_next_summer_window() -> None:
+    from datetime import UTC, datetime
+
+    from app.modules.schools import boards as B
+
+    def at(*a: int) -> datetime:
+        return datetime(*a, tzinfo=UTC)
+
+    assert B.checkpoint(at(2026, 12, 14)) == at(2026, 10, 1)
+    assert B.checkpoint(at(2027, 3, 1)) == at(2026, 10, 1)
+    assert B.checkpoint(at(2027, 8, 15)) == at(2027, 8, 1)
+    assert B.fresh(at(2026, 10, 5), at(2027, 6, 30))  # read in October: good until July
+    assert not B.fresh(at(2026, 10, 5), at(2027, 7, 1))  # July: read again
+    assert not B.fresh(at(2027, 7, 20), at(2027, 8, 2))  # and each month to October
+    assert not B.fresh(None, at(2027, 1, 1))

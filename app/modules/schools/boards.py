@@ -5,7 +5,11 @@ Schools usually say it on their curriculum, subject and exam pages ("GCSE Biolog
 specification"). So, when asked, the school's home page is read, then up to a dozen pages on the same site whose links
 mention the curriculum, subjects, options, exams, GCSE, A level or the sixth form; in each, a board named within a line
 of a subject is recorded as that subject's board. What is found is reported as found on the school's website, with
-the page, and kept 30 days; a school that does not say is reported as such, never guessed.
+the page; a school that does not say is reported as such, never guessed.
+
+Boards change for a new school year, if at all, so an answer is kept until the next 1 July, 1 August, 1 September or
+1 October: monthly from July to October, then until the next July. In those months schools_sync reads again, a few a
+day, the schools already asked about.
 
 Care taken: public addresses only (each redirect checked), the site's robots.txt obeyed, web pages only (no PDFs),
 at most 300 KB a page, one page a second, at most 13 pages a school.
@@ -18,6 +22,7 @@ import html as H
 import ipaddress
 import re
 import socket
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
@@ -31,7 +36,8 @@ MAX_BYTES = 300_000
 MAX_PAGES = 12
 MAX_HOPS = 4
 PAUSE_S = 1.0
-CACHE_S = 30 * 86400
+REFRESH_MONTHS = (7, 8, 9, 10)  # schools change a subject's board for the new school year: looked at again on the 1st of July to October
+REFRESH_PER_DAY = 20  # schools already looked at, read again by schools_sync in those months, this many a day
 
 BOARDS = [  # (pattern, name as shown)
     (r"\bpearson\s+btec\b|\bbtec\b", "Pearson (BTEC)"),
@@ -62,6 +68,16 @@ LEVELS = [(r"\bgcses?\b|\bigcse\b", "GCSE"), (r"\ba[\s-]?levels?\b|\bas[\s-]leve
 LINK_WORDS = re.compile(r"curriculum|subject|option|exam|gcse|a[\s_-]?level|sixth|post[\s_-]?16|key[\s_-]?stage|ks4|ks5|specification|qualification|department|faculty|courses?", re.IGNORECASE)  # fmt: skip
 SKIP = re.compile(r"\.(pdf|docx?|xlsx?|pptx?|zip|jpe?g|png|gif|mp4|mp3)(\?|$)|mailto:|tel:|javascript:|#", re.IGNORECASE)
 BLOCK = re.compile(r"<(?:/?(?:p|li|tr|td|th|h[1-6]|div|section|article|br|dt|dd|option)\b)[^>]*>", re.IGNORECASE)
+
+
+def checkpoint(now: datetime) -> datetime:
+    """The most recent 1 July, 1 August, 1 September or 1 October: an answer from before it is read again."""
+    points = [datetime(y, m, 1, tzinfo=UTC) for y in (now.year, now.year - 1) for m in REFRESH_MONTHS]
+    return max(p for p in points if p <= now)
+
+
+def fresh(fetched: datetime | None, now: datetime) -> bool:
+    return fetched is not None and fetched >= checkpoint(now)
 
 
 class BoardError(Exception):

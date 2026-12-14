@@ -76,3 +76,16 @@ async def cache_put(conn: Any, key: str, body: Any) -> None:
     await conn.execute(text(
         "INSERT INTO school_cache (key, fetched_at, body) VALUES (:k, now(), CAST(:b AS jsonb)) "
         "ON CONFLICT (key) DO UPDATE SET fetched_at = now(), body = EXCLUDED.body"), {"k": key, "b": json.dumps(body, default=str)})  # fmt: skip
+
+
+async def cache_row(conn: Any, key: str) -> tuple[Any, Any]:
+    """(fetched_at, body) for a key, or (None, None)."""
+    r = (await conn.execute(text("SELECT fetched_at, body FROM school_cache WHERE key = :k"), {"k": key})).first()
+    return (r[0], r[1]) if r else (None, None)
+
+
+async def stale_keys(conn: Any, prefix: str, before: Any, limit: int) -> list[str]:
+    rows = (await conn.execute(text(
+        "SELECT key FROM school_cache WHERE key LIKE :p AND fetched_at < :b ORDER BY fetched_at LIMIT :n"),
+        {"p": prefix + "%", "b": before, "n": limit})).scalars().all()  # fmt: skip
+    return list(rows)

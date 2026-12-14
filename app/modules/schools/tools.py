@@ -100,7 +100,7 @@ TOOLS: list[Tool] = [
         "school_exam_boards",
         "Which exam boards (AQA, Pearson Edexcel, OCR, WJEC Eduqas, CCEA, SQA...) a school uses for each subject, as its "
         "own website says: no official source publishes this. Reads its curriculum, subject and exam pages (robots.txt "
-        "obeyed), kept 30 days. Says so when the site does not name them; never guesses.",
+        "obeyed), kept until the next July to October, when boards may change. Says so when the site does not name them; never guesses.",
         {"type": "object", "properties": _props(
             id=("string", "the school's id (a URN in England; sco-, wal-, ni- elsewhere)"),
             name=("string", "the school's name, if the id is not known"),

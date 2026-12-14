@@ -241,9 +241,57 @@ async def get_school(request: Request, key: str) -> dict[str, Any]:
             "attribution": f"{G.ATTRIBUTION}; {E.ATTRIBUTION}" if s.get("nation") == "eng" else N.ATTRIBUTION.get(s.get("nation") or "", "")}  # fmt: skip
 
 
+async def boards_for(engine: Any, s: dict[str, Any], refresh: bool = False) -> dict[str, Any]:
+    """The school's boards from its website: kept until the next 1 July to 1 October (boards change for a new school year)."""
+    from datetime import UTC, datetime
+
+    from app.modules.schools import boards as B
+
+    key = f"boards:{s['id']}"
+    if not refresh:
+        async with engine.connect() as conn:
+            at, body = await S.cache_row(conn, key)
+        if body is not None and B.fresh(at, datetime.now(UTC)):
+            return dict(body)
+    r = B.Reader()
+    try:
+        got = await r.read(s["website"])
+    finally:
+        await r.aclose()
+    async with engine.begin() as conn:
+        await S.cache_put(conn, key, got)
+    return got
+
+
+async def refresh_boards(engine: Any) -> dict[str, Any]:
+    """In July to October, read again (a few a day) the schools whose boards were asked about before this month's 1st."""
+    from datetime import UTC, datetime
+
+    from app.modules.schools import boards as B
+
+    now = datetime.now(UTC)
+    if now.month not in B.REFRESH_MONTHS:
+        return {"exam boards": "not the season (July to October)"}
+    async with engine.connect() as conn:
+        keys = await S.stale_keys(conn, "boards:", B.checkpoint(now), B.REFRESH_PER_DAY)
+    done, problems = 0, 0
+    for k in keys:
+        async with engine.connect() as conn:
+            s = await S.one(conn, k.split(":", 1)[1])
+        if not s or not s.get("website"):
+            continue
+        try:
+            await asyncio.wait_for(boards_for(engine, s, refresh=True), 90)
+            done += 1
+        except (B.BoardError, TimeoutError):
+            problems += 1
+    return {"exam boards": {"read again": done, "could not read": problems, "waiting": max(0, len(keys) - done - problems)}}
+
+
 @router.get("/{key}/boards")
 async def get_boards(request: Request, key: str) -> dict[str, Any]:
-    """Which exam boards the school says it uses, read from its own website (no official source says). Kept 30 days."""
+    """Which exam boards the school says it uses, read from its own website (no official source says). Kept until the next
+    1 July to 1 October, when boards may change for a new school year."""
     from app.modules.schools import boards as B
 
     if len(key) > 24:
@@ -256,15 +304,8 @@ async def get_boards(request: Request, key: str) -> dict[str, Any]:
     if not s.get("website"):
         return {"school": s["name"], "boards": [], "text": f"{s['name']} has no website in its government's list, so its exam boards could not be looked up."}
 
-    async def fetch() -> Any:
-        r = B.Reader()
-        try:
-            return await r.read(s["website"])
-        finally:
-            await r.aclose()
-
     try:
-        got = await asyncio.wait_for(_cached(engine, f"boards:{s['id']}", B.CACHE_S, fetch), 60)
+        got = await asyncio.wait_for(boards_for(engine, s), 60)
     except TimeoutError:
         return {"school": s["name"], "boards": [], "problem": "The school's website took too long to read.", "text": "The school's website took too long to read."}
     except B.BoardError as exc:
@@ -306,6 +347,7 @@ async def schools_sync(ctx: dict[str, Any]) -> Any:
     async def run() -> Any:
         out = await SY.sync_all(ctx["engine"])
         out.update(await F.sync(ctx["engine"]))  # pupil premium and Pupil Development Grant, monthly
+        out.update(await refresh_boards(ctx["engine"]))  # exam boards already asked about, July to October
         return out
 
     return await tracked(ctx["engine"], "schools_sync", run)
