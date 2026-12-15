@@ -4,6 +4,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.134.0] - 2026-12-15
+
+### Added
+- **Paste or drop an email** on the Inbox page:
+  - text copied from a mail app (with its From, Sent and Subject lines if it has them);
+  - saved emails (`.eml`) dragged in or chosen, each read as its own;
+  - files such as a letter's PDF, a photo, or a Word or Excel file, read together with any pasted text (up to 10 files and 30 MB).
+
+  Each is read exactly like one forwarded to the shared address, and it works before the mailbox is set up.
+- **Each email has Process, Add all and Remove.** Process reads it again. Add all accepts every suggestion still waiting. Remove forgets the email and its undecided suggestions, keeping anything already added from it; set-aside emails can be removed too.
+
 ## [0.133.0] - 2026-12-15
 
 ### Changed

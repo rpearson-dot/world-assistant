@@ -4,7 +4,10 @@
     GET    /v1/inbox/messages/{id}                one email: who sent it, the forward's note, its documents' text and links
     GET    /v1/inbox/messages/{id}/attachments/{n} one of its attachments (while the email is kept)
     POST   /v1/inbox/messages/{id}/label          its sender's kind (school, activities, shopping, other), kept as a rule
-    POST   /v1/inbox/messages/{id}/again          read it again (its undecided proposals are replaced)
+    POST   /v1/inbox/paste                        an email pasted on the page (or an .eml file), read like a forwarded one
+    POST   /v1/inbox/messages/{id}/process        read it (again): its undecided proposals are replaced (also /again)
+    POST   /v1/inbox/messages/{id}/add            accept everything still suggested from it
+    DELETE /v1/inbox/messages/{id}                forget it and its undecided suggestions (accepted ones stay)
     POST   /v1/inbox/proposals/{id}/accept        accept, with any changes: an event is sent as an invitation, a thing to do
                                                   joins Home and life, an order's items go on the shopping list
     POST   /v1/inbox/proposals/{id}/ignore        not wanted
@@ -75,7 +78,8 @@ async def overview(request: Request, limit: int = 40) -> dict[str, Any]:
         msgs = [dict(r) for r in (await conn.execute(text(
             "SELECT id, collected_at, received_at, from_addr, subject, person_id::text AS person_id, status, why, orig_from, orig_name, "
             "orig_date, orig_subject, note, category, model, error, extracted, read_at, raw IS NOT NULL AS kept, "
-            "jsonb_array_length(parts) AS n_parts FROM inbox_message WHERE status <> 'quarantined' ORDER BY collected_at DESC LIMIT :n"),
+            "jsonb_array_length(parts) AS n_parts, mailbox = 'pasted' AS pasted FROM inbox_message WHERE status NOT IN ('quarantined', 'removed') "
+            "ORDER BY collected_at DESC LIMIT :n"),
             {"n": limit})).mappings()]  # fmt: skip
         quarantined = [dict(r) for r in (await conn.execute(text(
             "SELECT id, collected_at, from_addr, subject, why FROM inbox_message WHERE status = 'quarantined' "
@@ -106,7 +110,7 @@ async def message(request: Request, mid: int) -> dict[str, Any]:
     async with request.app.state.engine.connect() as conn:
         m = (await conn.execute(text(
             "SELECT id, collected_at, from_addr, subject, status, why, orig_from, orig_name, orig_date, orig_subject, note, category, "
-            "body_text, parts, links, model, error, extracted, raw IS NOT NULL AS kept FROM inbox_message WHERE id = :i AND status <> 'quarantined'"),
+            "body_text, parts, links, model, error, extracted, raw IS NOT NULL AS kept FROM inbox_message WHERE id = :i AND status NOT IN ('quarantined', 'removed')"),
             {"i": mid})).mappings().first()  # fmt: skip
     if m is None:
         raise HTTPException(404, "no such email")
@@ -152,12 +156,69 @@ async def label(request: Request, mid: int, body: LabelIn) -> dict[str, Any]:
     return {"rule": key, "category": body.category}
 
 
+class FileIn(BaseModel):
+    name: str = Field(..., max_length=200)
+    type: str = Field("application/octet-stream", max_length=100, pattern=r"^[\w.+-]+/[\w.+-]+$|^$")
+    data: str = Field(..., max_length=P.MAX_FILES_BYTES * 2, description="base64")
+
+
+class PasteIn(BaseModel):
+    text: str = Field("", max_length=P.MAX_PASTE, description="the email as copied from a mail app, or its whole source")
+    eml: str | None = Field(None, max_length=P.MAX_PASTE * 2, description="an .eml file, base64")
+    files: list[FileIn] = Field(default_factory=list, max_length=P.MAX_FILES, description="files dropped: a letter's PDF, a photo")
+
+
+@router.post("/paste", status_code=201)
+async def paste(request: Request, body: PasteIn) -> dict[str, Any]:
+    """An email pasted on the Inbox page (or an .eml file dropped there), read like a forwarded one. The person pasting
+    it vouches for it."""
+    import base64
+    import binascii
+
+    raw = None
+    files: list[tuple[str, str, bytes]] = []
+    try:
+        if body.eml:
+            raw = base64.b64decode(body.eml, validate=True)
+        files = [(f.name, f.type or "application/octet-stream", base64.b64decode(f.data, validate=True)) for f in body.files]
+    except (binascii.Error, ValueError) as exc:
+        raise HTTPException(422, "that file could not be read") from exc
+    try:
+        return await P.paste(request.app.state.engine, await _who(request), body.text, raw, files=files)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/messages/{mid}/add")
+async def add_all(request: Request, mid: int) -> dict[str, Any]:
+    """Accept everything still suggested from one email, as suggested (events invited, jobs added, shopping listed)."""
+    engine = request.app.state.engine
+    async with engine.connect() as conn:
+        orders = [dict(r) for r in (await conn.execute(text(
+            "SELECT id, data FROM inbox_proposal WHERE message_id = :m AND state = 'proposed' AND kind = 'order'"), {"m": mid})).mappings()]  # fmt: skip
+    out = await P.add_all(engine, mid, await _who(request))
+    done = {a["id"] for a in out["added"]}
+    out["shopping"] = [await _to_list(request, o["data"]) for o in orders if o["id"] in done]
+    return out
+
+
+@router.delete("/messages/{mid}")
+async def remove(request: Request, mid: int) -> dict[str, Any]:
+    """Forget an email and its undecided suggestions (what was accepted from it stays)."""
+    try:
+        return await P.remove(request.app.state.engine, mid)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.post("/messages/{mid}/process")
 @router.post("/messages/{mid}/again")
 async def again(request: Request, mid: int) -> dict[str, Any]:
+    """Read an email (again): its undecided suggestions are replaced."""
     engine = request.app.state.engine
     async with engine.begin() as conn:
         r = await conn.execute(text("UPDATE inbox_message SET status = 'queued', error = NULL, extracted = NULL WHERE id = :i "
-                                    "AND status <> 'quarantined' AND body_text IS NOT NULL"), {"i": mid})  # fmt: skip
+                                    "AND status NOT IN ('quarantined', 'removed') AND body_text IS NOT NULL"), {"i": mid})  # fmt: skip
         if not r.rowcount:
             raise HTTPException(404, "not an email that can be read again (it may no longer be kept)")
         await conn.execute(text("DELETE FROM inbox_proposal WHERE message_id = :i AND state = 'proposed'"), {"i": mid})

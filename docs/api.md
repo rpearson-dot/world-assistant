@@ -482,11 +482,15 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/inbox` | Overview |
 | GET | `/v1/inbox/calendar` | Calendar |
 | POST | `/v1/inbox/collect` | Collect Now |
+| DELETE | `/v1/inbox/messages/{mid}` | Forget an email and its undecided suggestions (what was accepted from it stays). |
 | GET | `/v1/inbox/messages/{mid}` | Message |
-| POST | `/v1/inbox/messages/{mid}/again` | Again |
+| POST | `/v1/inbox/messages/{mid}/add` | Accept everything still suggested from one email, as suggested (events invited, jobs added, shopping listed). |
+| POST | `/v1/inbox/messages/{mid}/again` | Read an email (again): its undecided suggestions are replaced. |
 | GET | `/v1/inbox/messages/{mid}/attachments/{n}` | Attachment |
 | POST | `/v1/inbox/messages/{mid}/label` | Label |
+| POST | `/v1/inbox/messages/{mid}/process` | Read an email (again): its undecided suggestions are replaced. |
 | POST | `/v1/inbox/model/test` | Model Test |
+| POST | `/v1/inbox/paste` | An email pasted on the Inbox page (or an .eml file dropped there), read like a forwarded one. The person pasting it vouches for it. |
 | POST | `/v1/inbox/proposals/{pid}/accept` | Accept |
 | POST | `/v1/inbox/proposals/{pid}/cancel` | Cancel |
 | POST | `/v1/inbox/proposals/{pid}/ignore` | Ignore |
