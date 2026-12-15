@@ -35,6 +35,10 @@ LAST = "auto_deploy_last"
 ASK = "auto_deploy_request"
 AVAILABLE = "auto_deploy_available"
 PROGRESS = "auto_deploy_progress"
+TIMES = "auto_deploy_times"  # how long the last updates took, for the page's estimate
+TIMES_KEPT = 10
+TIMES_AVERAGED = 5
+GUESS_MIN = 15  # before any update has been timed
 STALE_S = 45 * 60  # an update that has not reported in this long has died
 Kind = Literal["update", "check", "restore", "apply"]
 
@@ -177,6 +181,28 @@ def _ask_view(ask: dict[str, Any] | None, now: datetime) -> dict[str, Any] | Non
     }
 
 
+def estimate(times: list[dict[str, Any]] | None) -> dict[str, Any]:
+    """How long an update takes: the average of the last few, rounded to the nearest 5 minutes (at least 5)."""
+    secs = [float(t["seconds"]) for t in (times or [])[-TIMES_AVERAGED:] if t.get("seconds") is not None]
+    if not secs:
+        return {"minutes": GUESS_MIN, "from": 0}
+    avg = sum(secs) / len(secs) / 60
+    return {"minutes": max(5, int(avg / 5 + 0.5) * 5), "from": len(secs)}
+
+
+async def _timed(request: Request, cur: dict[str, Any], finished: str) -> None:
+    """Remember how long a successful update took (from the checklist's start to its report)."""
+    try:
+        took = (datetime.fromisoformat(finished) - datetime.fromisoformat(cur["started"])).total_seconds()
+    except (KeyError, TypeError, ValueError):
+        return
+    if not 0 < took < STALE_S:
+        return
+    times = list(((await _get(request, TIMES)) or {}).get("times") or [])
+    times.append({"finished": finished, "seconds": round(took, 1)})
+    await _put(request, TIMES, {"times": times[-TIMES_KEPT:]})
+
+
 async def state(request: Request) -> dict[str, Any]:
     switch = await _get(request, SWITCH)
     last = await _get(request, LAST)
@@ -192,6 +218,7 @@ async def state(request: Request) -> dict[str, Any]:
         "last_run": last,
         "available": await _get(request, AVAILABLE),
         "progress": await _get(request, PROGRESS),
+        "update_takes": estimate(((await _get(request, TIMES)) or {}).get("times")),
         "request": ask,
         "pending": bool(
             ask and not ask["claimed"]
@@ -343,10 +370,13 @@ async def report(body: ReportIn, request: Request) -> dict[str, Any]:
         for x in cur["steps"]:
             if x["state"] == "running" and bad:
                 x["state"] = "failed"
+        finished = datetime.now(UTC).isoformat()
         await _put(request, PROGRESS, {
             **{k: v for k, v in cur.items() if k != "at"},
-            "finished": datetime.now(UTC).isoformat(), "result": body.result,
+            "finished": finished, "result": body.result,
         })  # fmt: skip
+        if cur.get("kind") == "update" and body.result == "updated":
+            await _timed(request, cur, finished)
     if body.result != "held":  # a held nightly update is not an asked-for one
         await _put(request, ASK, {})  # whatever happened, the asked-for update is over
     return await state(request)

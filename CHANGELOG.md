@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.132.2] - 2026-12-15
+
+### Changed
+- **How long an update takes** (Settings, Updates) is now the average of the last five updates, rounded to the nearest 5 minutes, instead of a fixed "about a quarter of an hour". Until an update has been timed it still says about 15 minutes.
+
 ## [0.132.1] - 2026-12-15
 
 ### Changed

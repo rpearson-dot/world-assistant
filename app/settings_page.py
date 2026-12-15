@@ -94,7 +94,7 @@ PAGE = """<!doctype html>
     <p class="dim">Installs the newest signed release straight away, the same way as the nightly update: a backup first,
     then the new version starts beside the running one, is checked, tried on a share of requests, and takes over,
     with the old one ready to take them back. Everything keeps answering throughout. It starts within a minute and
-    takes about a quarter of an hour.</p>
+    takes <span id="uptakes">about 15 minutes</span>.</p>
     <div class="row"><button id="up" class="primary" type="button">Update now</button>
     <button id="upcheck" type="button">Check for updates</button>
     <button id="upcancel" type="button" hidden>Cancel</button></div>
@@ -410,7 +410,7 @@ const AU_WORDS = { updated: 'Updated', unchanged: 'Already up to date', refused:
   held: 'Waiting', restored: 'Restored' };
 async function auLoad() {
   try {
-    const d = await api('/v1/auto-deploy'), l = d.last_run; $('au').checked = d.enabled;
+    const d = await api('/v1/auto-deploy'), l = d.last_run; $('au').checked = d.enabled; $('uptakes').textContent = takes(d);
     if (document.activeElement !== $('auat')) $('auat').value = d.nightly_at || '04:00';
     $('auwait').checked = d.wait_while_charging !== false;
     $('aumsg').textContent = 'Running ' + d.running.version + '. ' + (l ? 'Last run ' + new Date(l.reported).toLocaleString() + ': '
@@ -428,6 +428,8 @@ $('au').onchange = async ev => {
 // Update now: ask, then follow it (asked, picked up, the restart, the outcome) until the server reports
 let UP = { watching: false, from: null, timer: null, kind: 'update' };
 const hm = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+// the average of the last few updates, rounded to 5 minutes (a guess until one has been timed)
+const takes = d => { const t = d && d.update_takes; return t ? 'about ' + t.minutes + ' minutes' : 'about 15 minutes'; };
 const KIND_RUNNING = { update: 'Updating since ', check: 'Checking since ', restore: 'Restoring since ', apply: 'Applying settings since ' };
 const KIND_TITLE = { update: 'Updating', check: 'Checking for updates', restore: 'Restoring a backup', apply: 'Applying settings' };
 const STEP_MARK = { pending: '\u25CB', running: '\u25B6', done: '\u2713', failed: '\u2717', skipped: '\u2013' };
@@ -471,7 +473,7 @@ function upShow(d) {
     const mins = (Date.now() - new Date(r.asked)) / 60000;
     m.textContent = mins < 3 ? 'Asked at ' + hm(r.asked) + '. Waiting for the server to start it (it looks every minute)...'
       : 'Asked at ' + hm(r.asked) + ' and not picked up yet. The updater container may not be running on the server: see "The updater container" in the runbook.';
-  } else if (r) m.textContent = (KIND_RUNNING[r.kind] || 'Working since ') + hm(r.claimed) + (r.kind === 'update' ? ' (it usually takes about a quarter of an hour)...' : '...');
+  } else if (r) m.textContent = (KIND_RUNNING[r.kind] || 'Working since ') + hm(r.claimed) + (r.kind === 'update' ? ' (it usually takes ' + takes(d) + ')...' : '...');
   else if (UP.watching) {
     if (UP.kind === 'check') m.textContent = 'Checked.';
     else if (l) {
