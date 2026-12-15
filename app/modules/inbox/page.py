@@ -91,6 +91,7 @@ you have or the bundled one.</p>
 <p class="warn checks" id="lok"><label><input id="hostedok" type="checkbox"> I accept that email text (school letters about the
 children included) is sent to it</label></p>
 <p id="bund" class="dim"></p>
+<p id="mfp" class="dim small"></p>
 <div class="row"><button id="mtest" type="button">Try it on a made-up letter</button><span id="mmsg" class="dim"></span></div>
 
 <h3>Names</h3>
@@ -211,6 +212,15 @@ function shownKind() { const k = $('kind').value;
   $('model').placeholder = (D && D.default_models[k]) || '';
   $('bund').textContent = k === 'ollama' ? (D && D.bundled_ollama ? 'The bundled Ollama is running: leave the address blank to use it.' : 'Give your Ollama\'s address. (Setup can add a bundled one: run scripts/setup.sh again.)') : k === 'anthropic' ? 'Uses your Anthropic API key; the default model is quick and cheap.' : ''; }
 
+function paintModel(m) {
+  const b = $('mfp'); b.replaceChildren(); if (!m || !m.name) return;
+  if (m.missing) { b.textContent = 'Ollama does not have ' + m.name + ' yet' + (m.bundled ? ' (it downloads and is checked when the stack starts).' : '.'); return; }
+  b.append(el('span', '', 'Model ' + m.name + (m.parameters ? ' (' + m.parameters + (m.quantization ? ', ' + m.quantization : '') + ')' : '') + ', fingerprint '),
+    Object.assign(el('code', 'k', (m.digest || '').slice(0, 12)), { title: m.digest || '' }),
+    el('span', '', m.first_seen ? ', since ' + when(m.first_seen) : ''),
+    el('span', '', m.checked_before_start ? '. Checked against its published digests and read safely before Ollama started.' : '.'));
+  if (m.changed_at) b.append(el('div', 'err', 'It changed on ' + when(m.changed_at) + ' (it was ' + (m.previous || '').slice(0, 12) + '). If nobody fetched it again on purpose, look into it.'));
+}
 function paintSettings(st) {
   $('addr').value = st.address; $('folder').value = st.folder; $('imap').value = st.imap_host; $('smtp').value = st.smtp_host; $('keep').value = st.retention_days;
   $('on').checked = st.enabled; $('self').checked = st.invite_self; $('asst').checked = st.assistant; $('dig').checked = st.digest;
@@ -251,7 +261,7 @@ async function load() {
   $('mails').replaceChildren(...(D.messages.length ? D.messages.map(mailView) : [el('p', 'dim', 'None yet.')]));
   $('qcard').hidden = !D.quarantined.length;
   $('quar').replaceChildren(...D.quarantined.map(q => el('div', null, when(q.collected_at) + ' · ' + (q.from_addr || '?') + ' · ' + (q.subject || '') + ' · ' + q.why)));
-  paintSettings(D.settings);
+  paintSettings(D.settings); paintModel(D.model);
   try { const c = await api('GET', '/v1/inbox/calendar?days=30'); const box = $('cal'); box.replaceChildren();
     if (!c.added.length && !c.shared.length) box.append(el('p', 'dim', 'Nothing in the next 30 days.'));
     c.added.forEach(i => box.append(el('div', null, day(i.when) + (i.time ? ' ' + i.time : '') + ' · ' + i.what + (i.kind === 'action' ? ' (to do)' : '') + (i.where ? ' · ' + i.where : ''))));

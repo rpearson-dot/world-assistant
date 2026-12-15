@@ -231,6 +231,10 @@ async def read_waiting(engine: Any, budget_s: float = READ_BUDGET_S) -> dict[str
     """Emails waiting for the model, oldest first, until the time is used."""
     start = datetime.now(UTC)
     done = 0
+    async with engine.connect() as conn:
+        waiting = (await conn.execute(text("SELECT count(*) FROM inbox_message WHERE status = 'queued'"))).scalar()
+    if waiting:
+        await model_watch(engine)  # the model's digest checked before it reads anything
     while (datetime.now(UTC) - start).total_seconds() < budget_s:
         async with engine.connect() as conn:
             mid = (await conn.execute(text("SELECT id FROM inbox_message WHERE status = 'queued' ORDER BY collected_at LIMIT 1"))).scalar()
@@ -497,6 +501,46 @@ async def coming_up(engine: Any, days: int = 7, person: str | None = None) -> li
     return sorted(out, key=lambda x: (x["when"], x["time"] or ""))
 
 
+# --- the model's fingerprint ------------------------------------------------------------------------------------------
+
+MODEL_KEY = "inbox.model"
+
+
+async def model_watch(engine: Any, client: Any = None) -> dict[str, Any] | None:
+    """Record the Ollama model's digest; if the same model's digest changes, tell the admins (it should only change
+    when someone fetches it again on purpose)."""
+    from app.people import everyone
+
+    st = await settings(engine)
+    try:
+        got = await llm.ollama_model(st["ai"], client)
+    except Exception:  # noqa: BLE001 - Ollama not answering: nothing to record
+        return None
+    if not got or not got.get("digest"):
+        return got
+    now = datetime.now(UTC).isoformat()
+    async with engine.begin() as conn:
+        seen = await _get(conn, MODEL_KEY)
+        changed = seen.get("name") == got["name"] and seen.get("digest") and seen["digest"] != got["digest"]
+        rec = {**got, "first_seen": seen.get("first_seen") if seen.get("digest") == got["digest"] else now,
+               "checked": now, "previous": seen.get("digest") if changed else seen.get("previous"),
+               "changed_at": now if changed else seen.get("changed_at")}  # fmt: skip
+        await _put(conn, MODEL_KEY, rec)
+    if changed:
+        log.warning("inbox: the model %s changed: %s -> %s", got["name"], seen["digest"], got["digest"])
+        for p in await everyone(engine):
+            if p.is_admin:
+                await _tell(engine, f"inbox:model:{got['digest'][:16]}:{p.id}", "Model changed",
+                            f"The shared inbox's model {got['name']} has changed (it was {seen['digest'][:12]}, it is now "
+                            f"{got['digest'][:12]}). If nobody fetched it again on purpose, look at the Inbox page.", p.id)  # fmt: skip
+    return rec
+
+
+async def model_seen(engine: Any) -> dict[str, Any]:
+    async with engine.connect() as conn:
+        return await _get(conn, MODEL_KEY)
+
+
 # --- daily ------------------------------------------------------------------------------------------------------------
 
 
@@ -512,6 +556,9 @@ async def daily(engine: Any, now: datetime | None = None) -> dict[str, Any]:
         b = await conn.execute(text("DELETE FROM inbox_message WHERE status = 'quarantined' AND collected_at < now() - interval '30 days'"))
         q = (await conn.execute(text("SELECT count(*) FROM inbox_message WHERE status = 'quarantined' AND collected_at > now() - interval '1 day'"))).scalar()
     out: dict[str, Any] = {"forgotten": a.rowcount, "quarantine_removed": b.rowcount, "quarantined_today": int(q or 0)}
+    watched = await model_watch(engine)
+    if watched:
+        out["model"] = {"name": watched.get("name"), "digest": (watched.get("digest") or "")[:12]}
     if q:
         for p in await everyone(engine):
             if p.is_admin:

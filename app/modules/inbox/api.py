@@ -38,6 +38,21 @@ from app.ttlcache import TTLCache
 log = logging.getLogger("wa.inbox")
 router = APIRouter(prefix="/v1/inbox", tags=["inbox"], dependencies=[Depends(require_token)])
 _feed_cache: TTLCache = TTLCache(900, limit=2)
+_model_cache: TTLCache = TTLCache(600, limit=2)
+
+
+async def _model(engine: Any, st: dict[str, Any]) -> dict[str, Any]:
+    """The model in use and its fingerprint (refreshed from Ollama every ten minutes at most)."""
+    if st["ai"]["kind"] != "ollama":
+        return {}
+    if _model_cache.get("m") is None:
+        await P.model_watch(engine)
+        _model_cache.put("m", True)
+    seen = await P.model_seen(engine)
+    from app.config import get_settings
+
+    bundled = bool(get_settings().ollama_url) and not (st["ai"].get("url") or "").strip()
+    return {**seen, "bundled": bundled, "checked_before_start": bundled}
 
 
 async def _who(request: Request) -> str | None:
@@ -83,7 +98,7 @@ async def overview(request: Request, limit: int = 40) -> dict[str, Any]:
     return {"settings": st, "keys": _keys(), "messages": msgs, "quarantined": quarantined, "waiting": int(waiting or 0),
             "queued": int(queued or 0), "people": people, "senders": sorted({p.name for p in senders.values()}),
             "categories": sort.CATEGORIES, "models": llm.KINDS, "default_models": llm.DEFAULT_MODEL, "tools": docs.available(),
-            "bundled_ollama": bool(get_settings().ollama_url)}  # fmt: skip
+            "bundled_ollama": bool(get_settings().ollama_url), "model": await _model(engine, st)}  # fmt: skip
 
 
 @router.get("/messages/{mid}")

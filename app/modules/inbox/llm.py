@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field, ValidationError
 log = logging.getLogger("wa.inbox")
 KINDS = {"none": "No model (rules only)", "ollama": "Ollama (yours, or the bundled one)",
          "openai": "An OpenAI-compatible server (LM Studio, vLLM, llama.cpp, OpenAI)", "anthropic": "Claude (Anthropic API)"}  # fmt: skip
-DEFAULT_MODEL = {"ollama": "qwen2.5:3b", "openai": "", "anthropic": "claude-haiku-5-5"}
+DEFAULT_MODEL = {"ollama": "phi4-mini", "openai": "", "anthropic": "claude-haiku-5-5"}
 ANTHROPIC = "https://api.anthropic.com/v1/messages"
 KEY = "inbox_llm_api_key"
 _DATE = {"type": ["string", "null"], "description": "YYYY-MM-DD"}
@@ -150,7 +150,7 @@ async def _ollama(client: httpx.AsyncClient, cfg: dict[str, Any], text: str, sen
     from app.config import get_settings
 
     url = _url(cfg, get_settings().ollama_url)
-    body = {"model": cfg.get("model") or get_settings().ollama_model or DEFAULT_MODEL["ollama"], "stream": False, "format": SCHEMA, "keep_alive": "5m",
+    body = {"model": cfg.get("model") or get_settings().ollama_model or DEFAULT_MODEL["ollama"], "stream": False, "format": SCHEMA, "keep_alive": "5m", "think": False,
             "options": {"temperature": 0, "num_ctx": 8192, "num_thread": int(cfg.get("threads") or 6)},
             "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": _prompt(text, sent)}]}  # fmt: skip
     r = await client.post(url + "/api/chat", json=body)
@@ -199,6 +199,46 @@ async def _anthropic(client: httpx.AsyncClient, cfg: dict[str, Any], key: str, t
         if block.get("type") == "tool_use":
             return block.get("input") or {}
     return {}
+
+
+def model_url(cfg: dict[str, Any]) -> str | None:
+    """The Ollama address in use (the chosen one, or the bundled one), or None when the model is not Ollama."""
+    from app.config import get_settings
+
+    if (cfg.get("kind") or "none") != "ollama":
+        return None
+    u = (cfg.get("url") or get_settings().ollama_url or "").strip().rstrip("/")
+    return u if u.startswith(("http://", "https://")) else None
+
+
+def model_name(cfg: dict[str, Any]) -> str:
+    from app.config import get_settings
+
+    return cfg.get("model") or get_settings().ollama_model or DEFAULT_MODEL["ollama"]
+
+
+async def ollama_model(cfg: dict[str, Any], client: httpx.AsyncClient | None = None) -> dict[str, Any] | None:
+    """What Ollama says about the model in use: {name, digest, size, family, parameters, quantization}; None when it
+    is not there (or not Ollama)."""
+    url = model_url(cfg)
+    if url is None:
+        return None
+    want = model_name(cfg)
+    names = {want, want if ":" in want.rsplit("/", 1)[-1] else want + ":latest"}
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=8.0)
+    try:
+        r = await client.get(url + "/api/tags")
+        r.raise_for_status()
+        for m in r.json().get("models") or []:
+            if m.get("name") in names or m.get("model") in names:
+                d = m.get("details") or {}
+                return {"name": want, "digest": m.get("digest"), "size": m.get("size"), "family": d.get("family"),
+                        "parameters": d.get("parameter_size"), "quantization": d.get("quantization_level")}  # fmt: skip
+        return {"name": want, "digest": None, "missing": True}
+    finally:
+        if own:
+            await client.aclose()
 
 
 async def test(cfg: dict[str, Any], key: str) -> dict[str, Any]:

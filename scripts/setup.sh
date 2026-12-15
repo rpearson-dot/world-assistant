@@ -220,7 +220,16 @@ olq="$(ask "Add Ollama? (y/n)" "$has_ol")"
 case "$olq" in
   y|Y|yes)
     files="$files:docker-compose.ollama.yml"
-    env_set WA_OLLAMA_MODEL "$(ask "Model (qwen2.5:7b reads messy letters better, but is slower)" "$(env_or WA_OLLAMA_MODEL qwen2.5:3b)")"
+    say "The model comes from Ollama's library (a name like phi4-mini) or from Hugging Face (hf.co/<owner>/<repo>:<quantisation>)."
+    say "Either way it is checked against its published digests before Ollama starts. phi4-mini (MIT licence) is the default."
+    while :; do
+      om="$(ask "Model" "$(env_or WA_OLLAMA_MODEL phi4-mini)")"
+      case "$om" in
+        ""|*[!A-Za-z0-9._:/-]*|/*|*//*|*..*) say "That is not a model name: letters, digits and . _ : / - only." ;;
+        *) break ;;
+      esac
+    done
+    env_set WA_OLLAMA_MODEL "$om"
     mkdir -p "$data/ollama"
     odir="$(env_or WA_OLLAMA_DATA_DIR "$(direct_path "$(cd "$data" && pwd)/ollama")")"
     env_set WA_OLLAMA_DATA_DIR "$odir"
