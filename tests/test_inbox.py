@@ -589,3 +589,142 @@ def test_the_bundled_ollama_is_used_until_another_model_is_chosen(db: str, monke
             await engine.dispose()
 
     asyncio.run(go())
+
+
+def test_a_pasted_email_is_read_and_each_can_be_processed_added_or_removed(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    import base64
+
+    import httpx
+    from fastapi import FastAPI
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app import people
+    from app.auth import require_token
+    from app.modules.inbox import api as A
+    from app.modules.inbox import mailbox
+    from app.modules.inbox import pipeline as P
+    from app.people import mail
+
+    sent: list[EmailMessage] = []
+
+    async def tell(*a: Any, **k: Any) -> None:
+        return None
+
+    async def send(cfg: dict[str, Any], pw: str, m: EmailMessage) -> None:
+        sent.append(m)
+
+    async def current(request: Any) -> Any:
+        return people.Person(PA, "Person A", "admin")
+
+    monkeypatch.setattr(P, "_tell", tell)
+    monkeypatch.setattr(mailbox, "send", send)
+    monkeypatch.setattr(people, "current_person", current)
+    monkeypatch.setattr(P, "key_value", lambda name: "app-pw" if name == P.MAILBOX_KEY else "")
+
+    copied = ("From: Office <office@school.sch.uk>\nSent: Friday, December 11, 2026 9:15 AM\nTo: Person A\n"
+              "Subject: Year 6 trip\n\nDear parents,\nYear 6 visit the museum on Friday 9 January, 9am-3pm.\n"
+              "Please return the consent form by 6 January.\n")  # fmt: skip
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        app = FastAPI()
+        app.state.engine = engine
+        app.include_router(A.router)
+        app.dependency_overrides[require_token] = lambda: None
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(_people)
+                await mail.add(conn, PA, "a@example.test")
+            await P.save_settings(engine, {**P.DEFAULTS, "address": "family@example.test", "default_invitees": [PA]})
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+                assert (await c.post("/v1/inbox/paste", json={"text": "  "})).status_code == 422
+                r = await c.post("/v1/inbox/paste", json={"text": copied})
+                assert r.status_code == 201 and r.json()["status"] == "reading"
+                eml = base64.b64encode(_letter()).decode()
+                assert (await c.post("/v1/inbox/paste", json={"eml": eml})).status_code == 201
+                assert (await c.post("/v1/inbox/paste", json={"eml": "not base64!"})).status_code == 422
+                d = (await c.get("/v1/inbox")).json()
+                pasted = [m for m in d["messages"] if m["pasted"]]
+                assert len(pasted) == 2 and all(m["person_id"] == PA for m in pasted)
+                first = next(m for m in pasted if m["subject"] != "Fwd: Year 6 trip")
+                assert first["orig_from"] == "office@school.sch.uk" and first["orig_subject"] == "Year 6 trip" and first["category"] == "school"
+                waiting = [p for p in first["proposals"] if p["state"] == "proposed"]
+                assert waiting
+                # process again: the undecided suggestions are replaced, not doubled
+                assert (await c.post(f"/v1/inbox/messages/{first['id']}/process")).status_code == 200
+                again = next(m for m in (await c.get("/v1/inbox")).json()["messages"] if m["id"] == first["id"])
+                assert len([p for p in again["proposals"] if p["state"] == "proposed"]) == len(waiting)
+                # add all: every suggestion accepted; the event invited
+                added = (await c.post(f"/v1/inbox/messages/{first['id']}/add")).json()
+                assert len(added["added"]) == len(waiting) and not added["not_added"] and sent
+                # remove: the email goes, what was added stays
+                gone = (await c.delete(f"/v1/inbox/messages/{first['id']}")).json()
+                assert gone["kept_accepted"] == len(waiting)
+                assert all(m["id"] != first["id"] for m in (await c.get("/v1/inbox")).json()["messages"])
+                assert any(x["key"].startswith("p") for x in await P.household_due(engine))
+                other = next(m for m in pasted if m["id"] != first["id"])
+                assert (await c.delete(f"/v1/inbox/messages/{other['id']}")).json() == {"removed": True, "kept_accepted": 0}
+                assert (await c.delete(f"/v1/inbox/messages/{other['id']}")).status_code == 404
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
+
+
+def test_pasted_text_without_headers_has_no_made_up_sender() -> None:
+    from app.modules.inbox import pipeline as P
+
+    msg, _ = P.pasted_message("Non-uniform day on Friday 18 December, bring £1.")
+    u = unwrap.unwrap(msg)
+    assert u.from_addr.endswith("@inbox.invalid")  # replaced by nothing when it is stored
+    whole, raw = P.pasted_message("", raw=_letter())
+    assert unwrap.unwrap(whole).from_addr == "office@school.sch.uk" and raw == _letter()
+
+
+@pytest.mark.skipif(not docs.available()["pdftotext"], reason="needs poppler-utils")
+def test_dropped_files_are_read_together_with_the_pasted_text(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    import base64
+
+    import httpx
+    from fastapi import FastAPI
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app import people
+    from app.auth import require_token
+    from app.modules.inbox import api as A
+    from app.modules.inbox import pipeline as P
+
+    async def tell(*a: Any, **k: Any) -> None:
+        return None
+
+    async def current(request: Any) -> Any:
+        return people.Person(PA, "Person A", "admin")
+
+    monkeypatch.setattr(P, "_tell", tell)
+    monkeypatch.setattr(people, "current_person", current)
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        app = FastAPI()
+        app.state.engine = engine
+        app.include_router(A.router)
+        app.dependency_overrides[require_token] = lambda: None
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(_people)
+            await P.save_settings(engine, P.DEFAULTS)
+            pdf = base64.b64encode(_pdf("Sports day on Friday 3 July 2026, bring a water bottle")).decode()
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+                r = await c.post("/v1/inbox/paste", json={"text": "From the school bag", "files": [{"name": "letter.pdf", "type": "application/pdf", "data": pdf}]})
+                assert r.status_code == 201
+                too_many = [{"name": f"{i}.txt", "type": "text/plain", "data": base64.b64encode(b"x").decode()} for i in range(11)]
+                assert (await c.post("/v1/inbox/paste", json={"files": too_many})).status_code == 422
+                one = (await c.get(f"/v1/inbox/messages/{r.json()['id']}")).json()
+                assert one["parts"][0]["name"] == "letter.pdf" and "Sports day" in one["parts"][0]["text"]
+                assert one["orig_from"] == "" and "From the school bag" in one["body_text"]
+                d = (await c.get("/v1/inbox")).json()
+                assert any(p["data"].get("date") == "2026-07-03" for m in d["messages"] for p in m["proposals"])
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())

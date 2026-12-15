@@ -144,25 +144,127 @@ async def _take(engine: Any, st: dict[str, Any], uv: int, uid: int, raw: bytes, 
     if person is None:
         mid = await _store(engine, st, uv, uid, received, {"status": "quarantined", "why": why, "from_addr": frm, "subject": subject})
         return mid, "quarantined"
+    return await _ingest(engine, st, st["folder"], uv, uid, received, msg, raw, frm, subject, person.id, why, reader, receipt=True)
+
+
+async def _ingest(engine: Any, st: dict[str, Any], mailbox: str, uv: int, uid: int, received: datetime | None, msg: Any,
+                  raw: bytes, frm: str, subject: str, person_id: str | None, why: str, reader: Any,
+                  receipt: bool) -> tuple[int, str]:  # fmt: skip
+    """An admitted (or pasted) email: unwrapped, sorted, its attachments and trusted links read, stored, then read."""
     u = unwrap.unwrap(msg)
     if u.date is not None and u.date.tzinfo is None:  # a forwarded "Date:" line as the mail app wrote it: the household's time
         u.date = u.date.replace(tzinfo=tz())
+    if u.from_addr.endswith("@inbox.invalid"):  # pasted text with no sender in it
+        u.from_addr, u.from_name, u.subject = "", "", "" if u.subject == "Pasted" else u.subject
     rules = await _rules(engine)
     cat, cat_why = sort.category(u.from_addr, rules)
     parts = [docs.read(a.name, a.ctype, a.data, tz()) for a in u.attachments[:15]]
     found = [links.sort(x, u.from_addr, st["link_sites"]) for x in links.found(u.text, u.html_links)]
     pages = await _read_links(found, reader)
     row = {"status": "queued" if st["ai"]["kind"] != "none" else "reading", "why": why + "; " + cat_why, "from_addr": frm,
-           "subject": subject, "person_id": person.id, "orig_from": u.from_addr, "orig_name": u.from_name,
+           "subject": subject, "person_id": person_id, "orig_from": u.from_addr, "orig_name": u.from_name,
            "orig_date": u.date, "orig_subject": u.subject[:300], "note": u.note[:2000], "category": cat,
            "body_text": extract.strip_quoted(u.text)[:100_000],
            "parts": [_part(p) for p in parts] + pages, "links": found, "raw": raw}  # fmt: skip
-    mid = await _store(engine, st, uv, uid, received, row)
-    await _tell(engine, f"inbox:got:{mid}", "Got it", f"Got it: '{u.subject or subject}'"
-                + (f" (from {u.from_name or u.from_addr})" if u.forwarded else "") + ". Reading it now.", person.id)
+    mid = await _store(engine, st, uv, uid, received, row, mailbox=mailbox)
+    if receipt:
+        await _tell(engine, f"inbox:got:{mid}", "Got it", f"Got it: '{u.subject or subject}'"
+                    + (f" (from {u.from_name or u.from_addr})" if u.forwarded else "") + ". Reading it now.", person_id)
     if row["status"] == "reading":
         await read_one(engine, mid)
     return mid, row["status"]
+
+
+PASTED = "pasted"
+MAX_PASTE = 5_000_000
+_HEAD = re.compile(r"^(Received|Return-Path|Delivered-To|Message-ID|MIME-Version|Content-Type|DKIM-Signature|X-[\w-]+):", re.IGNORECASE | re.MULTILINE)
+
+
+MAX_FILES = 10
+MAX_FILES_BYTES = 30_000_000
+
+
+def pasted_message(text_: str, raw: bytes | None = None, files: list[tuple[str, str, bytes]] | None = None) -> tuple[Any, bytes]:
+    """A pasted email as a message: a whole .eml (or raw source with its headers) is read as it is; anything else (the
+    text copied from a mail app, perhaps with its From/Sent/Subject lines) becomes the body of a note, and unwrapping
+    finds the original inside it."""
+    from email.message import EmailMessage
+
+    if files:  # files dropped (a letter's PDF, a photo of one): attachments of a note holding any pasted text
+        m0 = EmailMessage()
+        m0["Subject"] = "Pasted"
+        m0["From"] = "pasted@inbox.invalid"
+        m0.set_content(text_ or "(files dropped on the Inbox page)")
+        for name, ctype, data in files:
+            main, _, sub = (ctype or "application/octet-stream").partition("/")
+            m0.add_attachment(data, maintype=main or "application", subtype=sub or "octet-stream", filename=name[:200] or "file")
+        return m0, bytes(m0)
+    if raw is None:
+        raw = text_.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8")
+    head = raw[:20_000].decode("utf-8", errors="replace")
+    first_block = head.split("\r\n\r\n", 1)[0] if "\r\n\r\n" in head else head.split("\n\n", 1)[0]
+    if _HEAD.search(first_block) and re.search(r"^From:", first_block, re.IGNORECASE | re.MULTILINE):
+        return message_from_bytes(raw, policy=default_policy), raw
+    body = raw.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    m = EmailMessage()
+    m["Subject"] = "Pasted"
+    m["From"] = "pasted@inbox.invalid"
+    m.set_content(body)
+    return m, bytes(m)
+
+
+async def paste(engine: Any, person_id: str | None, text_: str = "", raw: bytes | None = None, reader: Any = None,
+                files: list[tuple[str, str, bytes]] | None = None) -> dict[str, Any]:
+    """An email pasted (or an .eml dropped) on the Inbox page by a signed-in person: read like a forwarded one. The
+    person pasting it vouches for it, so there is no signature to check."""
+    st = await settings(engine)
+    if raw is None and not text_.strip() and not files:
+        raise ValueError("nothing was pasted")
+    if len(raw or text_.encode("utf-8")) > MAX_PASTE:
+        raise ValueError("that is too large to read (5 MB at most)")
+    if files and (len(files) > MAX_FILES or sum(len(f[2]) for f in files) > MAX_FILES_BYTES):
+        raise ValueError(f"too many or too large files ({MAX_FILES} files and 30 MB at most)")
+    msg, raw_b = pasted_message(text_, raw, files)
+    frm, _ = unwrap.address(str(msg.get("From") or ""))
+    async with engine.connect() as conn:
+        uid = int((await conn.execute(text("SELECT coalesce(max(uid), 0) + 1 FROM inbox_message WHERE mailbox = :m"),
+                                      {"m": PASTED})).scalar())  # fmt: skip
+    mid, status = await _ingest(engine, st, PASTED, 0, uid, datetime.now(UTC), msg, raw_b, frm,
+                                str(msg.get("Subject") or "")[:300], person_id, "pasted on the Inbox page", reader, receipt=False)  # fmt: skip
+    return {"id": mid, "status": status}
+
+
+async def remove(engine: Any, mid: int) -> dict[str, Any]:
+    """Forget an email and its undecided suggestions. Anything already accepted from it stays (the event in people's
+    calendars, the job on Home and life): the email's row is kept, emptied, so those still point somewhere."""
+    async with engine.begin() as conn:
+        found = (await conn.execute(text("SELECT 1 FROM inbox_message WHERE id = :i"), {"i": mid})).first()
+        if not found:
+            raise LookupError("no such email")
+        await conn.execute(text("DELETE FROM inbox_proposal WHERE message_id = :i AND state IN ('proposed', 'ignored')"), {"i": mid})
+        kept = (await conn.execute(text("SELECT count(*) FROM inbox_proposal WHERE message_id = :i"), {"i": mid})).scalar()
+        if kept:
+            await conn.execute(text("UPDATE inbox_message SET status = 'removed', raw = NULL, body_text = NULL, "
+                                    "parts = '[]'::jsonb, links = '[]'::jsonb, note = NULL WHERE id = :i"), {"i": mid})  # fmt: skip
+        else:
+            await conn.execute(text("DELETE FROM inbox_message WHERE id = :i"), {"i": mid})
+    return {"removed": True, "kept_accepted": int(kept or 0)}
+
+
+async def add_all(engine: Any, mid: int, who: str | None) -> dict[str, Any]:
+    """Accept every suggestion still waiting from one email, as suggested. Returns what was done (orders' shopping is
+    added by the api, which can reach the shopping list)."""
+    async with engine.connect() as conn:
+        ids = [(int(i), k) for i, k in await conn.execute(text(
+            "SELECT id, kind FROM inbox_proposal WHERE message_id = :m AND state = 'proposed' ORDER BY id"), {"m": mid})]  # fmt: skip
+    done, failed = [], []
+    for pid, kind in ids:
+        try:
+            r = await accept(engine, pid, who)
+            done.append({"id": pid, "kind": kind, **({"sent": r["sent"]} if "sent" in r else {})})
+        except (ValueError, LookupError) as exc:
+            failed.append({"id": pid, "kind": kind, "why": str(exc)})
+    return {"added": done, "not_added": failed}
 
 
 def _part(d: docs.Doc) -> dict[str, Any]:
@@ -197,8 +299,9 @@ async def _read_links(found: list[dict[str, Any]], reader: Any) -> list[dict[str
     return out
 
 
-async def _store(engine: Any, st: dict[str, Any], uv: int, uid: int, received: datetime | None, row: dict[str, Any]) -> int:
-    cols = {"mailbox": st["folder"], "uidvalidity": uv, "uid": uid, "received_at": received, **row}
+async def _store(engine: Any, st: dict[str, Any], uv: int, uid: int, received: datetime | None, row: dict[str, Any],
+                 mailbox: str | None = None) -> int:
+    cols = {"mailbox": mailbox or st["folder"], "uidvalidity": uv, "uid": uid, "received_at": received, **row}
     for k in ("parts", "links"):
         if k in cols:
             cols[k] = json.dumps(cols[k], default=str)

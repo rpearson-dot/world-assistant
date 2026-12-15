@@ -41,6 +41,30 @@ address on their account.
 6. **Optional: automatic forwarding.** In each person's own Gmail, a filter that forwards mail from the school or Online
    Scout Manager means nothing is forgotten.
 
+## Pasting or dropping an email
+
+No mailbox yet, or an email that never reached the shared address? At the top of the Inbox page, **Paste or drop an
+email**:
+
+- **Paste** an email (or a letter's text) copied from your mail app. Include the From, Sent and Subject lines if your mail
+  app copies them: they say who sent it and when, which sorts it and dates its "next Friday".
+- **Drag and drop**, or choose, saved emails (`.eml`: Apple Mail and Thunderbird drag them out as `.eml`; Outlook on the web
+  downloads them). Each is read as its own email, attachments and all.
+- **Drop files**, such as a letter's PDF, a photo of one, or a Word or Excel file. They are read together as one email, with
+  any text pasted alongside. Up to 10 files and 30 MB.
+- Outlook's `.msg` files can't be read yet: save the message as `.eml`, or paste its text.
+
+Press **Process**. It is read exactly like a forwarded email. The person pasting vouches for it, so no signature is
+checked; it is listed as "pasted by" them.
+
+## Each email: Process, Add all, Remove
+
+- **Process** reads it again (after you change the model, names or sites); suggestions not yet decided are replaced.
+- **Add all** accepts every suggestion still waiting, as suggested: events are sent as invitations, things to do join Home
+  and life, shopping goes on the list.
+- **Remove** forgets the email and its undecided suggestions. Anything already added from it stays (the event in people's
+  calendars, the job on Home and life). Set-aside emails can be removed too.
+
 ## How an email is read
 
 - **The forward is unwrapped.** Forwarded as an attachment, or inline from Gmail, Apple Mail, Outlook or Yahoo; a forward

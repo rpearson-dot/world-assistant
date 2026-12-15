@@ -29,6 +29,7 @@ PAGE = r"""<!doctype html>
 .grid2 label { display: grid; gap: 3px; font-size: 13px; color: var(--dim); font-weight: 600; }
 .grid2 label input, .grid2 label select { color: var(--ink); font-weight: 400; font-size: 15px; }
 .checks label { display: inline-flex; gap: 6px; align-items: center; margin: 2px 14px 2px 0; font-size: 14px; }
+#drop.over { outline: 2px dashed var(--accent, #4a7); outline-offset: 4px; }
 .warn { border-left: 3px solid var(--bad); padding-left: 8px; }
 pre.doc { white-space: pre-wrap; max-height: 320px; overflow: auto; font-size: 13px; background: var(--card); border: 1px solid var(--line); padding: 8px; border-radius: 8px; }
 </style></head><body><main>
@@ -39,6 +40,17 @@ pre.doc { white-space: pre-wrap; max-height: 320px; overflow: auto; font-size: 1
 <p id="msg" class="err"></p>
 <p class="dim">Forward school, club and shopping emails to the shared address. World Assistant reads them and suggests events,
 things to do and shopping here; nothing is added until it is accepted (or a kind of sender is set to act by itself, below).</p>
+
+<div class="card" id="drop"><h2>Paste or drop an email</h2>
+<p class="dim">Paste an email (or a letter's text) copied from your mail app, or drag emails and files here: saved emails
+(.eml), and letters as PDF, Word, Excel or photos. Each email is read just like one forwarded to the shared address; other
+files are read together, with any text pasted. Include the From, Sent and Subject lines if your app copies them: they say
+who sent it and when.</p>
+<textarea id="paste" rows="6" style="width:100%" placeholder="Paste the email here, or drop emails and files on this box" aria-label="Paste an email"></textarea>
+<div id="pfiles" class="small"></div>
+<div class="row"><button id="pgo" class="primary" type="button">Process</button>
+<label class="small">or choose files <input id="peml" type="file" multiple accept=".eml,message/rfc822,.pdf,.docx,.xlsx,.ics,.txt,image/*"></label>
+<span id="pmsg" class="dim"></span></div></div>
 
 <div class="card"><h2>To review <span id="nwait" class="dim"></span></h2><div id="props"><p class="dim">Nothing to review.</p></div></div>
 
@@ -165,7 +177,7 @@ function mailView(m) {
   const box = el('div', 'mail'), s = el('div', 's', m.orig_subject || m.subject || '(no subject)');
   box.append(s);
   const by = D.people.find(p => p.id === m.person_id);
-  box.append(el('div', 'dim small', (m.orig_name || m.orig_from || '') + (m.orig_from && m.orig_name ? ' <' + m.orig_from + '>' : '') + ' · forwarded by ' + (by ? by.name : m.from_addr) + ' · ' + when(m.collected_at)));
+  box.append(el('div', 'dim small', (m.orig_name || m.orig_from || '') + (m.orig_from && m.orig_name ? ' <' + m.orig_from + '>' : '') + (m.pasted ? ' · pasted by ' + (by ? by.name : 'someone') : ' · forwarded by ' + (by ? by.name : m.from_addr)) + ' · ' + when(m.collected_at)));
   if (m.note) box.append(el('div', 'small', 'Note: ' + m.note));
   if (m.info) box.append(el('div', 'small', m.info));
   const st = { queued: 'waiting for the model', reading: 'being read', read: 'read' + (m.model ? ' (' + m.model + ')' : '') }[m.status] || m.status;
@@ -175,7 +187,16 @@ function mailView(m) {
   cat.value = m.category || 'unsorted';
   cat.onchange = async () => { try { const r = await api('POST', '/v1/inbox/messages/' + m.id + '/label', { category: cat.value, whole_domain: true }); msg.textContent = 'Senders at ' + r.rule + ' are now ' + D.categories[r.category] + '.'; } catch (e) { msg.textContent = e.message; } };
   row.append(el('span', 'dim', 'Kind of sender:'), cat, button('Show what was read', () => detail(m.id)));
-  if (m.kept) row.append(button('Read again', async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/again'); load(); } catch (e) { msg.textContent = e.message; } }));
+  if (m.kept) row.append(button('Process', async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/process'); load(); } catch (e) { msg.textContent = e.message; } }));
+  const waiting = m.proposals.filter(p => p.state === 'proposed').length;
+  if (waiting) row.append(button('Add all ' + waiting, async () => {
+    if (!confirm('Add all ' + waiting + ' suggestion' + (waiting === 1 ? '' : 's') + ' from this email as they are (events are sent as invitations)?')) return;
+    try { const r = await api('POST', '/v1/inbox/messages/' + m.id + '/add');
+      msg.textContent = 'Added ' + r.added.length + (r.not_added.length ? '; not added: ' + r.not_added.map(x => x.why).join('; ') : '') + '.'; load(); } catch (e) { msg.textContent = e.message; } }));
+  row.append(button('Remove', async () => {
+    const acc = m.proposals.filter(p => p.state === 'accepted').length;
+    if (!confirm('Remove this email and its suggestions?' + (acc ? ' The ' + acc + ' thing' + (acc === 1 ? '' : 's') + ' already added from it stay.' : ''))) return;
+    try { await api('DELETE', '/v1/inbox/messages/' + m.id); load(); } catch (e) { msg.textContent = e.message; } }));
   box.append(row);
   const done = m.proposals.filter(p => p.state === 'accepted');
   done.forEach(p => { const l = el('div', 'small'); l.append(el('span', '', '✓ ' + KIND[p.kind] + ': ' + (p.data.what || 'order') + (p.data.date ? ', ' + day(p.data.date) : p.data.due ? ', by ' + day(p.data.due) : '') + (p.via === 'auto' ? ' (by itself)' : '')));
@@ -260,7 +281,8 @@ async function load() {
   $('props').replaceChildren(...(waiting.length ? waiting.map(([p, m]) => propView(p, m)) : [el('p', 'dim', D.queued ? D.queued + ' email' + (D.queued === 1 ? ' is' : 's are') + ' waiting to be read.' : 'Nothing to review.')]));
   $('mails').replaceChildren(...(D.messages.length ? D.messages.map(mailView) : [el('p', 'dim', 'None yet.')]));
   $('qcard').hidden = !D.quarantined.length;
-  $('quar').replaceChildren(...D.quarantined.map(q => el('div', null, when(q.collected_at) + ' · ' + (q.from_addr || '?') + ' · ' + (q.subject || '') + ' · ' + q.why)));
+  $('quar').replaceChildren(...D.quarantined.map(q => { const d = el('div', null, when(q.collected_at) + ' · ' + (q.from_addr || '?') + ' · ' + (q.subject || '') + ' · ' + q.why + ' ');
+    d.append(button('Remove', async () => { try { await api('DELETE', '/v1/inbox/messages/' + q.id); load(); } catch (e) { msg.textContent = e.message; } })); return d; }));
   paintSettings(D.settings); paintModel(D.model);
   try { const c = await api('GET', '/v1/inbox/calendar?days=30'); const box = $('cal'); box.replaceChildren();
     if (!c.added.length && !c.shared.length) box.append(el('p', 'dim', 'Nothing in the next 30 days.'));
@@ -269,6 +291,35 @@ async function load() {
     if (c.shared_note) box.append(el('p', 'err', c.shared_note)); } catch (e) {}
   try { const r = await api('GET', '/v1/inbox/rules'); $('rules').replaceChildren(...(r.rules.length ? r.rules.map(x => { const d = el('div'); d.append(x.match + ' → ' + D.categories[x.category] + ' ', button('Remove', async () => { await api('DELETE', '/v1/inbox/rules/' + x.id); load(); })); return d; }) : [el('p', 'dim', 'None yet: choose a kind of sender on an email to make one. ' + r.known + ' school, club and shop services are known already.')])); } catch (e) {}
 }
+let dropped = [];
+const isEmail = f => /\.eml$/i.test(f.name) || f.type === 'message/rfc822';
+function showFiles() { $('pfiles').replaceChildren(...dropped.map((f, i) => { const d = el('div', null, (isEmail(f) ? 'Email: ' : 'File: ') + f.name + ' (' + Math.ceil(f.size / 1024) + ' kB) ');
+  d.append(button('Remove', () => { dropped.splice(i, 1); showFiles(); })); return d; })); }
+function addFiles(list) { for (const f of list) { if (/\.msg$/i.test(f.name)) { $('pmsg').textContent = f.name + ': Outlook .msg files cannot be read yet; save it as .eml, or paste its text.'; continue; } dropped.push(f); } showFiles(); }
+async function b64(f) { const b = new Uint8Array(await f.arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); }
+const zone = $('drop');
+['dragenter', 'dragover'].forEach(t => zone.addEventListener(t, e => { e.preventDefault(); zone.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => zone.addEventListener(t, e => { if (t === 'dragleave' && zone.contains(e.relatedTarget)) return; zone.classList.remove('over'); }));
+zone.addEventListener('drop', e => {
+  e.preventDefault();
+  const dt = e.dataTransfer; if (!dt) return;
+  if (dt.files && dt.files.length) addFiles(dt.files);
+  else { const t = dt.getData('text/plain'); if (t) $('paste').value = ($('paste').value ? $('paste').value + '\n\n' : '') + t; }
+});
+$('peml').onchange = () => { addFiles($('peml').files); $('peml').value = ''; };
+$('pgo').onclick = async () => {
+  const t = $('paste').value, emails = dropped.filter(isEmail), others = dropped.filter(f => !isEmail(f));
+  if (!t.trim() && !dropped.length) { $('pmsg').textContent = 'Paste an email first, or drop emails or files here.'; return; }
+  if (others.reduce((n, f) => n + f.size, 0) > 30e6 || emails.some(f => f.size > 5e6)) { $('pmsg').textContent = 'Too large: 30 MB of files, and 5 MB an email, at most.'; return; }
+  $('pmsg').textContent = 'Reading…';
+  let read = 0, queued = 0; const errs = [];
+  const one = async body => { try { const r = await api('POST', '/v1/inbox/paste', body); r.status === 'queued' ? queued++ : read++; } catch (e) { errs.push(e.message); } };
+  for (const f of emails) await one({ text: '', eml: await b64(f) });
+  if (others.length || t.trim()) await one({ text: t, files: await Promise.all(others.map(async f => ({ name: f.name, type: f.type || 'application/octet-stream', data: await b64(f) }))) });
+  if (!errs.length) { $('paste').value = ''; dropped = []; showFiles(); }
+  $('pmsg').textContent = (read ? read + ' read: see what it suggests below. ' : '') + (queued ? queued + ' waiting for the model. ' : '') + (errs.length ? 'Not taken: ' + errs.join('; ') : '');
+  load();
+};
 $('kind').onchange = shownKind; $('hosted').onchange = shownKind;
 $('aadd').onclick = () => { const a = $('aname').value.trim(); if (!a) return; aliases[a] = $('aperson').value; $('aname').value = ''; paintAliases(); };
 $('save').onclick = save;
