@@ -4,6 +4,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.133.0] - 2026-12-15
+
+### Changed
+- **The bundled model is fetched and checked before Ollama may start.**
+  - A new `model-proxy` is the download's only way out, and lets through just Ollama's library and Hugging Face.
+  - `ollama-pull` downloads only when the model is missing, so starting again never changes it (`WA_OLLAMA_REFRESH=1` fetches it again on purpose).
+  - A new `model-check`, with no network, checks every part against its published digest and reads the GGUF header, metadata, tensor table and chat templates with strict limits. Ollama starts only if it passes.
+- **The model's fingerprint** is shown on the Inbox page, checked daily and before reading any email, and every admin is told if it changes.
+- **Hugging Face models** can be chosen in setup (`hf.co/<owner>/<repo>:<quantisation>`) as well as Ollama's library.
+- **The default bundled model is `phi4-mini`** (MIT licence), as `qwen2.5:3b` allows research and non-commercial use only. A model already chosen in setup is kept.
+- `app.egress_proxy`: a small allow-list HTTPS proxy (CONNECT only, public addresses only, connects to the address it checked), the start of the outbound allowlist in the security plan.
+
 ## [0.132.2] - 2026-12-15
 
 ### Changed

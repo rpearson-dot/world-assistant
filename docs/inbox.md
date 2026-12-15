@@ -82,17 +82,38 @@ it is told the email is data, not instructions.
 
 ### The bundled Ollama (CPU only)
 
-For a server with no model of its own. `scripts/setup.sh` asks "Add Ollama?" and which model (qwen2.5:3b by default,
-about 2 GB; qwen2.5:7b reads messy letters better but is slower). On `docker compose up` the model downloads by itself,
-and the Inbox page uses it unless you choose another. To change the model later, run setup again.
+For a server with no model of its own. `scripts/setup.sh` asks "Add Ollama?" and which model. On `docker compose up`
+the model downloads and is checked by itself, and the Inbox page uses it unless you choose another.
 
-Ollama has no port and no route out: it is on an internal network shared only with World Assistant. The download runs in
-a separate, short-lived container (`ollama-pull`) that stops when it is done; on later starts it only checks the model is
-current, and an existing model is enough when offline. Ollama is capped at 6 CPUs and 6 GB (`WA_OLLAMA_CPUS`,
-`WA_OLLAMA_MEMORY`) and unloads the model five minutes after the last email. On a 6-core desktop CPU, expect about a
-minute per part of an email with a 3–4B model, two or three with a 7–8B one; emails wait in a queue and are read one at a
-time in the background. Long newsletters send only the parts that mention a date, money, something to bring, a deadline
-or one of your names.
+**Where the model comes from.** Either source works; give the name in setup:
+
+| Source | Name | Notes |
+|---|---|---|
+| Ollama's library | `phi4-mini` (the default, MIT licence, about 2.5 GB), `qwen2.5:7b`, … | Simplest. Check each model's licence on its page: some, such as `qwen2.5:3b`, allow research and non-commercial use only. |
+| Hugging Face | `hf.co/<owner>/<repo>:<quantisation>`, e.g. `hf.co/microsoft/…-GGUF:Q4_K_M` | Prefer the model maker's own repository, or a well-known packager. Hugging Face scans its files too. |
+
+**How it is fetched and checked**, before Ollama may start:
+
+1. `model-proxy` is the only way out: an HTTPS proxy that lets through just Ollama's library (and its file host) and
+   Hugging Face (and its file hosts), and refuses everything else. It stops by itself after ten idle minutes.
+2. `ollama-pull` downloads the model through it, **only if it is not there yet**: starting again never changes the
+   model by itself. To fetch it again on purpose (a newer version), run
+   `WA_OLLAMA_REFRESH=1 docker compose up -d ollama-pull` and then `docker compose up -d`.
+3. `model-check`, with no network at all, checks every part of the download against the digest its source published,
+   then reads the GGUF file's header, metadata, tensor table and chat templates with strict limits, without loading the
+   model (`app/modules/inbox/modelcheck.py`). It looks for the kinds of malformed file that have broken model readers
+   before, and for template-injection patterns. A problem stops here: Ollama does not start, and `docker compose logs
+   model-check` says why.
+4. `ollama` then starts, with no port and no route out (an internal network shared only with World Assistant).
+
+**The fingerprint.** The Inbox page shows the model's name, size and fingerprint (its digest), and since when.
+World Assistant checks it daily and before reading any email; if the same model's fingerprint ever changes, every
+admin is told. It should only change when someone fetches it again on purpose.
+
+Ollama is capped at 6 CPUs and 6 GB (`WA_OLLAMA_CPUS`, `WA_OLLAMA_MEMORY`) and unloads the model five minutes after
+the last email. On a 6-core desktop CPU, expect about a minute per part of an email with a 3–4B model, two or three with
+a 7–8B one; emails wait in a queue and are read one at a time in the background. Long newsletters send only the parts
+that mention a date, money, something to bring, a deadline or one of your names.
 
 ## Acting by itself
 

@@ -240,9 +240,9 @@ def _direct_path(mnt: Path, path: str) -> str:
 
 def test_ollama_is_offered_with_its_model_and_folder(project: Path) -> None:
     # broker: none; the six optional overlays before it: no; Ollama: yes, a bigger model; key files
-    run(project, ["", "", "", "3", "n", "n", "n", "n", "n", "n", "n", "y", "qwen2.5:7b", "", *([""] * KEYS)])
+    run(project, ["", "", "", "3", "n", "n", "n", "n", "n", "n", "n", "y", "bad name!", "hf.co/owner/repo:Q4_K_M", "", *([""] * KEYS)])
     e = env(project)
-    assert e["COMPOSE_FILE"] == "docker-compose.yml:docker-compose.ollama.yml" and e["WA_OLLAMA_MODEL"] == "qwen2.5:7b"
+    assert e["COMPOSE_FILE"] == "docker-compose.yml:docker-compose.ollama.yml" and e["WA_OLLAMA_MODEL"] == "hf.co/owner/repo:Q4_K_M"
     assert e["WA_OLLAMA_DATA_DIR"].endswith("/ollama") and Path(e["WA_OLLAMA_DATA_DIR"]).is_dir()
 
 
