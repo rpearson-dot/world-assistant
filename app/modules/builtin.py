@@ -1399,7 +1399,7 @@ BUILTIN: tuple[Module, ...] = (
         more_keys=("inbox_ical_url", "inbox_llm_api_key"),
         jobs=("inbox_collect", "inbox_read", "inbox_daily"),
         note="Needs the shared mailbox's app password (Gmail: 2-Step Verification, then an app password). A model to read "
-        "the wording is optional: one you run (Ollama or OpenAI-compatible), the bundled Ollama (docker-compose.ollama.yml) "
+        "the wording is optional: the bundled Ollama (offered by setup, used by itself once running), one you run (Ollama or OpenAI-compatible) "
         "or Claude's API. Nothing is added until it is accepted, unless a kind of sender is set to act by itself.",
         routers=("app.modules.inbox.api:router", "app.modules.inbox.page:page_router"),
         prefixes=("/v1/inbox", "/inbox"),

@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.132.1] - 2026-12-15
+
+### Changed
+- **The bundled Ollama is set up like the other bundled services.** `scripts/setup.sh` offers it (and which model), the model downloads by itself on `docker compose up` (a short-lived `ollama-pull` container, the only part with a route out), and the shared inbox uses it unless another model is chosen. `scripts/ollama-pull.sh` is gone, and nothing needs editing by hand.
+
 ## [0.132.0] - 2026-12-14
 
 ### Added

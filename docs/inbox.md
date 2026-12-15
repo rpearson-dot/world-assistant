@@ -37,7 +37,7 @@ address on their account.
    nobody, and whether the shared address is invited too (its own calendar).
 4. **Optional: the shared calendar on the page.** Google Calendar, the shared calendar's settings, Integrate calendar,
    "Secret address in iCal format": paste it under Set up. It is only read.
-5. **Optional: a model** (below).
+5. **Optional: a model** (below). If setup added the bundled Ollama, it is already chosen.
 6. **Optional: automatic forwarding.** In each person's own Gmail, a filter that forwards mail from the school or Online
    Scout Manager means nothing is forgotten.
 
@@ -82,19 +82,17 @@ it is told the email is data, not instructions.
 
 ### The bundled Ollama (CPU only)
 
-For a server with no model of its own. Add `docker-compose.ollama.yml` to `COMPOSE_FILE` in `.env`, then:
+For a server with no model of its own. `scripts/setup.sh` asks "Add Ollama?" and which model (qwen2.5:3b by default,
+about 2 GB; qwen2.5:7b reads messy letters better but is slower). On `docker compose up` the model downloads by itself,
+and the Inbox page uses it unless you choose another. To change the model later, run setup again.
 
-```sh
-docker compose up -d
-scripts/ollama-pull.sh            # qwen2.5:3b by default (about 2 GB); scripts/ollama-pull.sh qwen2.5:7b reads messy letters better
-```
-
-On the Inbox page choose Ollama, leave the address blank, and set the model name. Ollama has no port and no route out (an
-internal network shared only with World Assistant); the download runs in a separate, short-lived container. It is capped
-at 6 CPUs and 6 GB (`WA_OLLAMA_CPUS`, `WA_OLLAMA_MEMORY`) and unloads the model five minutes after the last email. On a
-6-core desktop CPU, expect about a minute per part of an email with a 3–4B model, two or three with a 7–8B one; emails wait
-in a queue and are read one at a time in the background. Long newsletters send only the parts that mention a date, money,
-something to bring, a deadline or one of your names.
+Ollama has no port and no route out: it is on an internal network shared only with World Assistant. The download runs in
+a separate, short-lived container (`ollama-pull`) that stops when it is done; on later starts it only checks the model is
+current, and an existing model is enough when offline. Ollama is capped at 6 CPUs and 6 GB (`WA_OLLAMA_CPUS`,
+`WA_OLLAMA_MEMORY`) and unloads the model five minutes after the last email. On a 6-core desktop CPU, expect about a
+minute per part of an email with a 3–4B model, two or three with a 7–8B one; emails wait in a queue and are read one at a
+time in the background. Long newsletters send only the parts that mention a date, money, something to bring, a deadline
+or one of your names.
 
 ## Acting by itself
 

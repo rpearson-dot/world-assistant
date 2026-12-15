@@ -150,12 +150,12 @@ async def _ollama(client: httpx.AsyncClient, cfg: dict[str, Any], text: str, sen
     from app.config import get_settings
 
     url = _url(cfg, get_settings().ollama_url)
-    body = {"model": cfg.get("model") or DEFAULT_MODEL["ollama"], "stream": False, "format": SCHEMA, "keep_alive": "5m",
+    body = {"model": cfg.get("model") or get_settings().ollama_model or DEFAULT_MODEL["ollama"], "stream": False, "format": SCHEMA, "keep_alive": "5m",
             "options": {"temperature": 0, "num_ctx": 8192, "num_thread": int(cfg.get("threads") or 6)},
             "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": _prompt(text, sent)}]}  # fmt: skip
     r = await client.post(url + "/api/chat", json=body)
     if r.status_code == 404:
-        raise LLMError(f"Ollama has no model {body['model']!r}: pull it first (docs/inbox.md)")
+        raise LLMError(f"Ollama has no model {body['model']!r} (the bundled one downloads WA_OLLAMA_MODEL when it starts)")
     if r.status_code >= 400:
         raise LLMError(f"Ollama answered HTTP {r.status_code}: {r.text[:200]}")
     return (r.json().get("message") or {}).get("content") or ""

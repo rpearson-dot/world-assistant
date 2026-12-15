@@ -1,20 +1,32 @@
-# Adds a local model (Ollama) for the shared inbox to read the wording of school letters and newsletters, on the CPU.
-# Only needed if you have no model of your own: an Ollama or OpenAI-compatible server you already run, or Claude's API,
-# can be chosen on the Inbox page instead (docs/inbox.md).
+# A local model (Ollama) for the shared inbox to read the wording of school letters and newsletters, on the CPU. Setup
+# offers it (scripts/setup.sh); the model is downloaded by itself on `docker compose up` and chosen on the Inbox page
+# unless you choose another (an Ollama or OpenAI-compatible server you already run, or Claude's API).
 #
-#   add docker-compose.ollama.yml to COMPOSE_FILE in .env, then docker compose up -d
-#   scripts/ollama-pull.sh            (once: downloads the model, default qwen2.5:3b, about 2 GB)
-#
-# Ollama has no port and no route out: it is on an internal network shared only with the worker, so no email text can
-# leave through it. The model is downloaded by scripts/ollama-pull.sh, which runs a separate container with internet
-# access for that one download. It runs as an unprivileged user, capped at WA_OLLAMA_CPUS (default 6) CPUs and
-# WA_OLLAMA_MEMORY (default 6g) of memory, and unloads the model five minutes after the last email.
+# Ollama has no port and no route out: it is on an internal network shared only with World Assistant, so no email text
+# can leave through it. The model (WA_OLLAMA_MODEL, default qwen2.5:3b, about 2 GB) is downloaded by ollama-pull, a
+# short-lived container with internet access that writes to the same folder and stops; on later starts it only checks
+# the model is current (offline, a model already there is enough). Both run as an unprivileged user. Ollama is capped at WA_OLLAMA_CPUS (default 6) CPUs and
+# WA_OLLAMA_MEMORY (default 6g), and unloads the model five minutes after the last email.
+
+x-ollama: &ollama
+  image: ollama/ollama:${WA_OLLAMA_TAG:-0.40.21}
+  user: "10001:10001"
+  environment:
+    HOME: /data
+    OLLAMA_MODELS: /data/models
+    OLLAMA_HOST: 127.0.0.1:11434
+  volumes:
+    - ${WA_OLLAMA_DATA_DIR:-/mnt/user/appdata/world-assistant/ollama}:/data
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs:
+    - /tmp
 
 services:
   ollama:
-    image: ollama/ollama:${WA_OLLAMA_TAG:-0.40.21}
+    <<: *ollama
     restart: unless-stopped
-    user: "10001:10001"
     networks: [ai]
     environment:
       HOME: /data
@@ -24,29 +36,42 @@ services:
       OLLAMA_NUM_PARALLEL: "1"
       OLLAMA_MAX_LOADED_MODELS: "1"
       OLLAMA_NOPRUNE: "1"
-    volumes:
-      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/ollama:/data
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    read_only: true
-    tmpfs:
-      - /tmp
     cpus: ${WA_OLLAMA_CPUS:-6}
     mem_limit: ${WA_OLLAMA_MEMORY:-6g}
+    depends_on:
+      ollama-pull:
+        condition: service_completed_successfully
     labels:
       net.unraid.docker.icon: "http://127.0.0.1:${WA_API_PORT:-8010}/icons/worker.png"
+
+  # Downloads the model, then stops. Its own network (with a route out) and nothing else on it.
+  ollama-pull:
+    <<: *ollama
+    restart: "no"
+    networks: [ollama-pull]
+    environment:
+      HOME: /data
+      OLLAMA_MODELS: /data/models
+      OLLAMA_HOST: 127.0.0.1:11434
+      MODEL: ${WA_OLLAMA_MODEL:-qwen2.5:3b}
+    entrypoint: ["sh", "-c", "ollama serve >/dev/null 2>&1 & for i in $$(seq 1 30); do ollama list >/dev/null 2>&1 && break; sleep 1; done; ollama pull \"$$MODEL\" || ollama show \"$$MODEL\" >/dev/null"]
+    cpus: 2
+    mem_limit: 1g
 
   worker:
     networks: [internal, ai]
     environment:
       WA_OLLAMA_URL: http://ollama:11434
+      WA_OLLAMA_MODEL: ${WA_OLLAMA_MODEL:-qwen2.5:3b}
 
   api:
     networks: [internal, ai]
     environment:
       WA_OLLAMA_URL: http://ollama:11434
+      WA_OLLAMA_MODEL: ${WA_OLLAMA_MODEL:-qwen2.5:3b}
 
 networks:
   ai:
     name: wa-ai
     internal: true
+  ollama-pull: {}

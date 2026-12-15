@@ -67,6 +67,9 @@ async def settings(engine: Any) -> dict[str, Any]:
     out = {**DEFAULTS, **v}
     out["auto"] = {**DEFAULTS["auto"], **(v.get("auto") or {})}
     out["ai"] = {**DEFAULTS["ai"], **(v.get("ai") or {})}
+    cfg = get_settings()
+    if "ai" not in v and cfg.ollama_url:  # nothing chosen yet, and the bundled Ollama runs: use it
+        out["ai"] = {**out["ai"], "kind": "ollama", "model": cfg.ollama_model or llm.DEFAULT_MODEL["ollama"]}
     return out
 
 
