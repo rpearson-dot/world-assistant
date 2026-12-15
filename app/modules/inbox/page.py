@@ -29,7 +29,7 @@ PAGE = r"""<!doctype html>
 .grid2 label { display: grid; gap: 3px; font-size: 13px; color: var(--dim); font-weight: 600; }
 .grid2 label input, .grid2 label select { color: var(--ink); font-weight: 400; font-size: 15px; }
 .checks label { display: inline-flex; gap: 6px; align-items: center; margin: 2px 14px 2px 0; font-size: 14px; }
-#drop.over { outline: 2px dashed var(--accent, #4a7); outline-offset: 4px; }
+#drop.over { outline: 2px dashed var(--accent); outline-offset: 4px; }
 .warn { border-left: 3px solid var(--bad); padding-left: 8px; }
 pre.doc { white-space: pre-wrap; max-height: 320px; overflow: auto; font-size: 13px; background: var(--card); border: 1px solid var(--line); padding: 8px; border-radius: 8px; }
 </style></head><body><main>
