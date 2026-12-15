@@ -250,3 +250,38 @@ def test_a_restore_needs_a_real_readable_backup_of_this_layout(
     assert not (tmp_path / "wa-20261022-040000.tar.gz").exists()
     with pytest.raises(FileNotFoundError):
         backup.delete("../x", tmp_path)
+
+
+def test_the_update_estimate_is_the_recent_average_to_the_nearest_five_minutes() -> None:
+    from app.autodeploy import estimate
+
+    assert estimate(None) == {"minutes": 15, "from": 0}  # a guess until an update has been timed
+    assert estimate([{"seconds": 11 * 60}, {"seconds": 13 * 60}]) == {"minutes": 10, "from": 2}  # 12 -> 10
+    assert estimate([{"seconds": 13 * 60}, {"seconds": 13 * 60}]) == {"minutes": 15, "from": 2}  # 13 -> 15
+    assert estimate([{"seconds": 60}]) == {"minutes": 5, "from": 1}  # never under 5
+    old = [{"seconds": 60 * 60}] * 5
+    assert estimate(old + [{"seconds": 20 * 60}] * 5)["minutes"] == 20  # only the last five count
+
+
+@pytest.mark.skipif(not URL, reason="needs WA_TEST_DATABASE_URL")
+def test_a_successful_update_is_timed(table: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    async def go() -> None:
+        engine = create_async_engine(URL, poolclass=NullPool)  # type: ignore[arg-type]
+        app.state.engine = engine
+        try:
+            c = _client(monkeypatch)
+            assert c.get("/v1/auto-deploy", headers=H).json()["update_takes"] == {"minutes": 15, "from": 0}
+            c.post("/v1/auto-deploy/progress", json={"kind": "update", "state": "start"}, headers=H)
+            c.post("/v1/auto-deploy/report", json={"result": "refused"}, headers=H)  # a failure is not timed
+            assert c.get("/v1/auto-deploy", headers=H).json()["update_takes"]["from"] == 0
+            c.post("/v1/auto-deploy/progress", json={"kind": "update", "state": "start"}, headers=H)
+            d = c.post("/v1/auto-deploy/report", json={"result": "updated"}, headers=H).json()
+            assert d["update_takes"] == {"minutes": 5, "from": 1}  # seconds here: rounded up to the 5-minute least
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
