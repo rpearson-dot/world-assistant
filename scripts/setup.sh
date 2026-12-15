@@ -210,6 +210,24 @@ case "$pidq" in
     mkdir -p "$pdir"
     chown -R 65532:65532 "$pdir" 2>/dev/null || say "Could not give $pdir to user 65532: run  chown -R 65532:65532 $pdir  as root." ;;
 esac
+hr "A model for the shared inbox (optional)"
+has_ol=n
+case ":$(env_get COMPOSE_FILE):" in *:docker-compose.ollama.yml:*) has_ol=y ;; esac
+say "The shared inbox can use a model to read school letters and newsletters (docs/inbox.md). If you already run one"
+say "(Ollama, LM Studio) or will use Claude's API, say n and choose it on the Inbox page. Otherwise World Assistant can"
+say "run Ollama itself, on the CPU, with no route out: about 3 GB of memory while reading, and a 2 GB download."
+olq="$(ask "Add Ollama? (y/n)" "$has_ol")"
+case "$olq" in
+  y|Y|yes)
+    files="$files:docker-compose.ollama.yml"
+    env_set WA_OLLAMA_MODEL "$(ask "Model (qwen2.5:7b reads messy letters better, but is slower)" "$(env_or WA_OLLAMA_MODEL qwen2.5:3b)")"
+    mkdir -p "$data/ollama"
+    odir="$(env_or WA_OLLAMA_DATA_DIR "$(direct_path "$(cd "$data" && pwd)/ollama")")"
+    env_set WA_OLLAMA_DATA_DIR "$odir"
+    mkdir -p "$odir"
+    chown -R 10001:10001 "$odir" 2>/dev/null || say "Could not give $odir to user 10001: run  chown -R 10001:10001 $odir  as root." ;;
+esac
+
 hr "Where to keep your keys"
 sb_now="$(env_or WA_SECRETS_BACKEND files)"
 say "World Assistant reads every key through one place. You can change this later in .env."

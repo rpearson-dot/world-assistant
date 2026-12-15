@@ -567,3 +567,25 @@ def test_the_inbox_api_lists_labels_and_accepts(db: str, monkeypatch: pytest.Mon
             await engine.dispose()
 
     asyncio.run(go())
+
+
+def test_the_bundled_ollama_is_used_until_another_model_is_chosen(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.inbox import pipeline as P
+
+    monkeypatch.setattr(P, "get_settings", lambda: SimpleNamespace(ollama_url="http://ollama:11434", ollama_model="qwen2.5:7b", local_tz="Europe/London"))
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        try:
+            st = await P.settings(engine)
+            assert (st["ai"]["kind"], st["ai"]["model"]) == ("ollama", "qwen2.5:7b")
+            await P.save_settings(engine, {**st, "ai": {**st["ai"], "kind": "anthropic"}})
+            assert (await P.settings(engine))["ai"]["kind"] == "anthropic"  # a choice, once made, is kept
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())

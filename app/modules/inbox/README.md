@@ -2,7 +2,7 @@
 
 School, club and shopping emails forwarded to one shared address, read for you: who first sent each, its PDFs (scanned letters too), calendar files and trusted links, then events, things to do and shopping suggested on Home and life. Accepted events go to each person's own calendar as invitations; things to do are reminded like any household job. Only people allowed to (People page) can send to it; anyone else's email is set aside unread.
 
-Needs the shared mailbox's app password (Gmail: 2-Step Verification, then an app password). A model to read the wording is optional: one you run (Ollama or OpenAI-compatible), the bundled Ollama (docker-compose.ollama.yml) or Claude's API. Nothing is added until it is accepted, unless a kind of sender is set to act by itself.
+Needs the shared mailbox's app password (Gmail: 2-Step Verification, then an app password). A model to read the wording is optional: the bundled Ollama (offered by setup, used by itself once running), one you run (Ollama or OpenAI-compatible) or Claude's API. Nothing is added until it is accepted, unless a kind of sender is set to act by itself.
 
 | | |
 |---|---|

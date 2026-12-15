@@ -209,7 +209,7 @@ function shownKind() { const k = $('kind').value;
   $('lkey').hidden = !(k === 'openai' || k === 'anthropic'); $('lhosted').hidden = k !== 'openai';
   $('lok').hidden = !(k === 'anthropic' || (k === 'openai' && $('hosted').checked));
   $('model').placeholder = (D && D.default_models[k]) || '';
-  $('bund').textContent = k === 'ollama' ? (D && D.bundled_ollama ? 'The bundled Ollama is running: leave the address blank to use it.' : 'Have your own Ollama? Give its address. Or add docker-compose.ollama.yml for the bundled one (docs/inbox.md).') : k === 'anthropic' ? 'Uses your Anthropic API key; the default model is quick and cheap.' : ''; }
+  $('bund').textContent = k === 'ollama' ? (D && D.bundled_ollama ? 'The bundled Ollama is running: leave the address blank to use it.' : 'Give your Ollama\'s address. (Setup can add a bundled one: run scripts/setup.sh again.)') : k === 'anthropic' ? 'Uses your Anthropic API key; the default model is quick and cheap.' : ''; }
 
 function paintSettings(st) {
   $('addr').value = st.address; $('folder').value = st.folder; $('imap').value = st.imap_host; $('smtp').value = st.smtp_host; $('keep').value = st.retention_days;

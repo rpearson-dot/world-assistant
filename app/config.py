@@ -104,7 +104,8 @@ class Settings(BaseSettings):
     # that part is not installed. The public URL is the address the family's KitchenOwl apps use (on the tailnet).
     kitchenowl_url: str = ""
     kitchenowl_public_url: str = ""
-    ollama_url: str = ""  # the local model for the shared inbox (docker-compose.ollama.yml: http://ollama:11434)
+    ollama_url: str = ""  # the bundled model for the shared inbox (docker-compose.ollama.yml: http://ollama:11434)
+    ollama_model: str = ""  # the model it downloads (WA_OLLAMA_MODEL)
     ntfy_url: str = ""  # the ntfy server World Assistant posts to (docker-compose.tailscale.yml: http://ntfy:80)
     ntfy_public_url: str = (
         ""  # the address the phone subscribes to (https://<device>.<tailnet>:8443)
