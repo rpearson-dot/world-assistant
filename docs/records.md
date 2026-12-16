@@ -163,6 +163,12 @@ they come up for review.
 - **Visibility.** Documents World Assistant files belong to the archive's admin account. Nobody else sees them in
   Paperless until you give them access there.
 
+## The assistant
+
+With the inbox shared with the assistant (Inbox page), `scanner_status`, `inbox_to_review`, `records_search` and
+`records_due` answer over MCP and Siri ([assistant](assistant.md)). They read only, and give a document's details and
+link, never what it says.
+
 ## API
 
 | | |

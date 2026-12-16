@@ -4,6 +4,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.140.0] - 2026-12-16
+
+### Added
+- **Assistant tools for Home and life.** They answer over MCP and Siri, read only, and only when the inbox is shared with the assistant. Each gives what was recorded (title, kind, sender, date, who it is for, link), never what a letter says.
+  - `inbox_to_review`: what is waiting on the Inbox and Scans tabs.
+  - `scanner_status`: whether World Assistant is on the printer's panel, and pages waiting.
+  - `records_search`: filed documents by words, including the archive's full text.
+  - `records_due`: records due for review.
+
+### Changed
+- The README and the documentation index now cover Home and life: household, people, the shared inbox, scanned post and the archive, and schools.
+
 ## [0.139.0] - 2026-12-16
 
 ### Added

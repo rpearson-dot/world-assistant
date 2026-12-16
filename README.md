@@ -63,6 +63,13 @@ the assistant and the API.
 - **Wishlist and outdoors:** Aldi and Lidl special buys, and outdoor gear prices at GO Outdoors and Decathlon ([wishlist](docs/wishlist.md), [outdoors](docs/outdoors.md)).
 - **Food alerts:** allergy alerts and recalls checked against your shopping, and hygiene ratings nearby.
 
+**Home and life**
+- **Household:** the jobs the household keeps doing, daily to yearly, plus dates World Assistant already knows (a car's MOT and tax). Each can be assigned, reminds that person on their phone, and records who did it ([household](docs/household.md), [people](docs/people.md)).
+- **Shared inbox:** school, club and shopping emails forwarded to one address, read for you. It suggests events (sent as calendar invitations), things to do and shopping, and asks when a request is optional. Nothing is added until it is accepted. A model reads the wording if you choose one: bundled, your own, or Claude's ([inbox](docs/inbox.md)).
+- **Scanned post:** World Assistant on the printer's own panel. Letters you scan are read like emails, and pages that are hard to read are shown, and can go to a vision model ([records](docs/records.md)).
+- **Archive:** letters and emails you file, kept in Paperless-ngx with who sent them, who they are for and a review date by UK guidance. When the date comes: keep, keep longer or destroy ([records](docs/records.md)).
+- **Schools:** every UK school and college from each nation's open list, with results for England ([schools](docs/schools.md)).
+
 **Vehicles and bikes**
 - **Vehicles:** cars and vans with tax and MOT from DVLA and DVSA, trip costs, range, and the [Leaf dashboard](docs/leaf.md).
 - **Bikes:** rides from Garmin, wear on every part, service lists, spares, and a battery summary for each bike, all in a game-style Garage ([bikes](docs/bikes.md)).

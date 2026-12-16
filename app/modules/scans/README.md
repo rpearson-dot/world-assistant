@@ -13,11 +13,14 @@ Needs docker-compose.scanner.yml (setup offers it: the printer's address, and th
 | Uses when there | [archive](../archive/) |
 | Endpoints | `/v1/scans`, `/scans` |
 | Scheduled jobs | `scans_take` |
+| Assistant tools | `scanner_status` |
+| Plugs into | `assistant.tools` |
 
 ## Files
 
 - `api.py`: Scanned post (the Scans tab of Home and life; module "scans"): the scan listener's state, the letters scanned at the printer and what was found in each, and...
 - `letters.py`: Scanned post: the pages the scan listener saves (app/modules/scans/listener.py) become letters in the shared inbox.
 - `listener.py`: The scan listener (docker-compose.scanner.yml): makes World Assistant a destination on the printer's own panel, under Scan > Computer (WSD), with no Epson...
+- `tools.py`: Scanned post's assistant tool, served with the rest over MCP (/mcp) and to Siri (/v1/ask): is World Assistant on the printer's panel, and are any pages...
 
 _Written by `scripts/module-readmes.py` from the module's declaration (app/modules/builtin.py) and its files; run it after changing either._
