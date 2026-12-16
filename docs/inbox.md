@@ -171,7 +171,8 @@ What it found before is kept under **Earlier readings** to compare, and its unde
 **Process** does the same with the models chosen on the Inbox page. To try a model Ollama does not have yet, choose it
 on the Inbox page first, which downloads it.
 
-A scanned letter is given to the model as a letter (never as an email), all of it, without the scanner's own note. The
+A scan is given to the model as a scanned document (a letter, certificate, form, receipt or anything else on paper;
+never as an email), all of it, without the scanner's own note. The
 names and roles printed under signatures become **Signed by**; a signature itself, read as stray letters, is ignored.
 Answers such as "Not specified" or "N/A" are treated as blank.
 

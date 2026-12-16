@@ -39,7 +39,7 @@ export_archive() {  # Paperless's own export, at most every 6 hours
 run() {
   export_archive
   log "Backing up to $1..."
-  if timeout 21600 docker compose --profile offsite run --rm -T offsite "$1"; then log "Backed up to $1."; else log "The backup to $1 FAILED (see $STATUS/$1.json)."; fi
+  if timeout 21600 docker compose --profile offsite run --build --rm -T offsite "$1"; then log "Backed up to $1."; else log "The backup to $1 FAILED (see $STATUS/$1.json)."; fi
 }
 
 now_min=$(( 10#$(date +%H) * 60 + 10#$(date +%M) ))

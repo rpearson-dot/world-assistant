@@ -1,13 +1,13 @@
-"""Scanned post (the Scans tab of Home and life; module "scans"): the scan listener's state, the letters scanned at the
-printer and what was found in each, and changing a letter's pages (docs/records.md).
+"""Scanned post (the Scans tab of Home and life; module "scans"): the scan listener's state, the documents scanned at the
+printer and what was found in each, and changing a document's pages (docs/records.md).
 
-    GET    /v1/scans                       the scanner, and the scanned letters with their suggestions
+    GET    /v1/scans                       the scanner, and the scanned documents with their suggestions
     POST   /v1/scans/finish                put the pages scanned so far together now, without waiting
-    POST   /v1/scans/{id}/pages            a letter's pages in another order, turned, or taken out
-    POST   /v1/scans/{id}/split            a letter as two, from a page on
-    POST   /v1/scans/{id}/join             another letter's pages added after this one's
+    POST   /v1/scans/{id}/pages            a document's pages in another order, turned, or taken out
+    POST   /v1/scans/{id}/split            a document as two, from a page on
+    POST   /v1/scans/{id}/join             another document's pages added after this one's
 
-A letter is otherwise a message of the shared inbox: its text, pages (attachments), suggestions and Remove are under
+A scanned document is otherwise a message of the shared inbox: its text, pages (attachments), suggestions and Remove are under
 /v1/inbox (messages and proposals).
 """
 
@@ -47,7 +47,7 @@ async def overview(request: Request, limit: int = 40) -> dict[str, Any]:
 
 @router.post("/finish")
 async def finish(request: Request) -> dict[str, Any]:
-    """Put the pages scanned so far together as a letter now (rather than three minutes after the last one)."""
+    """Put the pages scanned so far together as a document now (rather than three minutes after the last one)."""
     return await scans.take(request.app.state.engine, force=True)
 
 
@@ -67,7 +67,7 @@ async def pages(request: Request, mid: int, body: PagesIn) -> dict[str, Any]:
 
 
 class SplitIn(BaseModel):
-    at: int = Field(..., ge=1, description="the first page of the second letter (counted from 0)")
+    at: int = Field(..., ge=1, description="the first page of the second document (counted from 0)")
 
 
 @router.post("/{mid}/split")
@@ -91,7 +91,7 @@ async def join(request: Request, mid: int, body: JoinIn) -> dict[str, Any]:
 
 
 async def scans_take(ctx: dict[str, Any]) -> Any:
-    """Every minute: pages from the scan listener put together into letters once no page has come for three minutes."""
+    """Every minute: pages from the scan listener put together into documents once no page has come for three minutes."""
     if scans.folder() is None:
         return {"skipped": "no scan listener (docker-compose.scanner.yml)"}
     return await tracked(ctx["engine"], "inbox_scans", lambda: scans.take(ctx["engine"]), record_every=QUIET)

@@ -1,4 +1,4 @@
-"""How an email or scanned letter was read, step by step, for the "How it was read" panel: how the text of each attachment
+"""How an email or scanned document was read, step by step, for the "How it was read" panel: how the text of each attachment
 was got (its own text, or Tesseract OCR and how confident it was), whether a vision model read any page and why, and
 which model (or the rules) read the whole for things to do and filing. Each step can be rated thumbs up or down, so the
 methods and models can be compared over time (summary()).

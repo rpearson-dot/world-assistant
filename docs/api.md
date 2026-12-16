@@ -785,7 +785,7 @@ pages themselves hold no data: each one calls these endpoints.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/v1/scans` | Overview |
-| POST | `/v1/scans/finish` | Put the pages scanned so far together as a letter now (rather than three minutes after the last one). |
+| POST | `/v1/scans/finish` | Put the pages scanned so far together as a document now (rather than three minutes after the last one). |
 | POST | `/v1/scans/{mid}/join` | Join |
 | POST | `/v1/scans/{mid}/pages` | Pages |
 | POST | `/v1/scans/{mid}/split` | Split |

@@ -17,7 +17,7 @@ from tests.test_inbox import PA, _people, db  # noqa: F401 - db is a fixture
 
 def test_a_scan_is_described_as_a_letter_and_never_an_email() -> None:
     p = llm._prompt("CERTIFICATE", "2026-12-16 (Wednesday)", "scan")
-    assert "email" not in p.lower() and "<letter>" in p and "scanned on 2026-12-16" in p
+    assert "email" not in p.lower() and "<document>" in p and "certificate" in p and "scanned on 2026-12-16" in p
     assert llm._prompt("Hi", "2026-12-16", "email").startswith("The email was sent on")
     assert "signed_by" in llm.SYSTEM and "never when it was sent or scanned" in llm.SYSTEM
 
