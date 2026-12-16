@@ -60,7 +60,8 @@ repositories, sent through [rclone](https://rclone.org); Microsoft and the PC on
   once it answers and the last copy is `WA_OFFSITE_PC_HOURS` (default 20) hours old, so an hour switched on is enough.
 - **Kept:** 7 daily, 5 weekly, 24 monthly and 7 yearly snapshots, pruned on Sundays. On the 1st of each month 5% of
   the data is read back and checked.
-- **Watching:** Settings, Backups shows the last run to each. If OneDrive fails or has not run for two days, or the
+- **Watching:** Settings, Backups shows each: its last copy, copying now, and the next run. Its list of backups has a
+  **Held on** column (🖥️ this server, ☁️ OneDrive, 💻 the PC), and lists backups kept only off-site too. If OneDrive fails or has not run for two days, or the
   PC has had nothing for two weeks, admins get a notification.
 - **World Assistant's backups:** only the newest goes, unpacked, as `world-assistant.tar`. restic keeps the history,
   and unpacked it can tell what is the same as the night before, so each night sends only what changed.

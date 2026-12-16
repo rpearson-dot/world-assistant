@@ -109,5 +109,9 @@ if [ "${OFFSITE_CHECK:-0}" = 1 ] || [ "$(date +%d)" = 01 ]; then
   restic "${ro[@]}" check --read-data-subset=5% >/dev/null 2>&1 || fail "the check found a problem: run restic check by hand (docs/backup.md)"
   checked=true
 fi
+# Which of World Assistant's backup files this copy still holds (after any pruning), for the Settings page's list
+held="$(restic "${ro[@]}" snapshots --json --path /world-assistant.tar 2>/dev/null | grep -o '"file=wa-[^"]*"' | sed 's/^"file=//; s/"$//' | sort -u)"
+{ printf '['; first=1; for f in $held; do [ $first = 1 ] || printf ','; printf '"%s"' "$f"; first=0; done; printf ']\n'; } > "$STATUS/.$target.files.json" \
+  && mv -f "$STATUS/.$target.files.json" "$STATUS/$target.files.json"
 write true "$($partial && echo 'some files could not be read' || true)" "$snap" "$added" "$checked"
 echo "offsite $target: snapshot $snap, $added bytes added"

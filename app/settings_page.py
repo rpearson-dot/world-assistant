@@ -125,7 +125,8 @@ PAGE = """<!doctype html>
     <p class="dim">Restore puts a backup's data back: it first saves a copy of the data as it is now, stops the worker,
     replaces the backed-up tables, and starts everything again. Only backups made by this version's database layout can be
     restored here. Delete removes a backup from the server for good.</p>
-    <div class="scroll"><table id="bklist"></table></div></div>
+    <div class="scroll"><table id="bklist"></table></div>
+    <p class="dim small">Held on: 🖥️ this server · ☁️ OneDrive · 💻 the PC (as of each copy's last run).</p></div>
   <div class="card"><h2>Off-site</h2>
     <p class="dim">Encrypted, versioned copies of World Assistant's backups and the archive (Paperless-ngx): to OneDrive every
     night, and to the PC whenever it is on (docs/backup.md). Keep the backup password (offsite_restic_password in the secrets
@@ -516,9 +517,14 @@ $('upcancel').onclick = async () => {
 async function bkLoad() {
   try {
     const d = await api('/v1/backups');
-    $('bklist').replaceChildren(...d.backups.map(b => {
+    const PLACES = { nas: ['🖥️', 'On this server'], onedrive: ['☁️', 'On OneDrive'], pc: ['💻', 'On the PC'] };
+    const head = document.createElement('tr'); ['Backup', 'Version, size', 'Held on', ''].forEach(h => { const th = el('th', null, h); head.append(th); });
+    $('bklist').replaceChildren(head, ...d.backups.map(b => {
       const tr = document.createElement('tr');
-      tr.insertCell().textContent = b.name; tr.insertCell().textContent = (b.app_version ? 'v' + b.app_version + ', ' : '') + Math.max(1, Math.round(b.size_bytes / 1024)) + ' KB';
+      tr.insertCell().textContent = b.name;
+      tr.insertCell().textContent = b.offsite_only ? '' : (b.app_version ? 'v' + b.app_version + ', ' : '') + Math.max(1, Math.round(b.size_bytes / 1024)) + ' KB';
+      const where = tr.insertCell(); (b.held || ['nas']).forEach(k => { const [icon, label] = PLACES[k] || ['?', k]; const sp = el('span', 'held', icon); sp.title = label; sp.setAttribute('aria-label', label); where.append(sp, ' '); });
+      if (b.offsite_only) { tr.insertCell().textContent = 'Only off-site: see docs/backup.md, "Restoring from off-site".'; tr.classList.add('dim'); return tr; }
       const cell = tr.insertCell(), act = (label, key, fn, cls) => { const x = el('button', cls, label); x.type = 'button'; x.dataset.act = key; x.onclick = fn; cell.append(x, ' '); return x; };
       act('Download', 'download', () => bkDownload(b.name));
       const rs = act('Restore', 'restore', () => bkRestore(b));

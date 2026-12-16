@@ -52,6 +52,22 @@ def status(now: datetime | None = None) -> dict[str, Any]:
     return {"set_up": True, "targets": out, "at": os.environ.get("WA_OFFSITE_AT", "02:30")}
 
 
+def held() -> dict[str, list[str]]:
+    """{backup file name: [targets holding it]}, from what each copy listed after its last run."""
+    d = folder()
+    out: dict[str, list[str]] = {}
+    if d is None:
+        return out
+    for t in TARGETS:
+        try:
+            names = json.loads((d / f"{t}.files.json").read_text())
+        except (OSError, ValueError):
+            continue
+        for n in names if isinstance(names, list) else []:
+            out.setdefault(str(n), []).append(t)
+    return out
+
+
 async def watch(ctx: dict[str, Any]) -> dict[str, Any]:
     """Daily: tell admins when the off-site copy failed or has not run (OneDrive two days; the PC two weeks: switch it on)."""
     from app import notify

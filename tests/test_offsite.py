@@ -93,7 +93,8 @@ echo "restic $*" >> "$LOG"
 [ "$1" = -o ] && shift 2
 case "$1" in
   cat) [ -e "$STATE/init" ] || { echo "Fatal: repository does not exist" >&2; exit 10; } ;;
-  snapshots) [ -e "$STATE/legacy" ] && echo '[{"time":"x","tree":"'"$(printf 'b%.0s' {1..64})"'","paths":["/src/archive","/src/world-assistant"],"id":"'"$(printf 'a%.0s' {1..64})"'","short_id":"aaaaaaaa"}]' || echo '[]' ;;
+  snapshots) if [[ " $* " == *" /world-assistant.tar "* ]]; then echo '[{"tags":["nightly","file=wa-20261216-020000-v0.141.0.tar.gz"]},{"tags":["nightly","file=wa-20261215-020000-v0.141.0.tar.gz"]}]'; exit 0; fi
+             [ -e "$STATE/legacy" ] && echo '[{"time":"x","tree":"'"$(printf 'b%.0s' {1..64})"'","paths":["/src/archive","/src/world-assistant"],"id":"'"$(printf 'a%.0s' {1..64})"'","short_id":"aaaaaaaa"}]' || echo '[]' ;;
   init) [ -e "$STATE/broken" ] && { echo 'rclone: 2026/12/16 19:56:25 ERROR : onedrive: token expired' >&2; echo 'Fatal: unable to open repository: context deadline exceeded' >&2; exit 1; }
         touch "$STATE/init" ;;
   backup) if [[ " $* " == *" --stdin-from-command "* ]]; then
@@ -137,6 +138,7 @@ def test_the_backup_script_initialises_backs_up_and_reports(tmp_path: Path) -> N
     assert s["ok"] and s["snapshot"] == "abc123" and s["added_bytes"] == 4096 and s["target"] == "pc"
     calls = log.read_text()
     assert not (status / "pc.running").exists()  # gone once the run ends
+    assert json.loads((status / "pc.files.json").read_text()) == ["wa-20261215-020000-v0.141.0.tar.gz", "wa-20261216-020000-v0.141.0.tar.gz"]
     assert "rclone.timeout=5m init" in calls and "/archive" in calls and "empty" not in calls
     # only the newest of World Assistant's backups, unpacked, under one steady name (so restic can tell what changed)
     assert "--stdin-filename world-assistant.tar" in calls and "file=wa-20261216-020000-v0.141.0.tar.gz" in calls
@@ -173,3 +175,24 @@ def test_a_failure_reports_rclones_own_error(tmp_path: Path) -> None:
     s = json.loads((status / "onedrive.json").read_text())
     assert not s["ok"] and s["error"].endswith("ERROR : onedrive: token expired")
     assert "-o rclone.timeout=5m" in log.read_text()
+
+
+def test_where_each_backup_is_held(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.backups as B
+    from app import backup
+
+    status, folder = tmp_path / "status", tmp_path / "backups"
+    status.mkdir()
+    folder.mkdir()
+    monkeypatch.setenv("WA_OFFSITE_STATUS", str(status))
+    monkeypatch.setattr(backup, "backup_dir", lambda: folder)
+    monkeypatch.setattr(backup, "current_head", lambda: "0104")
+    monkeypatch.setattr(backup, "annotate", lambda items, head: items)
+    here = "wa-20261216-020000-v0.141.0.tar.gz"
+    (folder / here).write_bytes(b"x")
+    (status / "onedrive.files.json").write_text(json.dumps([here, "wa-20261101-020000-v0.130.0.tar.gz"]))
+    (status / "pc.files.json").write_text(json.dumps([here]))
+    got = {b["name"]: b for b in asyncio.run(B.list_all())["backups"]}
+    assert got[here]["held"] == ["nas", "onedrive", "pc"]
+    old = got["wa-20261101-020000-v0.130.0.tar.gz"]
+    assert old["offsite_only"] and old["held"] == ["onedrive"]
