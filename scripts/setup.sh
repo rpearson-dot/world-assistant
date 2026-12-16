@@ -253,7 +253,28 @@ case "$plq" in
     for d in "$pldata" "$plmedia" "$data/paperless/consume" "$data/paperless/export"; do
       mkdir -p "$d"
       chown -R 10001:10001 "$d" 2>/dev/null || say "Could not give $d to user 10001: run  chown -R 10001:10001 $d  as root."
-    done ;;
+    done
+    case ":$files:" in
+      *:docker-compose.pocketid.yml:*)
+        oidc_file="$secrets/paperless_oidc.txt"
+        has_plo=n; grep -q '"openid_connect"' "$oidc_file" 2>/dev/null && has_plo=y
+        tn="$(env_get WA_TAILNET)"
+        say "People can sign in to the archive with Pocket ID. In Pocket ID (admin, OIDC Clients), add a client named"
+        say "Paperless with this callback URL, then give its client ID and secret here:"
+        say "  https://$(env_or WA_PAPERLESS_TAILSCALE_NAME paperless).$tn/accounts/oidc/pocketid/login/callback/"
+        ploq="$(ask "Sign in to the archive with Pocket ID? (y/n)" "$has_plo")"
+        case "$ploq" in
+          y|Y|yes)
+            old_id="$(sed -n 's/.*"client_id": *"\([^"]*\)".*/\1/p' "$oidc_file" 2>/dev/null || true)"
+            while :; do
+              plcid="$(ask "Pocket ID's client ID for Paperless" "$old_id")"
+              case "$plcid" in
+                ""|*[!A-Za-z0-9._-]*) say "That is not a client ID: letters, digits and . _ - only." ;;
+                *) break ;;
+              esac
+            done ;;
+        esac ;;
+    esac ;;
 esac
 say "The scanner: World Assistant on your printer's panel (Scan > Computer (WSD)), so post you scan is read and filed."
 scq="$(ask "Add it? (y/n)" "$has_sc")"
@@ -321,6 +342,23 @@ case "$plq" in
   y|Y|yes)
     k="$(secret_ask "Tailscale auth key for the archive's own device (Enter to keep the one you have)")"
     [ -n "$k" ] && { printf '%s' "$k" > "$dir/paperless_tailscale_authkey.txt"; chmod 644 "$dir/paperless_tailscale_authkey.txt"; }
+    case "${ploq:-n}" in
+      y|Y|yes)
+        old_secret="$(sed -n 's/.*"secret": *"\([^"]*\)".*/\1/p' "$dir/paperless_oidc.txt" 2>/dev/null || true)"
+        while :; do
+          k="$(secret_ask "Pocket ID's client secret for Paperless${old_secret:+ (Enter to keep the one you have)}")"
+          k="${k:-$old_secret}"
+          case "$k" in
+            ""|*[!A-Za-z0-9._~-]*) say "That is not a client secret: copy it again from Pocket ID." ;;
+            *) break ;;
+          esac
+        done
+        issuer="https://$(env_or WA_POCKETID_TAILSCALE_NAME id).$(env_get WA_TAILNET)"
+        printf '{"openid_connect": {"SCOPE": ["openid", "profile", "email"], "OAUTH_PKCE_ENABLED": true, "APPS": [{"provider_id": "pocketid", "name": "Pocket ID", "client_id": "%s", "secret": "%s", "settings": {"server_url": "%s", "token_auth_method": "client_secret_basic"}}]}}' \
+          "$plcid" "$k" "$issuer" > "$dir/paperless_oidc.txt"
+        chmod 644 "$dir/paperless_oidc.txt" ;;
+      *) [ "${has_plo:-n}" = y ] && { printf '{}' > "$dir/paperless_oidc.txt"; chmod 644 "$dir/paperless_oidc.txt"; } ;;
+    esac
     ;;
 esac
 case "$pidq" in

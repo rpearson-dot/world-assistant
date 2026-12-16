@@ -120,7 +120,30 @@ device, which needs an auth key on its first start.
 
 - **Signing in:** as `admin`, with the password in the secrets folder (`paperless_admin_password.txt`). World Assistant
   uses the same account to file.
-- **Other people:** add an account in Paperless for each person who should browse the archive.
+- **Other people:** sign in with Pocket ID (below), or add an account in Paperless for each person.
+
+### Signing in with Pocket ID
+
+With Pocket ID set up too (docs/pocket-id.md), people can sign in to the archive with their passkey.
+
+1. **In Pocket ID** (its admin pages, *OIDC Clients*, **Add OIDC Client**): name it Paperless, with the callback URL
+   `https://paperless.<tailnet>/accounts/oidc/pocketid/login/callback/`. Copy its client ID and secret. To say who may
+   sign in, allow only a group there.
+2. **Setup** (`scripts/setup.sh`): answer yes to "Sign in to the archive with Pocket ID?", and give the client ID and
+   secret. They are kept in the secrets folder (`paperless_oidc.txt`), not in `.env`.
+3. **In Paperless** (*Users & Groups*): make a group called **Household** and give it the permissions people need,
+   view documents at least. A person's first sign-in makes their Paperless account, in that group. Until the group has
+   permissions, they see nothing.
+
+**The admin password keeps working.** World Assistant files with that account, and it is the way in if Pocket ID is
+down.
+
+**Why there is an `id-bridge` container.** Paperless has to call Pocket ID's address from its own container to finish
+each sign-in, and containers do not see your tailnet. The bridge answers Pocket ID's address on the stack's internal
+network, with the certificate Tailscale got for it, and passes each connection to Pocket ID (`app/tls_bridge.py`). That
+certificate's key is readable by root only, so the bridge runs as root. It has no Linux capabilities, a read-only file
+system, and only that certificate folder mounted, read-only. It reads the certificate again hourly, as Tailscale renews
+it.
 - **How it runs:** as an unprivileged user (10001) with no Linux capabilities.
 - **Its helpers** (Tika and Gotenberg, which read emails and Office files; Valkey, its task queue) are on a network with
   no route out. Gotenberg's browser runs no scripts and loads nothing from the internet.
