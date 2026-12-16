@@ -137,9 +137,11 @@ jobs:
         run: |
           WA_TAILNET=example.ts.net WA_SCAN_PRINTER=192.168.1.30 WA_SCAN_HOST=192.168.1.5 docker compose -f docker-compose.yml \
             -f docker-compose.pocketid.yml -f docker-compose.paperless.yml -f docker-compose.scanner.yml config -q
+      - name: The off-site backup overlay is valid compose (docs/backup.md "Off-site")
+        run: WA_TAILNET=example.ts.net docker compose -f docker-compose.yml -f docker-compose.paperless.yml -f docker-compose.offsite.yml config -q
       - name: Dockerfiles (hadolint)
         run: |
-          for f in Dockerfile deploy/tests/Dockerfile deploy/updater/Dockerfile services/supermarket/Dockerfile; do
+          for f in Dockerfile deploy/tests/Dockerfile deploy/updater/Dockerfile deploy/offsite/Dockerfile services/supermarket/Dockerfile; do
             echo "== $f"
             docker run --rm -i -v "$PWD/.hadolint.yaml:/.hadolint.yaml:ro" ghcr.io/hadolint/hadolint:v2.15.1 hadolint - < "$f"
           done

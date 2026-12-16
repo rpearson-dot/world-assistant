@@ -104,6 +104,8 @@ CORE = Module(
             {"hour": {5}, "minute": {23}, "timeout": 900, "max_tries": 1},
         ),
         Job("app.outside.api:outside_usage", {"minute": {27}, "timeout": 120, "max_tries": 1}),
+        # the off-site copies (OneDrive, the PC): a word when one failed or has stopped
+        Job("app.offsite:watch", {"hour": {9}, "minute": {7}, "timeout": 60, "max_tries": 1}),
     ),
     tools=("list_options", "search_place", "add_place", "add_trip"),
 )

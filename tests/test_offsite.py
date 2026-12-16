@@ -1,0 +1,117 @@
+"""Off-site backups: the status World Assistant reads, the daily nudge, and the backup script itself (with stand-in
+restic and rclone)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import shutil
+import subprocess
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from app import offsite
+
+ROOT = Path(__file__).resolve().parents[1]
+NOW = datetime(2026, 12, 16, 9, 7, tzinfo=UTC)
+
+
+def write(d: Path, target: str, ok: bool, finished: datetime, error: str = "") -> None:
+    (d / f"{target}.json").write_text(json.dumps({"target": target, "ok": ok, "error": error, "finished": finished.isoformat()}))
+
+
+def test_not_set_up_without_the_overlay(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("WA_OFFSITE_STATUS", raising=False)
+    assert offsite.status() == {"set_up": False, "targets": {}}
+
+
+def test_status_marks_old_or_failed_runs_stale(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WA_OFFSITE_STATUS", str(tmp_path))
+    write(tmp_path, "onedrive", True, NOW - timedelta(hours=7))
+    write(tmp_path, "pc", True, NOW - timedelta(days=15))
+    st = offsite.status(NOW)
+    assert st["set_up"] and not st["targets"]["onedrive"]["stale"] and st["targets"]["pc"]["stale"]
+    assert st["targets"]["pc"]["label"] == "The PC"
+    write(tmp_path, "onedrive", False, NOW, "Fatal: unable to open repository")
+    assert offsite.status(NOW)["targets"]["onedrive"]["stale"]
+    (tmp_path / "pc.json").write_text("not json")
+    assert "pc" not in offsite.status(NOW)["targets"]
+
+
+def test_watch_tells_admins_about_failures_and_gaps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.jobs
+    import app.notify
+
+    sent: list[tuple[str, str, str]] = []
+
+    async def send(engine: Any, kind: str, key: str, title: str, body: str, **_: Any) -> None:
+        sent.append((kind, key, body))
+
+    async def tracked(engine: Any, name: str, go: Any, **_: Any) -> Any:
+        return await go()
+
+    monkeypatch.setattr(app.notify, "send", send)
+    monkeypatch.setattr(app.jobs, "tracked", tracked)
+    monkeypatch.setenv("WA_OFFSITE_STATUS", str(tmp_path))
+    # nothing yet
+    assert asyncio.run(offsite.watch({"engine": None}))["told"] == ["none"]
+    # OneDrive failed; the PC two weeks ago
+    sent.clear()
+    write(tmp_path, "onedrive", False, datetime.now(UTC), "token expired")
+    write(tmp_path, "pc", True, datetime.now(UTC) - timedelta(days=20))
+    assert sorted(asyncio.run(offsite.watch({"engine": None}))["told"]) == ["onedrive", "pc"]
+    bodies = " ".join(b for _, _, b in sent)
+    assert "token expired" in bodies and "switch it on" in bodies and all(k == "health" for k, _, _ in sent)
+    # all well: quiet
+    sent.clear()
+    write(tmp_path, "onedrive", True, datetime.now(UTC))
+    write(tmp_path, "pc", True, datetime.now(UTC))
+    assert asyncio.run(offsite.watch({"engine": None}))["told"] == [] and sent == []
+    monkeypatch.delenv("WA_OFFSITE_STATUS")
+    assert "skipped" in asyncio.run(offsite.watch({"engine": None}))
+
+
+FAKE_RESTIC = """#!/bin/bash
+echo "restic $*" >> "$LOG"
+case "$1" in
+  cat) [ -e "$STATE/init" ] || { echo "Fatal: repository does not exist" >&2; exit 10; } ;;
+  init) touch "$STATE/init" ;;
+  backup) echo '{"message_type":"summary","snapshot_id":"abc123","data_added":2048}' ;;
+esac
+"""
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_the_backup_script_initialises_backs_up_and_reports(tmp_path: Path) -> None:
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "restic").write_text(FAKE_RESTIC)
+    (bin_ / "rclone").write_text('#!/bin/bash\necho "rclone $*" >> "$LOG"\n[ "$1" = obscure ] && echo OBSCURED\n')
+    for f in bin_.iterdir():
+        f.chmod(0o755)
+    src, status, secrets, state = (tmp_path / n for n in ("src", "status", "secrets", "state"))
+    for d in (src / "world-assistant", src / "archive", src / "empty", status, secrets, state):
+        d.mkdir(parents=True)
+    (src / "world-assistant" / "db.dump").write_text("x")
+    (src / "archive" / "manifest.json").write_text("[]")
+    (secrets / "offsite_restic_password").write_text("pw")
+    (secrets / "offsite_pc_password").write_text("pcpw")
+    log = tmp_path / "log"
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "LOG": str(log), "STATE": str(state),
+           "WA_OFFSITE_SRC": str(src), "WA_OFFSITE_STATUS_DIR": str(status), "WA_OFFSITE_SECRETS": str(secrets),
+           "WA_OFFSITE_PC_HOST": "192.168.1.20", "WA_OFFSITE_PC_SHARE": "Backups", "WA_OFFSITE_PC_USER": "person-a"}  # fmt: skip
+    r = subprocess.run(["bash", str(ROOT / "deploy" / "offsite" / "offsite.sh"), "pc"], env=env, capture_output=True,
+                       text=True, timeout=60, check=False)  # fmt: skip
+    assert r.returncode == 0, r.stdout + r.stderr
+    s = json.loads((status / "pc.json").read_text())
+    assert s["ok"] and s["snapshot"] == "abc123" and s["added_bytes"] == 2048 and s["target"] == "pc"
+    calls = log.read_text()
+    assert "restic init" in calls and "world-assistant" in calls and "archive" in calls and "empty" not in calls
+    # a bad target is refused
+    r = subprocess.run(["bash", str(ROOT / "deploy" / "offsite" / "offsite.sh"), "nas"], env=env, capture_output=True,
+                       text=True, timeout=60, check=False)  # fmt: skip
+    assert r.returncode != 0

@@ -122,7 +122,8 @@ files="$(env_or COMPOSE_FILE docker-compose.yml)"
 files="$(printf '%s' "$files" | tr ':' '\n' | grep -v -e '^docker-compose.mqtt.yml$' -e '^docker-compose.routing.yml$' \
   -e '^docker-compose.graph.yml$' -e '^docker-compose.tailscale.yml$' -e '^docker-compose.kitchenowl.yml$' \
   -e '^docker-compose.supermarket.yml$' -e '^docker-compose.pocketid.yml$' -e '^docker-compose.tests.yml$' \
-  -e '^docker-compose.ollama.yml$' -e '^docker-compose.paperless.yml$' -e '^docker-compose.scanner.yml$' | paste -sd: - || true)"
+  -e '^docker-compose.ollama.yml$' -e '^docker-compose.paperless.yml$' -e '^docker-compose.scanner.yml$' \
+  -e '^docker-compose.offsite.yml$' | paste -sd: - || true)"
 files="${files:-docker-compose.yml}"
 case "$mq" in
   1)
@@ -296,6 +297,36 @@ case "$scq" in
     chown -R 10001:10001 "$data/scans" 2>/dev/null || say "Could not give $data/scans to user 10001: run  chown -R 10001:10001 $data/scans  as root." ;;
 esac
 
+hr "Off-site backup (optional)"
+has_off=n
+case ":$(env_get COMPOSE_FILE):" in *:docker-compose.offsite.yml:*) has_off=y ;; esac
+say "Encrypted, versioned copies of World Assistant's backups and the archive, to Microsoft OneDrive every night, and"
+say "to a PC's shared folder whenever the PC is on (docs/backup.md). You need rclone on a computer with a browser, once."
+offq="$(ask "Add the off-site backup? (y/n)" "$has_off")"
+case "$offq" in
+  y|Y|yes)
+    files="$files:docker-compose.offsite.yml"
+    for d in config cache status; do mkdir -p "$data/offsite/$d"; done
+    chown -R 10001:10001 "$data/offsite" 2>/dev/null || say "Could not give $data/offsite to user 10001: run  chown -R 10001:10001 $data/offsite  as root."
+    has_pc=n; [ -n "$(env_get WA_OFFSITE_PC_HOST)" ] && has_pc=y
+    say "The PC: share a folder on its disk (right-click, Properties, Sharing), with a Windows account that may write to it."
+    pcq="$(ask "Also copy to a PC's shared folder when it is on? (y/n)" "$has_pc")"
+    case "$pcq" in
+      y|Y|yes)
+        while :; do
+          pch="$(ask "The PC's address (a fixed one on your router is best)" "$(env_get WA_OFFSITE_PC_HOST)")"
+          case "$pch" in ""|*[!A-Za-z0-9.:-]*) say "That is not an address: an IP like 192.168.1.20, or a name." ;; *) break ;; esac
+        done
+        while :; do
+          pcs="$(ask "The shared folder's name" "$(env_get WA_OFFSITE_PC_SHARE)")"
+          case "$pcs" in ""|*[!A-Za-z0-9._\ -]*) say "That is not a share name." ;; *) break ;; esac
+        done
+        pcu="$(ask "The Windows account to sign in with" "$(env_get WA_OFFSITE_PC_USER)")"
+        env_set WA_OFFSITE_PC_HOST "$pch"; env_set WA_OFFSITE_PC_SHARE "$pcs"; env_set WA_OFFSITE_PC_USER "$pcu" ;;
+      *) env_set WA_OFFSITE_PC_HOST "" ;;
+    esac ;;
+esac
+
 hr "Where to keep your keys"
 sb_now="$(env_or WA_SECRETS_BACKEND files)"
 say "World Assistant reads every key through one place. You can change this later in .env."
@@ -359,6 +390,36 @@ case "$plq" in
         chmod 644 "$dir/paperless_oidc.txt" ;;
       *) [ "${has_plo:-n}" = y ] && { printf '{}' > "$dir/paperless_oidc.txt"; chmod 644 "$dir/paperless_oidc.txt"; } ;;
     esac
+    ;;
+esac
+case "${offq:-n}" in
+  y|Y|yes)
+    conf="$data/offsite/config/rclone.conf"
+    say "OneDrive: on a computer with a browser, install rclone (rclone.org/downloads) and run:  rclone authorize \"onedrive\""
+    say "Sign in with the Microsoft account whose OneDrive should hold the backups, then copy the line between the arrows"
+    say "(it starts {\"access_token\"...)."
+    keep=""; [ -s "$conf" ] && keep=" (Enter to keep the OneDrive you have)"
+    tok="$(secret_ask "Paste it here$keep")"
+    if [ -n "$tok" ]; then
+      at="$(printf '%s' "$tok" | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')"
+      drive="$(curl -fsS --max-time 20 -H "Authorization: Bearer $at" "${WA_GRAPH_URL:-https://graph.microsoft.com/v1.0}/me/drive" 2>/dev/null || true)"
+      did="$(printf '%s' "$drive" | grep -o '"id" *: *"[^"]*"' | head -1 | sed 's/.*"\([^"]*\)"$/\1/' || true)"
+      dty="$(printf '%s' "$drive" | sed -n 's/.*"driveType" *: *"\([^"]*\)".*/\1/p')"
+      if [ -n "$at" ] && [ -n "$did" ]; then
+        printf '[onedrive]\ntype = onedrive\ntoken = %s\ndrive_id = %s\ndrive_type = %s\n' "$tok" "$did" "${dty:-personal}" > "$conf"
+        chmod 600 "$conf"; chown 10001:10001 "$conf" 2>/dev/null || true
+        say "OneDrive connected (${dty:-personal})."
+      else
+        say "That sign-in did not reach OneDrive: run  rclone authorize \"onedrive\"  again, then run setup again."
+      fi
+    fi
+    case "${pcq:-n}" in
+      y|Y|yes)
+        k="$(secret_ask "The Windows account's password, for the PC's shared folder (Enter to keep the one you have)")"
+        [ -n "$k" ] && { printf '%s' "$k" > "$dir/offsite_pc_password.txt"; chmod 644 "$dir/offsite_pc_password.txt"; } ;;
+    esac
+    say "The off-site backups are encrypted with the password in $dir/offsite_restic_password.txt. Copy it into your"
+    say "password manager now: if this server is lost, the backups cannot be read without it."
     ;;
 esac
 case "$pidq" in
