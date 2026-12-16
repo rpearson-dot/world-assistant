@@ -79,7 +79,7 @@ def test_the_compose_file_gives_only_the_proxy_a_route_out() -> None:
     assert s["model-check"]["depends_on"]["ollama-pull"]["condition"] == "service_completed_successfully"
     assert s["ollama-pull"]["environment"]["HTTPS_PROXY"] == "http://model-proxy:3128"
     pull = " ".join(s["ollama-pull"]["entrypoint"])
-    assert 'ollama show "$$MODEL"' in pull and "REFRESH" in pull  # no silent refresh
+    assert 'ollama show "$$m"' in pull and "REFRESH" in pull  # no silent refresh
     for name in ("ollama", "ollama-pull", "model-proxy", "model-check"):
         assert s[name]["cap_drop"] == ["ALL"] and s[name]["read_only"] and s[name]["user"] == "10001:10001"
 

@@ -39,7 +39,9 @@ DEFAULTS: dict[str, Any] = {
     "enabled": False, "address": "", "imap_host": "imap.gmail.com", "smtp_host": "smtp.gmail.com", "folder": "INBOX",
     "retention_days": 30, "link_sites": [], "aliases": {}, "invite_self": True, "default_invitees": [],
     "auto": {c: False for c in sort.CATEGORIES}, "assistant": False, "digest": True,
-    "ai": {"kind": "none", "url": "", "model": "", "threads": 6, "hosted": False, "hosted_ok": False},
+    "ai": {"kind": "none", "url": "", "model": "", "threads": 6, "hosted": False, "hosted_ok": False,
+           # Reading pictures: pages Tesseract read badly, or that are mostly pictures, are looked at by a vision model
+           "vision": {"kind": "none", "url": "", "model": "", "hosted": False, "hosted_ok": False, "pages": 4}},
     "self_employed": False,
 }  # fmt: skip
 MAX_TRIES = 3
@@ -68,6 +70,7 @@ async def settings(engine: Any) -> dict[str, Any]:
     out = {**DEFAULTS, **v}
     out["auto"] = {**DEFAULTS["auto"], **(v.get("auto") or {})}
     out["ai"] = {**DEFAULTS["ai"], **(v.get("ai") or {})}
+    out["ai"]["vision"] = {**DEFAULTS["ai"]["vision"], **((v.get("ai") or {}).get("vision") or {})}
     cfg = get_settings()
     if "ai" not in v and cfg.ollama_url:  # nothing chosen yet, and the bundled Ollama runs: use it
         out["ai"] = {**out["ai"], "kind": "ollama", "model": cfg.ollama_model or llm.DEFAULT_MODEL["ollama"]}
@@ -166,7 +169,8 @@ async def _ingest(engine: Any, st: dict[str, Any], mailbox: str, uv: int, uid: i
     parts = [docs.read(a.name, a.ctype, a.data, tz()) for a in u.attachments[:15]]
     found = [links.sort(x, u.from_addr, st["link_sites"]) for x in links.found(u.text, u.html_links)]
     pages = await _read_links(found, reader)
-    row = {"status": "queued" if st["ai"]["kind"] != "none" else "reading", "why": why + "; " + cat_why, "from_addr": frm,
+    looking = any(d.view()["hard"] for d in parts) and llm.vision_cfg(st["ai"])["kind"] != "none"
+    row = {"status": "looking" if looking else "queued" if st["ai"]["kind"] != "none" else "reading", "why": why + "; " + cat_why, "from_addr": frm,
            "subject": subject, "person_id": person_id, "orig_from": u.from_addr, "orig_name": u.from_name,
            "orig_date": u.date, "orig_subject": u.subject[:300], "note": u.note[:2000], "category": cat,
            "body_text": extract.strip_quoted(u.text)[:100_000],
@@ -507,9 +511,10 @@ async def _file_proposal(conn: Any, st: dict[str, Any], m: dict[str, Any], merge
                          only_suggested: bool) -> int | None:  # fmt: skip
     """The "File" suggestion for a message, when the archive is set up (and, unless asked for, only for what is worth
     keeping). None if there is one already."""
-    from app.modules.inbox import paperless, records
+    from app.modules.archive import paperless, records
+    from app.modules.gate import is_enabled
 
-    if not paperless.configured():
+    if not paperless.configured() or not await is_enabled("archive", conn.engine):
         return None
     f = records.proposal_for(m, merged, datetime.now(tz()).date(), bool(st.get("self_employed")), force=not only_suggested)
     if f is None or (only_suggested and not f["suggested"]):
@@ -526,7 +531,7 @@ async def _file_proposal(conn: Any, st: dict[str, Any], m: dict[str, Any], merge
 
 async def file_suggestion(engine: Any, mid: int) -> dict[str, Any]:
     """A "File" suggestion for one email asked for on the Inbox page (one not suggested by itself)."""
-    from app.modules.inbox import paperless
+    from app.modules.archive import paperless
 
     if not paperless.configured():
         raise ValueError("the archive is not set up: run scripts/setup.sh and add Paperless-ngx")
@@ -570,7 +575,7 @@ async def accept(engine: Any, pid: int, who: str | None, via: str = "person", da
     ppl = people if people is not None else list(p["people"] or [])
     out: dict[str, Any] = {"kind": p["kind"]}
     if p["kind"] == "file":
-        from app.modules.inbox import records
+        from app.modules.archive import records
 
         if via == "auto":
             raise ValueError("filing always asks")
@@ -851,6 +856,119 @@ async def digest(engine: Any, now: datetime) -> int:
 
 
 # --- attachments, for the page ----------------------------------------------------------------------------------------
+
+
+# --- reading pictures --------------------------------------------------------------------------------------------------
+LOOK_BUDGET_S = 1500
+LOOK_LOCK = 0x4C4F4F4B  # "LOOK"
+
+
+def page_image(raw: bytes, n: int, page: int, dpi: int = 150, max_side: int = 1800) -> bytes | None:
+    """One page of an attachment as a PNG: a PDF's page drawn, or a picture made no larger than max_side."""
+    import io
+
+    from PIL import Image
+
+    got = attachment(raw, n)
+    if got is None:
+        return None
+    name, ctype, data = got
+    kind = docs.kind_of(name, ctype)
+    if kind == "pdf":
+        return docs.render_page(data, page, dpi)
+    if kind != "image" or page != 1:
+        return None
+    with Image.open(io.BytesIO(data)) as im:
+        im = im.convert("RGB")
+        im.thumbnail((max_side, max_side))
+        out = io.BytesIO()
+        im.save(out, "PNG")
+    return out.getvalue()
+
+
+def hard_pages(parts: list[dict[str, Any]]) -> list[tuple[int, dict[str, Any]]]:
+    """(attachment number, page quality) for every page that was hard to read."""
+    return [(i, q) for i, p in enumerate(parts) for q in p.get("quality") or [] if q.get("poor")]
+
+
+async def look(engine: Any, mid: int, client: Any = None) -> dict[str, Any]:
+    """A message's hard-to-read pages through the vision model: what it reads replaces Tesseract's text for that page.
+    Then the message is read as usual (queued for the text model, or read straight away by the rules)."""
+    st = await settings(engine)
+    v = llm.vision_cfg(st["ai"])
+    async with engine.connect() as conn:
+        m = (await conn.execute(text("SELECT id, raw, parts FROM inbox_message WHERE id = :i"), {"i": mid})).mappings().first()
+    if m is None:
+        return {}
+    parts = list(m["parts"] or [])
+    done, failed = 0, 0
+    if m["raw"] and v["kind"] != "none":
+        name = v.get("model") or llm.VISION_DEFAULT.get(v["kind"], "")
+        for i, q in hard_pages(parts)[: int(v.get("pages") or 4)]:
+            try:
+                png = page_image(bytes(m["raw"]), i, int(q["page"]))
+                if png is None:
+                    raise llm.LLMError("the page could not be drawn")
+                words = await llm.transcribe(v, key_value(llm.KEY), png, client=client)
+            except llm.LLMError as exc:
+                q["vision_error"] = str(exc)[:200]
+                failed += 1
+                continue
+            texts = parts[i].get("texts") or []
+            if words and 0 < int(q["page"]) <= len(texts):
+                q["ocr_text"] = texts[int(q["page"]) - 1][:20_000]
+                texts[int(q["page"]) - 1] = words
+                parts[i]["texts"] = texts
+            q["vision"], q["vision_chars"] = name, len(words)
+            q.pop("vision_error", None)
+            done += 1
+    nxt = "queued" if st["ai"]["kind"] != "none" else "reading"
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE inbox_message SET parts = CAST(:p AS jsonb), status = :s WHERE id = :i"),
+                           {"p": json.dumps(parts, default=str), "s": nxt, "i": mid})  # fmt: skip
+    if nxt == "reading":
+        await read_one(engine, mid)
+    return {"looked": done, "failed": failed}
+
+
+async def look_waiting(engine: Any, budget_s: float = LOOK_BUDGET_S) -> dict[str, Any]:
+    """Messages waiting for the vision model, oldest first, one run at a time (a page can take minutes on a CPU)."""
+    start = datetime.now(UTC)
+    done = 0
+    async with engine.connect() as lock:
+        if not (await lock.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": LOOK_LOCK})).scalar():
+            return {"skipped": "already looking"}
+        try:
+            while (datetime.now(UTC) - start).total_seconds() < budget_s:
+                async with engine.connect() as conn:
+                    mid = (await conn.execute(text("SELECT id FROM inbox_message WHERE status = 'looking' ORDER BY collected_at LIMIT 1"))).scalar()
+                if mid is None:
+                    break
+                await look(engine, int(mid))
+                done += 1
+        finally:
+            await lock.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": LOOK_LOCK})
+            await lock.commit()
+    return {"looked_at": done}
+
+
+async def look_again(engine: Any, mid: int) -> dict[str, Any]:
+    """Its hard pages to the vision model (again): the Inbox page's "Read the pictures"."""
+    st = await settings(engine)
+    if llm.vision_cfg(st["ai"])["kind"] == "none":
+        raise ValueError("choose a vision model first (Set up, Reading pictures)")
+    async with engine.begin() as conn:
+        m = (await conn.execute(text("SELECT raw IS NOT NULL AS kept, parts FROM inbox_message WHERE id = :i AND status NOT IN ('quarantined', 'removed')"),
+                                {"i": mid})).mappings().first()  # fmt: skip
+        if m is None:
+            raise LookupError("no such email")
+        if not m["kept"]:
+            raise ValueError("it is no longer kept")
+        if not hard_pages(list(m["parts"] or [])):
+            raise ValueError("every page of it was read clearly")
+        await conn.execute(text("DELETE FROM inbox_proposal WHERE message_id = :i AND state = 'proposed'"), {"i": mid})
+        await conn.execute(text("UPDATE inbox_message SET status = 'looking' WHERE id = :i"), {"i": mid})
+    return {"id": mid, "status": "looking"}
 
 
 def attachment(raw: bytes, n: int) -> tuple[str, str, bytes] | None:

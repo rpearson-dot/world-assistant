@@ -12,7 +12,7 @@ from app.pagestyle import themed
 PAGE = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>World Assistant shared inbox</title>
+<title>World Assistant /*TITLE*/</title>
 <style>
 /*BASE_CSS*/
 .prop { border-top: 1px solid var(--line); padding: 10px 0; display: grid; gap: 6px; }
@@ -37,17 +37,29 @@ PAGE = r"""<!doctype html>
 .thumbs img { width: 96px; height: 132px; object-fit: contain; border: 1px solid var(--line); border-radius: 4px; background: var(--card); }
 .thumbs .gone img { opacity: .3; }
 .ok { color: var(--good); }
+.hard { border-left: 3px solid var(--bad); padding: 4px 0 4px 10px; display: grid; gap: 4px; }
+.hard .badge, .badge { font-size: .8em; border: 1px solid var(--bad); color: var(--bad); border-radius: 8px; padding: 0 6px; }
+.where { position: relative; display: inline-block; max-width: 100%; margin: 4px 0; }
+.where img { max-width: 100%; max-height: 80vh; display: block; border: 1px solid var(--line); }
+.where .box { position: absolute; border: 2px solid var(--bad); background: color-mix(in srgb, var(--bad) 18%, transparent); pointer-events: none; }
+.where.pics img { outline: 3px dashed var(--bad); outline-offset: -3px; }
+[data-in]:not([data-in~="/*MODE*/"]) { display: none !important; }
 pre.doc { white-space: pre-wrap; max-height: 320px; overflow: auto; font-size: 13px; background: var(--card); border: 1px solid var(--line); padding: 8px; border-radius: 8px; }
 </style></head><body><main>
 <!--NAV-->
-<h1>Shared inbox</h1>
+<h1>/*TITLE*/</h1>
 <form id="auth" class="bar"><input id="t" type="password" placeholder="API token" autocomplete="current-password">
 <button class="primary">Load</button></form>
 <p id="msg" class="err"></p>
-<p class="dim">Forward school, club and shopping emails to the shared address. World Assistant reads them and suggests events,
+<p class="dim" data-in="inbox">Forward school, club and shopping emails to the shared address. World Assistant reads them and suggests events,
 things to do and shopping here; nothing is added until it is accepted (or a kind of sender is set to act by itself, below).</p>
+<p class="dim" data-in="scans">Post scanned at the printer (Scan, then Computer (WSD), then World Assistant): each letter is read
+like an email, and what it asks of you is suggested here, with where to file it. Nothing is added until it is accepted.</p>
+<p class="dim" data-in="archive">What you filed from the inbox and the scanner, kept in the archive (Paperless-ngx). When a record's
+review date comes it is listed here: keep it for good, keep it another year, or destroy it (it is deleted from the archive,
+and this page says when). Records on hold are never offered for destruction.</p>
 
-<div class="card" id="drop"><h2>Paste or drop an email</h2>
+<div class="card" id="drop" data-in="inbox"><h2>Paste or drop an email</h2>
 <p class="dim">Paste an email (or a letter's text) copied from your mail app, or drag emails and files here: saved emails
 (.eml), and letters as PDF, Word, Excel or photos. Each email is read just like one forwarded to the shared address; other
 files are read together, with any text pasted. Include the From, Sent and Subject lines if your app copies them: they say
@@ -58,25 +70,29 @@ who sent it and when.</p>
 <label class="small">or choose files <input id="peml" type="file" multiple accept=".eml,message/rfc822,.pdf,.docx,.xlsx,.ics,.txt,image/*"></label>
 <span id="pmsg" class="dim"></span></div></div>
 
-<div class="card" id="scard" hidden><h2>Scanner</h2><div id="scan" class="small"></div></div>
+<div class="card" id="scard" data-in="scans"><h2>Scanner</h2><div id="scan" class="small"></div></div>
 
-<div class="card"><h2>To review <span id="nwait" class="dim"></span></h2><div id="props"><p class="dim">Nothing to review.</p></div></div>
+<div class="card" data-in="inbox scans"><h2>To review <span id="nwait" class="dim"></span></h2><div id="props"><p class="dim">Nothing to review.</p></div></div>
 
-<div class="card"><h2>Coming up</h2><div id="cal" class="small"></div></div>
+<div class="card" data-in="inbox"><h2>Coming up</h2><div id="cal" class="small"></div></div>
 
-<div class="card"><h2>Recent emails and post</h2><div id="mails"><p class="dim">None yet.</p></div><div id="detail"></div></div>
+<div class="card" data-in="inbox scans"><h2 id="mhead">Recent emails</h2><div id="mails"><p class="dim">None yet.</p></div><div id="detail"></div></div>
 
-<div class="card" id="rcard" hidden><h2>Records <span id="ndue" class="dim"></span></h2>
-<p class="dim">What you filed, in the archive. When a record's review date comes it is listed here: keep it for good, keep it
-another year, or destroy it (it is deleted from the archive, and this list says when). Records on hold are never offered
-for destruction.</p><div id="recs"></div></div>
+<div class="card" id="rcard" data-in="archive"><h2>Records <span id="ndue" class="dim"></span></h2><div id="recs"></div></div>
 
-<div class="card" id="qcard" hidden><h2>Set aside, unread</h2>
+<div class="card" data-in="archive"><h2>Review dates</h2>
+<p class="dim">Review dates follow UK guidance (GOV.UK, HMRC): records behind a tax return are kept 22 months after the end of
+the tax year, or five years after the 31 January deadline for the self-employed and landlords; policies 6 years; bills and
+receipts 2 years; certificates, pensions and medical letters kept for good. Each can be changed when filing.</p>
+<p class="checks"><label><input id="selfemp" type="checkbox"> Someone here is self-employed or a landlord</label></p>
+<div class="row"><button id="rsave" class="primary" type="button">Save</button><span id="rmsg" class="dim"></span></div></div>
+
+<div class="card" id="qcard" data-in="inbox" hidden><h2>Set aside, unread</h2>
 <p class="dim">From addresses not allowed to email Home and life, or whose signature did not check out. Only who, when and the
 subject are kept, for 30 days. To allow someone, add their address on the People page and tick "May email Home and life":
 it applies to their next email.</p><div id="quar" class="small"></div></div>
 
-<details class="card" id="setup"><summary><h2 style="display:inline">Set up</h2></summary>
+<details class="card" id="setup" data-in="inbox"><summary><h2 style="display:inline">Set up</h2></summary>
 <h3>The shared mailbox</h3>
 <p class="dim">Gmail: turn on 2-Step Verification for the shared account, then make an app password at
 myaccount.google.com/apppasswords and paste it here. It is used to read the mailbox (read-only: nothing is marked read,
@@ -119,6 +135,22 @@ children included) is sent to it</label></p>
 <p id="mfp" class="dim small"></p>
 <div class="row"><button id="mtest" type="button">Try it on a made-up letter</button><span id="mmsg" class="dim"></span></div>
 
+<h3>Reading pictures</h3>
+<p class="dim">A page Tesseract read badly, or that is mostly pictures (a flyer, a poster, a photo of a form), is marked
+<span class="badge">hard to read</span>, with the doubtful lines shown on the page. A vision model can look at those pages
+and write out what they say; everything else is read as before. Without a graphics card a page takes a minute or more,
+so only the hard pages go to it.</p>
+<div class="grid2">
+  <label>Vision model <select id="vkind"></select></label>
+  <label id="lvurl">Address <input id="vurl" maxlength="300" placeholder="http://ollama:11434"></label>
+  <label id="lvmodel">Model name <input id="vmodel" maxlength="120"></label>
+  <label>At most, pages a message <input id="vpages" type="number" min="1" max="20" value="4"></label>
+</div>
+<p class="checks" id="lvhosted"><label><input id="vhosted" type="checkbox"> This server is outside the house</label></p>
+<p class="warn checks" id="lvok"><label><input id="vhostedok" type="checkbox"> I accept that pages that were hard to read
+(school letters about the children included) are sent to it</label></p>
+<p id="vbund" class="dim"></p>
+
 <h3>Names</h3>
 <p class="dim">Words that mean a person: a child's name, their class, year group or scout section. Events and things to do that
 mention one are for that person (their invitations, their reminders).</p>
@@ -133,10 +165,6 @@ unsubscribe, sign in) is never opened: it is shown for you to tap.</p>
 <h3>Acting by itself</h3>
 <p class="dim">For these kinds of sender, events and things to do are accepted without asking (shopping always asks).</p>
 <div id="auto" class="checks"></div>
-<h3>Records</h3>
-<p class="dim">Review dates follow UK guidance: records behind a tax return are kept 22 months after the end of the tax year,
-or five years after the 31 January deadline for the self-employed and landlords.</p>
-<p class="checks"><label><input id="selfemp" type="checkbox"> Someone here is self-employed or a landlord</label></p>
 <p class="checks"><label><input id="asst" type="checkbox"> Let the assistant read what the inbox added (not the emails)</label>
 <label><input id="dig" type="checkbox" checked> Send each person their week ahead on Sundays</label></p>
 <div class="row"><button id="save" class="primary" type="button">Save</button><span id="smsg" class="dim"></span></div>
@@ -157,6 +185,7 @@ async function api(method, path, body) {
 const day = s => new Date(s.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const when = iso => iso ? new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 const KIND = { event: 'Event', action: 'To do', order: 'Order', decision: 'Your choice', file: 'File' };
+const MODE = '/*MODE*/';
 let D = null, aliases = {};
 
 function input(type, value, ph) { const i = el('input'); i.type = type; i.value = value || ''; if (ph) i.placeholder = ph; return i; }
@@ -250,8 +279,36 @@ function propView(p, m) {
   box.append(acts); return box;
 }
 
+function visionName() { const v = D.vision || {}; return v.kind && v.kind !== 'none' ? (v.model || (v.defaults || {})[v.kind] || 'the vision model') : ''; }
+
+async function showWhere(m, h, into) {
+  const open = into.querySelector('.where'); if (open) { open.remove(); return; }
+  const w = el('div', 'where' + (h.pictures >= 0.45 ? ' pics' : ''));
+  const r = await fetch('/v1/inbox/messages/' + m.id + '/attachments/' + h.n + '/pages/' + h.page, { headers: { Authorization: 'Bearer ' + tok.value } });
+  if (!r.ok) { into.append(el('div', 'dim', 'The page cannot be shown (' + (r.status === 404 ? 'it is no longer kept' : 'error ' + r.status) + ').')); return; }
+  const img = el('img'); img.src = URL.createObjectURL(await r.blob()); img.alt = h.name + ', page ' + h.page; w.append(img);
+  (h.boxes || []).forEach(b => { const d = el('div', 'box'); Object.assign(d.style, { left: b[0] * 100 + '%', top: b[1] * 100 + '%', width: b[2] * 100 + '%', height: b[3] * 100 + '%' }); w.append(d); });
+  into.append(w, el('div', 'dim small', (h.boxes || []).length ? 'Outlined: the lines with words read with low confidence.' : h.pictures >= 0.45 ? 'Dashed: the page is mostly pictures; their words are not in its text unless a vision model reads them.' : ''));
+}
+
+function hardView(m) {
+  const box = el('div', 'hard small'), head = el('div');
+  const looked = m.hard.filter(h => h.vision).length, vn = visionName();
+  head.append(el('span', 'badge', 'hard to read'), ' ' + m.hard.length + ' page' + (m.hard.length === 1 ? ' was' : 's were') + ' hard to read: what was found may be wrong or missing. Check against the page.');
+  box.append(head);
+  m.hard.forEach(h => { const line = el('div'), where = el('div');
+    line.append(el('span', null, (h.name || 'attachment') + (h.kind === 'pdf' || m.scanned ? ', page ' + h.page : '') + ': ' + (h.why || 'hard to read') + '. '),
+      el('span', h.vision ? 'ok' : 'dim', h.vision ? 'Read by ' + h.vision + '. ' : h.vision_error ? 'The vision model failed: ' + h.vision_error + '. ' : m.status === 'looking' ? 'Waiting for ' + (vn || 'the vision model') + '. ' : vn ? '' : 'No vision model is chosen (Set up, Reading pictures). '),
+      button('Show where', () => showWhere(m, h, where)));
+    box.append(line, where); });
+  if (m.kept && visionName() && m.status !== 'looking') box.append(button(looked ? 'Read the pictures again' : 'Read the pictures with ' + vn, async () => {
+    try { await api('POST', '/v1/inbox/messages/' + m.id + '/look'); msg.textContent = 'Sent to ' + vn + ': a page can take a minute or more.'; load(); } catch (e) { msg.textContent = e.message; } }));
+  return box;
+}
+
 function mailView(m) {
   const box = el('div', 'mail'), s = el('div', 's', m.orig_subject || m.subject || '(no subject)');
+  if (m.hard && m.hard.length) s.append(' ', el('span', 'badge', 'hard to read'));
   box.append(s);
   const by = D.people.find(p => p.id === m.person_id);
   box.append(el('div', 'dim small', m.scanned ? 'Scanned at the printer · ' + m.n_parts + ' page' + (m.n_parts === 1 ? '' : 's') + ' · ' + when(m.collected_at)
@@ -259,10 +316,11 @@ function mailView(m) {
   if (m.record) { const r = el('div', 'small'); const st = { queued: 'Filing it…', uploading: 'Filing it…', filed: '✓ Filed in the archive', failed: 'Not filed', destroyed: 'Destroyed' }[m.record.state] || m.record.state;
     r.append(el('span', m.record.state === 'filed' ? 'ok' : '', st)); (m.record.links || []).forEach((u, i) => { const a = el('a', '', i ? ' (' + (i + 1) + ')' : ' (open)'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; r.append(a); });
     if (m.record.error) r.append(el('span', 'dim', ' · ' + m.record.error)); box.append(r); }
+  if (m.hard && m.hard.length) box.append(hardView(m));
   if (m.note) box.append(el('div', 'small', 'Note: ' + m.note));
   if (m.info) box.append(el('div', 'small', m.info));
   if (m.status === 'read' && !m.proposals.length) box.append(el('div', 'small dim', 'Nothing to do in this one.'));
-  const st = { queued: 'waiting for the model', reading: 'being read', read: 'read' + (m.model ? ' (' + m.model + ')' : '') }[m.status] || m.status;
+  const st = { queued: 'waiting for the model', reading: 'being read', looking: 'its hard pages are with ' + (visionName() || 'the vision model'), read: 'read' + (m.model ? ' (' + m.model + ')' : '') }[m.status] || m.status;
   box.append(el('div', 'dim small', st + (m.error ? ': ' + m.error : '')));
   const row = el('div', 'row small'), cat = el('select');
   Object.entries(D.categories).filter(([k]) => k !== 'unsorted' || m.category === 'unsorted').forEach(([k, v]) => { const o = el('option', null, v); o.value = k; cat.append(o); });
@@ -270,8 +328,8 @@ function mailView(m) {
   cat.onchange = async () => { try { const r = await api('POST', '/v1/inbox/messages/' + m.id + '/label', { category: cat.value, whole_domain: true }); msg.textContent = 'Senders at ' + r.rule + ' are now ' + D.categories[r.category] + '.'; } catch (e) { msg.textContent = e.message; } };
   row.append(el('span', 'dim', 'Kind of sender:'), cat, button('Show what was read', () => detail(m.id)));
   if (m.scanned && m.kept) row.append(button('Pages', () => pagesView(m, box)));
-  if (D.archive.configured && m.kept && !m.record && !m.proposals.some(p => p.kind === 'file' && p.state === 'proposed'))
-    row.append(button('File', async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/file'); load(); } catch (e) { msg.textContent = e.message; } }));
+  if (D.archive.configured && WA.has('archive') && m.kept && !m.record && !m.proposals.some(p => p.kind === 'file' && p.state === 'proposed'))
+    row.append(button('File', async () => { try { await api('POST', '/v1/records/from-message/' + m.id); load(); } catch (e) { msg.textContent = e.message; } }));
   if (m.kept) row.append(button('Process', async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/process'); load(); } catch (e) { msg.textContent = e.message; } }));
   const waiting = m.proposals.filter(p => p.state === 'proposed' && p.kind !== 'decision').length;
   if (waiting) row.append(button('Add all ' + waiting, async () => {
@@ -301,31 +359,33 @@ async function pagesView(m, box) {
     const b = el('div', 'row'); b.append(button('↻', () => { p.turn = (p.turn + 90) % 360; paint(); }), button('←', () => { if (i) { [pages[i - 1], pages[i]] = [pages[i], pages[i - 1]]; paint(); } }),
       button(p.gone ? 'Keep' : '✕', () => { p.gone = !p.gone; paint(); }));
     f.append(img, el('span', null, 'Page ' + (p.n + 1)), b);
-    if (i) f.append(button('Split here', async () => { if (!confirm('Make two letters: pages before this one, and this one on?')) return; try { await api('POST', '/v1/inbox/messages/' + m.id + '/split', { at: i }); load(); } catch (e) { out.textContent = e.message; } }));
+    if (i) f.append(button('Split here', async () => { if (!confirm('Make two letters: pages before this one, and this one on?')) return; try { await api('POST', '/v1/scans/' + m.id + '/split', { at: i }); load(); } catch (e) { out.textContent = e.message; } }));
     return f; })); };
   paint();
   const acts = el('div', 'row');
   acts.append(button('Save the pages', async () => { const keep = pages.filter(p => !p.gone); if (!keep.length) { out.textContent = 'Keep at least one page (or Remove the letter).'; return; }
-    try { await api('POST', '/v1/inbox/messages/' + m.id + '/pages', { order: keep.map(p => p.n), turn: Object.fromEntries(keep.filter(p => p.turn).map(p => [p.n, p.turn])) }); out.textContent = 'Saved: reading it again.'; setTimeout(load, 1200); } catch (e) { out.textContent = e.message; } }, 'primary'));
+    try { await api('POST', '/v1/scans/' + m.id + '/pages', { order: keep.map(p => p.n), turn: Object.fromEntries(keep.filter(p => p.turn).map(p => [p.n, p.turn])) }); out.textContent = 'Saved: reading it again.'; setTimeout(load, 1200); } catch (e) { out.textContent = e.message; } }, 'primary'));
   const others = D.messages.filter(x => x.scanned && x.kept && x.id !== m.id);
   if (others.length) { const sel = el('select'); others.forEach(x => sel.append(Object.assign(el('option', null, 'Post scanned ' + when(x.collected_at) + ' (' + x.n_parts + ' page' + (x.n_parts === 1 ? '' : 's') + ')'), { value: x.id })));
-    acts.append(el('span', 'dim small', 'Add the pages of'), sel, button('Join', async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/join', { other: Number(sel.value) }); load(); } catch (e) { out.textContent = e.message; } })); }
+    acts.append(el('span', 'dim small', 'Add the pages of'), sel, button('Join', async () => { try { await api('POST', '/v1/scans/' + m.id + '/join', { other: Number(sel.value) }); load(); } catch (e) { out.textContent = e.message; } })); }
   acts.append(out); wrap.append(strip, acts); box.append(wrap);
 }
 
 function paintScanner(s) {
-  $('scard').hidden = !s.installed; if (!s.installed) return;
   const b = $('scan'); b.replaceChildren();
+  if (!s.installed) { b.append(el('div', 'dim', 'The scanner is not set up: run scripts/setup.sh on the server and answer yes to "The scanner" (docs/records.md).')); return; }
   b.append(el('div', s.subscribed ? 'ok' : 'err', s.subscribed ? '✓ On the printer\'s panel as "' + (s.name || 'World Assistant') + '": Scan, then Computer (WSD).' : 'Not on the printer\'s panel yet' + (s.error ? ': ' + s.error : '') + '. Is the printer on, and at ' + (s.printer || 'the address set in setup') + '?'));
   b.append(el('div', 'dim', 'Put one page on the glass at a time; pages scanned within three minutes of each other are one letter.' + (s.last_scan ? ' Last scan ' + when(s.last_scan) + '.' : '')));
   if (s.waiting_pages) { const r = el('div', 'row'); r.append(el('span', '', s.waiting_pages + ' page' + (s.waiting_pages === 1 ? '' : 's') + ' waiting' + (s.closes_in_s ? ' (put together in ' + Math.ceil(s.closes_in_s / 60) + ' min)' : '') + '. '),
-    button('Finish now', async () => { try { await api('POST', '/v1/inbox/scans/finish'); load(); } catch (e) { msg.textContent = e.message; } })); b.append(r); }
+    button('Finish now', async () => { try { await api('POST', '/v1/scans/finish'); load(); } catch (e) { msg.textContent = e.message; } })); b.append(r); }
 }
 
 async function paintRecords() {
-  if (!D.archive.configured) { $('rcard').hidden = true; return; }
-  let R; try { R = await api('GET', '/v1/inbox/records?limit=20'); } catch (e) { return; }
-  $('rcard').hidden = false; $('ndue').textContent = R.due.length ? '(' + R.due.length + ' due for review)' : '';
+  if (!WA.has('archive')) { $('recs').replaceChildren(el('p', 'dim', 'The Archive module is off: turn it on under Modules.')); return; }
+  let R; try { R = await api('GET', '/v1/records?limit=40'); msg.textContent = ''; } catch (e) { msg.textContent = e.message; return; }
+  D = { ...(D || {}), archive: R.archive }; $('selfemp').checked = !!R.self_employed;
+  if (!R.archive.configured) { $('recs').replaceChildren(el('p', 'dim', 'The archive is not set up: run scripts/setup.sh on the server and answer yes to "Add the archive" (docs/records.md).')); return; }
+  $('ndue').textContent = R.due.length ? '(' + R.due.length + ' due for review)' : '';
   const box = $('recs'); box.replaceChildren();
   if (D.archive.url) { const a = el('a', '', 'Open the archive'); a.href = D.archive.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; box.append(a); }
   const line = (r, due) => { const d = el('div', 'prop'), h = el('div', 'h');
@@ -334,7 +394,7 @@ async function paintRecords() {
     d.append(h); if (r.state !== 'filed') d.append(el('div', 'dim small', ({ queued: 'Waiting to be filed', uploading: 'Being filed', failed: 'Not filed' }[r.state] || r.state) + (r.error ? ': ' + r.error : '')));
     if (r.state === 'filed') { const acts = el('div', 'row small'), out = el('span', 'dim');
       const go = (action, extra) => async () => { if (action === 'destroy' && !confirm('Destroy "' + r.title + '"? It is deleted from the archive for good.')) return;
-        try { await api('POST', '/v1/inbox/records/' + r.id + '/review', { action, ...(extra || {}) }); paintRecords(); } catch (e) { out.textContent = e.message; } };
+        try { await api('POST', '/v1/records/' + r.id + '/review', { action, ...(extra || {}) }); paintRecords(); } catch (e) { out.textContent = e.message; } };
       if (due) acts.append(button('Keep another year', go('extend')), button('Keep for good', go('keep')));
       acts.append(button(r.hold ? 'Release hold' : 'Hold', go(r.hold ? 'release' : 'hold')));
       if (!r.hold) acts.append(button('Destroy', go('destroy')));
@@ -365,6 +425,15 @@ async function openAtt(id, n, name) {
   const url = URL.createObjectURL(await r.blob()); const a = el('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; if (!/\.(pdf|png|jpe?g|txt)$/i.test(name)) a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
+const VKINDS = { none: 'The bundled one (if setup added it)', off: 'Off: mark hard pages only', ollama: 'Ollama (yours, or the bundled one)',
+  openai: 'An OpenAI-compatible server', anthropic: 'Claude (Anthropic API)' };
+function shownVision() { const k = $('vkind').value, v = D ? D.vision : {};
+  $('lvurl').hidden = !(k === 'ollama' || k === 'openai'); $('lvmodel').hidden = !(k === 'ollama' || k === 'openai' || k === 'anthropic');
+  $('lvhosted').hidden = k !== 'openai'; $('lvok').hidden = !(k === 'anthropic' || (k === 'openai' && $('vhosted').checked));
+  $('vmodel').placeholder = (v && v.defaults && v.defaults[k]) || '';
+  $('vbund').textContent = k === 'none' ? (v && v.bundled_model ? 'The bundled Ollama has ' + v.bundled_model + ': hard pages go to it.' : 'Setup has not added a vision model to the bundled Ollama (run scripts/setup.sh again), so hard pages are only marked.')
+    : k === 'ollama' ? 'Leave the address blank for the bundled Ollama. granite3.2-vision:2b (2.4 GB) is made for documents; qwen2.5vl:7b (6 GB) reads more, more slowly.'
+    : k === 'anthropic' || k === 'openai' ? 'Uses the key under Reading the text.' : ''; }
 function shownKind() { const k = $('kind').value;
   $('lurl').hidden = !(k === 'ollama' || k === 'openai'); $('lmodel').hidden = k === 'none'; $('lthreads').hidden = k !== 'ollama';
   $('lkey').hidden = !(k === 'openai' || k === 'anthropic'); $('lhosted').hidden = k !== 'openai';
@@ -383,10 +452,12 @@ function paintModel(m) {
 }
 function paintSettings(st) {
   $('addr').value = st.address; $('folder').value = st.folder; $('imap').value = st.imap_host; $('smtp').value = st.smtp_host; $('keep').value = st.retention_days;
-  $('on').checked = st.enabled; $('self').checked = st.invite_self; $('asst').checked = st.assistant; $('dig').checked = st.digest; $('selfemp').checked = !!st.self_employed;
+  $('on').checked = st.enabled; $('self').checked = st.invite_self; $('asst').checked = st.assistant; $('dig').checked = st.digest;
   $('pw').placeholder = D.keys.app_password ? '(saved: leave blank to keep)' : 'not set'; $('feed').placeholder = D.keys.calendar_feed ? '(saved: leave blank to keep)' : 'not set';
   $('key').placeholder = D.keys.model_key ? '(saved: leave blank to keep)' : 'not set';
   $('kind').replaceChildren(...Object.entries(D.models).map(([k, v]) => Object.assign(el('option', null, v), { value: k })));
+  const vi = st.ai.vision || {}; $('vkind').replaceChildren(...Object.entries(VKINDS).map(([k, v]) => Object.assign(el('option', null, v), { value: k })));
+  $('vkind').value = vi.kind || 'none'; $('vurl').value = vi.url || ''; $('vmodel').value = vi.model || ''; $('vpages').value = vi.pages || 4; $('vhosted').checked = !!vi.hosted; $('vhostedok').checked = !!vi.hosted_ok; shownVision();
   $('kind').value = st.ai.kind; $('url').value = st.ai.url; $('model').value = st.ai.model; $('threads').value = st.ai.threads; $('hosted').checked = st.ai.hosted; $('hostedok').checked = st.ai.hosted_ok;
   $('dinv').replaceChildren(peopleBoxes(st.default_invitees));
   $('aperson').replaceChildren(...D.people.map(p => Object.assign(el('option', null, p.name), { value: p.id })));
@@ -401,11 +472,13 @@ function paintAliases() { $('aliases').replaceChildren(...Object.entries(aliases
   r.append(el('span', '', a + ' → ' + (p ? p.name : '?') + ' '), button('Remove', () => { delete aliases[a]; paintAliases(); })); return r; })); }
 
 async function save() {
+  const st0 = D.settings || {};
   const body = { enabled: $('on').checked, address: $('addr').value.trim(), imap_host: $('imap').value.trim(), smtp_host: $('smtp').value.trim(), folder: $('folder').value.trim() || 'INBOX',
     retention_days: Number($('keep').value) || 30, link_sites: $('sites').value.split(',').map(s => s.trim()).filter(Boolean), aliases, invite_self: $('self').checked,
     default_invitees: [...$('dinv').querySelectorAll('input:checked')].map(c => c.value), auto: Object.fromEntries([...$('auto').querySelectorAll('input')].map(c => [c.value, c.checked])),
-    assistant: $('asst').checked, digest: $('dig').checked, self_employed: $('selfemp').checked,
-    ai: { kind: $('kind').value, url: $('url').value.trim(), model: $('model').value.trim(), threads: Number($('threads').value) || 6, hosted: $('hosted').checked, hosted_ok: $('hostedok').checked } };
+    assistant: $('asst').checked, digest: $('dig').checked, self_employed: !!st0.self_employed,
+    ai: { kind: $('kind').value, url: $('url').value.trim(), model: $('model').value.trim(), threads: Number($('threads').value) || 6, hosted: $('hosted').checked, hosted_ok: $('hostedok').checked,
+      vision: { kind: $('vkind').value, url: $('vurl').value.trim(), model: $('vmodel').value.trim(), pages: Number($('vpages').value) || 4, hosted: $('vhosted').checked, hosted_ok: $('vhostedok').checked } } };
   try {
     for (const [id, name] of [['pw', 'inbox_app_password'], ['feed', 'inbox_ical_url'], ['key', 'inbox_llm_api_key']]) {
       const v = $(id).value.replace(/\s+/g, id === 'pw' ? '' : ' ').trim(); if (v) { await api('PUT', '/v1/settings/keys/' + name, { value: v }); $(id).value = ''; } }
@@ -414,15 +487,20 @@ async function save() {
 }
 
 async function load() {
-  try { D = await api('GET', '/v1/inbox'); msg.textContent = ''; } catch (e) { msg.textContent = e.message; return; }
+  if (MODE === 'archive') return paintRecords();
+  if (MODE === 'scans' && !WA.has('scans')) { msg.textContent = 'The Scanned post module is off: turn it on under Modules.'; return; }
+  try { D = await api('GET', MODE === 'scans' ? '/v1/scans' : '/v1/inbox'); msg.textContent = ''; } catch (e) { msg.textContent = e.message; return; }
   const waiting = []; D.messages.forEach(m => m.proposals.filter(p => p.state === 'proposed').forEach(p => waiting.push([p, m])));
   $('nwait').textContent = waiting.length ? '(' + waiting.length + ')' : '';
-  $('props').replaceChildren(...(waiting.length ? waiting.map(([p, m]) => propView(p, m)) : [el('p', 'dim', D.queued ? D.queued + ' email' + (D.queued === 1 ? ' is' : 's are') + ' waiting to be read.' : 'Nothing to review.')]));
-  $('mails').replaceChildren(...(D.messages.length ? D.messages.map(mailView) : [el('p', 'dim', 'None yet.')]));
+  $('props').replaceChildren(...(waiting.length ? waiting.map(([p, m]) => { const v = propView(p, m);
+    if (m.hard && m.hard.length) { const w = el('div', 'small'); w.append(el('span', 'badge', 'hard to read'), ' From pages that were hard to read' + (m.hard.every(h => h.vision) ? ' (read by ' + m.hard[0].vision + ')' : '') + ': check it against the original under Recent.'); v.insertBefore(w, v.children[1] || null); }
+    return v; }) : [el('p', 'dim', D.queued ? D.queued + (MODE === 'scans' ? ' letter' : ' email') + (D.queued === 1 ? ' is' : 's are') + ' waiting to be read.' : 'Nothing to review.')]));
+  $('mails').replaceChildren(...(D.messages.length ? D.messages.map(mailView) : [el('p', 'dim', MODE === 'scans' ? 'Nothing scanned yet.' : 'None yet.')]));
+  if (MODE === 'scans') { paintScanner(D.scanner || {}); return; }
   $('qcard').hidden = !D.quarantined.length;
   $('quar').replaceChildren(...D.quarantined.map(q => { const d = el('div', null, when(q.collected_at) + ' · ' + (q.from_addr || '?') + ' · ' + (q.subject || '') + ' · ' + q.why + ' ');
     d.append(button('Remove', async () => { try { await api('DELETE', '/v1/inbox/messages/' + q.id); load(); } catch (e) { msg.textContent = e.message; } })); return d; }));
-  paintSettings(D.settings); paintModel(D.model); paintScanner(D.scanner || {}); paintRecords();
+  paintSettings(D.settings); paintModel(D.model);
   try { const c = await api('GET', '/v1/inbox/calendar?days=30'); const box = $('cal'); box.replaceChildren();
     if (!c.added.length && !c.shared.length) box.append(el('p', 'dim', 'Nothing in the next 30 days.'));
     c.added.forEach(i => box.append(el('div', null, day(i.when) + (i.time ? ' ' + i.time : '') + ' · ' + i.what + (i.kind === 'action' ? ' (to do)' : '') + (i.where ? ' · ' + i.where : ''))));
@@ -459,9 +537,12 @@ $('pgo').onclick = async () => {
   $('pmsg').textContent = (read ? read + ' read: see what it suggests below. ' : '') + (queued ? queued + ' waiting for the model. ' : '') + (errs.length ? 'Not taken: ' + errs.join('; ') : '');
   load();
 };
+$('vkind').onchange = shownVision; $('vhosted').onchange = shownVision;
 $('kind').onchange = shownKind; $('hosted').onchange = shownKind;
 $('aadd').onclick = () => { const a = $('aname').value.trim(); if (!a) return; aliases[a] = $('aperson').value; $('aname').value = ''; paintAliases(); };
 $('save').onclick = save;
+$('rsave').onclick = async () => { try { await api('PUT', '/v1/records/settings', { self_employed: $('selfemp').checked }); $('rmsg').textContent = 'Saved: new filing suggestions use it.'; } catch (e) { $('rmsg').textContent = e.message; } };
+$('mhead').textContent = MODE === 'scans' ? 'Scanned letters' : 'Recent emails';
 $('test').onclick = async () => { $('tmsg').textContent = 'Signing in…'; try { const r = await api('POST', '/v1/inbox/test'); $('tmsg').textContent = Object.values(r).map(x => (x.ok ? '✓ ' : '✗ ') + x.detail).join(' · '); } catch (e) { $('tmsg').textContent = e.message; } };
 $('now').onclick = async () => { $('tmsg').textContent = 'Collecting…'; try { const r = await api('POST', '/v1/inbox/collect'); $('tmsg').textContent = r.skipped || ((r.admitted || 0) + ' taken in, ' + (r.quarantined || 0) + ' set aside.'); load(); } catch (e) { $('tmsg').textContent = e.message; } };
 $('mtest').onclick = async () => { $('mmsg').textContent = 'Asking the model (a local one can take a minute or two)…'; try { const r = await api('POST', '/v1/inbox/model/test');
@@ -470,10 +551,18 @@ $('auth').onsubmit = ev => { ev.preventDefault(); try { sessionStorage.setItem('
 load();
 </script></main></body></html>"""
 
-page_router = APIRouter()
+MODES = {"inbox": "Shared inbox", "scans": "Scanned post", "archive": "Archive"}
+
+
+def page(mode: str) -> str:
+    return PAGE.replace("/*MODE*/", mode).replace("/*TITLE*/", MODES[mode])
+
+
+page_router = APIRouter()  # the Scans and Archive tabs use page() from their own modules
 
 
 @page_router.get("/inbox", response_class=HTMLResponse, include_in_schema=False)
 async def inbox_page(request: Request) -> str:
     """The page holds no data itself; it asks for the token and calls /v1/inbox."""
-    return themed(PAGE, "inbox", request)
+    return themed(page("inbox"), "inbox", request)
+

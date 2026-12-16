@@ -299,6 +299,19 @@ FLOWS: dict[str, dict[str, Any]] = {
         "gives": ("events as calendar invitations, things to do on Home and life, items on the shopping list",
                   "notifications: an email received, things to review, the week ahead"),
     },
+    "scans": {
+        "role": "source",
+        "reads": ("the printer: the pages scanned to World Assistant on its panel (WS-Scan)",),
+        "gives": ("letters for the shared inbox to read: events, things to do and filing suggested on the Scans tab",
+                  "notifications: post scanned, and post waiting more than a week to be filed"),
+    },
+    "archive": {
+        "role": "output",
+        "reads": ("the letters and emails accepted for filing",),
+        "gives": ("documents in Paperless-ngx with their sender, kind, date, people and review date",
+                  "notifications: records due for review (admins, monthly)"),
+        "controls": ("Paperless-ngx: documents filed, and deleted when you destroy a record",),
+    },
     "schools": {
         "role": "source",
         "reads": ("Get Information about Schools (the Department for Education's register)",

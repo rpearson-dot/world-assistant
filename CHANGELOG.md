@@ -4,6 +4,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.137.0] - 2026-12-16
+
+### Changed
+- **Scanned post and the archive are modules of their own**, listed on the Modules page, each with its own tab of Home and life.
+  - **Scans** shows the scanner, the scanned letters and what was found in them.
+  - **Archive** shows the records due for review, the latest filed, and the self-employed setting.
+  - The Inbox tab shows emails only.
+  - Their APIs moved to `/v1/scans` and `/v1/records` (docs/records.md).
+  - Filing is suggested only while the Archive module is on.
+
+### Added
+- **Hard-to-read pages are measured and shown.** Every page read by OCR is scored from Tesseract's confidence in each word, and PDF pages that are mostly pictures are spotted. See docs/inbox.md, "Hard to read".
+  - A message with a hard page carries a *hard to read* badge and says which pages, and why.
+  - *Show where* draws the page with its doubtful lines outlined.
+  - Every suggestion from such a message says to check it against the original.
+  - Pages of PDFs that are mostly pictures now have their pictures' words read too.
+- **Reading pictures: a vision model for the hard pages only.** It can be the bundled Ollama's (setup offers granite3.2-vision:2b or qwen2.5vl:7b, downloaded and checked like the text model), your own Ollama, an OpenAI-compatible server, or Claude with your consent.
+  - Its text replaces Tesseract's for that page before the message is read.
+  - It runs as its own worker job, one message at a time.
+  - *Read the pictures* sends a message's hard pages again.
+
 ## [0.136.1] - 2026-12-16
 
 ### Fixed

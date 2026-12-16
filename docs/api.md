@@ -9,7 +9,7 @@ and for the web app in a browser on your tailnet, no token is needed ([security]
 pages themselves hold no data: each one calls these endpoints.
 
 
-**Areas:** [access](#access) · [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [break-glass](#break-glass) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [buzz](#buzz) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [devices](#devices) · [discovery](#discovery) · [ecodan](#ecodan) · [elevate](#elevate) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [epaper](#epaper) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [gazette](#gazette) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [house](#house) · [household](#household) · [inbox](#inbox) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [me](#me) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [people](#people) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [roads](#roads) · [rooms](#rooms) · [schools](#schools) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [subject](#subject) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
+**Areas:** [access](#access) · [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [break-glass](#break-glass) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [buzz](#buzz) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [devices](#devices) · [discovery](#discovery) · [ecodan](#ecodan) · [elevate](#elevate) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [epaper](#epaper) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [gazette](#gazette) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [house](#house) · [household](#household) · [inbox](#inbox) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [me](#me) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [people](#people) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [records](#records) · [roads](#roads) · [rooms](#rooms) · [scans](#scans) · [schools](#schools) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [subject](#subject) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
 
 
 ## access
@@ -479,7 +479,7 @@ pages themselves hold no data: each one calls these endpoints.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/v1/inbox` | Overview |
+| GET | `/v1/inbox` | Emails (forwarded or pasted) and what was found in them. Scanned post is on the Scans tab (/v1/scans). |
 | GET | `/v1/inbox/calendar` | Calendar |
 | POST | `/v1/inbox/collect` | Collect Now |
 | DELETE | `/v1/inbox/messages/{mid}` | Forget an email and its undecided suggestions (what was accepted from it stays). |
@@ -487,23 +487,18 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/inbox/messages/{mid}/add` | Accept everything still suggested from one email, as suggested (events invited, jobs added, shopping listed). |
 | POST | `/v1/inbox/messages/{mid}/again` | Read an email (again): its undecided suggestions are replaced. |
 | GET | `/v1/inbox/messages/{mid}/attachments/{n}` | Attachment |
-| POST | `/v1/inbox/messages/{mid}/file` | A "File" suggestion for an email that was not thought worth keeping by itself. |
-| POST | `/v1/inbox/messages/{mid}/join` | Join |
+| GET | `/v1/inbox/messages/{mid}/attachments/{n}/pages/{page}` | A page of an attachment as a picture, to see where it was hard to read. |
 | POST | `/v1/inbox/messages/{mid}/label` | Label |
-| POST | `/v1/inbox/messages/{mid}/pages` | Pages |
+| POST | `/v1/inbox/messages/{mid}/look` | Its hard-to-read pages to the vision model (again); it is read again afterwards. |
 | POST | `/v1/inbox/messages/{mid}/process` | Read an email (again): its undecided suggestions are replaced. |
-| POST | `/v1/inbox/messages/{mid}/split` | Split |
 | POST | `/v1/inbox/model/test` | Model Test |
 | POST | `/v1/inbox/paste` | An email pasted on the Inbox page (or an .eml file dropped there), read like a forwarded one. The person pasting it vouches for it. |
 | POST | `/v1/inbox/proposals/{pid}/accept` | Accept |
 | POST | `/v1/inbox/proposals/{pid}/cancel` | Cancel |
 | POST | `/v1/inbox/proposals/{pid}/decide` | Answer an optional request: taking part (with the options agreed to, each with a date becoming a reminder) or not. |
 | POST | `/v1/inbox/proposals/{pid}/ignore` | Ignore |
-| GET | `/v1/inbox/records` | Records List |
-| POST | `/v1/inbox/records/{rid}/review` | Review |
 | GET | `/v1/inbox/rules` | Rules |
 | DELETE | `/v1/inbox/rules/{rid}` | Delete Rule |
-| POST | `/v1/inbox/scans/finish` | Put the pages scanned so far together as a letter now (rather than three minutes after the last one). |
 | GET | `/v1/inbox/settings` | Get Settings  |
 | PUT | `/v1/inbox/settings` | Put Settings |
 | POST | `/v1/inbox/test` | Test |
@@ -741,6 +736,15 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/power/supply` | What supplies a place: whether it is on UK Power Networks' network, the grid supply point, primary and secondary substation feeding it, and power cuts there now. |
 | GET | `/v1/power/works` | UK Power Networks' street works near a place: under way (open) and planned (proposed). |
 
+## records
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/v1/records` | Listing |
+| POST | `/v1/records/from-message/{mid}` | A "File" suggestion for an email that was not thought worth keeping by itself. |
+| PUT | `/v1/records/settings` | Save |
+| POST | `/v1/records/{rid}/review` | Review |
+
 ## roads
 
 | Method | Path | What it does |
@@ -767,6 +771,16 @@ pages themselves hold no data: each one calls these endpoints.
 | PUT | `/v1/rooms/{area_id}` | A room's settings: quiet hours (the plan never starts or changes its air conditioners in them; a unit's own quiet hours win), its target temperature (for the radiator valves) and its Automation switches. Only what is sent changes: quiet hours are replaced when either time is sent, the target when it is sent. |
 | DELETE | `/v1/rooms/{area_id}/merge` | Undo a merge: the room is its own again (its devices return at the next sync). |
 | POST | `/v1/rooms/{area_id}/merge` | Treat this room as part of another (Home Assistant has two areas for one room). Its devices and sensors count for the other room; Home Assistant is not changed. Undo with DELETE. |
+
+## scans
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/v1/scans` | Overview |
+| POST | `/v1/scans/finish` | Put the pages scanned so far together as a letter now (rather than three minutes after the last one). |
+| POST | `/v1/scans/{mid}/join` | Join |
+| POST | `/v1/scans/{mid}/pages` | Pages |
+| POST | `/v1/scans/{mid}/split` | Split |
 
 ## schools
 

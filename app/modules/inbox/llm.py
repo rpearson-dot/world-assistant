@@ -247,6 +247,90 @@ async def _anthropic(client: httpx.AsyncClient, cfg: dict[str, Any], key: str, t
     return {}
 
 
+# --- reading pictures (a vision model) -------------------------------------------------------------------------------------
+
+VISION_DEFAULT = {"ollama": "granite3.2-vision:2b", "openai": "", "anthropic": "claude-haiku-5-5"}
+VISION_PROMPT = (
+    "This is a page of a letter, email attachment, flyer or form a UK household received. Write out all the text on it "
+    "exactly as it is, top to bottom, including text inside pictures, logos, banners and tables. Write a table as rows, "
+    "cells separated by ' | '. Under a heading 'Pictures:', say in a line each what any picture shows when it carries "
+    "meaning (a map, a ticked box, a date in a graphic). Write nothing else; do not summarise.")  # fmt: skip
+MAX_VISION_TEXT = 20_000
+
+
+def vision_cfg(ai: dict[str, Any]) -> dict[str, Any]:
+    """The vision model in use: the one chosen on the Inbox page, else the bundled Ollama's vision model (setup), else none."""
+    from app.config import get_settings
+
+    v = dict(ai.get("vision") or {})
+    kind = v.get("kind") or "none"
+    if kind == "off":
+        return {**v, "kind": "none", "off": True}
+    if kind == "none" and get_settings().ollama_url and get_settings().ollama_vision_model:
+        return {"kind": "ollama", "url": get_settings().ollama_url, "model": get_settings().ollama_vision_model,
+                "threads": ai.get("threads") or 6, "pages": v.get("pages") or 4, "bundled": True}  # fmt: skip
+    if kind == "ollama" and not v.get("model"):
+        v["model"] = get_settings().ollama_vision_model or VISION_DEFAULT["ollama"]
+    return {**v, "kind": kind, "threads": ai.get("threads") or 6}
+
+
+async def transcribe(cfg: dict[str, Any], key: str, png: bytes, client: httpx.AsyncClient | None = None) -> str:
+    """One page as a picture through the vision model: everything written on it, as text."""
+    import base64
+
+    kind = cfg.get("kind") or "none"
+    if kind == "none":
+        raise LLMError("no vision model is chosen")
+    if (kind == "anthropic" or (kind == "openai" and cfg.get("hosted"))) and not cfg.get("hosted_ok"):
+        raise LLMError("tick 'I accept that pages are sent to it' under Reading pictures on the Inbox page first")
+    b64 = base64.b64encode(png).decode()
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=float(cfg.get("timeout") or (900 if kind == "ollama" else 180)))
+    try:
+        if kind == "ollama":
+            from app.config import get_settings
+
+            body = {"model": cfg.get("model") or VISION_DEFAULT["ollama"], "stream": False, "keep_alive": "2m", "think": False,
+                    "options": {"temperature": 0, "num_ctx": 8192, "num_thread": int(cfg.get("threads") or 6)},
+                    "messages": [{"role": "user", "content": VISION_PROMPT, "images": [b64]}]}  # fmt: skip
+            r = await client.post(_url(cfg, get_settings().ollama_url) + "/api/chat", json=body)
+            if r.status_code == 404:
+                raise LLMError(f"Ollama has no model {body['model']!r} (the bundled one downloads WA_OLLAMA_VISION_MODEL when it starts)")
+            if r.status_code >= 400:
+                raise LLMError(f"Ollama answered HTTP {r.status_code}: {r.text[:200]}")
+            out = (r.json().get("message") or {}).get("content") or ""
+        elif kind == "openai":
+            url = _url(cfg)
+            url = url + ("/chat/completions" if url.endswith("/v1") else "/v1/chat/completions")
+            if not cfg.get("model"):
+                raise LLMError("set the vision model's name on the Inbox page")
+            body = {"model": cfg["model"], "temperature": 0, "messages": [{"role": "user", "content": [
+                {"type": "text", "text": VISION_PROMPT}, {"type": "image_url", "image_url": {"url": "data:image/png;base64," + b64}}]}]}  # fmt: skip
+            r = await client.post(url, json=body, headers={"Authorization": f"Bearer {key}"} if key else {})
+            if r.status_code >= 400:
+                raise LLMError(f"the server answered HTTP {r.status_code}: {r.text[:200]}")
+            out = (((r.json().get("choices") or [{}])[0] or {}).get("message") or {}).get("content") or ""
+        elif kind == "anthropic":
+            if not key:
+                raise LLMError("add an Anthropic API key on the Inbox page")
+            body = {"model": cfg.get("model") or VISION_DEFAULT["anthropic"], "max_tokens": 4096, "temperature": 0,
+                    "messages": [{"role": "user", "content": [
+                        {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": b64}},
+                        {"type": "text", "text": VISION_PROMPT}]}]}  # fmt: skip
+            r = await client.post(ANTHROPIC, json=body, headers={"x-api-key": key, "anthropic-version": "2023-06-01"})
+            if r.status_code >= 400:
+                raise LLMError(f"Anthropic answered HTTP {r.status_code}: {r.text[:200]}")
+            out = "".join(b.get("text") or "" for b in r.json().get("content") or [] if b.get("type") == "text")
+        else:
+            raise LLMError(f"unknown model kind {kind!r}")
+    except httpx.HTTPError as exc:
+        raise LLMError(f"the vision model could not be reached ({type(exc).__name__})") from exc
+    finally:
+        if own:
+            await client.aclose()
+    return out.strip()[:MAX_VISION_TEXT]
+
+
 def model_url(cfg: dict[str, Any]) -> str | None:
     """The Ollama address in use (the chosen one, or the bundled one), or None when the model is not Ollama."""
     from app.config import get_settings

@@ -231,6 +231,23 @@ case "$olq" in
       esac
     done
     env_set WA_OLLAMA_MODEL "$om"
+    say "A vision model reads the pages Tesseract finds hard (flyers, posters, photos of forms), and only those: a minute"
+    say "or more a page on the CPU. granite3.2-vision:2b (Apache 2.0, 2.4 GB) is made for documents; qwen2.5vl:7b"
+    say "(Apache 2.0, 6 GB) reads more, more slowly. Without one, hard pages are only marked on the Inbox page."
+    hv=n; [ -n "$(env_get WA_OLLAMA_VISION_MODEL)" ] && hv=y
+    vq="$(ask "Add a vision model? (y/n)" "$hv")"
+    case "$vq" in
+      y|Y|yes)
+        while :; do
+          vm="$(ask "Vision model" "$(env_or WA_OLLAMA_VISION_MODEL granite3.2-vision:2b)")"
+          case "$vm" in
+            ""|*[!A-Za-z0-9._:/-]*|/*|*//*|*..*) say "That is not a model name: letters, digits and . _ : / - only." ;;
+            *) break ;;
+          esac
+        done
+        env_set WA_OLLAMA_VISION_MODEL "$vm" ;;
+      *) env_set WA_OLLAMA_VISION_MODEL "" ;;
+    esac
     mkdir -p "$data/ollama"
     odir="$(env_or WA_OLLAMA_DATA_DIR "$(direct_path "$(cd "$data" && pwd)/ollama")")"
     env_set WA_OLLAMA_DATA_DIR "$odir"

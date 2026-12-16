@@ -6,7 +6,9 @@
 #   model-proxy   the only way out: an HTTPS proxy that allows just the model's source (Ollama's library, or Hugging
 #                 Face for an hf.co/... name). It stops by itself after ten idle minutes.
 #   ollama-pull   downloads WA_OLLAMA_MODEL (default phi4-mini, MIT licence, about 2.5 GB) through that proxy, only if it
-#                 is not there yet (WA_OLLAMA_REFRESH=1 fetches it again). It has no other route out.
+#                 is not there yet (WA_OLLAMA_REFRESH=1 fetches it again), and WA_OLLAMA_VISION_MODEL when setup chose
+#                 one (for pages that are hard to read; granite3.2-vision:2b, Apache 2.0, about 2.4 GB). It has no
+#                 other route out.
 #   model-check   with no network at all, checks the download against its published digests and reads the GGUF file's
 #                 header, metadata and chat templates with strict limits (app/modules/inbox/modelcheck.py). A problem
 #                 stops here, and Ollama does not start.
@@ -70,6 +72,7 @@ services:
       HTTPS_PROXY: http://model-proxy:3128
       NO_PROXY: 127.0.0.1,localhost
       MODEL: ${WA_OLLAMA_MODEL:-phi4-mini}
+      VISION: ${WA_OLLAMA_VISION_MODEL:-}
       REFRESH: ${WA_OLLAMA_REFRESH:-0}
     volumes:
       - ${WA_OLLAMA_DATA_DIR:-/mnt/user/appdata/world-assistant/ollama}:/data
@@ -79,9 +82,10 @@ services:
       - >-
         ollama serve >/dev/null 2>&1 &
         for i in $$(seq 1 30); do ollama list >/dev/null 2>&1 && break; sleep 1; done;
-        if [ "$$REFRESH" != 1 ] && ollama show "$$MODEL" >/dev/null 2>&1;
-        then echo "$$MODEL is already here (WA_OLLAMA_REFRESH=1 to fetch it again)";
-        else ollama pull "$$MODEL"; fi
+        for m in $$MODEL $$VISION; do
+        if [ "$$REFRESH" != 1 ] && ollama show "$$m" >/dev/null 2>&1;
+        then echo "$$m is already here (WA_OLLAMA_REFRESH=1 to fetch it again)";
+        else ollama pull "$$m" || exit 1; fi; done
     depends_on:
       model-proxy:
         condition: service_started
@@ -93,7 +97,7 @@ services:
     image: ${WA_IMAGE:-world-assistant:local}
     restart: "no"
     network_mode: none
-    command: ["python", "-m", "app.modules.inbox.modelcheck", "/data", "${WA_OLLAMA_MODEL:-phi4-mini}"]
+    command: ["python", "-m", "app.modules.inbox.modelcheck", "/data", "${WA_OLLAMA_MODEL:-phi4-mini}", "${WA_OLLAMA_VISION_MODEL:-}"]
     volumes:
       - ${WA_OLLAMA_DATA_DIR:-/mnt/user/appdata/world-assistant/ollama}:/data
     depends_on:
@@ -107,12 +111,14 @@ services:
     environment:
       WA_OLLAMA_URL: http://ollama:11434
       WA_OLLAMA_MODEL: ${WA_OLLAMA_MODEL:-phi4-mini}
+      WA_OLLAMA_VISION_MODEL: ${WA_OLLAMA_VISION_MODEL:-}
 
   api:
     networks: [internal, ai]
     environment:
       WA_OLLAMA_URL: http://ollama:11434
       WA_OLLAMA_MODEL: ${WA_OLLAMA_MODEL:-phi4-mini}
+      WA_OLLAMA_VISION_MODEL: ${WA_OLLAMA_VISION_MODEL:-}
 
 networks:
   ai:

@@ -32,6 +32,15 @@ MAX_UNZIP = 20_000_000
 MAX_TEXT = 200_000
 SCAN_CHARS = 40
 TIMEOUT_S = 60
+# How well a page was read (docs/inbox.md, "Hard to read"). Tesseract scores each word 0-100; a page is hard to read when
+# its words score low on average, when many of them do, when it gave next to no words, or when most of it is pictures
+# (a flyer, a poster: what the pictures say is not in its text).
+LOW_WORD = 60  # a word scored below this is doubtful
+POOR_MEAN = 70
+POOR_SHARE = 0.25
+FEW_WORDS = 12
+PICTURES = 0.45  # share of a PDF page covered by pictures
+MAX_BOXES = 40
 
 
 @dataclass
@@ -43,10 +52,110 @@ class Doc:
     form: bool = False  # a PDF with fillable fields
     events: list[dict[str, Any]] = field(default_factory=list)  # from a calendar file
     note: str = ""
+    # How well each page read by OCR (or covered by pictures) was read: see judge()
+    quality: list[dict[str, Any]] = field(default_factory=list)
 
     def view(self) -> dict[str, Any]:
         return {"name": self.name, "kind": self.kind, "pages": len(self.pages), "ocr_pages": self.ocr_pages, "form": self.form,
-                "events": len(self.events), "note": self.note, "chars": sum(len(p) for p in self.pages)}  # fmt: skip
+                "events": len(self.events), "note": self.note, "chars": sum(len(p) for p in self.pages), "quality": self.quality,
+                "hard": [q["page"] for q in self.quality if q.get("poor")]}  # fmt: skip
+
+
+def judge(q: dict[str, Any]) -> dict[str, Any]:
+    """Whether a page was read well enough to trust, and why not, in words."""
+    why = []
+    if q.get("own_text") and q.get("pictures", 0) >= PICTURES:  # a scan is all picture by nature: its words' scores say how it read
+        why.append(f"mostly pictures ({round(q['pictures'] * 100)}% of the page)")
+    if q.get("ocr"):
+        if q.get("words", 0) < FEW_WORDS:
+            why.append("next to no words found")
+        elif q.get("mean", 100) < POOR_MEAN:
+            why.append(f"words read with {round(q['mean'])}% confidence")
+        elif q.get("low_share", 0) > POOR_SHARE:
+            why.append(f"{round(q['low_share'] * 100)}% of the words doubtful")
+    return {**q, "poor": bool(why), "why": "; ".join(why)}
+
+
+def tsv_quality(tsv: str) -> dict[str, Any]:
+    """Tesseract's word scores (its TSV output) as a page's quality: words, mean score, share doubtful, and the boxes of
+    the lines holding doubtful words (fractions of the page, for highlighting)."""
+    width = height = 0
+    lines: dict[tuple[str, str, str], list[tuple[int, int, int, int, float]]] = {}
+    words, scores = 0, []
+    for row in tsv.splitlines()[1:]:
+        f = row.split("\t")
+        if len(f) < 12:
+            continue
+        try:
+            level, left, top, w, h, conf = int(f[0]), int(f[6]), int(f[7]), int(f[8]), int(f[9]), float(f[10])
+        except ValueError:
+            continue
+        if level == 1:
+            width, height = w, h
+        if level != 5 or not f[11].strip() or conf < 0:
+            continue
+        words += 1
+        scores.append(conf)
+        lines.setdefault((f[2], f[3], f[4]), []).append((left, top, w, h, conf))
+    boxes = []
+    for ws in lines.values():
+        bad = [x for x in ws if x[4] < LOW_WORD]
+        if not bad or not width or not height:
+            continue
+        x0, y0 = min(x[0] for x in bad), min(x[1] for x in bad)
+        x1, y1 = max(x[0] + x[2] for x in bad), max(x[1] + x[3] for x in bad)
+        boxes.append([round(x0 / width, 4), round(y0 / height, 4), round((x1 - x0) / width, 4), round((y1 - y0) / height, 4)])
+    boxes.sort(key=lambda b: (b[1], b[0]))
+    return {"ocr": True, "words": words, "mean": round(sum(scores) / len(scores), 1) if scores else 0.0,
+            "low_share": round(sum(1 for c in scores if c < LOW_WORD) / len(scores), 3) if scores else 0.0,
+            "boxes": boxes[:MAX_BOXES]}  # fmt: skip
+
+
+def _ocr(tmp: str, img: str) -> tuple[str, dict[str, Any]]:
+    """A page image read by Tesseract: its text, and how well it read."""
+    _run(["tesseract", img, "ocr", "-l", "eng", "--psm", "3", "txt", "tsv"], tmp)
+    with open(os.path.join(tmp, "ocr.txt"), encoding="utf-8", errors="replace") as f:
+        words = f.read()
+    with open(os.path.join(tmp, "ocr.tsv"), encoding="utf-8", errors="replace") as f:
+        q = tsv_quality(f.read())
+    return _tidy(words), q
+
+
+def pictures(tmp: str, pdf_name: str, n_pages: int) -> dict[int, float]:
+    """The share of each PDF page covered by pictures (pdfimages -list), for pages that have any."""
+    try:
+        out = _run(["pdfimages", "-list", "-l", str(n_pages), pdf_name], tmp).decode("utf-8", errors="replace")
+        sizes = _run(["pdfinfo", "-l", str(n_pages), pdf_name], tmp).decode("utf-8", errors="replace")
+    except (FileNotFoundError, RuntimeError, subprocess.TimeoutExpired):
+        return {}
+    area: dict[int, float] = {}
+    for line in sizes.splitlines():  # "Page    1 size: 595.276 x 841.89 pts (A4)"
+        f = line.split()
+        if len(f) >= 6 and f[0] == "Page" and f[2] == "size:":
+            try:
+                area[int(f[1])] = float(f[3]) * float(f[5]) / (72 * 72)
+            except ValueError:
+                continue
+    if not area:
+        m = next((ln for ln in sizes.splitlines() if ln.startswith("Page size:")), "")
+        f = m.split()
+        try:
+            a = float(f[2]) * float(f[4]) / (72 * 72)
+            area = dict.fromkeys(range(1, n_pages + 1), a)
+        except (IndexError, ValueError):
+            return {}
+    covered: dict[int, float] = {}
+    for line in out.splitlines()[2:]:  # page num type width height color comp bpc enc interp object ID x-ppi y-ppi size ratio
+        f = line.split()
+        if len(f) < 14 or f[2] not in ("image", "stencil"):
+            continue
+        try:
+            page, w, h, xppi, yppi = int(f[0]), int(f[3]), int(f[4]), float(f[12]), float(f[13])
+        except ValueError:
+            continue
+        if xppi > 0 and yppi > 0:
+            covered[page] = covered.get(page, 0.0) + (w / xppi) * (h / yppi)
+    return {p: round(min(1.0, c / area[p]), 3) for p, c in covered.items() if area.get(p)}
 
 
 def kind_of(name: str, ctype: str) -> str:
@@ -107,11 +216,17 @@ def pdf(name: str, data: bytes) -> Doc:
         if pages and not pages[-1].strip():
             pages = pages[:-1]
         d.pages = [_tidy(p) for p in pages][:MAX_PAGES]
-        ocr = [i for i, p in enumerate(d.pages) if len(p.strip()) < SCAN_CHARS][:MAX_OCR_PAGES]
+        cover = pictures(tmp, "in.pdf", len(d.pages))
+        # Scanned pages (no text of their own), and pages that are mostly pictures (what the pictures say is not in
+        # the text): drawn and read by OCR. A page with its own text keeps it, with the pictures' words added.
+        ocr = [i for i, p in enumerate(d.pages) if len(p.strip()) < SCAN_CHARS or cover.get(i + 1, 0) >= PICTURES][:MAX_OCR_PAGES]
         for i in ocr:
             try:
                 _run(["pdftoppm", "-r", "300", "-gray", "-png", "-f", str(i + 1), "-l", str(i + 1), "-singlefile", "in.pdf", "page"], tmp)
-                d.pages[i] = _tidy(_run(["tesseract", "page.png", "-", "-l", "eng", "--psm", "3"], tmp).decode("utf-8", errors="replace"))
+                words, q = _ocr(tmp, "page.png")
+                own = d.pages[i] if len(d.pages[i].strip()) >= SCAN_CHARS else ""
+                d.pages[i] = (own + "\n\n[words in its pictures]\n" + words) if own else words
+                d.quality.append(judge({"page": i + 1, **q, "pictures": cover.get(i + 1, 0.0), "own_text": bool(own)}))
                 d.ocr_pages.append(i + 1)
             except FileNotFoundError:
                 d.note = "a scanned page could not be read: Tesseract is not installed"
@@ -123,14 +238,29 @@ def pdf(name: str, data: bytes) -> Doc:
     return d
 
 
+def render_page(data: bytes, page: int, dpi: int = 150) -> bytes | None:
+    """One page of a PDF drawn as a PNG (for the vision model, and to show where it was hard to read)."""
+    with tempfile.TemporaryDirectory(prefix="wa-inbox-") as tmp:
+        with open(os.path.join(tmp, "in.pdf"), "wb") as f:
+            f.write(data)
+        try:
+            _run(["pdftoppm", "-r", str(int(dpi)), "-png", "-f", str(int(page)), "-l", str(int(page)), "-singlefile", "in.pdf", "page"], tmp)
+            with open(os.path.join(tmp, "page.png"), "rb") as f:
+                return f.read()
+        except (FileNotFoundError, RuntimeError, subprocess.TimeoutExpired, OSError):
+            return None
+
+
 def image(name: str, data: bytes) -> Doc:
     d = Doc(name, "image")
     with tempfile.TemporaryDirectory(prefix="wa-inbox-") as tmp:
         with open(os.path.join(tmp, "in.img"), "wb") as f:
             f.write(data)
         try:
-            d.pages = [_tidy(_run(["tesseract", "in.img", "-", "-l", "eng", "--psm", "3"], tmp).decode("utf-8", errors="replace"))]
+            words, q = _ocr(tmp, "in.img")
+            d.pages = [words]
             d.ocr_pages = [1]
+            d.quality = [judge({"page": 1, **q})]
         except FileNotFoundError:
             d.note = "Tesseract is not installed"
         except (RuntimeError, subprocess.TimeoutExpired) as exc:
