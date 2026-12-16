@@ -221,33 +221,10 @@ olq="$(ask "Add Ollama? (y/n)" "$has_ol")"
 case "$olq" in
   y|Y|yes)
     files="$files:docker-compose.ollama.yml"
-    say "The model comes from Ollama's library (a name like phi4-mini) or from Hugging Face (hf.co/<owner>/<repo>:<quantisation>)."
-    say "Either way it is checked against its published digests before Ollama starts. phi4-mini (MIT licence) is the default."
-    while :; do
-      om="$(ask "Model" "$(env_or WA_OLLAMA_MODEL phi4-mini)")"
-      case "$om" in
-        ""|*[!A-Za-z0-9._:/-]*|/*|*//*|*..*) say "That is not a model name: letters, digits and . _ : / - only." ;;
-        *) break ;;
-      esac
-    done
-    env_set WA_OLLAMA_MODEL "$om"
-    say "A vision model reads the pages Tesseract finds hard (flyers, posters, photos of forms), and only those: a minute"
-    say "or more a page on the CPU. granite3.2-vision:2b (Apache 2.0, 2.4 GB) is made for documents; qwen2.5vl:7b"
-    say "(Apache 2.0, 6 GB) reads more, more slowly. Without one, hard pages are only marked on the Inbox page."
-    hv=n; [ -n "$(env_get WA_OLLAMA_VISION_MODEL)" ] && hv=y
-    vq="$(ask "Add a vision model? (y/n)" "$hv")"
-    case "$vq" in
-      y|Y|yes)
-        while :; do
-          vm="$(ask "Vision model" "$(env_or WA_OLLAMA_VISION_MODEL granite3.2-vision:2b)")"
-          case "$vm" in
-            ""|*[!A-Za-z0-9._:/-]*|/*|*//*|*..*) say "That is not a model name: letters, digits and . _ : / - only." ;;
-            *) break ;;
-          esac
-        done
-        env_set WA_OLLAMA_VISION_MODEL "$vm" ;;
-      *) env_set WA_OLLAMA_VISION_MODEL "" ;;
-    esac
+    # The models are chosen on the Inbox page (Set up, "The bundled Ollama's models"); a first install starts with phi4-mini.
+    env_set WA_OLLAMA_MODEL "$(env_or WA_OLLAMA_MODEL phi4-mini)"
+    say "It starts with phi4-mini (MIT licence). Choose other models, and a vision model for hard-to-read pages, on the"
+    say "Inbox page (Set up, The bundled Ollama's models): they are downloaded and checked there."
     mkdir -p "$data/ollama"
     odir="$(env_or WA_OLLAMA_DATA_DIR "$(direct_path "$(cd "$data" && pwd)/ollama")")"
     env_set WA_OLLAMA_DATA_DIR "$odir"

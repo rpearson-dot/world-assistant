@@ -28,6 +28,7 @@ Needs the shared mailbox's app password (Gmail: 2-Step Verification, then an app
 - `llm.py`: The model that reads an email's free text, as the household chooses on the Inbox page:
 - `mailbox.py`: The shared mailbox: read over IMAP, never changed; calendar invitations sent over SMTP. Both with the account's app password (Gmail: 2-Step Verification on,...
 - `modelcheck.py`: Checks the bundled Ollama's model before Ollama is allowed to start (the `model-check` service).
+- `models.py`: The bundled Ollama's models, chosen on the Inbox page (docs/inbox.md, "The model").
 - `page.py`: The Inbox page (/inbox, a tab of Home and life): what the shared inbox found in the household's emails and scanned post, to accept or ignore; the scanner;...
 - `pipeline.py`: The shared inbox's steps: collect, admit, unwrap, sort, read the attachments and safe links, extract, propose.
 - `sort.py`: Which kind of email it is, from who first sent it: school, activities (scouts, guides, clubs), shopping, or unsorted.

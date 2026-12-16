@@ -492,6 +492,10 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/inbox/messages/{mid}/look` | Its hard-to-read pages to the vision model (again); it is read again afterwards. |
 | POST | `/v1/inbox/messages/{mid}/process` | Read an email (again): its undecided suggestions are replaced. |
 | POST | `/v1/inbox/model/test` | Model Test |
+| GET | `/v1/inbox/models` | Models State |
+| POST | `/v1/inbox/models` | Download and check these models for the bundled Ollama (the updater does it within a minute or two). |
+| GET | `/v1/inbox/models/runner/next` | Models Next |
+| POST | `/v1/inbox/models/runner/{job_id}/done` | Models Done |
 | POST | `/v1/inbox/paste` | An email pasted on the Inbox page (or an .eml file dropped there), read like a forwarded one. The person pasting it vouches for it. |
 | POST | `/v1/inbox/proposals/{pid}/accept` | Accept |
 | POST | `/v1/inbox/proposals/{pid}/cancel` | Cancel |
