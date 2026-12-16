@@ -51,6 +51,8 @@ while true; do
   bash scripts/auto-deploy.sh --if-requested >> "$LOG" 2>&1
   # Outside modules: checks, starts, usage and removals World Assistant has queued (scripts/module-runner.py)
   python3 scripts/module-runner.py once >> "$DATA/module-runner.log" 2>&1
+  # Off-site backups (OneDrive nightly, the PC when it is on): in the background, so Update now is never held up
+  [ -f scripts/offsite-run.sh ] && { flock -n "$DATA/offsite.lock" bash scripts/offsite-run.sh >> "$DATA/offsite.log" 2>&1 & }
   # The bundled Ollama's models chosen on the Inbox page: downloaded and checked in the background (scripts/model-runner.py)
   [ -f scripts/model-runner.py ] && python3 scripts/model-runner.py once >> "$DATA/model-runner.log" 2>&1
   sleep 60 &

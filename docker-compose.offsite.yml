@@ -1,0 +1,69 @@
+# Off-site backups (docs/backup.md, "Off-site"): encrypted, versioned snapshots (restic) of what must outlive this
+# server, to Microsoft OneDrive every night and to a PC's disk whenever the PC is on. Setup offers it (scripts/setup.sh).
+#
+# What is backed up (each read-only):
+#   World Assistant's own backups      WA_DATA_DIR/backups
+#   the archive (Paperless-ngx)         its complete export, written just before each run (WA_DATA_DIR/paperless/export)
+#
+# The updater runs it (scripts/offsite-run.sh): nothing here runs on `docker compose up` (profile "offsite").
+#   OneDrive  nightly at WA_OFFSITE_AT (02:30); its login is in WA_DATA_DIR/offsite/config/rclone.conf (setup writes it)
+#   the PC    when it answers on the network and its last copy is a day old: WA_OFFSITE_PC_HOST, _SHARE, _USER, and
+#             the offsite_pc_password secret
+# The restic password (secret offsite_restic_password) encrypts everything: keep a copy away from this server (a
+# password manager). Without it the backups cannot be read. Status: Settings, Backups.
+
+x-locked: &locked
+  user: "10001:10001"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs:
+    - /tmp
+
+services:
+  offsite:
+    <<: *locked
+    profiles: [offsite]
+    build: ./deploy/offsite
+    image: world-assistant-offsite:local
+    restart: "no"
+    networks: [offsite]
+    environment:
+      TZ: ${TZ:-Europe/London}
+      WA_OFFSITE_FOLDER: ${WA_OFFSITE_FOLDER:-WorldAssistantBackup}
+      WA_OFFSITE_PC_HOST: ${WA_OFFSITE_PC_HOST:-}
+      WA_OFFSITE_PC_SHARE: ${WA_OFFSITE_PC_SHARE:-}
+      WA_OFFSITE_PC_USER: ${WA_OFFSITE_PC_USER:-}
+    secrets:
+      - offsite_restic_password
+      - offsite_pc_password
+    volumes:
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/backups:/src/world-assistant:ro
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/paperless/export:/src/archive:ro
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/offsite/config:/config
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/offsite/cache:/cache
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/offsite/status:/status
+    cpus: 2
+    mem_limit: 2g
+
+  api:
+    environment:
+      WA_OFFSITE_STATUS: /offsite-status
+    volumes:
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/offsite/status:/offsite-status:ro
+
+  worker:
+    environment:
+      WA_OFFSITE_STATUS: /offsite-status
+    volumes:
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/offsite/status:/offsite-status:ro
+
+networks:
+  # A route out (OneDrive) and to your network (the PC), and nothing else of World Assistant's
+  offsite: {}
+
+secrets:
+  offsite_restic_password:
+    file: ${WA_SECRETS_DIR:-/mnt/user/appdata/world-assistant/secrets}/offsite_restic_password.txt
+  offsite_pc_password:
+    file: ${WA_SECRETS_DIR:-/mnt/user/appdata/world-assistant/secrets}/offsite_pc_password.txt

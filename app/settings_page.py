@@ -126,6 +126,11 @@ PAGE = """<!doctype html>
     replaces the backed-up tables, and starts everything again. Only backups made by this version's database layout can be
     restored here. Delete removes a backup from the server for good.</p>
     <div class="scroll"><table id="bklist"></table></div></div>
+  <div class="card"><h2>Off-site</h2>
+    <p class="dim">Encrypted, versioned copies of World Assistant's backups and the archive (Paperless-ngx): to OneDrive every
+    night, and to the PC whenever it is on (docs/backup.md). Keep the backup password (offsite_restic_password in the secrets
+    folder) somewhere other than this server: without it the copies cannot be read.</p>
+    <div id="offsite" class="dim">Not set up: run scripts/setup.sh and answer yes to "Off-site backup".</div></div>
 </section>
 
 <section data-pane="look" hidden>
@@ -522,6 +527,13 @@ async function bkLoad() {
       return tr;
     }));
     $('bkmsg').textContent = d.backups.length ? 'Keeping the latest ' + d.keep + '.' : 'No backups yet.';
+    const off = d.offsite || {};
+    if (off.set_up) {
+      const rows = Object.entries(off.targets || {}).map(([k, t]) => { const p = el('div', t.ok && !t.stale ? 'good' : 'bad');
+        p.textContent = t.label + ': ' + (t.ok ? 'last copy ' + new Date(t.finished).toLocaleString() + ' (' + Math.round((t.added_bytes || 0) / 1048576) + ' MB new' + (t.checked ? ', data checked' : '') + ')' + (t.stale ? (k === 'pc' ? '. Switch the PC on for a while to bring it up to date.' : '. It has stopped running.') : '') + (t.error ? ' · ' + t.error : '')
+          : 'the last run failed: ' + (t.error || 'see offsite.log')); return p; });
+      $('offsite').replaceChildren(...(rows.length ? rows : [el('div', 'dim', 'Set up: the first copy runs tonight (OneDrive at 02:30), and to the PC when it is next on.')]));
+    }
   } catch (e) { $('bkmsg').textContent = e.message; }
 }
 async function bkDelete(b) {

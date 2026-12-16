@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.141.0] - 2026-12-16
+
+### Added
+- **Off-site backup** (`docker-compose.offsite.yml`, offered by setup; docs/backup.md "Off-site"). World Assistant's backups and the archive (Paperless-ngx's export) go to OneDrive nightly and to a PC's shared folder whenever it is switched on, as encrypted restic repositories (7 daily, 5 weekly, 24 monthly, 7 yearly; 5% read back monthly).
+  - Setup takes the OneDrive sign-in from `rclone authorize "onedrive"`, checks it, and asks for the PC's share. It makes the restic password and tells you to keep a copy off the server.
+  - Settings, Backups shows the last run to each; admins are told when one fails or stops (OneDrive two days, the PC two weeks).
+  - The updater runs it in its own locked-down container; World Assistant holds none of its keys.
+
 ## [0.140.0] - 2026-12-16
 
 ### Added

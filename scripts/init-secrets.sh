@@ -107,6 +107,10 @@ make_secret paperless_admin_password "$(gen)"
 make_secret paperless_tailscale_authkey ""
 # Signing in to the archive with Pocket ID: the provider's settings for Paperless (setup writes them; {} = not set up)
 make_secret paperless_oidc "{}"
+# Only needed with docker-compose.offsite.yml: the password that encrypts the off-site backups (keep a copy away from
+# this server: without it they cannot be read), and the PC's shared-folder password (setup asks)
+make_secret offsite_restic_password "$(gen)"
+make_secret offsite_pc_password ""
 # Only needed if you use a Vault / OpenBao key vault (docs/secrets.md); leave empty otherwise.
 make_secret vault_token ""
 make_secret vault_role_id ""

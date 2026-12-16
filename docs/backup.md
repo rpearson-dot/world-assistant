@@ -8,7 +8,7 @@ added in future is included automatically.
 
 A backup is one `wa-<date>-<time>-v<version>.tar.gz` file in `WA_DATA_DIR/backups` (inside the container,
 `/backups`). The latest `WA_BACKUP_KEEP` (default 14) are kept; older ones are deleted. Backups contain
-your places, so treat them as private, and copy them somewhere other than this server now and then.
+your places, so treat them as private, and copy them somewhere other than this server (see Off-site, below).
 
 ## Taking one
 
@@ -48,6 +48,50 @@ stack once so the migrations create the tables, then restore.
 
 Rolling back a release that added a database migration: install the previous release, run the migrations
 to its version by starting it on an empty database, then restore. The runbook has the steps.
+
+## Off-site
+
+The backups above sit on the same server as the data. The off-site overlay (`docker-compose.offsite.yml`, offered by
+`scripts/setup.sh`) copies them, and the archive (Paperless-ngx's export, if you run it), to OneDrive every night and
+to a PC's shared folder whenever that PC is switched on. Both copies are encrypted [restic](https://restic.net)
+repositories, sent through [rclone](https://rclone.org); Microsoft and the PC only ever hold encrypted data.
+
+- **When:** OneDrive at `WA_OFFSITE_AT` (default 02:30). The PC: the updater looks for it every 15 minutes and copies
+  once it answers and the last copy is `WA_OFFSITE_PC_HOURS` (default 20) hours old, so an hour switched on is enough.
+- **Kept:** 7 daily, 5 weekly, 24 monthly and 7 yearly snapshots, pruned on Sundays. On the 1st of each month 5% of
+  the data is read back and checked.
+- **Watching:** Settings, Backups shows the last run to each. If OneDrive fails or has not run for two days, or the
+  PC has had nothing for two weeks, admins get a notification.
+- **Paperless:** its exporter writes the documents and their details to `paperless/export` at most every six hours;
+  that folder is what is copied.
+
+### Setting it up
+
+Run `scripts/setup.sh` and answer yes to **Add the off-site backup?**
+
+1. **OneDrive.** On any computer with a browser, install rclone and run `rclone authorize "onedrive"`. Sign in with
+   the Microsoft account whose OneDrive should hold the copy (on a Microsoft 365 Family plan, each person has their own
+   1 TB). It prints a token in braces: paste all of it when setup asks. Setup checks it and finds the drive.
+2. **The PC (optional).** Share a folder on the disk (Windows: the folder's Properties, Sharing), and give setup the
+   PC's address, the share name, and an account that can write to it. Setup asks for that account's password with
+   the other keys. A fixed address for the PC on your router helps.
+3. **The restic password.** Setup makes `secrets/offsite_restic_password.txt`. **Copy it into your password
+   manager now.** Without it neither copy can be read, and if the server is lost, so is the copy on it.
+
+The OneDrive login can delete as well as write, so something on the server that is compromised could remove the
+OneDrive copy. The PC copy, switched off most of the time, is the defence against that.
+
+### Restoring from off-site
+
+On any computer with restic and rclone (the same `rclone authorize` login for OneDrive):
+
+    restic -r rclone:onedrive:WorldAssistantBackup snapshots
+    restic -r rclone:onedrive:WorldAssistantBackup restore latest --target ./restored
+
+For the PC, use the shared folder directly: `restic -r '\\PC\Backups\WorldAssistantBackup' restore latest --target ./restored`.
+restic asks for the password. `restored/src/world-assistant` holds the backup files: copy one into the `backups`
+folder and restore it as above. `restored/src/archive` is a Paperless export: put it in `paperless/export` and run
+`docker compose exec paperless document_importer ../export` on a fresh Paperless.
 
 ## OpenBao is not in these backups
 

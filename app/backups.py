@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 
-from app import backup
+from app import backup, offsite
 from app.auth import require_token
 
 router = APIRouter(prefix="/v1/backups", tags=["backups"], dependencies=[Depends(require_token)])
@@ -25,6 +25,7 @@ async def list_all() -> dict[str, Any]:
         "keep": backup.keep_count(),
         "head": head,
         "backups": items,
+        "offsite": offsite.status(),
     }
 
 
