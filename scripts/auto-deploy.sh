@@ -107,7 +107,7 @@ auto_deploy_main() {
   nightly_infra() {
     [ "$NOW" = 0 ] && [ "$DRY_RUN" = 0 ] || return 0
     log "Checking the other containers for newer images..."
-    if ! out="$(bash scripts/deploy.sh --infra 2>&1)"; then
+    if ! out="$(timeout 1800 bash scripts/deploy.sh --infra 2>&1)"; then
       report failed "updating Postgres, Redis or another container failed: $(printf '%s' "$out" | tail -1)" "$running" "$running"
     fi
     printf '%s\n' "$out" | tail -8

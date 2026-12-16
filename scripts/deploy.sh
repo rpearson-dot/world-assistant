@@ -87,7 +87,10 @@ if [ "$INFRA" = 1 ]; then
   # Only the images that have a newer version are restarted: compose says which it would recreate
   docker compose pull --ignore-buildable --quiet 2>/dev/null || echo "Could not pull every image; using what is here."
   mapfile -t svcs < <(others)
-  plan="$(docker compose up -d --no-build --dry-run "${svcs[@]}" 2>&1 || true)"
+  # --no-deps: a dry run starts nothing, so it would wait for ever on a one-shot container a service depends on
+  # finishing (Ollama's model-check). Every service is named here anyway. Capped too, so a stuck plan never holds up
+  # the updater (it checks Update now only between jobs).
+  plan="$(timeout 300 docker compose up -d --no-build --no-deps --dry-run "${svcs[@]}" 2>&1 || true)"
   if ! printf '%s' "$plan" | grep -qiE 'recreate|create'; then
     echo "Every container already runs its newest image."; exit 0
   fi
