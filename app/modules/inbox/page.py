@@ -37,6 +37,12 @@ PAGE = r"""<!doctype html>
 .thumbs img { width: 96px; height: 132px; object-fit: contain; border: 1px solid var(--line); border-radius: 4px; background: var(--card); }
 .thumbs .gone img { opacity: .3; }
 .ok { color: var(--good); }
+.hard { border-left: 3px solid var(--bad); padding: 4px 0 4px 10px; display: grid; gap: 4px; }
+.hard .badge, .badge { font-size: .8em; border: 1px solid var(--bad); color: var(--bad); border-radius: 8px; padding: 0 6px; }
+.where { position: relative; display: inline-block; max-width: 100%; margin: 4px 0; }
+.where img { max-width: 100%; max-height: 80vh; display: block; border: 1px solid var(--line); }
+.where .box { position: absolute; border: 2px solid var(--bad); background: color-mix(in srgb, var(--bad) 18%, transparent); pointer-events: none; }
+.where.pics img { outline: 3px dashed var(--bad); outline-offset: -3px; }
 [data-in]:not([data-in~="/*MODE*/"]) { display: none !important; }
 pre.doc { white-space: pre-wrap; max-height: 320px; overflow: auto; font-size: 13px; background: var(--card); border: 1px solid var(--line); padding: 8px; border-radius: 8px; }
 </style></head><body><main>
@@ -128,6 +134,22 @@ children included) is sent to it</label></p>
 <p id="bund" class="dim"></p>
 <p id="mfp" class="dim small"></p>
 <div class="row"><button id="mtest" type="button">Try it on a made-up letter</button><span id="mmsg" class="dim"></span></div>
+
+<h3>Reading pictures</h3>
+<p class="dim">A page Tesseract read badly, or that is mostly pictures (a flyer, a poster, a photo of a form), is marked
+<span class="badge">hard to read</span>, with the doubtful lines shown on the page. A vision model can look at those pages
+and write out what they say; everything else is read as before. Without a graphics card a page takes a minute or more,
+so only the hard pages go to it.</p>
+<div class="grid2">
+  <label>Vision model <select id="vkind"></select></label>
+  <label id="lvurl">Address <input id="vurl" maxlength="300" placeholder="http://ollama:11434"></label>
+  <label id="lvmodel">Model name <input id="vmodel" maxlength="120"></label>
+  <label>At most, pages a message <input id="vpages" type="number" min="1" max="20" value="4"></label>
+</div>
+<p class="checks" id="lvhosted"><label><input id="vhosted" type="checkbox"> This server is outside the house</label></p>
+<p class="warn checks" id="lvok"><label><input id="vhostedok" type="checkbox"> I accept that pages that were hard to read
+(school letters about the children included) are sent to it</label></p>
+<p id="vbund" class="dim"></p>
 
 <h3>Names</h3>
 <p class="dim">Words that mean a person: a child's name, their class, year group or scout section. Events and things to do that
@@ -257,8 +279,36 @@ function propView(p, m) {
   box.append(acts); return box;
 }
 
+function visionName() { const v = D.vision || {}; return v.kind && v.kind !== 'none' ? (v.model || (v.defaults || {})[v.kind] || 'the vision model') : ''; }
+
+async function showWhere(m, h, into) {
+  const open = into.querySelector('.where'); if (open) { open.remove(); return; }
+  const w = el('div', 'where' + (h.pictures >= 0.45 ? ' pics' : ''));
+  const r = await fetch('/v1/inbox/messages/' + m.id + '/attachments/' + h.n + '/pages/' + h.page, { headers: { Authorization: 'Bearer ' + tok.value } });
+  if (!r.ok) { into.append(el('div', 'dim', 'The page cannot be shown (' + (r.status === 404 ? 'it is no longer kept' : 'error ' + r.status) + ').')); return; }
+  const img = el('img'); img.src = URL.createObjectURL(await r.blob()); img.alt = h.name + ', page ' + h.page; w.append(img);
+  (h.boxes || []).forEach(b => { const d = el('div', 'box'); Object.assign(d.style, { left: b[0] * 100 + '%', top: b[1] * 100 + '%', width: b[2] * 100 + '%', height: b[3] * 100 + '%' }); w.append(d); });
+  into.append(w, el('div', 'dim small', (h.boxes || []).length ? 'Outlined: the lines with words read with low confidence.' : h.pictures >= 0.45 ? 'Dashed: the page is mostly pictures; their words are not in its text unless a vision model reads them.' : ''));
+}
+
+function hardView(m) {
+  const box = el('div', 'hard small'), head = el('div');
+  const looked = m.hard.filter(h => h.vision).length, vn = visionName();
+  head.append(el('span', 'badge', 'hard to read'), ' ' + m.hard.length + ' page' + (m.hard.length === 1 ? ' was' : 's were') + ' hard to read: what was found may be wrong or missing. Check against the page.');
+  box.append(head);
+  m.hard.forEach(h => { const line = el('div'), where = el('div');
+    line.append(el('span', null, (h.name || 'attachment') + (h.kind === 'pdf' || m.scanned ? ', page ' + h.page : '') + ': ' + (h.why || 'hard to read') + '. '),
+      el('span', h.vision ? 'ok' : 'dim', h.vision ? 'Read by ' + h.vision + '. ' : h.vision_error ? 'The vision model failed: ' + h.vision_error + '. ' : m.status === 'looking' ? 'Waiting for ' + (vn || 'the vision model') + '. ' : vn ? '' : 'No vision model is chosen (Set up, Reading pictures). '),
+      button('Show where', () => showWhere(m, h, where)));
+    box.append(line, where); });
+  if (m.kept && visionName() && m.status !== 'looking') box.append(button(looked ? 'Read the pictures again' : 'Read the pictures with ' + vn, async () => {
+    try { await api('POST', '/v1/inbox/messages/' + m.id + '/look'); msg.textContent = 'Sent to ' + vn + ': a page can take a minute or more.'; load(); } catch (e) { msg.textContent = e.message; } }));
+  return box;
+}
+
 function mailView(m) {
   const box = el('div', 'mail'), s = el('div', 's', m.orig_subject || m.subject || '(no subject)');
+  if (m.hard && m.hard.length) s.append(' ', el('span', 'badge', 'hard to read'));
   box.append(s);
   const by = D.people.find(p => p.id === m.person_id);
   box.append(el('div', 'dim small', m.scanned ? 'Scanned at the printer · ' + m.n_parts + ' page' + (m.n_parts === 1 ? '' : 's') + ' · ' + when(m.collected_at)
@@ -266,10 +316,11 @@ function mailView(m) {
   if (m.record) { const r = el('div', 'small'); const st = { queued: 'Filing it…', uploading: 'Filing it…', filed: '✓ Filed in the archive', failed: 'Not filed', destroyed: 'Destroyed' }[m.record.state] || m.record.state;
     r.append(el('span', m.record.state === 'filed' ? 'ok' : '', st)); (m.record.links || []).forEach((u, i) => { const a = el('a', '', i ? ' (' + (i + 1) + ')' : ' (open)'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; r.append(a); });
     if (m.record.error) r.append(el('span', 'dim', ' · ' + m.record.error)); box.append(r); }
+  if (m.hard && m.hard.length) box.append(hardView(m));
   if (m.note) box.append(el('div', 'small', 'Note: ' + m.note));
   if (m.info) box.append(el('div', 'small', m.info));
   if (m.status === 'read' && !m.proposals.length) box.append(el('div', 'small dim', 'Nothing to do in this one.'));
-  const st = { queued: 'waiting for the model', reading: 'being read', read: 'read' + (m.model ? ' (' + m.model + ')' : '') }[m.status] || m.status;
+  const st = { queued: 'waiting for the model', reading: 'being read', looking: 'its hard pages are with ' + (visionName() || 'the vision model'), read: 'read' + (m.model ? ' (' + m.model + ')' : '') }[m.status] || m.status;
   box.append(el('div', 'dim small', st + (m.error ? ': ' + m.error : '')));
   const row = el('div', 'row small'), cat = el('select');
   Object.entries(D.categories).filter(([k]) => k !== 'unsorted' || m.category === 'unsorted').forEach(([k, v]) => { const o = el('option', null, v); o.value = k; cat.append(o); });
@@ -374,6 +425,15 @@ async function openAtt(id, n, name) {
   const url = URL.createObjectURL(await r.blob()); const a = el('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; if (!/\.(pdf|png|jpe?g|txt)$/i.test(name)) a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
+const VKINDS = { none: 'The bundled one (if setup added it)', off: 'Off: mark hard pages only', ollama: 'Ollama (yours, or the bundled one)',
+  openai: 'An OpenAI-compatible server', anthropic: 'Claude (Anthropic API)' };
+function shownVision() { const k = $('vkind').value, v = D ? D.vision : {};
+  $('lvurl').hidden = !(k === 'ollama' || k === 'openai'); $('lvmodel').hidden = !(k === 'ollama' || k === 'openai' || k === 'anthropic');
+  $('lvhosted').hidden = k !== 'openai'; $('lvok').hidden = !(k === 'anthropic' || (k === 'openai' && $('vhosted').checked));
+  $('vmodel').placeholder = (v && v.defaults && v.defaults[k]) || '';
+  $('vbund').textContent = k === 'none' ? (v && v.bundled_model ? 'The bundled Ollama has ' + v.bundled_model + ': hard pages go to it.' : 'Setup has not added a vision model to the bundled Ollama (run scripts/setup.sh again), so hard pages are only marked.')
+    : k === 'ollama' ? 'Leave the address blank for the bundled Ollama. granite3.2-vision:2b (2.4 GB) is made for documents; qwen2.5vl:7b (6 GB) reads more, more slowly.'
+    : k === 'anthropic' || k === 'openai' ? 'Uses the key under Reading the text.' : ''; }
 function shownKind() { const k = $('kind').value;
   $('lurl').hidden = !(k === 'ollama' || k === 'openai'); $('lmodel').hidden = k === 'none'; $('lthreads').hidden = k !== 'ollama';
   $('lkey').hidden = !(k === 'openai' || k === 'anthropic'); $('lhosted').hidden = k !== 'openai';
@@ -396,6 +456,8 @@ function paintSettings(st) {
   $('pw').placeholder = D.keys.app_password ? '(saved: leave blank to keep)' : 'not set'; $('feed').placeholder = D.keys.calendar_feed ? '(saved: leave blank to keep)' : 'not set';
   $('key').placeholder = D.keys.model_key ? '(saved: leave blank to keep)' : 'not set';
   $('kind').replaceChildren(...Object.entries(D.models).map(([k, v]) => Object.assign(el('option', null, v), { value: k })));
+  const vi = st.ai.vision || {}; $('vkind').replaceChildren(...Object.entries(VKINDS).map(([k, v]) => Object.assign(el('option', null, v), { value: k })));
+  $('vkind').value = vi.kind || 'none'; $('vurl').value = vi.url || ''; $('vmodel').value = vi.model || ''; $('vpages').value = vi.pages || 4; $('vhosted').checked = !!vi.hosted; $('vhostedok').checked = !!vi.hosted_ok; shownVision();
   $('kind').value = st.ai.kind; $('url').value = st.ai.url; $('model').value = st.ai.model; $('threads').value = st.ai.threads; $('hosted').checked = st.ai.hosted; $('hostedok').checked = st.ai.hosted_ok;
   $('dinv').replaceChildren(peopleBoxes(st.default_invitees));
   $('aperson').replaceChildren(...D.people.map(p => Object.assign(el('option', null, p.name), { value: p.id })));
@@ -415,7 +477,8 @@ async function save() {
     retention_days: Number($('keep').value) || 30, link_sites: $('sites').value.split(',').map(s => s.trim()).filter(Boolean), aliases, invite_self: $('self').checked,
     default_invitees: [...$('dinv').querySelectorAll('input:checked')].map(c => c.value), auto: Object.fromEntries([...$('auto').querySelectorAll('input')].map(c => [c.value, c.checked])),
     assistant: $('asst').checked, digest: $('dig').checked, self_employed: !!st0.self_employed,
-    ai: { kind: $('kind').value, url: $('url').value.trim(), model: $('model').value.trim(), threads: Number($('threads').value) || 6, hosted: $('hosted').checked, hosted_ok: $('hostedok').checked } };
+    ai: { kind: $('kind').value, url: $('url').value.trim(), model: $('model').value.trim(), threads: Number($('threads').value) || 6, hosted: $('hosted').checked, hosted_ok: $('hostedok').checked,
+      vision: { kind: $('vkind').value, url: $('vurl').value.trim(), model: $('vmodel').value.trim(), pages: Number($('vpages').value) || 4, hosted: $('vhosted').checked, hosted_ok: $('vhostedok').checked } } };
   try {
     for (const [id, name] of [['pw', 'inbox_app_password'], ['feed', 'inbox_ical_url'], ['key', 'inbox_llm_api_key']]) {
       const v = $(id).value.replace(/\s+/g, id === 'pw' ? '' : ' ').trim(); if (v) { await api('PUT', '/v1/settings/keys/' + name, { value: v }); $(id).value = ''; } }
@@ -429,7 +492,9 @@ async function load() {
   try { D = await api('GET', MODE === 'scans' ? '/v1/scans' : '/v1/inbox'); msg.textContent = ''; } catch (e) { msg.textContent = e.message; return; }
   const waiting = []; D.messages.forEach(m => m.proposals.filter(p => p.state === 'proposed').forEach(p => waiting.push([p, m])));
   $('nwait').textContent = waiting.length ? '(' + waiting.length + ')' : '';
-  $('props').replaceChildren(...(waiting.length ? waiting.map(([p, m]) => propView(p, m)) : [el('p', 'dim', D.queued ? D.queued + (MODE === 'scans' ? ' letter' : ' email') + (D.queued === 1 ? ' is' : 's are') + ' waiting to be read.' : 'Nothing to review.')]));
+  $('props').replaceChildren(...(waiting.length ? waiting.map(([p, m]) => { const v = propView(p, m);
+    if (m.hard && m.hard.length) { const w = el('div', 'small'); w.append(el('span', 'badge', 'hard to read'), ' From pages that were hard to read' + (m.hard.every(h => h.vision) ? ' (read by ' + m.hard[0].vision + ')' : '') + ': check it against the original under Recent.'); v.insertBefore(w, v.children[1] || null); }
+    return v; }) : [el('p', 'dim', D.queued ? D.queued + (MODE === 'scans' ? ' letter' : ' email') + (D.queued === 1 ? ' is' : 's are') + ' waiting to be read.' : 'Nothing to review.')]));
   $('mails').replaceChildren(...(D.messages.length ? D.messages.map(mailView) : [el('p', 'dim', MODE === 'scans' ? 'Nothing scanned yet.' : 'None yet.')]));
   if (MODE === 'scans') { paintScanner(D.scanner || {}); return; }
   $('qcard').hidden = !D.quarantined.length;
@@ -472,6 +537,7 @@ $('pgo').onclick = async () => {
   $('pmsg').textContent = (read ? read + ' read: see what it suggests below. ' : '') + (queued ? queued + ' waiting for the model. ' : '') + (errs.length ? 'Not taken: ' + errs.join('; ') : '');
   load();
 };
+$('vkind').onchange = shownVision; $('vhosted').onchange = shownVision;
 $('kind').onchange = shownKind; $('hosted').onchange = shownKind;
 $('aadd').onclick = () => { const a = $('aname').value.trim(); if (!a) return; aliases[a] = $('aperson').value; $('aname').value = ''; paintAliases(); };
 $('save').onclick = save;

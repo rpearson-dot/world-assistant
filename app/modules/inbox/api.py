@@ -7,6 +7,8 @@
     POST   /v1/inbox/paste                        an email pasted on the page (or an .eml file), read like a forwarded one
     POST   /v1/inbox/messages/{id}/process        read it (again): its undecided proposals are replaced (also /again)
     POST   /v1/inbox/messages/{id}/add            accept everything still suggested from it
+    POST   /v1/inbox/messages/{id}/look           its hard-to-read pages to the vision model (again), then read again
+    GET    /v1/inbox/messages/{id}/attachments/{n}/pages/{p}   a page as a picture (PNG), to see where it was hard to read
     DELETE /v1/inbox/messages/{id}                forget it and its undecided suggestions (accepted ones stay)
     POST   /v1/inbox/proposals/{id}/accept        accept, with any changes: an event is sent as an invitation, a thing to do
                                                   joins Home and life, an order's items go on the shopping list
@@ -93,7 +95,10 @@ async def view(engine: Any, scanned: bool, limit: int = 40) -> dict[str, Any]:
         msgs = [dict(r) for r in (await conn.execute(text(
             "SELECT id, collected_at, received_at, from_addr, subject, person_id::text AS person_id, status, why, orig_from, orig_name, "
             "orig_date, orig_subject, note, category, model, error, extracted, read_at, raw IS NOT NULL AS kept, "
-            "jsonb_array_length(parts) AS n_parts, mailbox = 'pasted' AS pasted, mailbox = 'scan' AS scanned FROM inbox_message "
+            "jsonb_array_length(parts) AS n_parts, mailbox = 'pasted' AS pasted, mailbox = 'scan' AS scanned, "
+            "(SELECT jsonb_agg(jsonb_build_object('n', t.i - 1, 'name', t.p->>'name', 'kind', t.p->>'kind', 'quality', t.p->'quality')) "
+            " FROM jsonb_array_elements(parts) WITH ORDINALITY AS t(p, i) WHERE jsonb_array_length(coalesce(t.p->'quality', '[]'::jsonb)) > 0) AS quality "
+            "FROM inbox_message "
             "WHERE status NOT IN ('quarantined', 'removed') AND (mailbox = 'scan') = :scanned "
             "ORDER BY collected_at DESC LIMIT :n"),
             {"n": limit, "scanned": scanned})).mappings()]  # fmt: skip
@@ -114,6 +119,8 @@ async def view(engine: Any, scanned: bool, limit: int = 40) -> dict[str, Any]:
     for m in msgs:
         m["proposals"] = [p for p in props if p["message_id"] == m["id"]]
         m["info"] = (m.pop("extracted") or {}).get("info")
+        m["hard"] = [{"n": a["n"], "name": a["name"], "kind": a["kind"], **{k: q.get(k) for k in ("page", "why", "mean", "low_share", "words",
+                      "pictures", "boxes", "vision", "vision_error")}} for a in m.pop("quality") or [] for q in a["quality"] or [] if q.get("poor")]  # fmt: skip
         if m["id"] in filed:
             state, aids, err = filed[m["id"]]
             m["record"] = {"state": state, "links": [paperless.link(a) for a in aids or [] if paperless.link(a)], "error": err}
@@ -127,6 +134,7 @@ async def view(engine: Any, scanned: bool, limit: int = 40) -> dict[str, Any]:
             "queued": int(queued or 0), "people": people, "senders": sorted({p.name for p in senders.values()}),
             "categories": sort.CATEGORIES, "models": llm.KINDS, "default_models": llm.DEFAULT_MODEL, "tools": docs.available(),
             "bundled_ollama": bool(get_settings().ollama_url), "model": await _model(engine, st),
+            "vision": {**llm.vision_cfg(st["ai"]), "defaults": llm.VISION_DEFAULT, "bundled_model": get_settings().ollama_vision_model},
             "archive": {"configured": paperless.configured() and await is_enabled("archive", engine), "url": paperless.public_url()},
             "types": {k: v[0] for k, v in records.TYPES.items()}, "type_rules": {k: v[1] for k, v in records.TYPES.items()}}  # fmt: skip
 
@@ -161,6 +169,32 @@ async def attachment(request: Request, mid: int, n: int) -> Response:
     return Response(data, media_type=ctype if inline else "application/octet-stream", headers={
         "Content-Disposition": f'{"inline" if inline else "attachment"}; filename="{safe}"', "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'"})  # fmt: skip
+
+
+@router.get("/messages/{mid}/attachments/{n}/pages/{page}")
+async def page_picture(request: Request, mid: int, n: int, page: int) -> Response:
+    """A page of an attachment as a picture, to see where it was hard to read."""
+    async with request.app.state.engine.connect() as conn:
+        raw = (await conn.execute(text("SELECT raw FROM inbox_message WHERE id = :i AND status <> 'quarantined'"), {"i": mid})).scalar()
+    if not raw:
+        raise HTTPException(404, "not kept any more")
+    import asyncio
+
+    png = await asyncio.to_thread(P.page_image, bytes(raw), n, page, 110, 1400)
+    if png is None:
+        raise HTTPException(404, "no such page")
+    return Response(png, media_type="image/png", headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=300"})
+
+
+@router.post("/messages/{mid}/look")
+async def look(request: Request, mid: int) -> dict[str, Any]:
+    """Its hard-to-read pages to the vision model (again); it is read again afterwards."""
+    try:
+        return await P.look_again(request.app.state.engine, mid)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 class LabelIn(BaseModel):
@@ -381,6 +415,15 @@ async def _feed(url: str, days: int) -> list[dict[str, Any]]:
     return sorted(out, key=lambda x: x["when"])[:200]
 
 
+class VisionIn(BaseModel):
+    kind: str = Field("none", pattern="^(none|off|ollama|openai|anthropic)$", description="none: the bundled vision model if there is one; off: never")
+    url: str = Field("", max_length=300)
+    model: str = Field("", max_length=120)
+    hosted: bool = Field(False, description="an OpenAI-compatible server outside the house")
+    hosted_ok: bool = Field(False, description="I accept that pages are sent to it")
+    pages: int = Field(4, ge=1, le=20, description="at most this many hard-to-read pages a message")
+
+
 class AIIn(BaseModel):
     kind: str = Field("none", pattern="^(none|ollama|openai|anthropic)$")
     url: str = Field("", max_length=300)
@@ -388,6 +431,7 @@ class AIIn(BaseModel):
     threads: int = Field(6, ge=1, le=64)
     hosted: bool = Field(False, description="an OpenAI-compatible server outside the house (OpenAI itself, say)")
     hosted_ok: bool = Field(False, description="I accept that email text is sent to it")
+    vision: VisionIn = VisionIn()
 
 
 class SettingsIn(BaseModel):
@@ -434,6 +478,10 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     st["auto"] = {k: bool(v) for k, v in st["auto"].items() if k in sort.CATEGORIES}
     if st["ai"]["kind"] == "anthropic":
         st["ai"]["hosted"] = True
+    if st["ai"]["vision"]["kind"] == "anthropic":
+        st["ai"]["vision"]["hosted"] = True
+    if st["ai"]["vision"]["url"] and not st["ai"]["vision"]["url"].startswith(("http://", "https://")):
+        raise HTTPException(422, "the vision model's address starts with http:// or https://")
     if st["ai"]["url"] and not st["ai"]["url"].startswith(("http://", "https://")):
         raise HTTPException(422, "the model's address starts with http:// or https://")
     await P.save_settings(engine, st)
@@ -497,3 +545,8 @@ async def inbox_daily(ctx: dict[str, Any]) -> Any:
     """Each morning: emails past their time forgotten, admins told of any set aside, and on Sundays the week ahead."""
     return await tracked(ctx["engine"], "inbox_daily", lambda: P.daily(ctx["engine"]))
 
+
+
+async def inbox_look(ctx: dict[str, Any]) -> Any:
+    """Every five minutes: hard-to-read pages through the vision model (one run at a time; a page can take minutes)."""
+    return await tracked(ctx["engine"], "inbox_look", lambda: P.look_waiting(ctx["engine"]), record_every=QUIET)

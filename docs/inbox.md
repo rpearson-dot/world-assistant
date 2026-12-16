@@ -113,6 +113,45 @@ A thing to do with no date is due a week after it is accepted, not the same day.
 Each sender gets a notification on their own topic when their email arrives ("Got it") and when it has been read ("2
 things to review"). On Sundays each person gets their week ahead.
 
+## Hard to read, and reading pictures
+
+Every page read by OCR is measured. This covers a scanned page, a photo, a picture attached to an email, and a PDF page
+that is mostly pictures. Tesseract scores each word from 0 to 100, and a page is marked **hard to read** when:
+
+- its words average below 70;
+- more than a quarter of its words score below 60;
+- it gave next to no words (fewer than 12); or
+- it is a PDF page with its own text that is mostly pictures (45% or more of the page), as a flyer or poster is. Its
+  pictures' words are read by OCR and added, but what they show isn't.
+
+A scanned page is a picture by nature, so it's judged by how well its words read.
+
+**Where it shows:**
+- A message with a hard page carries a *hard to read* badge.
+- The message lists each hard page and why. **Show where** draws the page with the doubtful lines outlined, or with a
+  dashed border when it is mostly pictures.
+- Every suggestion from such a message says so, to be checked against the original.
+
+**Reading pictures** (Set up). A vision model can look at the hard pages, and only those, and write out what they say,
+including the words in pictures and tables. Its text replaces Tesseract's for that page; Tesseract's is kept. The
+message is then read as usual. The choices are:
+
+| | |
+|---|---|
+| **The bundled one** (the default) | the vision model setup added to the bundled Ollama, if any |
+| **Off** | hard pages are only marked |
+| **Ollama** | yours, or the bundled one with another model |
+| **An OpenAI-compatible server** | |
+| **Claude (Anthropic API)** | pages are sent out of the house: it asks for your consent first, like the text model |
+
+**Running it locally:**
+- Setup offers a vision model for the bundled Ollama. **granite3.2-vision:2b** (Apache 2.0, about 2.4 GB) is made for
+  documents. **qwen2.5vl:7b** (Apache 2.0, about 6 GB) reads more, more slowly.
+- It is downloaded and checked like the text model.
+- Without a graphics card a page takes a minute or more. So hard pages wait (*its hard pages are with …*) and a worker
+  job sends them one message at a time, at most four pages a message (a setting).
+- **Read the pictures** on a message sends its hard pages again, after choosing a model, say.
+
 ## The model
 
 Choose one under Set up, **Reading the text**:

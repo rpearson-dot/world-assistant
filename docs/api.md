@@ -487,7 +487,9 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/inbox/messages/{mid}/add` | Accept everything still suggested from one email, as suggested (events invited, jobs added, shopping listed). |
 | POST | `/v1/inbox/messages/{mid}/again` | Read an email (again): its undecided suggestions are replaced. |
 | GET | `/v1/inbox/messages/{mid}/attachments/{n}` | Attachment |
+| GET | `/v1/inbox/messages/{mid}/attachments/{n}/pages/{page}` | A page of an attachment as a picture, to see where it was hard to read. |
 | POST | `/v1/inbox/messages/{mid}/label` | Label |
+| POST | `/v1/inbox/messages/{mid}/look` | Its hard-to-read pages to the vision model (again); it is read again afterwards. |
 | POST | `/v1/inbox/messages/{mid}/process` | Read an email (again): its undecided suggestions are replaced. |
 | POST | `/v1/inbox/model/test` | Model Test |
 | POST | `/v1/inbox/paste` | An email pasted on the Inbox page (or an .eml file dropped there), read like a forwarded one. The person pasting it vouches for it. |

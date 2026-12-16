@@ -235,23 +235,26 @@ def check(data: str, name: str) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    argv = argv if argv is not None else sys.argv[1:]
-    if len(argv) != 2:
-        print("usage: python -m app.modules.inbox.modelcheck <ollama data folder> <model name>", file=sys.stderr)
+    """Check each model named (the text model, and the vision model when there is one); any problem stops Ollama."""
+    argv = [a for a in (argv if argv is not None else sys.argv[1:]) if a.strip()]
+    if len(argv) < 2:
+        print("usage: python -m app.modules.inbox.modelcheck <ollama data folder> <model name> [<model name>...]", file=sys.stderr)
         return 2
-    data, name = argv
-    got = check(data, name)
+    data, names = argv[0], argv[1:]
+    results = [check(data, name) for name in names]
     try:
         with open(os.path.join(data, "wa-model-check.json"), "w", encoding="utf-8") as f:
-            json.dump(got, f, indent=1)
+            json.dump({**results[0], "others": results[1:]}, f, indent=1)
     except OSError:
         pass
-    if got["ok"]:
-        print(f"model check: {name} is fine ({got.get('model_digest', '')[:19]})")
-        return 0
-    print(f"model check: {name} was NOT started: " + "; ".join(got["problems"]), file=sys.stderr)
-    return 1
-
+    bad = 0
+    for name, got in zip(names, results, strict=True):
+        if got["ok"]:
+            print(f"model check: {name} is fine ({got.get('model_digest', '')[:19]})")
+        else:
+            bad += 1
+            print(f"model check: {name} was NOT started: " + "; ".join(got["problems"]), file=sys.stderr)
+    return 1 if bad else 0
 
 if __name__ == "__main__":
     raise SystemExit(main())

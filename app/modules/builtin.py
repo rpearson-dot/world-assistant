@@ -1398,7 +1398,7 @@ BUILTIN: tuple[Module, ...] = (
         keys=("inbox_app_password",),
         link="https://myaccount.google.com/apppasswords",
         more_keys=("inbox_ical_url", "inbox_llm_api_key"),
-        jobs=("inbox_collect", "inbox_read", "inbox_daily"),
+        jobs=("inbox_collect", "inbox_read", "inbox_daily", "inbox_look"),
         note="Needs the shared mailbox's app password (Gmail: 2-Step Verification, then an app password). A model to read "
         "the wording is optional: the bundled Ollama (offered by setup, used by itself once running), one you run (Ollama or OpenAI-compatible) "
         "or Claude's API. Nothing is added until it is accepted, unless a kind of sender is set to act by itself.",
@@ -1408,6 +1408,7 @@ BUILTIN: tuple[Module, ...] = (
             Job("app.modules.inbox.api:inbox_collect", {"minute": {2, 17, 32, 47}, "timeout": 840, "max_tries": 1}),
             Job("app.modules.inbox.api:inbox_read", {"minute": set(range(4, 60, 5)), "timeout": 290, "max_tries": 1}),
             Job("app.modules.inbox.api:inbox_daily", {"hour": {7}, "minute": {53}, "timeout": 300, "max_tries": 1}),
+            Job("app.modules.inbox.api:inbox_look", {"minute": set(range(1, 60, 5)), "timeout": 1700, "max_tries": 1}),
         ),
         tools=("inbox_coming_up",),
         provides={"assistant.tools": "app.modules.inbox.tools:TOOLS", "household.due": "app.modules.inbox.pipeline:household_due"},

@@ -12,7 +12,7 @@ Needs the shared mailbox's app password (Gmail: 2-Step Verification, then an app
 | Keys | `inbox_app_password`, `inbox_ical_url`, `inbox_llm_api_key` |
 | Uses when there | [shopping](../shopping/), [archive](../archive/), [scans](../scans/) |
 | Endpoints | `/v1/inbox`, `/inbox` |
-| Scheduled jobs | `inbox_collect`, `inbox_read`, `inbox_daily` |
+| Scheduled jobs | `inbox_collect`, `inbox_read`, `inbox_daily`, `inbox_look` |
 | Assistant tools | `inbox_coming_up` |
 | Plugs into | `assistant.tools`, `household.due` |
 
