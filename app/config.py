@@ -111,6 +111,12 @@ class Settings(BaseSettings):
         ""  # the address the phone subscribes to (https://<device>.<tailnet>:8443)
     )
     supermarket_url: str = ""
+    # Records (docs/records.md). docker-compose.paperless.yml sets the archive's addresses (inside the stack, and the one
+    # people use on the tailnet); docker-compose.scanner.yml sets where the scan listener leaves the pages it receives.
+    paperless_url: str = ""
+    paperless_public_url: str = ""
+    paperless_user: str = "admin"
+    scans_dir: str = ""
 
     # National Highways allows 10 calls per subscription key per minute.
     # Stay under it so retries and clock skew never trip the upstream limit.

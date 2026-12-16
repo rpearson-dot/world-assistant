@@ -282,7 +282,7 @@ def test_a_hosted_model_needs_consent_and_each_kind_is_asked_its_own_way() -> No
 
     asyncio.run(go())
     assert seen[0]["headers"]["x-api-key"] == "k" and seen[0]["body"]["tool_choice"]["name"] == "record"
-    assert seen[1]["body"]["format"]["required"] == ["events", "actions", "orders", "decisions", "info"] and seen[1]["body"]["options"]["num_thread"] == 6
+    assert seen[1]["body"]["format"]["required"] == ["events", "actions", "orders", "decisions", "info", "document"] and seen[1]["body"]["options"]["num_thread"] == 6
     assert seen[2]["url"] == "http://lmstudio:1234/v1/chat/completions" and "authorization" not in seen[2]["headers"]
 
 
@@ -317,17 +317,17 @@ def db() -> Any:
 
     sync = sa.create_engine(URL)
     with sync.begin() as conn:
-        conn.execute(text("DROP TABLE IF EXISTS inbox_sent, inbox_proposal, inbox_rule, inbox_message, person_email, person_oidc, person CASCADE"))
+        conn.execute(text("DROP TABLE IF EXISTS record, inbox_sent, inbox_proposal, inbox_rule, inbox_message, person_email, person_oidc, person CASCADE"))
         conn.execute(text("CREATE TABLE IF NOT EXISTS app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"))
         conn.execute(text("DELETE FROM app_setting WHERE key LIKE 'inbox.%'"))
         conn.execute(text("CREATE TABLE person (id uuid primary key, name text, role text, login text, created_at timestamptz default now(), disabled_at timestamptz)"))
         conn.execute(text("CREATE TABLE person_oidc (person_id uuid primary key references person(id) on delete cascade, issuer text, subject text, email text)"))
         with Operations.context(MigrationContext.configure(conn)):
-            for name in ("0101_person_email", "0102_inbox"):
+            for name in ("0101_person_email", "0102_inbox", "0103_records"):
                 importlib.import_module(f"migrations.versions.{name}").upgrade()
     yield URL
     with sync.begin() as conn:
-        conn.execute(text("DROP TABLE IF EXISTS inbox_sent, inbox_proposal, inbox_rule, inbox_message, person_email, person_oidc, person CASCADE"))
+        conn.execute(text("DROP TABLE IF EXISTS record, inbox_sent, inbox_proposal, inbox_rule, inbox_message, person_email, person_oidc, person CASCADE"))
     sync.dispose()
 
 

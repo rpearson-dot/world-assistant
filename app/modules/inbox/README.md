@@ -1,6 +1,6 @@
 # Shared inbox (`inbox`)
 
-School, club and shopping emails forwarded to one shared address, read for you: who first sent each, its PDFs (scanned letters too), calendar files and trusted links, then events, things to do and shopping suggested on Home and life. Accepted events go to each person's own calendar as invitations; things to do are reminded like any household job. Only people allowed to (People page) can send to it; anyone else's email is set aside unread.
+School, club and shopping emails forwarded to one shared address, and post scanned at the printer, read for you: who first sent each, its PDFs (scanned letters too), calendar files and trusted links, then events, things to do and shopping suggested on Home and life, and what to file. Accepted events go to each person's own calendar as invitations; things to do are reminded like any household job; filed letters go to the archive (Paperless-ngx) and come up for review when their time is up. Only people allowed to (People page) can send to it; anyone else's email is set aside unread.
 
 Needs the shared mailbox's app password (Gmail: 2-Step Verification, then an app password). A model to read the wording is optional: the bundled Ollama (offered by setup, used by itself once running), one you run (Ollama or OpenAI-compatible) or Claude's API. Nothing is added until it is accepted, unless a kind of sender is set to act by itself.
 
@@ -12,7 +12,7 @@ Needs the shared mailbox's app password (Gmail: 2-Step Verification, then an app
 | Keys | `inbox_app_password`, `inbox_ical_url`, `inbox_llm_api_key` |
 | Uses when there | [shopping](../shopping/) |
 | Endpoints | `/v1/inbox`, `/inbox` |
-| Scheduled jobs | `inbox_collect`, `inbox_read`, `inbox_daily` |
+| Scheduled jobs | `inbox_collect`, `inbox_read`, `inbox_daily`, `inbox_scans`, `inbox_file` |
 | Assistant tools | `inbox_coming_up` |
 | Plugs into | `assistant.tools`, `household.due` |
 
@@ -28,8 +28,12 @@ Needs the shared mailbox's app password (Gmail: 2-Step Verification, then an app
 - `llm.py`: The model that reads an email's free text, as the household chooses on the Inbox page:
 - `mailbox.py`: The shared mailbox: read over IMAP, never changed; calendar invitations sent over SMTP. Both with the account's app password (Gmail: 2-Step Verification on,...
 - `modelcheck.py`: Checks the bundled Ollama's model before Ollama is allowed to start (the `model-check` service).
-- `page.py`: The Inbox page (/inbox, a tab of Home and life): what the shared inbox found in the household's emails, to accept or ignore, and its setup. The page holds...
+- `page.py`: The Inbox page (/inbox, a tab of Home and life): what the shared inbox found in the household's emails and scanned post, to accept or ignore; the scanner;...
+- `paperless.py`: The archive: Paperless-ngx (docker-compose.paperless.yml), reached on the stack's internal network.
 - `pipeline.py`: The shared inbox's steps: collect, admit, unwrap, sort, read the attachments and safe links, extract, propose.
+- `records.py`: Records: what the household keeps from its post and email, filed in the archive (Paperless-ngx) and reviewed when its time is up.
+- `scanner.py`: The scan listener (docker-compose.scanner.yml): makes World Assistant a destination on the printer's own panel, under Scan > Computer (WSD), with no Epson...
+- `scans.py`: Scanned post: the pages the scan listener saves (app/modules/inbox/scanner.py) become letters in the shared inbox.
 - `sort.py`: Which kind of email it is, from who first sent it: school, activities (scouts, guides, clubs), shopping, or unsorted.
 - `tools.py`: The shared inbox's assistant tool, served with the rest over MCP (/mcp) and to Siri (/v1/ask).
 - `unwrap.py`: Unwrapping a forwarded email: who first sent it, when, its subject, its text and its attachments, and the note the forwarder typed above it.

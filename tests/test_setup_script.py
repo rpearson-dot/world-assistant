@@ -39,7 +39,7 @@ def env(project: Path) -> dict[str, str]:
 
 def test_a_new_install_with_the_bundled_broker(project: Path) -> None:
     keys = [""] * KEYS
-    run(project, ["", "", "", "2", "", "n", "n", "n", "n", "n", "n", "n", "n", "", *keys])
+    run(project, ["", "", "", "2", "", "n", "n", "n", "n", "n", "n", "n", "n", "n", "n", "", *keys])
     e = env(project)
     assert (
         e["WA_DATA_DIR"] == "./data"
@@ -56,9 +56,9 @@ def test_a_new_install_with_the_bundled_broker(project: Path) -> None:
 
 def test_running_it_again_keeps_everything(project: Path) -> None:
     keys = [""] * KEYS
-    run(project, ["", "", "9000", "2", "", "y", "y", "n", "y", "n", "n", "n", "n", "", "ts-key", *keys])
+    run(project, ["", "", "9000", "2", "", "y", "y", "n", "y", "n", "n", "n", "n", "n", "n", "", "ts-key", *keys])
     before, token = env(project), (project / "secrets" / "api_token.txt").read_text()
-    run(project, ["", "", "", "", "", "", "", "", "", "", "", "", "", "", *([""] * KEYS)])
+    run(project, ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", *([""] * KEYS)])
     assert env(project) == before and before["WA_API_PORT"] == "9000"
     assert before["COMPOSE_FILE"] == (
         "docker-compose.yml:docker-compose.mqtt.yml:docker-compose.routing.yml:docker-compose.graph.yml"
@@ -88,6 +88,8 @@ def test_your_own_broker_or_none(project: Path) -> None:
             "n",
             "n",
             "n",
+            "n",
+            "n",
             "",
             "broker-pw",
             *([""] * KEYS),
@@ -101,7 +103,7 @@ def test_your_own_broker_or_none(project: Path) -> None:
     )
     assert e["COMPOSE_FILE"] == "docker-compose.yml"
     assert (project / "secrets" / "mqtt_password.txt").read_text() == "broker-pw"
-    run(project, ["", "", "", "3", "n", "n", "n", "n", "n", "n", "n", "n", "", *([""] * KEYS)])
+    run(project, ["", "", "", "3", "n", "n", "n", "n", "n", "n", "n", "n", "n", "n", "", *([""] * KEYS)])
     assert env(project)["WA_MQTT_HOST"] == ""
 
 
@@ -111,7 +113,7 @@ def test_other_overlays_are_kept(project: Path) -> None:
         f.write(
             "COMPOSE_FILE=docker-compose.yml:docker-compose.vault.yml:docker-compose.mqtt.yml\n"
         )
-    run(project, ["", "", "", "3", "n", "n", "n", "n", "n", "n", "n", "n", "", *([""] * KEYS)])
+    run(project, ["", "", "", "3", "n", "n", "n", "n", "n", "n", "n", "n", "n", "n", "", *([""] * KEYS)])
     assert env(project)["COMPOSE_FILE"] == "docker-compose.yml:docker-compose.vault.yml"
 
 
@@ -123,6 +125,8 @@ def test_keys_can_live_in_your_own_vault_or_key_manager(project: Path) -> None:
             "",
             "",
             "3",
+            "n",
+            "n",
             "n",
             "n",
             "n",
@@ -154,6 +158,8 @@ def test_keys_can_live_in_your_own_vault_or_key_manager(project: Path) -> None:
             "n",
             "n",
             "n",
+            "n",
+            "n",
             "4",
             "op read op://Home/{name}/credential",
             *([""] * KEYS),
@@ -161,7 +167,7 @@ def test_keys_can_live_in_your_own_vault_or_key_manager(project: Path) -> None:
     )
     e = env(project)
     again = run(
-        project, ["", "", "", "3", "n", "n", "n", "n", "n", "n", "n", "n", "4", "", *([""] * KEYS)]
+        project, ["", "", "", "3", "n", "n", "n", "n", "n", "n", "n", "n", "n", "n", "4", "", *([""] * KEYS)]
     )  # Enter keeps it, quotes and all
     assert (
         "single quote" not in again
@@ -174,7 +180,7 @@ def test_keys_can_live_in_your_own_vault_or_key_manager(project: Path) -> None:
 
 
 def test_the_bundled_openbao_is_set_up_after_the_stack_starts(project: Path) -> None:
-    text = run(project, ["", "", "", "3", "n", "n", "n", "n", "n", "n", "n", "n", "2", *([""] * KEYS)])
+    text = run(project, ["", "", "", "3", "n", "n", "n", "n", "n", "n", "n", "n", "n", "n", "2", *([""] * KEYS)])
     assert "scripts/openbao.sh setup" in text and env(project)["WA_SECRETS_BACKEND"] == "files"
 
 
@@ -198,6 +204,8 @@ def test_shopping_adds_kitchenowl_with_its_own_tailscale_key_and_the_supermarket
             "y",
             "n",
             "n",
+            "n",
+            "n",
             "",
             "ko-key",
             *([""] * KEYS),
@@ -216,13 +224,13 @@ def test_shopping_adds_kitchenowl_with_its_own_tailscale_key_and_the_supermarket
         and len((s / "supermarket_api_token.txt").read_text()) >= 32
     )
     assert (project / "data" / "supermarket").is_dir()
-    run(project, ["", "", "", "", "", "", "", "", "", "", "", "", "", "", *([""] * KEYS)])  # again: kept
+    run(project, ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", *([""] * KEYS)])  # again: kept
     assert env(project)["COMPOSE_FILE"] == e["COMPOSE_FILE"]
 
 
 def test_pocket_id_gets_its_own_tailscale_key_and_encryption_key(project: Path) -> None:
     # broker: none; the five optional overlays before it: no; Pocket ID: yes, the tailnet; Ollama: no; key files
-    run(project, ["", "", "", "3", "n", "n", "n", "n", "n", "n", "y", "tail1234.ts.net", "n", "", "pid-key", *([""] * KEYS)])
+    run(project, ["", "", "", "3", "n", "n", "n", "n", "n", "n", "y", "tail1234.ts.net", "n", "n", "n", "", "pid-key", *([""] * KEYS)])
     e = env(project)
     assert e["COMPOSE_FILE"] == "docker-compose.yml:docker-compose.pocketid.yml" and e["WA_TAILNET"] == "tail1234.ts.net"
     s = project / "secrets"
@@ -240,7 +248,7 @@ def _direct_path(mnt: Path, path: str) -> str:
 
 def test_ollama_is_offered_with_its_model_and_folder(project: Path) -> None:
     # broker: none; the six optional overlays before it: no; Ollama: yes, a bigger model; key files
-    run(project, ["", "", "", "3", "n", "n", "n", "n", "n", "n", "n", "y", "bad name!", "hf.co/owner/repo:Q4_K_M", "", *([""] * KEYS)])
+    run(project, ["", "", "", "3", "n", "n", "n", "n", "n", "n", "n", "y", "bad name!", "hf.co/owner/repo:Q4_K_M", "n", "n", "", *([""] * KEYS)])
     e = env(project)
     assert e["COMPOSE_FILE"] == "docker-compose.yml:docker-compose.ollama.yml" and e["WA_OLLAMA_MODEL"] == "hf.co/owner/repo:Q4_K_M"
     assert e["WA_OLLAMA_DATA_DIR"].endswith("/ollama") and Path(e["WA_OLLAMA_DATA_DIR"]).is_dir()
@@ -254,3 +262,21 @@ def test_pocket_ids_database_goes_on_the_pools_own_path(tmp_path: Path) -> None:
     (tmp_path / "disk1/appdata/wa/pocket-id").mkdir(parents=True)  # now on two: stays on the merged view
     assert _direct_path(tmp_path, f"{tmp_path}/user/appdata/wa/pocket-id") == f"{tmp_path}/user/appdata/wa/pocket-id"
     assert _direct_path(tmp_path, "/srv/wa/pocket-id") == "/srv/wa/pocket-id"  # not Unraid: unchanged
+
+
+def test_the_archive_and_the_scanner_are_offered(project: Path) -> None:
+    # broker: none; the seven optional overlays before them: no; the archive: yes, the tailnet, where the documents live;
+    # the scanner: yes, a bad then a good printer address, this server's address; key files; the archive's auth key
+    run(project, ["", "", "", "3", "n", "n", "n", "n", "n", "n", "n", "n", "y", "tail1234.ts.net", "", "y", "a printer!",
+                  "192.168.1.30", "192.168.1.5", "", "pl-key", *([""] * KEYS)])  # fmt: skip
+    e = env(project)
+    assert e["COMPOSE_FILE"] == "docker-compose.yml:docker-compose.paperless.yml:docker-compose.scanner.yml"
+    assert (e["WA_SCAN_PRINTER"], e["WA_SCAN_HOST"], e["WA_TAILNET"]) == ("192.168.1.30", "192.168.1.5", "tail1234.ts.net")
+    assert e["WA_PAPERLESS_MEDIA_DIR"].endswith("/paperless/media") and Path(e["WA_PAPERLESS_DATA_DIR"]).is_dir()
+    assert (project / "data" / "scans").is_dir()
+    s = project / "secrets"
+    assert (s / "paperless_tailscale_authkey.txt").read_text() == "pl-key"
+    assert len((s / "paperless_admin_password.txt").read_text()) >= 32 and len((s / "paperless_secret_key.txt").read_text()) >= 32
+    # again, keeping everything: each overlay once
+    run(project, ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", *([""] * KEYS)])
+    assert env(project)["COMPOSE_FILE"] == e["COMPOSE_FILE"]

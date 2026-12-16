@@ -4,6 +4,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.136.0] - 2026-12-16
+
+### Added
+- **Scan post at the printer.** World Assistant appears on the printer's panel under Scan, then Computer (WSD), with no Epson software (`docker-compose.scanner.yml`, offered by setup).
+  - Pages scanned within three minutes of each other become one letter, read like an email (OCR on each page). *Finish now* puts them together straight away.
+  - On the Inbox page, a scanned letter's pages can be turned, reordered, taken out, split into two letters or joined to another.
+  - A scanned letter is kept until it is filed, and a reminder goes out if it waits more than a week.
+- **Filing and records** (`docker-compose.paperless.yml`, offered by setup), in an archive run by Paperless-ngx 3 on its own tailnet address. See docs/records.md.
+  - Letters and emails worth keeping get a *File* suggestion: kind, sender, date, reference, who it's for, and a review date. Any other email can be filed with its *File* button.
+  - Accepted documents are filed in the archive: scans as one PDF, emails as themselves plus each attachment.
+  - Review dates follow UK guidance: tax records 22 months after the end of the tax year (five years for the self-employed or landlords, a setting); policies 6 years; bills and receipts 2 years; certificates, pensions and medical letters kept for good.
+  - *Records* on the Inbox page lists what is due for review: keep another year, keep for good, hold, or destroy. Destroying deletes the documents from the archive and its trash, and the record says when and by whom.
+- The model now also says what a document is (kind, sender, title, date, reference, amount) for filing.
+
+### Fixed
+- Running setup again with Ollama kept added it to `COMPOSE_FILE` a second time.
+
 ## [0.135.0] - 2026-12-16
 
 ### Added

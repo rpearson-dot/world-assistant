@@ -121,7 +121,8 @@ files="$(env_or COMPOSE_FILE docker-compose.yml)"
 # keep any other overlays (vault, graph, traefik); the broker and routing ones are decided below
 files="$(printf '%s' "$files" | tr ':' '\n' | grep -v -e '^docker-compose.mqtt.yml$' -e '^docker-compose.routing.yml$' \
   -e '^docker-compose.graph.yml$' -e '^docker-compose.tailscale.yml$' -e '^docker-compose.kitchenowl.yml$' \
-  -e '^docker-compose.supermarket.yml$' -e '^docker-compose.pocketid.yml$' -e '^docker-compose.tests.yml$' | paste -sd: - || true)"
+  -e '^docker-compose.supermarket.yml$' -e '^docker-compose.pocketid.yml$' -e '^docker-compose.tests.yml$' \
+  -e '^docker-compose.ollama.yml$' -e '^docker-compose.paperless.yml$' -e '^docker-compose.scanner.yml$' | paste -sd: - || true)"
 files="${files:-docker-compose.yml}"
 case "$mq" in
   1)
@@ -237,6 +238,49 @@ case "$olq" in
     chown -R 10001:10001 "$odir" 2>/dev/null || say "Could not give $odir to user 10001: run  chown -R 10001:10001 $odir  as root." ;;
 esac
 
+hr "Post and records (optional)"
+has_pl=n; has_sc=n
+case ":$(env_get COMPOSE_FILE):" in *:docker-compose.paperless.yml:*) has_pl=y ;; esac
+case ":$(env_get COMPOSE_FILE):" in *:docker-compose.scanner.yml:*) has_sc=y ;; esac
+say "An archive (Paperless-ngx) for the letters and emails you file from the inbox: searchable, on your tailnet, with"
+say "each kept until its review date (docs/records.md). It gets its own Tailscale device (another auth key and your"
+say "tailnet's name) and uses about 2 GB of memory while it reads a document."
+plq="$(ask "Add the archive? (y/n)" "$has_pl")"
+case "$plq" in
+  y|Y|yes)
+    files="$files:docker-compose.paperless.yml"
+    env_set WA_TAILNET "$(ask "Your tailnet's DNS name (Tailscale admin console > DNS), e.g. tail1234.ts.net" "$(env_get WA_TAILNET)")"
+    # Its database (SQLite): on a pool's own path where there is one. The documents can live anywhere (a share, say).
+    mkdir -p "$data/paperless/data" "$data/paperless/media" "$data/paperless/consume" "$data/paperless/export"
+    pldata="$(env_or WA_PAPERLESS_DATA_DIR "$(direct_path "$(cd "$data" && pwd)/paperless/data")")"
+    env_set WA_PAPERLESS_DATA_DIR "$pldata"
+    plmedia="$(ask "Where to keep the documents themselves" "$(env_or WA_PAPERLESS_MEDIA_DIR "$(cd "$data" && pwd)/paperless/media")")"
+    env_set WA_PAPERLESS_MEDIA_DIR "$plmedia"
+    for d in "$pldata" "$plmedia" "$data/paperless/consume" "$data/paperless/export"; do
+      mkdir -p "$d"
+      chown -R 10001:10001 "$d" 2>/dev/null || say "Could not give $d to user 10001: run  chown -R 10001:10001 $d  as root."
+    done ;;
+esac
+say "The scanner: World Assistant on your printer's panel (Scan > Computer (WSD)), so post you scan is read and filed."
+scq="$(ask "Add it? (y/n)" "$has_sc")"
+case "$scq" in
+  y|Y|yes)
+    files="$files:docker-compose.scanner.yml"
+    say "Give the printer a fixed address on your router first; its network status sheet shows the address it has now."
+    while :; do
+      pr="$(ask "The printer's address" "$(env_get WA_SCAN_PRINTER)")"
+      case "$pr" in
+        ""|*[!A-Za-z0-9.:-]*) say "That is not an address: an IP like 192.168.1.30, or a name." ;;
+        *) break ;;
+      esac
+    done
+    env_set WA_SCAN_PRINTER "$pr"
+    me="$(hostname -I 2>/dev/null | awk '{print $1}')"
+    env_set WA_SCAN_HOST "$(ask "This server's address on your network (the printer sends scans to it)" "$(env_or WA_SCAN_HOST "$me")")"
+    mkdir -p "$data/scans"
+    chown -R 10001:10001 "$data/scans" 2>/dev/null || say "Could not give $data/scans to user 10001: run  chown -R 10001:10001 $data/scans  as root." ;;
+esac
+
 hr "Where to keep your keys"
 sb_now="$(env_or WA_SECRETS_BACKEND files)"
 say "World Assistant reads every key through one place. You can change this later in .env."
@@ -277,6 +321,12 @@ case "$koq" in
   y|Y|yes)
     k="$(secret_ask "Tailscale auth key for KitchenOwl's own device (Enter to keep the one you have)")"
     [ -n "$k" ] && { printf '%s' "$k" > "$dir/kitchenowl_tailscale_authkey.txt"; chmod 644 "$dir/kitchenowl_tailscale_authkey.txt"; }
+    ;;
+esac
+case "$plq" in
+  y|Y|yes)
+    k="$(secret_ask "Tailscale auth key for the archive's own device (Enter to keep the one you have)")"
+    [ -n "$k" ] && { printf '%s' "$k" > "$dir/paperless_tailscale_authkey.txt"; chmod 644 "$dir/paperless_tailscale_authkey.txt"; }
     ;;
 esac
 case "$pidq" in

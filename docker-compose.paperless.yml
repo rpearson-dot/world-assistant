@@ -1,0 +1,151 @@
+# Adds the archive: Paperless-ngx, where the letters and emails you file from the shared inbox are kept, read (OCR) and
+# searchable, on your tailnet: https://paperless.<tailnet>.ts.net (docs/records.md). Setup offers it (scripts/setup.sh).
+#
+# World Assistant files into it (Inbox page: "File"), and brings each record back for review when its time is up. You
+# can also browse, search and download everything in Paperless itself, signed in as "admin" with the password in the
+# secrets folder (paperless_admin_password.txt); add an account there for each person who should see the archive.
+#
+#   paperless          the archive (rootless, as user 10001). Its database (SQLite) is in WA_PAPERLESS_DATA_DIR; the
+#                      documents themselves (originals and their searchable PDF copies) in WA_PAPERLESS_MEDIA_DIR.
+#   paperless-broker   its task queue (Valkey), kept in memory only.
+#   tika, gotenberg    read emails (.eml) and Office files for it. On a network with no route out: Gotenberg's browser
+#                      runs no scripts and loads nothing from the internet (no tracking images).
+#   paperless-tailscale its own Tailscale device (tailscale serve, HTTPS, Funnel off), so it has one address at home
+#                      and away. It needs an auth key for its first start (paperless_tailscale_authkey).
+#
+# Back up WA_PAPERLESS_DATA_DIR and WA_PAPERLESS_MEDIA_DIR with your appdata: World Assistant's own backups hold only its
+# tables (which documents were filed, and when they come up for review).
+
+x-locked: &locked
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  paperless:
+    <<: *locked
+    image: ghcr.io/paperless-ngx/paperless-ngx:${WA_PAPERLESS_TAG:-3.6.1}
+    restart: unless-stopped
+    user: "10001:10001"
+    networks: [internal, paperless]
+    depends_on: [paperless-broker, tika, gotenberg]
+    environment:
+      TZ: ${TZ:-Europe/London}
+      PAPERLESS_TIME_ZONE: ${TZ:-Europe/London}
+      PAPERLESS_URL: https://${WA_PAPERLESS_TAILSCALE_NAME:-paperless}.${WA_TAILNET:?set WA_TAILNET in .env to your tailnet name, e.g. tail1234.ts.net}
+      # World Assistant reaches it by name inside the stack
+      PAPERLESS_ALLOWED_HOSTS: paperless
+      PAPERLESS_REDIS: redis://paperless-broker:6379
+      PAPERLESS_DBENGINE: sqlite
+      PAPERLESS_SECRET_KEY_FILE: /run/secrets/paperless_secret_key
+      PAPERLESS_ADMIN_USER: admin
+      PAPERLESS_ADMIN_PASSWORD_FILE: /run/secrets/paperless_admin_password
+      PAPERLESS_OCR_LANGUAGE: eng
+      PAPERLESS_TIKA_ENABLED: 1
+      PAPERLESS_TIKA_ENDPOINT: http://tika:9998
+      PAPERLESS_TIKA_GOTENBERG_ENDPOINT: http://gotenberg:3000
+      PAPERLESS_FILENAME_FORMAT: "{{ created_year }}/{{ document_type }}/{{ title }}"
+      PAPERLESS_EMPTY_TRASH_DELAY: 30
+    secrets:
+      - paperless_secret_key
+      - paperless_admin_password
+    volumes:
+      - ${WA_PAPERLESS_DATA_DIR:-${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/paperless/data}:/usr/src/paperless/data
+      - ${WA_PAPERLESS_MEDIA_DIR:-${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/paperless/media}:/usr/src/paperless/media
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/paperless/consume:/usr/src/paperless/consume
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/paperless/export:/usr/src/paperless/export
+    cpus: ${WA_PAPERLESS_CPUS:-2}
+    mem_limit: ${WA_PAPERLESS_MEMORY:-2g}
+    labels:
+      net.unraid.docker.icon: "http://127.0.0.1:${WA_API_PORT:-8010}/icons/worker.png"
+
+  paperless-broker:
+    <<: *locked
+    image: valkey/valkey:${WA_VALKEY_TAG:-9.2.2-alpine}
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /data
+    networks: [paperless]
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    mem_limit: 128m
+
+  tika:
+    <<: *locked
+    image: apache/tika:${WA_TIKA_TAG:-3.4.0.0}
+    restart: unless-stopped
+    networks: [paperless]
+    mem_limit: 1g
+
+  gotenberg:
+    <<: *locked
+    image: gotenberg/gotenberg:${WA_GOTENBERG_TAG:-8.40.0}
+    restart: unless-stopped
+    networks: [paperless]
+    # It turns .eml files into PDFs with a browser: no scripts, and nothing loaded but its own files.
+    command:
+      - "gotenberg"
+      - "--chromium-disable-javascript=true"
+      - "--chromium-allow-list=^file:///tmp/.*"
+    mem_limit: 1g
+
+  paperless-tailscale:
+    image: tailscale/tailscale:${WA_TAILSCALE_TAG:-stable}
+    restart: unless-stopped
+    labels:
+      net.unraid.docker.icon: "http://127.0.0.1:${WA_API_PORT:-8010}/icons/worker.png"
+    networks: [internal]
+    environment:
+      TZ: ${TZ:-Europe/London}
+      TS_HOSTNAME: ${WA_PAPERLESS_TAILSCALE_NAME:-paperless}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+      TS_AUTH_ONCE: "true"
+      TS_EXTRA_ARGS: ${WA_PAPERLESS_TAILSCALE_ARGS:-}
+    secrets:
+      - paperless_tailscale_authkey
+    volumes:
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/paperless-tailscale:/var/lib/tailscale
+      - ./deploy/paperless-tailscale:/config:ro
+    # As in docker-compose.tailscale.yml: the key comes from the secret, and an OAuth client secret gets
+    # ?ephemeral=false (an ordinary auth key must not).
+    entrypoint:
+      - sh
+      - -c
+      - |
+        key="$$(tr -d '[:space:]' < /run/secrets/paperless_tailscale_authkey 2>/dev/null || true)"
+        case "$$key" in
+          tskey-client-*) export TS_AUTHKEY="$$key?ephemeral=false" ;;
+          ?*) export TS_AUTHKEY="$$key" ;;
+        esac
+        exec /usr/local/bin/containerboot
+    depends_on:
+      - paperless
+
+  api:
+    environment:
+      WA_PAPERLESS_URL: http://paperless:8000
+      WA_PAPERLESS_PUBLIC_URL: https://${WA_PAPERLESS_TAILSCALE_NAME:-paperless}.${WA_TAILNET:-}
+    secrets:
+      - paperless_admin_password
+
+  worker:
+    environment:
+      WA_PAPERLESS_URL: http://paperless:8000
+      WA_PAPERLESS_PUBLIC_URL: https://${WA_PAPERLESS_TAILSCALE_NAME:-paperless}.${WA_TAILNET:-}
+    secrets:
+      - paperless_admin_password
+
+networks:
+  # Paperless's helpers: no route out
+  paperless:
+    internal: true
+
+secrets:
+  paperless_secret_key:
+    file: ${WA_SECRETS_DIR:-/mnt/user/appdata/world-assistant/secrets}/paperless_secret_key.txt
+  paperless_admin_password:
+    file: ${WA_SECRETS_DIR:-/mnt/user/appdata/world-assistant/secrets}/paperless_admin_password.txt
+  paperless_tailscale_authkey:
+    file: ${WA_SECRETS_DIR:-/mnt/user/appdata/world-assistant/secrets}/paperless_tailscale_authkey.txt

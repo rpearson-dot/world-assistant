@@ -6,7 +6,10 @@ Assistant reads each one and suggests what to do with it on the **Inbox** page (
 - **events** (a trip, a non-uniform day, camp), sent as calendar invitations to the people they are for, so they land in
   each person's own calendar;
 - **things to do** (return a form, pay, reply), which join Home and life and are reminded like any household job;
-- **shopping** (things to buy or send in), added to the shopping list.
+- **shopping** (things to buy or send in), added to the shopping list;
+- **filing** (with the archive set up): the letter or email kept in Paperless-ngx with its details, until its review date.
+
+Post scanned at the printer is read the same way. See [records.md](records.md) for scanning, filing and review dates.
 
 Nothing is added until someone accepts it, unless a kind of sender is set to act by itself (below).
 
@@ -81,6 +84,8 @@ A thing to do with no date is due a week after it is accepted, not the same day.
 - **Process** reads it again (after you change the model, names or sites); suggestions not yet decided are replaced.
 - **Add all** accepts every suggestion still waiting, as suggested: events are sent as invitations, things to do join Home
   and life, shopping goes on the list.
+- **File** (with the archive set up) asks for a filing suggestion for an email that didn't get one by itself.
+- **Pages** (scanned post) turns, reorders, takes out, splits or joins pages.
 - **Remove** forgets the email and its undecided suggestions. Anything already added from it stays (the event in people's
   calendars, the job on Home and life). Set-aside emails can be removed too.
 

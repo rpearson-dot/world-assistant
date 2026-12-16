@@ -99,6 +99,12 @@ make_secret supermarket_api_token "$(gen)"
 # signing keys (keep it with your backups), and a Tailscale auth key for its own device (first start only).
 make_secret pocketid_encryption_key "$(gen)"
 make_secret pocketid_tailscale_authkey ""
+# Only needed with docker-compose.paperless.yml (the archive for filed post and email): Paperless's own signing key,
+# the password of its "admin" account (World Assistant files with it; you can sign in with it too), and a Tailscale auth
+# key for its own device (first start only).
+make_secret paperless_secret_key "$(gen)"
+make_secret paperless_admin_password "$(gen)"
+make_secret paperless_tailscale_authkey ""
 # Only needed if you use a Vault / OpenBao key vault (docs/secrets.md); leave empty otherwise.
 make_secret vault_token ""
 make_secret vault_role_id ""

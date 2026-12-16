@@ -1,5 +1,6 @@
-"""The Inbox page (/inbox, a tab of Home and life): what the shared inbox found in the household's emails, to accept or
-ignore, and its setup. The page holds no data itself; it calls /v1/inbox."""
+"""The Inbox page (/inbox, a tab of Home and life): what the shared inbox found in the household's emails and scanned post,
+to accept or ignore; the scanner; the records due for review; and its setup. The page holds no data itself; it calls
+/v1/inbox."""
 
 from __future__ import annotations
 
@@ -31,6 +32,11 @@ PAGE = r"""<!doctype html>
 .checks label { display: inline-flex; gap: 6px; align-items: center; margin: 2px 14px 2px 0; font-size: 14px; }
 #drop.over { outline: 2px dashed var(--accent); outline-offset: 4px; }
 .warn { border-left: 3px solid var(--bad); padding-left: 8px; }
+.thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.thumbs figure { margin: 0; display: grid; gap: 3px; justify-items: center; font-size: 12px; }
+.thumbs img { width: 96px; height: 132px; object-fit: contain; border: 1px solid var(--line); border-radius: 4px; background: var(--card); }
+.thumbs .gone img { opacity: .3; }
+.ok { color: var(--good); }
 pre.doc { white-space: pre-wrap; max-height: 320px; overflow: auto; font-size: 13px; background: var(--card); border: 1px solid var(--line); padding: 8px; border-radius: 8px; }
 </style></head><body><main>
 <!--NAV-->
@@ -52,11 +58,18 @@ who sent it and when.</p>
 <label class="small">or choose files <input id="peml" type="file" multiple accept=".eml,message/rfc822,.pdf,.docx,.xlsx,.ics,.txt,image/*"></label>
 <span id="pmsg" class="dim"></span></div></div>
 
+<div class="card" id="scard" hidden><h2>Scanner</h2><div id="scan" class="small"></div></div>
+
 <div class="card"><h2>To review <span id="nwait" class="dim"></span></h2><div id="props"><p class="dim">Nothing to review.</p></div></div>
 
 <div class="card"><h2>Coming up</h2><div id="cal" class="small"></div></div>
 
-<div class="card"><h2>Recent emails</h2><div id="mails"><p class="dim">None yet.</p></div><div id="detail"></div></div>
+<div class="card"><h2>Recent emails and post</h2><div id="mails"><p class="dim">None yet.</p></div><div id="detail"></div></div>
+
+<div class="card" id="rcard" hidden><h2>Records <span id="ndue" class="dim"></span></h2>
+<p class="dim">What you filed, in the archive. When a record's review date comes it is listed here: keep it for good, keep it
+another year, or destroy it (it is deleted from the archive, and this list says when). Records on hold are never offered
+for destruction.</p><div id="recs"></div></div>
 
 <div class="card" id="qcard" hidden><h2>Set aside, unread</h2>
 <p class="dim">From addresses not allowed to email Home and life, or whose signature did not check out. Only who, when and the
@@ -120,6 +133,10 @@ unsubscribe, sign in) is never opened: it is shown for you to tap.</p>
 <h3>Acting by itself</h3>
 <p class="dim">For these kinds of sender, events and things to do are accepted without asking (shopping always asks).</p>
 <div id="auto" class="checks"></div>
+<h3>Records</h3>
+<p class="dim">Review dates follow UK guidance: records behind a tax return are kept 22 months after the end of the tax year,
+or five years after the 31 January deadline for the self-employed and landlords.</p>
+<p class="checks"><label><input id="selfemp" type="checkbox"> Someone here is self-employed or a landlord</label></p>
 <p class="checks"><label><input id="asst" type="checkbox"> Let the assistant read what the inbox added (not the emails)</label>
 <label><input id="dig" type="checkbox" checked> Send each person their week ahead on Sundays</label></p>
 <div class="row"><button id="save" class="primary" type="button">Save</button><span id="smsg" class="dim"></span></div>
@@ -139,7 +156,7 @@ async function api(method, path, body) {
 }
 const day = s => new Date(s.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const when = iso => iso ? new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-const KIND = { event: 'Event', action: 'To do', order: 'Order', decision: 'Your choice' };
+const KIND = { event: 'Event', action: 'To do', order: 'Order', decision: 'Your choice', file: 'File' };
 let D = null, aliases = {};
 
 function input(type, value, ph) { const i = el('input'); i.type = type; i.value = value || ''; if (ph) i.placeholder = ph; return i; }
@@ -168,8 +185,44 @@ function decisionView(p, m) {
   box.append(acts); return box;
 }
 
+function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function reviewFor(kind, dated) {
+  const rule = (D.type_rules || {})[kind] || 'years:1', d = dated ? new Date(dated + 'T12:00:00') : new Date();
+  if (rule === 'keep') return null;
+  if (rule === 'tax') { const end = new Date(d.getFullYear(), 3, 5, 12); const y = d <= end ? d.getFullYear() : d.getFullYear() + 1; return (y + (D.settings.self_employed ? 6 : 2)) + '-01-31'; }
+  const n = Number(rule.split(':')[1]) || 1; return iso(new Date(d.getFullYear() + n, d.getMonth(), Math.min(d.getDate(), 28))); }
+
+function fileView(p, m) {
+  const d = p.data, box = el('div', 'prop'), h = el('div', 'h');
+  h.append(el('span', 'k', 'File'), el('span', 'dim small', (d.source === 'post' ? 'post scanned ' + when(m.collected_at) + (d.pages ? ', ' + d.pages + ' page' + (d.pages === 1 ? '' : 's') : '') : 'from ' + (m.orig_subject || m.subject))));
+  box.append(h);
+  if (m.info) box.append(el('div', 'small', m.info));
+  const title = input('text', d.title, 'title'), type = el('select'), corr = input('text', d.correspondent, 'from'), dated = input('date', d.date),
+    ref = input('text', d.reference, 'reference'), rev = input('date', d.review_on), keep = el('input'), hold = el('input');
+  Object.entries(D.types).forEach(([k, v]) => type.append(Object.assign(el('option', null, v), { value: k }))); type.value = d.type;
+  keep.type = 'checkbox'; keep.checked = !!d.keep; hold.type = 'checkbox'; hold.checked = !!d.hold;
+  const sync = () => { const r = reviewFor(type.value, dated.value); keep.checked = r === null; rev.value = r || ''; rev.disabled = keep.checked; };
+  type.onchange = sync; dated.onchange = sync; keep.onchange = () => { rev.disabled = keep.checked; if (!keep.checked && !rev.value) rev.value = reviewFor(type.value, dated.value) || ''; };
+  rev.disabled = keep.checked;
+  const f1 = el('div', 'f'); f1.append(title, type); const f2 = el('div', 'f'); f2.append(corr, dated, ref);
+  const f3 = el('div', 'f small'); const lk = el('label'), lh = el('label'); lk.append(keep, ' Keep for good'); lh.append(hold, ' On hold (never destroyed)');
+  f3.append(el('span', 'dim', 'Review on'), rev, lk, lh);
+  if (d.amount) box.append(el('div', 'small', 'Amount: ' + d.amount));
+  box.append(f1, f2, f3);
+  const ppl = peopleBoxes(p.people), w = el('div', 'small'); w.append(el('span', 'dim', 'For: '), ppl); box.append(w);
+  const acts = el('div', 'row'), out = el('span', 'dim small');
+  acts.append(button('File', async () => {
+    const data = { title: title.value.trim(), type: type.value, correspondent: corr.value.trim() || null, date: dated.value || null, reference: ref.value.trim() || null,
+      review_on: keep.checked ? null : (rev.value || null), keep: keep.checked, hold: hold.checked };
+    try { await api('POST', '/v1/inbox/proposals/' + p.id + '/accept', { data, people: [...ppl.querySelectorAll('input:checked')].map(c => c.value) });
+      out.textContent = 'Filing it in the archive now.'; setTimeout(load, 1500); } catch (e) { out.textContent = e.message; } }, 'primary'),
+    button("Don't file", async () => { try { await api('POST', '/v1/inbox/proposals/' + p.id + '/ignore'); load(); } catch (e) { out.textContent = e.message; } }), out);
+  box.append(acts); return box;
+}
+
 function propView(p, m) {
   if (p.kind === 'decision') return decisionView(p, m);
+  if (p.kind === 'file') return fileView(p, m);
   const d = p.data, box = el('div', 'prop'), h = el('div', 'h');
   h.append(el('span', 'k', KIND[p.kind] + (p.replaces ? ': change of date' : '')), el('span', 'dim small', 'from ' + (m.orig_subject || m.subject) + (p.source ? ' (' + p.source + ')' : '')));
   if (d.change_of) h.append(el('span', 'err small', 'was ' + day(d.change_of)));
@@ -201,7 +254,11 @@ function mailView(m) {
   const box = el('div', 'mail'), s = el('div', 's', m.orig_subject || m.subject || '(no subject)');
   box.append(s);
   const by = D.people.find(p => p.id === m.person_id);
-  box.append(el('div', 'dim small', (m.orig_name || m.orig_from || '') + (m.orig_from && m.orig_name ? ' <' + m.orig_from + '>' : '') + (m.pasted ? ' · pasted by ' + (by ? by.name : 'someone') : ' · forwarded by ' + (by ? by.name : m.from_addr)) + ' · ' + when(m.collected_at)));
+  box.append(el('div', 'dim small', m.scanned ? 'Scanned at the printer · ' + m.n_parts + ' page' + (m.n_parts === 1 ? '' : 's') + ' · ' + when(m.collected_at)
+    : (m.orig_name || m.orig_from || '') + (m.orig_from && m.orig_name ? ' <' + m.orig_from + '>' : '') + (m.pasted ? ' · pasted by ' + (by ? by.name : 'someone') : ' · forwarded by ' + (by ? by.name : m.from_addr)) + ' · ' + when(m.collected_at)));
+  if (m.record) { const r = el('div', 'small'); const st = { queued: 'Filing it…', uploading: 'Filing it…', filed: '✓ Filed in the archive', failed: 'Not filed', destroyed: 'Destroyed' }[m.record.state] || m.record.state;
+    r.append(el('span', m.record.state === 'filed' ? 'ok' : '', st)); (m.record.links || []).forEach((u, i) => { const a = el('a', '', i ? ' (' + (i + 1) + ')' : ' (open)'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; r.append(a); });
+    if (m.record.error) r.append(el('span', 'dim', ' · ' + m.record.error)); box.append(r); }
   if (m.note) box.append(el('div', 'small', 'Note: ' + m.note));
   if (m.info) box.append(el('div', 'small', m.info));
   if (m.status === 'read' && !m.proposals.length) box.append(el('div', 'small dim', 'Nothing to do in this one.'));
@@ -212,10 +269,13 @@ function mailView(m) {
   cat.value = m.category || 'unsorted';
   cat.onchange = async () => { try { const r = await api('POST', '/v1/inbox/messages/' + m.id + '/label', { category: cat.value, whole_domain: true }); msg.textContent = 'Senders at ' + r.rule + ' are now ' + D.categories[r.category] + '.'; } catch (e) { msg.textContent = e.message; } };
   row.append(el('span', 'dim', 'Kind of sender:'), cat, button('Show what was read', () => detail(m.id)));
+  if (m.scanned && m.kept) row.append(button('Pages', () => pagesView(m, box)));
+  if (D.archive.configured && m.kept && !m.record && !m.proposals.some(p => p.kind === 'file' && p.state === 'proposed'))
+    row.append(button('File', async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/file'); load(); } catch (e) { msg.textContent = e.message; } }));
   if (m.kept) row.append(button('Process', async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/process'); load(); } catch (e) { msg.textContent = e.message; } }));
   const waiting = m.proposals.filter(p => p.state === 'proposed' && p.kind !== 'decision').length;
   if (waiting) row.append(button('Add all ' + waiting, async () => {
-    if (!confirm('Add all ' + waiting + ' suggestion' + (waiting === 1 ? '' : 's') + ' from this email as they are (events are sent as invitations)?')) return;
+    if (!confirm('Add all ' + waiting + ' suggestion' + (waiting === 1 ? '' : 's') + ' from this as they are (events are sent as invitations, and anything to file is filed)?')) return;
     try { const r = await api('POST', '/v1/inbox/messages/' + m.id + '/add');
       msg.textContent = 'Added ' + r.added.length + (r.not_added.length ? '; not added: ' + r.not_added.map(x => x.why).join('; ') : '') + '.'; load(); } catch (e) { msg.textContent = e.message; } }));
   row.append(button('Remove', async () => {
@@ -230,6 +290,58 @@ function mailView(m) {
     if (p.kind !== 'order') l.append(' ', button('Take back', async () => { if (!confirm('Take this back' + (p.kind === 'event' ? ' and cancel the invitation' : '') + '?')) return; try { await api('POST', '/v1/inbox/proposals/' + p.id + '/cancel'); load(); } catch (e) { msg.textContent = e.message; } }));
     box.append(l); });
   return box;
+}
+
+async function pagesView(m, box) {
+  const old = box.querySelector('.pages'); if (old) { old.remove(); return; }
+  const wrap = el('div', 'pages'), strip = el('div', 'thumbs'), out = el('span', 'dim small');
+  const pages = []; for (let i = 0; i < m.n_parts; i++) pages.push({ n: i, turn: 0, gone: false });
+  const urls = await Promise.all(pages.map(async p => { const r = await fetch('/v1/inbox/messages/' + m.id + '/attachments/' + p.n, { headers: { Authorization: 'Bearer ' + tok.value } }); return r.ok ? URL.createObjectURL(await r.blob()) : ''; }));
+  const paint = () => { strip.replaceChildren(...pages.map((p, i) => { const f = el('figure', p.gone ? 'gone' : null), img = el('img'); img.src = urls[p.n]; img.alt = 'page ' + (p.n + 1); img.style.transform = 'rotate(' + p.turn + 'deg)';
+    const b = el('div', 'row'); b.append(button('↻', () => { p.turn = (p.turn + 90) % 360; paint(); }), button('←', () => { if (i) { [pages[i - 1], pages[i]] = [pages[i], pages[i - 1]]; paint(); } }),
+      button(p.gone ? 'Keep' : '✕', () => { p.gone = !p.gone; paint(); }));
+    f.append(img, el('span', null, 'Page ' + (p.n + 1)), b);
+    if (i) f.append(button('Split here', async () => { if (!confirm('Make two letters: pages before this one, and this one on?')) return; try { await api('POST', '/v1/inbox/messages/' + m.id + '/split', { at: i }); load(); } catch (e) { out.textContent = e.message; } }));
+    return f; })); };
+  paint();
+  const acts = el('div', 'row');
+  acts.append(button('Save the pages', async () => { const keep = pages.filter(p => !p.gone); if (!keep.length) { out.textContent = 'Keep at least one page (or Remove the letter).'; return; }
+    try { await api('POST', '/v1/inbox/messages/' + m.id + '/pages', { order: keep.map(p => p.n), turn: Object.fromEntries(keep.filter(p => p.turn).map(p => [p.n, p.turn])) }); out.textContent = 'Saved: reading it again.'; setTimeout(load, 1200); } catch (e) { out.textContent = e.message; } }, 'primary'));
+  const others = D.messages.filter(x => x.scanned && x.kept && x.id !== m.id);
+  if (others.length) { const sel = el('select'); others.forEach(x => sel.append(Object.assign(el('option', null, 'Post scanned ' + when(x.collected_at) + ' (' + x.n_parts + ' page' + (x.n_parts === 1 ? '' : 's') + ')'), { value: x.id })));
+    acts.append(el('span', 'dim small', 'Add the pages of'), sel, button('Join', async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/join', { other: Number(sel.value) }); load(); } catch (e) { out.textContent = e.message; } })); }
+  acts.append(out); wrap.append(strip, acts); box.append(wrap);
+}
+
+function paintScanner(s) {
+  $('scard').hidden = !s.installed; if (!s.installed) return;
+  const b = $('scan'); b.replaceChildren();
+  b.append(el('div', s.subscribed ? 'ok' : 'err', s.subscribed ? '✓ On the printer\'s panel as "' + (s.name || 'World Assistant') + '": Scan, then Computer (WSD).' : 'Not on the printer\'s panel yet' + (s.error ? ': ' + s.error : '') + '. Is the printer on, and at ' + (s.printer || 'the address set in setup') + '?'));
+  b.append(el('div', 'dim', 'Put one page on the glass at a time; pages scanned within three minutes of each other are one letter.' + (s.last_scan ? ' Last scan ' + when(s.last_scan) + '.' : '')));
+  if (s.waiting_pages) { const r = el('div', 'row'); r.append(el('span', '', s.waiting_pages + ' page' + (s.waiting_pages === 1 ? '' : 's') + ' waiting' + (s.closes_in_s ? ' (put together in ' + Math.ceil(s.closes_in_s / 60) + ' min)' : '') + '. '),
+    button('Finish now', async () => { try { await api('POST', '/v1/inbox/scans/finish'); load(); } catch (e) { msg.textContent = e.message; } })); b.append(r); }
+}
+
+async function paintRecords() {
+  if (!D.archive.configured) { $('rcard').hidden = true; return; }
+  let R; try { R = await api('GET', '/v1/inbox/records?limit=20'); } catch (e) { return; }
+  $('rcard').hidden = false; $('ndue').textContent = R.due.length ? '(' + R.due.length + ' due for review)' : '';
+  const box = $('recs'); box.replaceChildren();
+  if (D.archive.url) { const a = el('a', '', 'Open the archive'); a.href = D.archive.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; box.append(a); }
+  const line = (r, due) => { const d = el('div', 'prop'), h = el('div', 'h');
+    h.append(el('span', 'k', r.type_label), el('span', 's', r.title), el('span', 'dim small', (r.correspondent ? r.correspondent + ' · ' : '') + (r.doc_date ? day(r.doc_date) : '') + (r.review_on ? ' · review ' + day(r.review_on) : r.state === 'filed' ? ' · kept for good' : '') + (r.hold ? ' · on hold' : '')));
+    (r.links || []).forEach((u, i) => { const a = el('a', 'small', i ? '(' + (i + 1) + ')' : 'open'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; h.append(a); });
+    d.append(h); if (r.state !== 'filed') d.append(el('div', 'dim small', ({ queued: 'Waiting to be filed', uploading: 'Being filed', failed: 'Not filed' }[r.state] || r.state) + (r.error ? ': ' + r.error : '')));
+    if (r.state === 'filed') { const acts = el('div', 'row small'), out = el('span', 'dim');
+      const go = (action, extra) => async () => { if (action === 'destroy' && !confirm('Destroy "' + r.title + '"? It is deleted from the archive for good.')) return;
+        try { await api('POST', '/v1/inbox/records/' + r.id + '/review', { action, ...(extra || {}) }); paintRecords(); } catch (e) { out.textContent = e.message; } };
+      if (due) acts.append(button('Keep another year', go('extend')), button('Keep for good', go('keep')));
+      acts.append(button(r.hold ? 'Release hold' : 'Hold', go(r.hold ? 'release' : 'hold')));
+      if (!r.hold) acts.append(button('Destroy', go('destroy')));
+      acts.append(out); d.append(acts); }
+    return d; };
+  if (R.due.length) { box.append(el('h3', null, 'Due for review')); R.due.forEach(r => box.append(line(r, true))); }
+  box.append(el('h3', null, 'Latest')); if (!R.recent.length) box.append(el('p', 'dim', 'Nothing filed yet.')); R.recent.forEach(r => box.append(line(r, false)));
 }
 
 async function detail(id) {
@@ -271,7 +383,7 @@ function paintModel(m) {
 }
 function paintSettings(st) {
   $('addr').value = st.address; $('folder').value = st.folder; $('imap').value = st.imap_host; $('smtp').value = st.smtp_host; $('keep').value = st.retention_days;
-  $('on').checked = st.enabled; $('self').checked = st.invite_self; $('asst').checked = st.assistant; $('dig').checked = st.digest;
+  $('on').checked = st.enabled; $('self').checked = st.invite_self; $('asst').checked = st.assistant; $('dig').checked = st.digest; $('selfemp').checked = !!st.self_employed;
   $('pw').placeholder = D.keys.app_password ? '(saved: leave blank to keep)' : 'not set'; $('feed').placeholder = D.keys.calendar_feed ? '(saved: leave blank to keep)' : 'not set';
   $('key').placeholder = D.keys.model_key ? '(saved: leave blank to keep)' : 'not set';
   $('kind').replaceChildren(...Object.entries(D.models).map(([k, v]) => Object.assign(el('option', null, v), { value: k })));
@@ -292,7 +404,7 @@ async function save() {
   const body = { enabled: $('on').checked, address: $('addr').value.trim(), imap_host: $('imap').value.trim(), smtp_host: $('smtp').value.trim(), folder: $('folder').value.trim() || 'INBOX',
     retention_days: Number($('keep').value) || 30, link_sites: $('sites').value.split(',').map(s => s.trim()).filter(Boolean), aliases, invite_self: $('self').checked,
     default_invitees: [...$('dinv').querySelectorAll('input:checked')].map(c => c.value), auto: Object.fromEntries([...$('auto').querySelectorAll('input')].map(c => [c.value, c.checked])),
-    assistant: $('asst').checked, digest: $('dig').checked,
+    assistant: $('asst').checked, digest: $('dig').checked, self_employed: $('selfemp').checked,
     ai: { kind: $('kind').value, url: $('url').value.trim(), model: $('model').value.trim(), threads: Number($('threads').value) || 6, hosted: $('hosted').checked, hosted_ok: $('hostedok').checked } };
   try {
     for (const [id, name] of [['pw', 'inbox_app_password'], ['feed', 'inbox_ical_url'], ['key', 'inbox_llm_api_key']]) {
@@ -310,7 +422,7 @@ async function load() {
   $('qcard').hidden = !D.quarantined.length;
   $('quar').replaceChildren(...D.quarantined.map(q => { const d = el('div', null, when(q.collected_at) + ' · ' + (q.from_addr || '?') + ' · ' + (q.subject || '') + ' · ' + q.why + ' ');
     d.append(button('Remove', async () => { try { await api('DELETE', '/v1/inbox/messages/' + q.id); load(); } catch (e) { msg.textContent = e.message; } })); return d; }));
-  paintSettings(D.settings); paintModel(D.model);
+  paintSettings(D.settings); paintModel(D.model); paintScanner(D.scanner || {}); paintRecords();
   try { const c = await api('GET', '/v1/inbox/calendar?days=30'); const box = $('cal'); box.replaceChildren();
     if (!c.added.length && !c.shared.length) box.append(el('p', 'dim', 'Nothing in the next 30 days.'));
     c.added.forEach(i => box.append(el('div', null, day(i.when) + (i.time ? ' ' + i.time : '') + ' · ' + i.what + (i.kind === 'action' ? ' (to do)' : '') + (i.where ? ' · ' + i.where : ''))));
