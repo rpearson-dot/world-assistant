@@ -36,14 +36,15 @@ def sections(body: str, docs: list[dict[str, Any]], pages: list[dict[str, Any]])
     return out
 
 
-def chunks(secs: list[tuple[str, str]], names: list[str], ref: date) -> list[str]:
-    """The text the model is given, in chunks; the email always, documents only where something worth reading is."""
+def chunks(secs: list[tuple[str, str]], names: list[str], ref: date, everything: bool = False) -> list[str]:
+    """The text the model is given, in chunks; the email always, documents only where something worth reading is (a
+    scanned letter is the document itself: all of it, with everything)."""
     who = re.compile("|".join(re.escape(n) for n in names if n.strip()), re.IGNORECASE) if any(n.strip() for n in names) else None
     picked: list[str] = []
     for src, text in secs:
         for k in range(0, len(text), CHUNK):
             part = text[k : k + CHUNK]
-            if src == "email" or SIGNALS.search(part) or D.dates(part, ref) or (who and who.search(part)):
+            if everything or src == "email" or SIGNALS.search(part) or D.dates(part, ref) or (who and who.search(part)):
                 picked.append(f"[{src}]\n{part}")
     out, cur = [], ""
     for p in picked:

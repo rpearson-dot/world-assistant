@@ -16,6 +16,7 @@ PAGE = r"""<!doctype html>
 <style>
 /*BASE_CSS*/
 .prop { border-top: 1px solid var(--line); padding: 10px 0; display: grid; gap: 6px; }
+.how .row { flex-wrap: wrap; gap: 6px; align-items: center; } .how .k { font-weight: 600; margin-right: 4px; } .how input { min-width: 14em; flex: 1; } .how button.on { outline: 2px solid var(--accent); } .how table { border-collapse: collapse; } .how td, .how th { padding: 2px 8px; text-align: left; vertical-align: top; }
 .prop:first-child { border-top: 0; }
 .prop .h { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .prop .k { font-size: .8em; border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; }
@@ -333,6 +334,7 @@ function mailView(m) {
   if (m.hard && m.hard.length) box.append(hardView(m));
   if (m.note) box.append(el('div', 'small', 'Note: ' + m.note));
   if (m.info) box.append(el('div', 'small', m.info));
+  if (m.signed_by && m.signed_by.length) box.append(el('div', 'small', 'Signed by ' + m.signed_by.join(' and ') + '.'));
   if (m.status === 'read' && !m.proposals.length) box.append(el('div', 'small dim', 'Nothing to do in this one.'));
   const st = { queued: 'waiting for the model', reading: 'being read', looking: 'its hard pages are with ' + (visionName() || 'the vision model'), read: 'read' + (m.model ? ' (' + m.model + ')' : '') }[m.status] || m.status;
   box.append(el('div', 'dim small', st + (m.error ? ': ' + m.error : '')));
@@ -430,8 +432,73 @@ async function detail(id) {
     lk.forEach(l => { const a = el('a', '', l.host || l.real); a.href = l.real; a.target = '_blank'; a.rel = 'noopener noreferrer'; const line = el('div', 'small'); line.append(a, el('span', 'dim', ' · ' + ({ 'open-yourself': 'not opened: ', read: 'read: ', listed: 'not read: ' }[l.how] || '') + l.why + (l.read && l.read !== 'read' ? ' (' + l.read + ')' : '')));
       if (l.how === 'listed' && l.host) line.append(' ', button('Always read links from this site', async () => { $('sites').value = [...new Set([...$('sites').value.split(',').map(s => s.trim()).filter(Boolean), l.host])].join(', '); await save(); }));
       c.append(line); }); }
-  c.append(el('h4', null, 'The email'), el('pre', 'doc', d.body_text || '(no longer kept)'));
+  c.append(el('h4', null, d.scanned ? 'Scanner note' : 'The email'), el('pre', 'doc', d.body_text || '(no longer kept)'));
+  c.append(howView(d));
   box.append(c); box.scrollIntoView({ behavior: 'smooth' });
+}
+
+// How it was read: each step, what did it, and a thumbs up or down so methods and models can be compared
+const STAGE = { text: 'Getting the text', vision: 'Reading pictures', reading: 'Reading it' };
+function howView(d) {
+  const box = el('div', 'how');
+  box.append(el('h4', null, 'How it was read'));
+  if (!(d.how || []).length) { box.append(el('p', 'dim small', 'Not read yet.')); return box; }
+  d.how.forEach(s => {
+    const line = el('div', 'small row'), r = (d.ratings || {})[s.step + '|' + s.method] || {}, note = el('input');
+    note.placeholder = 'what was wrong or right (optional)'; note.value = r.note || ''; note.maxLength = 500;
+    const send = async score => { try { const got = await api('POST', '/v1/inbox/messages/' + d.id + '/rate', { step: s.step, score, note: note.value });
+      d.ratings = got.ratings; box.replaceWith(howView(d)); } catch (e) { msg.textContent = e.message; } };
+    const up = button('👍', () => send(r.score === 1 ? 0 : 1)), down = button('👎', () => send(r.score === -1 ? 0 : -1));
+    up.title = 'Read well'; down.title = 'Read badly'; if (r.score === 1) up.classList.add('on'); if (r.score === -1) down.classList.add('on');
+    line.append(el('span', 'k', STAGE[s.stage] || s.stage), el('span', null, s.label + ': ' + s.detail + (s.seconds != null ? ' (' + s.seconds + ' s)' : '') + ' '), up, down, note);
+    note.onchange = () => { if (r.score) send(r.score); };
+    box.append(line); });
+  box.append(retryView(d), earlierView(d));
+  const all = el('div', 'small');
+  all.append(button('How each method has been rated', async () => { try { const R = await api('GET', '/v1/inbox/ratings');
+    all.replaceChildren(); if (!R.methods.length) { all.append(el('p', 'dim', 'Nothing rated yet.')); return; }
+    const t = el('table', 'small'); const hr = el('tr'); ['Step', 'Done by', '👍', '👎', 'Latest notes'].forEach(h => hr.append(el('th', null, h))); t.append(hr);
+    R.methods.forEach(x => { const tr = el('tr'); [x.stage_label, x.method, String(x.up), String(x.down), (x.notes || []).join(' · ')].forEach(v => tr.append(el('td', null, v))); t.append(tr); });
+    all.append(t); } catch (e) { all.append(el('span', 'err', e.message)); } }));
+  box.append(all);
+  return box;
+}
+
+// Read it again with other models of the Ollama in use (it waits its turn: a page can take minutes on a CPU)
+function retryView(d) {
+  const box = el('div', 'small row');
+  box.append(button('Read it again with another model…', async () => {
+    box.replaceChildren(el('span', 'dim', 'Asking Ollama which models it has…'));
+    let R; try { R = await api('GET', '/v1/inbox/installed'); } catch (e) { box.replaceChildren(el('span', 'err', e.message)); return; }
+    if (!R.models.length) { box.replaceChildren(el('span', 'dim', R.error || 'Ollama has no models (choose one on the Inbox page).')); return; }
+    const gb = n => n ? ' (' + (n / 1e9).toFixed(1) + ' GB)' : '';
+    const t = el('select'), v = el('select'), all = el('input'), lab = el('label');
+    [['', 'the one chosen on the Inbox page']].concat(R.models.filter(m => m.text).map(m => [m.name, m.name + gb(m.size)])).forEach(([k, n]) => { const o = el('option', null, n); o.value = k; t.append(o); });
+    [['', 'none: keep the text as read']].concat(R.models.filter(m => m.vision).map(m => [m.name, m.name + gb(m.size)])).forEach(([k, n]) => { const o = el('option', null, n); o.value = k; v.append(o); });
+    all.type = 'checkbox'; lab.append(all, ' every page, not only the hard ones');
+    const out = el('span', 'dim');
+    box.replaceChildren(el('span', null, 'Read with'), t, el('span', null, 'pictures first with'), v, lab,
+      button('Read it again', async () => { try { await api('POST', '/v1/inbox/messages/' + d.id + '/retry', { text: t.value, vision: v.value, all_pages: all.checked });
+        out.textContent = 'Queued: it is read when its turn comes (a page can take minutes). What it found before is kept below to compare.'; load(); }
+        catch (e) { out.textContent = e.message; } }), out);
+  }));
+  return box;
+}
+
+// What earlier readings found, newest first, to compare with the current one
+function earlierView(d) {
+  const box = el('div', 'small'), list = ((d.extracted || {}).attempts || []).slice().reverse();
+  if (!list.length) return box;
+  box.append(el('h4', null, 'Earlier readings'));
+  const t = el('table', 'small'), hr = el('tr');
+  ['Read by', 'Pictures by', 'Took', 'What it said', 'Filing', 'Found'].forEach(h => hr.append(el('th', null, h))); t.append(hr);
+  list.forEach(a => { const tr = el('tr'), doc = a.document || {}, c = a.counts || {};
+    const filing = [doc.kind, doc.sender, doc.title, (doc.signed_by || []).length ? 'signed by ' + doc.signed_by.join(', ') : ''].filter(Boolean).join(' · ');
+    const found = Object.entries(c).filter(([, n]) => n).map(([k, n]) => n + ' ' + k + (n === 1 ? '' : 's')).join(', ') || 'nothing';
+    [a.by || '', a.vision || '', a.seconds != null ? a.seconds + ' s' : '', a.info || (a.error ? 'failed: ' + a.error : ''), filing, found].forEach(x => tr.append(el('td', null, String(x))));
+    t.append(tr); });
+  box.append(t);
+  return box;
 }
 async function openAtt(id, n, name) {
   const r = await fetch('/v1/inbox/messages/' + id + '/attachments/' + n, { headers: { Authorization: 'Bearer ' + tok.value } });

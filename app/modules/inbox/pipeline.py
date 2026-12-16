@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from datetime import UTC, date, datetime, timedelta
 from email import message_from_bytes
 from email.policy import default as default_policy
@@ -379,20 +380,30 @@ async def read_one(engine: Any, mid: int, client: Any = None) -> dict[str, Any]:
     m = dict(m)
     sent = (m["orig_date"] or m["received_at"] or m["collected_at"]).astimezone(tz())
     parts = m["parts"] or []
-    secs = extract.sections(m["body_text"] or "", [{"name": p["name"], "pages": p.get("texts") or []} for p in parts if p.get("texts")], [])
+    scanned = m.get("mailbox") == "scan"
+    # a scan's own body is only the scanner's note ("1 page scanned at the printer"): not part of the letter
+    secs = extract.sections("" if scanned else (m["body_text"] or ""),
+                            [{"name": p["name"], "pages": p.get("texts") or []} for p in parts if p.get("texts")], [])  # fmt: skip
     cal_events = [e for p in parts for e in p.get("events_list") or []]
     cal = extract.from_calendar(cal_events, tz())
     dues = sorted({a for _, t in secs for a in [f.day.isoformat() for f in extract.D.dates(t, sent.date()) if extract.DUE.search(t)]})
     linked = extract.link_actions(m["links"] or [], dues)
     ai = st["ai"]
+    use = (m["extracted"] or {}).get("use") or {}
+    if use.get("text"):  # read again with another of Ollama's models (the How it was read panel)
+        ai = {**ai, "kind": "ollama", "url": llm.ollama_at(ai), "model": use["text"]}
+    attempts = (m["extracted"] or {}).get("attempts") or []
     used, error = "rules", None
     tries = int((m["extracted"] or {}).get("tries") or 0)
+    t0, chunks = time.monotonic(), 0
     if ai["kind"] != "none":
         names = list(st["aliases"])
         try:
             got: dict[str, Any] = {"events": [], "actions": [], "orders": [], "decisions": [], "info": "", "dropped": 0}
-            for c in extract.chunks(secs, names, sent.date()):
-                a = await llm.ask(ai, key_value(llm.KEY), c, sent.strftime("%Y-%m-%d (%A)"), client=client)
+            for c in extract.chunks(secs, names, sent.date(), everything=scanned):
+                a = await llm.ask(ai, key_value(llm.KEY), c, sent.strftime("%Y-%m-%d (%A)"), client=client,
+                                  source="scan" if scanned else "email")  # fmt: skip
+                chunks += 1
                 for k in ("events", "actions", "orders", "decisions"):
                     got[k] += a[k]
                 got["info"] = got["info"] or a["info"]
@@ -406,7 +417,7 @@ async def read_one(engine: Any, mid: int, client: Any = None) -> dict[str, Any]:
             if tries + 1 < MAX_TRIES:
                 async with engine.begin() as conn:
                     await conn.execute(text("UPDATE inbox_message SET error = :e, extracted = CAST(:x AS jsonb) WHERE id = :i"),
-                                       {"e": error, "x": json.dumps({"tries": tries + 1}), "i": mid})  # fmt: skip
+                                       {"e": error, "x": json.dumps({"tries": tries + 1, "use": use, "attempts": attempts}), "i": mid})  # fmt: skip
                 return {"waiting": error}
             found = extract.by_rules(secs, sent.date())
             error = f"read by rules only: the model failed {MAX_TRIES} times ({error})"
@@ -424,7 +435,11 @@ async def read_one(engine: Any, mid: int, client: Any = None) -> dict[str, Any]:
         await conn.execute(text("UPDATE inbox_message SET status = 'read', read_at = now(), model = :mo, error = :e, "
                                 "extracted = CAST(:x AS jsonb) WHERE id = :i"),
                            {"mo": used, "e": error, "x": json.dumps({"info": merged.get("info", ""), "tries": tries, "counts": n,
-                                                                    "document": merged.get("document") or {}}, default=str), "i": mid})  # fmt: skip
+                                                                    "document": merged.get("document") or {},
+                                                                    "reading": {"by": used, "seconds": round(time.monotonic() - t0, 1),
+                                                                                "chunks": chunks, "dropped": int(found.get("dropped") or 0),
+                                                                                "error": error, "vision": use.get("vision") or None},
+                                                                    "attempts": attempts}, default=str), "i": mid})  # fmt: skip
     total = sum(n.values())
     titles = await _titles(engine, mid)
     await _tell(engine, f"inbox:read:{mid}", "To review" if total else "Read",
@@ -886,6 +901,49 @@ def page_image(raw: bytes, n: int, page: int, dpi: int = 150, max_side: int = 18
     return out.getvalue()
 
 
+def every_page(parts: list[dict[str, Any]]) -> list[tuple[int, dict[str, Any]]]:
+    """(attachment number, page quality) for every page read by OCR or covered by pictures, hard to read or not."""
+    return [(i, q) for i, p in enumerate(parts) for q in p.get("quality") or []]
+
+
+def attempt_of(m: dict[str, Any]) -> dict[str, Any] | None:
+    """What one reading found, kept when the letter is read again (so readings by different models can be compared)."""
+    x = m.get("extracted") or {}
+    r = x.get("reading") or {}
+    if not r and (x.get("use") is not None or "info" not in x):  # not read since it was last sent to be read again
+        return None
+    vis = sorted({str(q["vision"]) for p in m.get("parts") or [] for q in p.get("quality") or [] if q.get("vision")})
+    return {"by": r.get("by") or m.get("model"), "vision": ", ".join(vis) or None, "seconds": r.get("seconds"),
+            "at": str(m.get("read_at") or ""), "info": x.get("info") or "", "document": x.get("document") or {},
+            "counts": x.get("counts") or {}, "error": r.get("error") or m.get("error")}  # fmt: skip
+
+
+async def retry(engine: Any, mid: int, text_model: str = "", vision_model: str = "", all_pages: bool = False) -> dict[str, Any]:
+    """Read a letter or email again, with other models if given: what it found before is kept to compare, and its undecided
+    suggestions are replaced. With a vision model its pages are read by that first (every page, or only the hard ones)."""
+    async with engine.begin() as conn:
+        m = (await conn.execute(text("SELECT id, raw IS NOT NULL AS kept, model, read_at, error, extracted, parts, status FROM inbox_message "
+                                     "WHERE id = :i AND status NOT IN ('quarantined', 'removed') AND body_text IS NOT NULL FOR UPDATE"),
+                                {"i": mid})).mappings().first()  # fmt: skip
+        if m is None:
+            raise LookupError("not an email or letter that can be read again (it may no longer be kept)")
+        if m["status"] in ("reading", "looking"):
+            raise ValueError("it is already being read")
+        if vision_model and not m["kept"]:
+            raise ValueError("its pages are no longer kept, so pictures cannot be read again")
+        m = dict(m)
+        attempts = list((m["extracted"] or {}).get("attempts") or [])
+        a = attempt_of(m)
+        if a:
+            attempts = [*attempts, a][-10:]
+        use = {"text": text_model, "vision": vision_model, "all_pages": bool(all_pages and vision_model)}
+        await conn.execute(text("UPDATE inbox_message SET status = :s, error = NULL, extracted = CAST(:x AS jsonb) WHERE id = :i"),
+                           {"s": "looking" if vision_model else "queued", "x": json.dumps({"use": use, "attempts": attempts}, default=str),
+                            "i": mid})  # fmt: skip
+        await conn.execute(text("DELETE FROM inbox_proposal WHERE message_id = :i AND state = 'proposed'"), {"i": mid})
+    return {"queued": True, "looking": bool(vision_model), "attempts": len(attempts)}
+
+
 def hard_pages(parts: list[dict[str, Any]]) -> list[tuple[int, dict[str, Any]]]:
     """(attachment number, page quality) for every page that was hard to read."""
     return [(i, q) for i, p in enumerate(parts) for q in p.get("quality") or [] if q.get("poor")]
@@ -901,15 +959,22 @@ async def look(engine: Any, mid: int, client: Any = None) -> dict[str, Any]:
     if m is None:
         return {}
     parts = list(m["parts"] or [])
+    async with engine.connect() as conn:
+        use = ((await conn.execute(text("SELECT extracted FROM inbox_message WHERE id = :i"), {"i": mid})).scalar() or {}).get("use") or {}
+    if use.get("vision"):  # read again with another vision model (the How it was read panel)
+        v = {**v, "kind": "ollama", "url": llm.ollama_at(st["ai"]), "model": use["vision"]}
     done, failed = 0, 0
     if m["raw"] and v["kind"] != "none":
         name = v.get("model") or llm.VISION_DEFAULT.get(v["kind"], "")
-        for i, q in hard_pages(parts)[: int(v.get("pages") or 4)]:
+        pages = every_page(parts) if use.get("all_pages") else hard_pages(parts)
+        for i, q in pages[: int(v.get("pages") or 4) if not use.get("vision") else 12]:
             try:
                 png = page_image(bytes(m["raw"]), i, int(q["page"]))
                 if png is None:
                     raise llm.LLMError("the page could not be drawn")
+                tv = time.monotonic()
                 words = await llm.transcribe(v, key_value(llm.KEY), png, client=client)
+                q["vision_seconds"] = round(time.monotonic() - tv, 1)
             except llm.LLMError as exc:
                 q["vision_error"] = str(exc)[:200]
                 failed += 1
@@ -922,7 +987,7 @@ async def look(engine: Any, mid: int, client: Any = None) -> dict[str, Any]:
             q["vision"], q["vision_chars"] = name, len(words)
             q.pop("vision_error", None)
             done += 1
-    nxt = "queued" if st["ai"]["kind"] != "none" else "reading"
+    nxt = "queued" if st["ai"]["kind"] != "none" or use.get("text") else "reading"
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE inbox_message SET parts = CAST(:p AS jsonb), status = :s WHERE id = :i"),
                            {"p": json.dumps(parts, default=str), "s": nxt, "i": mid})  # fmt: skip

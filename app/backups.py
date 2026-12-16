@@ -20,6 +20,12 @@ async def list_all() -> dict[str, Any]:
     items = await asyncio.to_thread(backup.list_backups)
     head = await asyncio.to_thread(backup.current_head)
     items = await asyncio.to_thread(backup.annotate, items, head)
+    where = offsite.held()
+    for b in items:
+        b["held"] = ["nas", *where.pop(b["name"], [])]
+    # copies kept off-site of backups no longer on this server
+    items += [{"name": n, "held": ts, "offsite_only": True} for n, ts in where.items() if backup.NAME_RE.match(n)]
+    items.sort(key=lambda b: b["name"], reverse=True)
     return {
         "folder": str(backup.backup_dir()),
         "keep": backup.keep_count(),

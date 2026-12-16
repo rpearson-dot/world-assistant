@@ -482,15 +482,18 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/inbox` | Emails (forwarded or pasted) and what was found in them. Scanned post is on the Scans tab (/v1/scans). |
 | GET | `/v1/inbox/calendar` | Calendar |
 | POST | `/v1/inbox/collect` | Collect Now |
+| GET | `/v1/inbox/installed` | The models the Ollama in use has, for reading something again with another. |
 | DELETE | `/v1/inbox/messages/{mid}` | Forget an email and its undecided suggestions (what was accepted from it stays). |
 | GET | `/v1/inbox/messages/{mid}` | Message |
 | POST | `/v1/inbox/messages/{mid}/add` | Accept everything still suggested from one email, as suggested (events invited, jobs added, shopping listed). |
-| POST | `/v1/inbox/messages/{mid}/again` | Read an email (again): its undecided suggestions are replaced. |
+| POST | `/v1/inbox/messages/{mid}/again` | Read an email (again): its undecided suggestions are replaced; what it found before is kept to compare. |
 | GET | `/v1/inbox/messages/{mid}/attachments/{n}` | Attachment |
 | GET | `/v1/inbox/messages/{mid}/attachments/{n}/pages/{page}` | A page of an attachment as a picture, to see where it was hard to read. |
 | POST | `/v1/inbox/messages/{mid}/label` | Label |
 | POST | `/v1/inbox/messages/{mid}/look` | Its hard-to-read pages to the vision model (again); it is read again afterwards. |
-| POST | `/v1/inbox/messages/{mid}/process` | Read an email (again): its undecided suggestions are replaced. |
+| POST | `/v1/inbox/messages/{mid}/process` | Read an email (again): its undecided suggestions are replaced; what it found before is kept to compare. |
+| POST | `/v1/inbox/messages/{mid}/rate` | Thumbs up (1) or down (-1) for one step of how it was read (the "How it was read" panel); 0 or none takes it back. |
+| POST | `/v1/inbox/messages/{mid}/retry` | Read it again with other models (slow is fine: it waits its turn), to compare with what was found before. |
 | POST | `/v1/inbox/model/test` | Model Test |
 | GET | `/v1/inbox/models` | Models State |
 | POST | `/v1/inbox/models` | Download and check these models for the bundled Ollama (the updater does it within a minute or two). |
@@ -501,6 +504,7 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/inbox/proposals/{pid}/cancel` | Cancel |
 | POST | `/v1/inbox/proposals/{pid}/decide` | Answer an optional request: taking part (with the options agreed to, each with a date becoming a reminder) or not. |
 | POST | `/v1/inbox/proposals/{pid}/ignore` | Ignore |
+| GET | `/v1/inbox/ratings` | How each way of getting text, each vision model and each reading model has been rated. |
 | GET | `/v1/inbox/rules` | Rules |
 | DELETE | `/v1/inbox/rules/{rid}` | Delete Rule |
 | GET | `/v1/inbox/settings` | Get Settings  |

@@ -4,13 +4,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
-## [0.141.1] - 2026-12-16
+## [0.142.0] - 2026-12-16
+
+### Added
+- **How it was read** (Show what was read, on the Inbox and Scans tabs): each step (getting the text, reading pictures, reading it), what did it, how confident or how long, each with 👍/👎 and a note, and a summary of ratings by method and model.
+- **Read it again with another model:** any model the Ollama in use has, for the text and, if you like, the pictures first (hard pages or every page). Earlier readings are kept to compare; Process keeps them too.
+- **Signed by:** the names and roles under signatures, shown on the letter.
+- **Off-site status on Settings, Backups:** OneDrive and the PC are listed before their first copy, a copy in progress shows as copying now, and the next run is given.
+- **Where each backup is held** (Settings, Backups): a Held on column, 🖥️ this server, ☁️ OneDrive, 💻 the PC, and backups now kept only off-site listed too.
 
 ### Changed
 - **Off-site backup sends only the newest World Assistant backup**, unpacked, instead of every file in the backups folder. restic keeps the history itself and can now tell what is unchanged, so a night sends only what changed rather than a whole new backup. The first run is much smaller too.
 - **Old off-site snapshots are dropped** once a new-style one exists: they held the whole backups folder and the keep rules would otherwise have held one for years.
 
 ### Fixed
+- A scanned letter was described to the model as an email, so a small model could say "The email was sent on…"; the page also headed the scanner's note "The email", and the note ("scanned at the printer") could make the printer the sender. A scan is now a letter throughout, the model is given all of it, and the note is left out.
+- Answers such as "Not specified" or "N/A" are blank, not shown as values.
 - **Off-site backup:** restic now waits five minutes for rclone (was one), so a slow first contact with OneDrive no longer fails the run, and a failure shows rclone's own error rather than "context deadline exceeded".
 
 ## [0.141.0] - 2026-12-16

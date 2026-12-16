@@ -125,7 +125,8 @@ PAGE = """<!doctype html>
     <p class="dim">Restore puts a backup's data back: it first saves a copy of the data as it is now, stops the worker,
     replaces the backed-up tables, and starts everything again. Only backups made by this version's database layout can be
     restored here. Delete removes a backup from the server for good.</p>
-    <div class="scroll"><table id="bklist"></table></div></div>
+    <div class="scroll"><table id="bklist"></table></div>
+    <p class="dim small">Held on: 🖥️ this server · ☁️ OneDrive · 💻 the PC (as of each copy's last run).</p></div>
   <div class="card"><h2>Off-site</h2>
     <p class="dim">Encrypted, versioned copies of World Assistant's backups and the archive (Paperless-ngx): to OneDrive every
     night, and to the PC whenever it is on (docs/backup.md). Keep the backup password (offsite_restic_password in the secrets
@@ -516,9 +517,14 @@ $('upcancel').onclick = async () => {
 async function bkLoad() {
   try {
     const d = await api('/v1/backups');
-    $('bklist').replaceChildren(...d.backups.map(b => {
+    const PLACES = { nas: ['🖥️', 'On this server'], onedrive: ['☁️', 'On OneDrive'], pc: ['💻', 'On the PC'] };
+    const head = document.createElement('tr'); ['Backup', 'Version, size', 'Held on', ''].forEach(h => { const th = el('th', null, h); head.append(th); });
+    $('bklist').replaceChildren(head, ...d.backups.map(b => {
       const tr = document.createElement('tr');
-      tr.insertCell().textContent = b.name; tr.insertCell().textContent = (b.app_version ? 'v' + b.app_version + ', ' : '') + Math.max(1, Math.round(b.size_bytes / 1024)) + ' KB';
+      tr.insertCell().textContent = b.name;
+      tr.insertCell().textContent = b.offsite_only ? '' : (b.app_version ? 'v' + b.app_version + ', ' : '') + Math.max(1, Math.round(b.size_bytes / 1024)) + ' KB';
+      const where = tr.insertCell(); (b.held || ['nas']).forEach(k => { const [icon, label] = PLACES[k] || ['?', k]; const sp = el('span', 'held', icon); sp.title = label; sp.setAttribute('aria-label', label); where.append(sp, ' '); });
+      if (b.offsite_only) { tr.insertCell().textContent = 'Only off-site: see docs/backup.md, "Restoring from off-site".'; tr.classList.add('dim'); return tr; }
       const cell = tr.insertCell(), act = (label, key, fn, cls) => { const x = el('button', cls, label); x.type = 'button'; x.dataset.act = key; x.onclick = fn; cell.append(x, ' '); return x; };
       act('Download', 'download', () => bkDownload(b.name));
       const rs = act('Restore', 'restore', () => bkRestore(b));
@@ -529,10 +535,18 @@ async function bkLoad() {
     $('bkmsg').textContent = d.backups.length ? 'Keeping the latest ' + d.keep + '.' : 'No backups yet.';
     const off = d.offsite || {};
     if (off.set_up) {
-      const rows = Object.entries(off.targets || {}).map(([k, t]) => { const p = el('div', t.ok && !t.stale ? 'good' : 'bad');
-        p.textContent = t.label + ': ' + (t.ok ? 'last copy ' + new Date(t.finished).toLocaleString() + ' (' + Math.round((t.added_bytes || 0) / 1048576) + ' MB new' + (t.checked ? ', data checked' : '') + ')' + (t.stale ? (k === 'pc' ? '. Switch the PC on for a while to bring it up to date.' : '. It has stopped running.') : '') + (t.error ? ' · ' + t.error : '')
-          : 'the last run failed: ' + (t.error || 'see offsite.log')); return p; });
-      $('offsite').replaceChildren(...(rows.length ? rows : [el('div', 'dim', 'Set up: the first copy runs tonight (OneDrive at 02:30), and to the PC when it is next on.')]));
+      const mb = n => { const m = (n || 0) / 1048576; return m >= 1024 ? (m / 1024).toFixed(1) + ' GB' : Math.round(m) + ' MB'; };
+      const rows = Object.entries(off.targets || {}).map(([k, t]) => { const p = el('div', t.running ? '' : t.never ? 'dim' : t.ok && !t.stale ? 'good' : 'bad');
+        const last = t.never ? 'no copy yet' : t.ok ? 'last copy ' + new Date(t.finished).toLocaleString() + ' (' + mb(t.added_bytes) + ' new' + (t.checked ? ', data checked' : '') + ')'
+          + (t.stale ? (k === 'pc' ? '. Switch the PC on for a while to bring it up to date.' : '. It has stopped running.') : '') + (t.error ? ' · ' + t.error : '')
+          : 'the last run failed: ' + (t.error || 'see offsite.log');
+        const now = t.running ? 'copying now (started ' + new Date(t.running).toLocaleString() + '). ' : '';
+        const next = k === 'onedrive' ? ' Next: tonight at ' + (off.at || '02:30') + '.' : ' Next: when the PC is next on.';
+        p.textContent = t.label + ': ' + now + (t.running && t.never ? 'the first copy takes longest.' : last + '.') + (t.running ? '' : next);
+        return p; });
+      $('offsite').replaceChildren(...(rows.length ? rows : [el('div', 'dim', 'Set up: the first copy runs tonight (OneDrive at ' + (off.at || '02:30') + '), and to the PC when it is next on.')]));
+    } else {
+      $('offsite').textContent = 'Not set up: run scripts/setup.sh and answer yes to "Off-site backup". (If you have, it shows here once World Assistant has restarted with it: the next update does that, or docker compose up -d.)';
     }
   } catch (e) { $('bkmsg').textContent = e.message; }
 }

@@ -49,12 +49,16 @@ services:
   api:
     environment:
       WA_OFFSITE_STATUS: /offsite-status
+      WA_OFFSITE_AT: ${WA_OFFSITE_AT:-02:30}
+      WA_OFFSITE_PC: ${WA_OFFSITE_PC_HOST:-}
     volumes:
       - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/offsite/status:/offsite-status:ro
 
   worker:
     environment:
       WA_OFFSITE_STATUS: /offsite-status
+      WA_OFFSITE_AT: ${WA_OFFSITE_AT:-02:30}
+      WA_OFFSITE_PC: ${WA_OFFSITE_PC_HOST:-}
     volumes:
       - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/offsite/status:/offsite-status:ro
 

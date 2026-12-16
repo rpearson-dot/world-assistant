@@ -152,6 +152,29 @@ message is then read as usual. The choices are:
   job sends them one message at a time, at most four pages a message (a setting).
 - **Read the pictures** on a message sends its hard pages again, after choosing a model, say.
 
+## How it was read, and trying other models
+
+**Show what was read** on a message ends with **How it was read**, one line a step:
+
+- **Getting the text:** for each attachment, its own text (a PDF, Word or Excel file) or Tesseract OCR, with its word
+  count, average confidence and any hard pages.
+- **Reading pictures:** which vision model read which page and why, or that none was needed.
+- **Reading it:** which model read it (or the rules), how long it took, and how many of its answers were dropped as not
+  fitting.
+
+Each step has 👍 and 👎 and a note. **How each method has been rated** totals them by method and model, so you can see
+which do well over time.
+
+**Read it again with another model…** picks any model the Ollama in use has, for the text and, if you like, for the
+pictures first (only the hard pages, or every page). It waits its turn like any other: on a CPU a page can take minutes.
+What it found before is kept under **Earlier readings** to compare, and its undecided suggestions are replaced.
+**Process** does the same with the models chosen on the Inbox page. To try a model Ollama does not have yet, choose it
+on the Inbox page first, which downloads it.
+
+A scanned letter is given to the model as a letter (never as an email), all of it, without the scanner's own note. The
+names and roles printed under signatures become **Signed by**; a signature itself, read as stray letters, is ignored.
+Answers such as "Not specified" or "N/A" are treated as blank.
+
 ## The model
 
 Choose one under Set up, **Reading the text**:
@@ -230,8 +253,8 @@ for a while.
 
 ## API
 
-`GET /v1/inbox`, `GET /v1/inbox/messages/{id}` (and `/attachments/{n}`), `POST /v1/inbox/messages/{id}/label` and
-`/again`, `POST /v1/inbox/proposals/{id}/accept`, `/ignore` and `/cancel`, `GET /v1/inbox/calendar`,
+`GET /v1/inbox`, `GET /v1/inbox/messages/{id}` (and `/attachments/{n}`), `POST /v1/inbox/messages/{id}/label`,
+`/again`, `/retry` and `/rate`, `GET /v1/inbox/installed` and `/ratings`, `POST /v1/inbox/proposals/{id}/accept`, `/ignore` and `/cancel`, `GET /v1/inbox/calendar`,
 `GET/PUT /v1/inbox/settings`, `POST /v1/inbox/test`, `/model/test` and `/collect`, `GET /v1/inbox/rules`. People:
 `POST /v1/people/{id}/emails`, `DELETE /v1/people/{id}/emails/{address}`, and `may_email_household` on `PATCH /v1/people/{id}`.
 Jobs: `inbox_collect` (every 15 minutes), `inbox_read` (every 5 minutes), `inbox_daily` (07:53).
