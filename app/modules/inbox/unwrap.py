@@ -300,9 +300,31 @@ def view(u: Unwrapped) -> dict[str, Any]:
             "note": u.note, "how": u.how}  # fmt: skip
 
 
-_ADDR_LINE = re.compile(r"^(?P<via>[^\s<>]+@[^\s<>]+)\s+on behalf of\s+(?P<name>[^<]*?)\s*<(?P<addr>[^<>\s]+@[^<>\s]+)>\s*$"
-                        r"|^(?P<name2>[^<@]*?)\s*<(?P<addr2>[^<>\s]+@[^<>\s]+)>\s*$|^(?P<addr3>[^\s<>@]+@[^\s<>@]+\.[a-z]{2,})\s*$",
-                        re.IGNORECASE)  # fmt: skip
+_ADDR = re.compile(r"[^\s<>@]{1,64}@[^\s<>@]{1,253}")
+
+
+def _sender_line(line: str) -> dict[str, str] | None:
+    """A reading pane's sender line: "via@x on behalf of Name <addr>", "Name <addr>" or a bare address (string work,
+    no backtracking: lines are short and pasted text is untrusted)."""
+    if len(line) > 300:
+        return None
+    via = ""
+    if " on behalf of " in line:
+        via, line = (x.strip() for x in line.split(" on behalf of ", 1))
+        if not _ADDR.fullmatch(via):
+            return None
+    if line.endswith(">") and "<" in line:
+        name, _, addr = line[:-1].rpartition("<")
+        name, addr = name.strip().strip('"'), addr.strip()
+    elif not via and " " not in line:
+        name, addr = "", line
+    else:
+        return None
+    if not _ADDR.fullmatch(addr) or "." not in addr.rsplit("@", 1)[-1] or "@" in name:
+        return None
+    return {"name": name, "address": addr.lower(), "via": via.lower()}
+
+
 _RECIPIENT = re.compile(r"^(you|to me|to:.*|to\s.+|cc:.*|me)$", re.IGNORECASE)
 _NOISE = re.compile(r"^(inbox|external|\[external\]|important|reply|forward|reply all)$", re.IGNORECASE)
 
@@ -319,18 +341,18 @@ def copied_head(body: str) -> tuple[dict[str, str], str] | None:
     lines = body.replace("\r\n", "\n").split("\n")
     seen: list[tuple[int, str]] = [(i, ln.strip()) for i, ln in enumerate(lines[:20]) if ln.strip()][:8]
     for k, (i, ln) in enumerate(seen):
-        m = _ADDR_LINE.match(ln)
-        if not m:
+        sender = _sender_line(ln)
+        if not sender:
             continue
         before = [x for _, x in seen[:k] if not _NOISE.match(x)]
         if not before or len(before) > 2:
             return None
-        head = {"subject": before[0][:300], "name": (m.group("name") or m.group("name2") or "").strip().strip('"'),
-                "address": (m.group("addr") or m.group("addr2") or m.group("addr3") or "").lower(), "date": "",
-                "via": (m.group("via") or "").lower()}  # fmt: skip
+        head = {"subject": before[0][:300], **sender, "date": ""}
         j = k + 1
         while j < len(seen) and j <= k + 3:
             nxt = seen[j][1]
+            if len(nxt) > 120:
+                break
             if _RECIPIENT.match(nxt) or _NOISE.match(nxt):
                 j += 1
                 continue
