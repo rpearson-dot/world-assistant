@@ -317,17 +317,17 @@ def db() -> Any:
 
     sync = sa.create_engine(URL)
     with sync.begin() as conn:
-        conn.execute(text("DROP TABLE IF EXISTS record, inbox_sent, inbox_proposal, inbox_rule, inbox_message, person_email, person_oidc, person CASCADE"))
+        conn.execute(text("DROP TABLE IF EXISTS inbox_rating, record, inbox_sent, inbox_proposal, inbox_rule, inbox_message, person_email, person_oidc, person CASCADE"))
         conn.execute(text("CREATE TABLE IF NOT EXISTS app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"))
         conn.execute(text("DELETE FROM app_setting WHERE key LIKE 'inbox.%'"))
         conn.execute(text("CREATE TABLE person (id uuid primary key, name text, role text, login text, created_at timestamptz default now(), disabled_at timestamptz)"))
         conn.execute(text("CREATE TABLE person_oidc (person_id uuid primary key references person(id) on delete cascade, issuer text, subject text, email text)"))
         with Operations.context(MigrationContext.configure(conn)):
-            for name in ("0101_person_email", "0102_inbox", "0103_records"):
+            for name in ("0101_person_email", "0102_inbox", "0103_records", "0104_inbox_rating"):
                 importlib.import_module(f"migrations.versions.{name}").upgrade()
     yield URL
     with sync.begin() as conn:
-        conn.execute(text("DROP TABLE IF EXISTS record, inbox_sent, inbox_proposal, inbox_rule, inbox_message, person_email, person_oidc, person CASCADE"))
+        conn.execute(text("DROP TABLE IF EXISTS inbox_rating, record, inbox_sent, inbox_proposal, inbox_rule, inbox_message, person_email, person_oidc, person CASCADE"))
     sync.dispose()
 
 

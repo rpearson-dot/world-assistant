@@ -42,7 +42,7 @@ from sqlalchemy import text
 
 from app.auth import require_token
 from app.jobs import QUIET, tracked
-from app.modules.inbox import docs, invite, llm, mailbox, sort
+from app.modules.inbox import docs, howread, invite, llm, mailbox, sort
 from app.modules.inbox import pipeline as P
 from app.ttlcache import TTLCache
 
@@ -120,7 +120,9 @@ async def view(engine: Any, scanned: bool, limit: int = 40) -> dict[str, Any]:
             "ORDER BY message_id, id DESC"), {"ids": ids})} if ids else {}  # fmt: skip
     for m in msgs:
         m["proposals"] = [p for p in props if p["message_id"] == m["id"]]
-        m["info"] = (m.pop("extracted") or {}).get("info")
+        x = m.pop("extracted") or {}
+        m["info"] = x.get("info")
+        m["signed_by"] = [str(n) for n in ((x.get("document") or {}).get("signed_by") or [])][:6]
         m["hard"] = [{"n": a["n"], "name": a["name"], "kind": a["kind"], **{k: q.get(k) for k in ("page", "why", "mean", "low_share", "words",
                       "pictures", "boxes", "vision", "vision_error")}} for a in m.pop("quality") or [] for q in a["quality"] or [] if q.get("poor")]  # fmt: skip
         if m["id"] in filed:
@@ -145,15 +147,46 @@ async def view(engine: Any, scanned: bool, limit: int = 40) -> dict[str, Any]:
 async def message(request: Request, mid: int) -> dict[str, Any]:
     async with request.app.state.engine.connect() as conn:
         m = (await conn.execute(text(
-            "SELECT id, collected_at, from_addr, subject, status, why, orig_from, orig_name, orig_date, orig_subject, note, category, "
+            "SELECT id, mailbox, collected_at, from_addr, subject, status, why, orig_from, orig_name, orig_date, orig_subject, note, category, "
             "body_text, parts, links, model, error, extracted, raw IS NOT NULL AS kept FROM inbox_message WHERE id = :i AND status NOT IN ('quarantined', 'removed')"),
             {"i": mid})).mappings().first()  # fmt: skip
     if m is None:
         raise HTTPException(404, "no such email")
     out = dict(m)
+    out["how"] = howread.steps(out)
+    out["ratings"] = await howread.ratings(request.app.state.engine, mid)
+    out["scanned"] = out["mailbox"] == "scan"
     out["parts"] = [{**{k: v for k, v in p.items() if k not in ("texts", "events_list")}, "text": "\n\n".join(p.get("texts") or [])[:20000]}
                     for p in (out["parts"] or [])]  # fmt: skip
     return out
+
+
+class Rating(BaseModel):
+    step: str = Field(max_length=80)
+    score: int | None = Field(None, ge=-1, le=1)
+    note: str | None = Field(None, max_length=500)
+
+
+@router.post("/messages/{mid}/rate")
+async def rate(request: Request, mid: int, body: Rating) -> dict[str, Any]:
+    """Thumbs up (1) or down (-1) for one step of how it was read (the "How it was read" panel); 0 or none takes it back."""
+    engine = request.app.state.engine
+    async with engine.connect() as conn:
+        m = (await conn.execute(text("SELECT id, mailbox, body_text, parts, model, extracted FROM inbox_message WHERE id = :i"),
+                                {"i": mid})).mappings().first()  # fmt: skip
+    if m is None:
+        raise HTTPException(404, "no such email")
+    try:
+        await howread.rate(engine, dict(m), body.step, body.score or None, body.note, await _who(request))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"ratings": await howread.ratings(engine, mid)}
+
+
+@router.get("/ratings")
+async def ratings(request: Request) -> dict[str, Any]:
+    """How each way of getting text, each vision model and each reading model has been rated."""
+    return {"methods": await howread.summary(request.app.state.engine)}
 
 
 @router.get("/messages/{mid}/attachments/{n}")
@@ -321,18 +354,51 @@ async def remove(request: Request, mid: int) -> dict[str, Any]:
 @router.post("/messages/{mid}/process")
 @router.post("/messages/{mid}/again")
 async def again(request: Request, mid: int) -> dict[str, Any]:
-    """Read an email (again): its undecided suggestions are replaced."""
+    """Read an email (again): its undecided suggestions are replaced; what it found before is kept to compare."""
+    return await _retry(request, mid, RetryIn())
+
+
+class RetryIn(BaseModel):
+    text: str = Field("", max_length=200, description="one of Ollama's models to read it with; empty for the one chosen")
+    vision: str = Field("", max_length=200, description="one of Ollama's models to read its pages with first; empty for none")
+    all_pages: bool = Field(False, description="the vision model reads every page, not only the hard ones")
+
+
+@router.post("/messages/{mid}/retry")
+async def retry(request: Request, mid: int, body: RetryIn) -> dict[str, Any]:
+    """Read it again with other models (slow is fine: it waits its turn), to compare with what was found before."""
+    return await _retry(request, mid, body)
+
+
+async def _retry(request: Request, mid: int, body: RetryIn) -> dict[str, Any]:
     engine = request.app.state.engine
-    async with engine.begin() as conn:
-        r = await conn.execute(text("UPDATE inbox_message SET status = 'queued', error = NULL, extracted = NULL WHERE id = :i "
-                                    "AND status NOT IN ('quarantined', 'removed') AND body_text IS NOT NULL"), {"i": mid})  # fmt: skip
-        if not r.rowcount:
-            raise HTTPException(404, "not an email that can be read again (it may no longer be kept)")
-        await conn.execute(text("DELETE FROM inbox_proposal WHERE message_id = :i AND state = 'proposed'"), {"i": mid})
+    if body.text or body.vision:
+        try:
+            have = {m["name"] for m in await llm.installed((await P.settings(engine))["ai"])}
+        except llm.LLMError as exc:
+            raise HTTPException(503, str(exc)) from exc
+        for name in (body.text, body.vision):
+            if name and name not in have:
+                raise HTTPException(422, f"Ollama does not have {name}")
+    try:
+        out = await P.retry(engine, mid, body.text, body.vision, body.all_pages)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
     st = await P.settings(engine)
-    if st["ai"]["kind"] == "none":
+    if st["ai"]["kind"] == "none" and not body.text and not body.vision:
         return await P.read_one(engine, mid)
-    return {"queued": True}
+    return out
+
+
+@router.get("/installed")
+async def installed(request: Request) -> dict[str, Any]:
+    """The models the Ollama in use has, for reading something again with another."""
+    try:
+        return {"models": await llm.installed((await P.settings(request.app.state.engine))["ai"])}
+    except llm.LLMError as exc:
+        return {"models": [], "error": str(exc)}
 
 
 class AcceptIn(BaseModel):

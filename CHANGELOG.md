@@ -4,6 +4,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+- **How it was read** (Show what was read, on the Inbox and Scans tabs): each step (getting the text, reading pictures, reading it), what did it, how confident or how long, each with 👍/👎 and a note, and a summary of ratings by method and model.
+- **Read it again with another model:** any model the Ollama in use has, for the text and, if you like, the pictures first (hard pages or every page). Earlier readings are kept to compare; Process keeps them too.
+- **Signed by:** the names and roles under signatures, shown on the letter.
+
+### Fixed
+- A scanned letter was described to the model as an email, so a small model could say "The email was sent on…"; the page also headed the scanner's note "The email", and the note ("scanned at the printer") could make the printer the sender. A scan is now a letter throughout, the model is given all of it, and the note is left out.
+- Answers such as "Not specified" or "N/A" are blank, not shown as values.
+
 ## [0.141.1] - 2026-12-16
 
 ### Fixed
