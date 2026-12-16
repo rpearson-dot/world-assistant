@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.142.1] - 2026-12-16
+
+### Changed
+- **Scans are documents, not letters:** the model is told a scan could be a letter, certificate, form, receipt or anything else on paper, and the Scans tab and docs say "document".
+
+### Fixed
+- **Off-site backup:** the updater rebuilds the backup container when its files change, so a new backup script is used without a manual build.
+
 ## [0.142.0] - 2026-12-16
 
 ### Added

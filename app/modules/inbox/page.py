@@ -54,7 +54,7 @@ pre.doc { white-space: pre-wrap; max-height: 320px; overflow: auto; font-size: 1
 <p id="msg" class="err"></p>
 <p class="dim" data-in="inbox">Forward school, club and shopping emails to the shared address. World Assistant reads them and suggests events,
 things to do and shopping here; nothing is added until it is accepted (or a kind of sender is set to act by itself, below).</p>
-<p class="dim" data-in="scans">Post scanned at the printer (Scan, then Computer (WSD), then World Assistant): each letter is read
+<p class="dim" data-in="scans">Post scanned at the printer (Scan, then Computer (WSD), then World Assistant): each document is read
 like an email, and what it asks of you is suggested here, with where to file it. Nothing is added until it is accepted.</p>
 <p class="dim" data-in="archive">What you filed from the inbox and the scanner, kept in the archive (Paperless-ngx). When a record's
 review date comes it is listed here: keep it for good, keep it another year, or destroy it (it is deleted from the archive,
@@ -375,11 +375,11 @@ async function pagesView(m, box) {
     const b = el('div', 'row'); b.append(button('↻', () => { p.turn = (p.turn + 90) % 360; paint(); }), button('←', () => { if (i) { [pages[i - 1], pages[i]] = [pages[i], pages[i - 1]]; paint(); } }),
       button(p.gone ? 'Keep' : '✕', () => { p.gone = !p.gone; paint(); }));
     f.append(img, el('span', null, 'Page ' + (p.n + 1)), b);
-    if (i) f.append(button('Split here', async () => { if (!confirm('Make two letters: pages before this one, and this one on?')) return; try { await api('POST', '/v1/scans/' + m.id + '/split', { at: i }); load(); } catch (e) { out.textContent = e.message; } }));
+    if (i) f.append(button('Split here', async () => { if (!confirm('Make two documents: pages before this one, and this one on?')) return; try { await api('POST', '/v1/scans/' + m.id + '/split', { at: i }); load(); } catch (e) { out.textContent = e.message; } }));
     return f; })); };
   paint();
   const acts = el('div', 'row');
-  acts.append(button('Save the pages', async () => { const keep = pages.filter(p => !p.gone); if (!keep.length) { out.textContent = 'Keep at least one page (or Remove the letter).'; return; }
+  acts.append(button('Save the pages', async () => { const keep = pages.filter(p => !p.gone); if (!keep.length) { out.textContent = 'Keep at least one page (or Remove the document).'; return; }
     try { await api('POST', '/v1/scans/' + m.id + '/pages', { order: keep.map(p => p.n), turn: Object.fromEntries(keep.filter(p => p.turn).map(p => [p.n, p.turn])) }); out.textContent = 'Saved: reading it again.'; setTimeout(load, 1200); } catch (e) { out.textContent = e.message; } }, 'primary'));
   const others = D.messages.filter(x => x.scanned && x.kept && x.id !== m.id);
   if (others.length) { const sel = el('select'); others.forEach(x => sel.append(Object.assign(el('option', null, 'Post scanned ' + when(x.collected_at) + ' (' + x.n_parts + ' page' + (x.n_parts === 1 ? '' : 's') + ')'), { value: x.id })));
@@ -391,7 +391,7 @@ function paintScanner(s) {
   const b = $('scan'); b.replaceChildren();
   if (!s.installed) { b.append(el('div', 'dim', 'The scanner is not set up: run scripts/setup.sh on the server and answer yes to "The scanner" (docs/records.md).')); return; }
   b.append(el('div', s.subscribed ? 'ok' : 'err', s.subscribed ? '✓ On the printer\'s panel as "' + (s.name || 'World Assistant') + '": Scan, then Computer (WSD).' : 'Not on the printer\'s panel yet' + (s.error ? ': ' + s.error : '') + '. Is the printer on, and at ' + (s.printer || 'the address set in setup') + '?'));
-  b.append(el('div', 'dim', 'Put one page on the glass at a time; pages scanned within three minutes of each other are one letter.' + (s.last_scan ? ' Last scan ' + when(s.last_scan) + '.' : '')));
+  b.append(el('div', 'dim', 'Put one page on the glass at a time; pages scanned within three minutes of each other are one document.' + (s.last_scan ? ' Last scan ' + when(s.last_scan) + '.' : '')));
   if (s.waiting_pages) { const r = el('div', 'row'); r.append(el('span', '', s.waiting_pages + ' page' + (s.waiting_pages === 1 ? '' : 's') + ' waiting' + (s.closes_in_s ? ' (put together in ' + Math.ceil(s.closes_in_s / 60) + ' min)' : '') + '. '),
     button('Finish now', async () => { try { await api('POST', '/v1/scans/finish'); load(); } catch (e) { msg.textContent = e.message; } })); b.append(r); }
 }
@@ -589,7 +589,7 @@ async function load() {
   $('nwait').textContent = waiting.length ? '(' + waiting.length + ')' : '';
   $('props').replaceChildren(...(waiting.length ? waiting.map(([p, m]) => { const v = propView(p, m);
     if (m.hard && m.hard.length) { const w = el('div', 'small'); w.append(el('span', 'badge', 'hard to read'), ' From pages that were hard to read' + (m.hard.every(h => h.vision) ? ' (read by ' + m.hard[0].vision + ')' : '') + ': check it against the original under Recent.'); v.insertBefore(w, v.children[1] || null); }
-    return v; }) : [el('p', 'dim', D.queued ? D.queued + (MODE === 'scans' ? ' letter' : ' email') + (D.queued === 1 ? ' is' : 's are') + ' waiting to be read.' : 'Nothing to review.')]));
+    return v; }) : [el('p', 'dim', D.queued ? D.queued + (MODE === 'scans' ? ' document' : ' email') + (D.queued === 1 ? ' is' : 's are') + ' waiting to be read.' : 'Nothing to review.')]));
   $('mails').replaceChildren(...(D.messages.length ? D.messages.map(mailView) : [el('p', 'dim', MODE === 'scans' ? 'Nothing scanned yet.' : 'None yet.')]));
   if (MODE === 'scans') { paintScanner(D.scanner || {}); return; }
   $('qcard').hidden = !D.quarantined.length;
@@ -637,7 +637,7 @@ $('kind').onchange = shownKind; $('hosted').onchange = shownKind;
 $('aadd').onclick = () => { const a = $('aname').value.trim(); if (!a) return; aliases[a] = $('aperson').value; $('aname').value = ''; paintAliases(); };
 $('save').onclick = save;
 $('rsave').onclick = async () => { try { await api('PUT', '/v1/records/settings', { self_employed: $('selfemp').checked }); $('rmsg').textContent = 'Saved: new filing suggestions use it.'; } catch (e) { $('rmsg').textContent = e.message; } };
-$('mhead').textContent = MODE === 'scans' ? 'Scanned letters' : 'Recent emails';
+$('mhead').textContent = MODE === 'scans' ? 'Scanned documents' : 'Recent emails';
 $('test').onclick = async () => { $('tmsg').textContent = 'Signing in…'; try { const r = await api('POST', '/v1/inbox/test'); $('tmsg').textContent = Object.values(r).map(x => (x.ok ? '✓ ' : '✗ ') + x.detail).join(' · '); } catch (e) { $('tmsg').textContent = e.message; } };
 $('now').onclick = async () => { $('tmsg').textContent = 'Collecting…'; try { const r = await api('POST', '/v1/inbox/collect'); $('tmsg').textContent = r.skipped || ((r.admitted || 0) + ' taken in, ' + (r.quarantined || 0) + ' set aside.'); load(); } catch (e) { $('tmsg').textContent = e.message; } };
 $('mtest').onclick = async () => { $('mmsg').textContent = 'Asking the model (a local one can take a minute or two)…'; try { const r = await api('POST', '/v1/inbox/model/test');

@@ -455,7 +455,7 @@ async def _titles(engine: Any, mid: int) -> list[str]:
         for kind, data in rows:
             when = data.get("date") or data.get("due")
             if kind == "file":
-                out.append("file: " + (data.get("title") or "the letter"))
+                out.append("file: " + (data.get("title") or "the document"))
                 continue
             label = data.get("what") or (("decide: " + data["question"]) if data.get("question") else "order from " + (data.get("shop") or "a shop"))
             out.append(label + (f" ({when})" if when else ""))
@@ -833,7 +833,7 @@ async def daily(engine: Any, now: datetime | None = None) -> dict[str, Any]:
                            "scans_unfiled": int(unfiled or 0), "records_due": int(due or 0)}  # fmt: skip
     if unfiled and now.weekday() in (0, 3):  # twice a week, not every day
         await _tell(engine, f"inbox:unfiled:{now.date()}", "Post to file",
-                    f"{unfiled} scanned letter{'s have' if unfiled != 1 else ' has'} waited more than a week to be filed. "
+                    f"{unfiled} scanned document{'s have' if unfiled != 1 else ' has'} waited more than a week to be filed. "
                     "See To review on the Inbox page.", None)  # fmt: skip
     if due and now.day == 1:  # once a month
         for p in await everyone(engine):
@@ -907,7 +907,7 @@ def every_page(parts: list[dict[str, Any]]) -> list[tuple[int, dict[str, Any]]]:
 
 
 def attempt_of(m: dict[str, Any]) -> dict[str, Any] | None:
-    """What one reading found, kept when the letter is read again (so readings by different models can be compared)."""
+    """What one reading found, kept when it is read again (so readings by different models can be compared)."""
     x = m.get("extracted") or {}
     r = x.get("reading") or {}
     if not r and (x.get("use") is not None or "info" not in x):  # not read since it was last sent to be read again
@@ -919,14 +919,14 @@ def attempt_of(m: dict[str, Any]) -> dict[str, Any] | None:
 
 
 async def retry(engine: Any, mid: int, text_model: str = "", vision_model: str = "", all_pages: bool = False) -> dict[str, Any]:
-    """Read a letter or email again, with other models if given: what it found before is kept to compare, and its undecided
+    """Read an email or scanned document again, with other models if given: what it found before is kept to compare, and its undecided
     suggestions are replaced. With a vision model its pages are read by that first (every page, or only the hard ones)."""
     async with engine.begin() as conn:
         m = (await conn.execute(text("SELECT id, raw IS NOT NULL AS kept, model, read_at, error, extracted, parts, status FROM inbox_message "
                                      "WHERE id = :i AND status NOT IN ('quarantined', 'removed') AND body_text IS NOT NULL FOR UPDATE"),
                                 {"i": mid})).mappings().first()  # fmt: skip
         if m is None:
-            raise LookupError("not an email or letter that can be read again (it may no longer be kept)")
+            raise LookupError("not an email or document that can be read again (it may no longer be kept)")
         if m["status"] in ("reading", "looking"):
             raise ValueError("it is already being read")
         if vision_model and not m["kept"]:

@@ -1,6 +1,6 @@
 # Post and records
 
-Letters and emails come in, are read, and what's worth keeping is filed. The flow is the same whichever way a document
+Paper documents and emails come in, are read, and what's worth keeping is filed. The flow is the same whichever way a document
 arrives. Only the first step differs:
 
 1. **Arrive.** There are three ways in:
@@ -25,24 +25,24 @@ With the scanner overlay (`docker-compose.scanner.yml`, offered by `scripts/setu
 printer's own panel. It works with printers that offer *Computer (WSD)* scanning: Web Services for Devices, which most
 network printers support.
 
-To scan a letter:
+To scan a document (a letter, certificate, form, receipt, anything on paper):
 
 1. At the printer, choose **Scan**, then **Computer (WSD)**, then **World Assistant**.
 2. Put one page on the glass at a time and press Start for each page.
-3. Pages scanned within three minutes of each other make one letter. *Finish now* on the Scans tab puts them together
+3. Pages scanned within three minutes of each other make one document. *Finish now* on the Scans tab puts them together
    straight away.
 
-The Scans tab (Home and life) then shows the letter with what it found. Under *Pages* you can:
+The Scans tab (Home and life) then shows the document with what it found. Under *Pages* you can:
 
 - turn a page;
 - put the pages in another order;
 - take a page out;
-- split the letter into two, or join it to another scanned letter.
+- split the document into two, or join it to another scanned one.
 
-You can do this until anything from the letter has been accepted. After each change the letter is read again.
+You can do this until anything from the document has been accepted. After each change it is read again.
 
-A scanned letter is kept until it's filed or you turn its *File* suggestion down, not for the inbox's usual time. The
-paper may be gone by then. If a scanned letter has waited more than a week to be filed, a reminder is sent twice a week.
+A scanned document is kept until it's filed or you turn its *File* suggestion down, not for the inbox's usual time. The
+paper may be gone by then. If a scanned document has waited more than a week to be filed, a reminder is sent twice a week.
 
 ### Setting it up
 
@@ -63,7 +63,7 @@ If the Scans tab says the scanner is *Not on the printer's panel yet*:
 
 ## Filing
 
-With the archive overlay (`docker-compose.paperless.yml`, offered by setup), every letter and every email worth keeping
+With the archive overlay (`docker-compose.paperless.yml`, offered by setup), every scanned document and every email worth keeping
 gets a **File** suggestion beside its other suggestions. Before you press File, you can change:
 
 - the title and kind (bill, statement, policy, medical and so on);
@@ -80,7 +80,7 @@ gets a **File** suggestion beside its other suggestions. Before you press File, 
 For any other email, the **File** button on it asks for a suggestion.
 
 **What goes in the archive:**
-- **A scanned letter:** one PDF.
+- **A scanned document:** one PDF.
 - **An email:** the email itself (`.eml`), plus each attachment as its own document. Logos are left out.
 - **Pasted files:** each file as itself.
 
@@ -157,7 +157,7 @@ they come up for review.
 
 ## Privacy
 
-- **The model.** Letters are read by the inbox's chosen model, the same as emails. With the bundled Ollama nothing leaves
+- **The model.** Scanned documents are read by the inbox's chosen model, the same as emails. With the bundled Ollama nothing leaves
   the house.
 - **The archive** has no port on your network. It's reached over your tailnet or by World Assistant inside the stack.
 - **Visibility.** Documents World Assistant files belong to the archive's admin account. Nobody else sees them in
@@ -175,10 +175,10 @@ link, never what it says.
 |---|---|
 | `POST /v1/scans/finish` | put the pages scanned so far together now |
 | `POST /v1/scans/{id}/pages` | `{"order": [1, 0], "turn": {"1": 90}}`: pages in another order, turned, or taken out |
-| `POST /v1/scans/{id}/split` | `{"at": 2}`: two letters, the second from page 3 |
-| `POST /v1/scans/{id}/join` | `{"other": id}`: the other letter's pages added after this one's |
+| `POST /v1/scans/{id}/split` | `{"at": 2}`: two documents, the second from page 3 |
+| `POST /v1/scans/{id}/join` | `{"other": id}`: the other document's pages added after this one's |
 | `POST /v1/records/from-message/{id}` | a File suggestion for an email that didn't get one |
-| `GET /v1/scans` | the scanner, and the scanned letters with their suggestions |
+| `GET /v1/scans` | the scanner, and the scanned documents with their suggestions |
 | `GET /v1/records` | records due for review, and the latest filed |
 | `PUT /v1/records/settings` | `{"self_employed": true}` |
 | `POST /v1/records/{id}/review` | `{"action": "keep" \| "extend" \| "hold" \| "release" \| "destroy", "until": "YYYY-MM-DD"}` |
