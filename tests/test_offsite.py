@@ -77,9 +77,11 @@ def test_watch_tells_admins_about_failures_and_gaps(tmp_path: Path, monkeypatch:
 
 FAKE_RESTIC = """#!/bin/bash
 echo "restic $*" >> "$LOG"
+[ "$1" = -o ] && shift 2
 case "$1" in
   cat) [ -e "$STATE/init" ] || { echo "Fatal: repository does not exist" >&2; exit 10; } ;;
-  init) touch "$STATE/init" ;;
+  init) [ -e "$STATE/broken" ] && { echo 'rclone: 2026/12/16 19:56:25 ERROR : onedrive: token expired' >&2; echo 'Fatal: unable to open repository: context deadline exceeded' >&2; exit 1; }
+        touch "$STATE/init" ;;
   backup) echo '{"message_type":"summary","snapshot_id":"abc123","data_added":2048}' ;;
 esac
 """
@@ -110,8 +112,29 @@ def test_the_backup_script_initialises_backs_up_and_reports(tmp_path: Path) -> N
     s = json.loads((status / "pc.json").read_text())
     assert s["ok"] and s["snapshot"] == "abc123" and s["added_bytes"] == 2048 and s["target"] == "pc"
     calls = log.read_text()
-    assert "restic init" in calls and "world-assistant" in calls and "archive" in calls and "empty" not in calls
+    assert "rclone.timeout=5m init" in calls and "world-assistant" in calls and "archive" in calls and "empty" not in calls
     # a bad target is refused
     r = subprocess.run(["bash", str(ROOT / "deploy" / "offsite" / "offsite.sh"), "nas"], env=env, capture_output=True,
                        text=True, timeout=60, check=False)  # fmt: skip
     assert r.returncode != 0
+
+
+def test_a_failure_reports_rclones_own_error(tmp_path: Path) -> None:
+    bin_, status, secrets, state, src = (tmp_path / n for n in ("bin", "status", "secrets", "state", "src"))
+    for d in (bin_, status, secrets, state, src / "world-assistant"):
+        d.mkdir(parents=True)
+    (bin_ / "restic").write_text(FAKE_RESTIC)
+    (bin_ / "restic").chmod(0o755)
+    (src / "world-assistant" / "b").write_text("x")
+    (state / "broken").touch()
+    (tmp_path / "rclone.conf").write_text("[onedrive]\ntype = onedrive\n")
+    log = tmp_path / "log"
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "LOG": str(log), "STATE": str(state),
+           "WA_OFFSITE_SRC": str(src), "WA_OFFSITE_STATUS_DIR": str(status), "WA_OFFSITE_SECRETS": str(secrets),
+           "RCLONE_CONFIG": str(tmp_path / "rclone.conf")}  # fmt: skip
+    r = subprocess.run(["bash", str(ROOT / "deploy" / "offsite" / "offsite.sh"), "onedrive"], env=env,
+                       capture_output=True, text=True, timeout=60, check=False)  # fmt: skip
+    assert r.returncode == 1
+    s = json.loads((status / "onedrive.json").read_text())
+    assert not s["ok"] and s["error"].endswith("ERROR : onedrive: token expired")
+    assert "-o rclone.timeout=5m" in log.read_text()
