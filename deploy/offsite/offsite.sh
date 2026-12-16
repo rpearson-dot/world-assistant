@@ -34,6 +34,12 @@ write() {  # ok error snapshot added_bytes checked
 }
 fail() { write false "$1" "" 0 false; echo "offsite $target: $1" >&2; exit 1; }
 
+case "$target" in onedrive|pc)
+  # running now (the Settings page shows it); gone when the run ends, however it ends
+  printf '{"started":"%s"}\n' "$started" > "$STATUS/$target.running" 2>/dev/null || true
+  trap 'rm -f "$STATUS/$target.running"' EXIT ;;
+esac
+
 case "$target" in
   onedrive)
     [ -s "$RCLONE_CONFIG" ] || fail "OneDrive is not connected: run scripts/setup.sh"

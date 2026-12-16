@@ -23,25 +23,33 @@ def folder() -> Path | None:
 
 
 def status(now: datetime | None = None) -> dict[str, Any]:
-    """{"set_up": bool, "targets": {target: {...the last run..., "label", "stale"}}}"""
+    """{"set_up": bool, "targets": {target: {...the last run..., "label", "stale", "running", "never"}}, "at": "02:30"}.
+    OneDrive is always listed once set up; the PC when one is set up (or it has ever had a copy)."""
     d = folder()
     if d is None:
         return {"set_up": False, "targets": {}}
     now = now or datetime.now(UTC)
+    pc = bool(os.environ.get("WA_OFFSITE_PC", "").strip())
     out: dict[str, Any] = {}
     for t, label in TARGETS.items():
-        f = d / f"{t}.json"
         try:
-            s = json.loads(f.read_text())
+            s = json.loads((d / f"{t}.json").read_text())
         except (OSError, ValueError):
+            s = None
+        try:
+            running = json.loads((d / f"{t}.running").read_text()).get("started")
+        except (OSError, ValueError, AttributeError):
+            running = None
+        if s is None and not running and (t == "pc" and not pc):
             continue
+        s = s or {"never": True}
         last_ok = s.get("finished") if s.get("ok") else None
         try:
             ok_at = datetime.fromisoformat(str(last_ok)) if last_ok else None
         except ValueError:
             ok_at = None
-        out[t] = {**s, "label": label, "stale": ok_at is None or now - ok_at > STALE[t]}
-    return {"set_up": True, "targets": out}
+        out[t] = {**s, "label": label, "stale": not s.get("never") and (ok_at is None or now - ok_at > STALE[t]), "running": running}
+    return {"set_up": True, "targets": out, "at": os.environ.get("WA_OFFSITE_AT", "02:30")}
 
 
 async def watch(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -56,6 +64,8 @@ async def watch(ctx: dict[str, Any]) -> dict[str, Any]:
         day = datetime.now(UTC).date().isoformat()
         told = []
         for t, s in st["targets"].items():
+            if s.get("never") or s.get("running"):
+                continue
             if not s.get("ok"):
                 body = f"The off-site backup to {s['label']} failed: {s.get('error') or 'see offsite.log'}. Settings, Backups."
             elif s["stale"]:
@@ -65,7 +75,7 @@ async def watch(ctx: dict[str, Any]) -> dict[str, Any]:
                 continue
             await notify.send(ctx["engine"], "health", f"offsite:{t}:{day}", "Off-site backup", body)
             told.append(t)
-        if folder() is not None and "onedrive" not in st["targets"]:
+        if folder() is not None and (st["targets"].get("onedrive") or {}).get("never") and not st["targets"]["onedrive"].get("running"):
             await notify.send(ctx["engine"], "health", f"offsite:none:{day}", "Off-site backup", "The off-site backup has not run yet.")
             told.append("none")
         return {"told": told}

@@ -42,6 +42,19 @@ def test_status_marks_old_or_failed_runs_stale(tmp_path: Path, monkeypatch: pyte
     assert "pc" not in offsite.status(NOW)["targets"]
 
 
+def test_status_lists_targets_before_their_first_copy_and_while_copying(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WA_OFFSITE_STATUS", str(tmp_path))
+    monkeypatch.setenv("WA_OFFSITE_AT", "03:15")
+    monkeypatch.delenv("WA_OFFSITE_PC", raising=False)
+    st = offsite.status(NOW)
+    assert st["at"] == "03:15" and list(st["targets"]) == ["onedrive"]  # no PC set up
+    assert st["targets"]["onedrive"]["never"] and not st["targets"]["onedrive"]["stale"]
+    monkeypatch.setenv("WA_OFFSITE_PC", "192.168.1.20")
+    (tmp_path / "onedrive.running").write_text('{"started":"2026-12-16T19:58:00Z"}')
+    st = offsite.status(NOW)
+    assert st["targets"]["pc"]["never"] and st["targets"]["onedrive"]["running"] == "2026-12-16T19:58:00Z"
+
+
 def test_watch_tells_admins_about_failures_and_gaps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import app.jobs
     import app.notify
@@ -112,6 +125,7 @@ def test_the_backup_script_initialises_backs_up_and_reports(tmp_path: Path) -> N
     s = json.loads((status / "pc.json").read_text())
     assert s["ok"] and s["snapshot"] == "abc123" and s["added_bytes"] == 2048 and s["target"] == "pc"
     calls = log.read_text()
+    assert not (status / "pc.running").exists()  # gone once the run ends
     assert "rclone.timeout=5m init" in calls and "world-assistant" in calls and "archive" in calls and "empty" not in calls
     # a bad target is refused
     r = subprocess.run(["bash", str(ROOT / "deploy" / "offsite" / "offsite.sh"), "nas"], env=env, capture_output=True,

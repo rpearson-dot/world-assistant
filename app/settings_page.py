@@ -529,10 +529,18 @@ async function bkLoad() {
     $('bkmsg').textContent = d.backups.length ? 'Keeping the latest ' + d.keep + '.' : 'No backups yet.';
     const off = d.offsite || {};
     if (off.set_up) {
-      const rows = Object.entries(off.targets || {}).map(([k, t]) => { const p = el('div', t.ok && !t.stale ? 'good' : 'bad');
-        p.textContent = t.label + ': ' + (t.ok ? 'last copy ' + new Date(t.finished).toLocaleString() + ' (' + Math.round((t.added_bytes || 0) / 1048576) + ' MB new' + (t.checked ? ', data checked' : '') + ')' + (t.stale ? (k === 'pc' ? '. Switch the PC on for a while to bring it up to date.' : '. It has stopped running.') : '') + (t.error ? ' · ' + t.error : '')
-          : 'the last run failed: ' + (t.error || 'see offsite.log')); return p; });
-      $('offsite').replaceChildren(...(rows.length ? rows : [el('div', 'dim', 'Set up: the first copy runs tonight (OneDrive at 02:30), and to the PC when it is next on.')]));
+      const mb = n => { const m = (n || 0) / 1048576; return m >= 1024 ? (m / 1024).toFixed(1) + ' GB' : Math.round(m) + ' MB'; };
+      const rows = Object.entries(off.targets || {}).map(([k, t]) => { const p = el('div', t.running ? '' : t.never ? 'dim' : t.ok && !t.stale ? 'good' : 'bad');
+        const last = t.never ? 'no copy yet' : t.ok ? 'last copy ' + new Date(t.finished).toLocaleString() + ' (' + mb(t.added_bytes) + ' new' + (t.checked ? ', data checked' : '') + ')'
+          + (t.stale ? (k === 'pc' ? '. Switch the PC on for a while to bring it up to date.' : '. It has stopped running.') : '') + (t.error ? ' · ' + t.error : '')
+          : 'the last run failed: ' + (t.error || 'see offsite.log');
+        const now = t.running ? 'copying now (started ' + new Date(t.running).toLocaleString() + '). ' : '';
+        const next = k === 'onedrive' ? ' Next: tonight at ' + (off.at || '02:30') + '.' : ' Next: when the PC is next on.';
+        p.textContent = t.label + ': ' + now + (t.running && t.never ? 'the first copy takes longest.' : last + '.') + (t.running ? '' : next);
+        return p; });
+      $('offsite').replaceChildren(...(rows.length ? rows : [el('div', 'dim', 'Set up: the first copy runs tonight (OneDrive at ' + (off.at || '02:30') + '), and to the PC when it is next on.')]));
+    } else {
+      $('offsite').textContent = 'Not set up: run scripts/setup.sh and answer yes to "Off-site backup". (If you have, it shows here once World Assistant has restarted with it: the next update does that, or docker compose up -d.)';
     }
   } catch (e) { $('bkmsg').textContent = e.message; }
 }
