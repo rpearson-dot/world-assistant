@@ -147,15 +147,62 @@ def link_actions(links: list[dict[str, Any]], dues: list[str]) -> list[dict[str,
     return uniq[:4]
 
 
-def merge(found: dict[str, Any], cal: list[dict[str, Any]], linked: list[dict[str, Any]]) -> dict[str, Any]:
-    """One list of each kind, with calendar-file events first and repeats (same what and date) once."""
+OPTIONAL = re.compile(r"\bopt[- ]?in\b|\bsign[- ]?up\b|register your interest|if you (would|'d) like|if you are (happy|able|willing)|"
+                      r"\bvolunteer|would you like|\bwe need your help|\bplease consider|\bfundrais|\bdonat|\bsponsor|\bif you can help",
+                      re.IGNORECASE)  # fmt: skip
+OPTIONAL_ACTION = re.compile(r"opt[- ]?in|sign[- ]?up|complete (the|this) (short )?form|fill (in|out) the form|spread the word|"
+                             r"let (us|them) know|tell (family|friends)|register (your )?interest|volunteer|donat", re.IGNORECASE)  # fmt: skip
+
+
+def _sentence(text: str, start: int, end: int) -> str:
+    a = max(text.rfind(".", 0, start), text.rfind("\n", 0, start)) + 1
+    b = min([i for i in (text.find(".", end), text.find("\n", end)) if i >= 0] or [len(text)])
+    return _short(text[a:b], 160)
+
+
+def decisions_by_rules(text: str, subject: str, links_: list[dict[str, Any]], sent: date) -> list[dict[str, Any]]:
+    """An optional request (opt in, sign up, volunteer, fundraise) with a link to answer on: one decision, with an option
+    for each roughly dated part ("boards in early 2027", "a second campaign in July")."""
+    if not OPTIONAL.search(text):
+        return []
+    answer = [lk for lk in links_ if lk.get("how") == "open-yourself" and not any(
+        (lk.get("host") or "") == h or (lk.get("host") or "").endswith("." + h) for h in PAY_HOSTS)]
+    if not answer:
+        return []
+    options = []
+    for v in D.vague(text, sent):
+        options.append({"choice": _sentence(text, v.start, v.end), "when": v.day.isoformat(), "then": _sentence(text, v.start, v.end)})
+    for f in D.dates(text, sent):
+        line = _sentence(text, f.start, f.end)
+        if not DUE.search(line):
+            options.append({"choice": line, "when": f.day.isoformat(), "then": line})
+    deadline = next((f.day.isoformat() for f in D.dates(text, sent) if DUE.search(_sentence(text, f.start, f.end))), None)
+    return [{"question": "Take part? " + (subject or "this request")[:200], "link": answer[0]["real"], "deadline": deadline,
+             "options": _uniq(options, ("choice", "when"))[:6], "source": "email"}]  # fmt: skip
+
+
+def merge(found: dict[str, Any], cal: list[dict[str, Any]], linked: list[dict[str, Any]],
+          decided: list[dict[str, Any]] | None = None) -> dict[str, Any]:  # fmt: skip
+    """One list of each kind, with calendar-file events first and repeats (same what and date) once. When the email is an
+    optional request, it is one decision: the things to do that only belong to taking part (opt in, fill in the form,
+    spread the word, or anything with the decision's link) are folded into it rather than suggested as jobs."""
     events = cal + [e for e in found.get("events", []) if e.get("date")]
     actions = list(found.get("actions", []))
+    decisions = [d for d in (found.get("decisions") or []) if d.get("question")] or list(decided or [])
     for a in linked:
         if not any(a["link"] == x.get("link") for x in actions):
             actions.append(a)
+    if decisions:
+        dlinks = {d.get("link") for d in decisions if d.get("link")}
+        for d in decisions:  # a decision without a link takes the one the email gives for answering
+            if not d.get("link"):
+                d["link"] = next((a.get("link") for a in actions if a.get("link")), None)
+                dlinks.add(d["link"])
+        actions = [a for a in actions if not (a.get("link") and a["link"] in dlinks) and not OPTIONAL_ACTION.search(a.get("what") or "")]
+        whens = {o.get("when") for d in decisions for o in d.get("options") or [] if o.get("when")}
+        events = [e for e in events if e.get("source") == "calendar file" or e.get("date") not in whens]  # those are its options
     return {"events": _uniq(events, ("what", "date")), "actions": _uniq(actions, ("what", "due")), "orders": found.get("orders", []),
-            "info": found.get("info", "")}  # fmt: skip
+            "decisions": decisions[:3], "info": found.get("info", "")}  # fmt: skip
 
 
 def _uniq(items: list[dict[str, Any]], keys: tuple[str, str]) -> list[dict[str, Any]]:
@@ -190,7 +237,15 @@ def tidy(found: dict[str, Any]) -> dict[str, Any]:
                        "end_time": valid_time(e.get("end_time"))})  # fmt: skip
     ac = [{**a, "due": valid_date(a.get("due"))} for a in found.get("actions", [])]
     od = [{**o, "delivery": valid_date(o.get("delivery"))} for o in found.get("orders", [])]
-    return {**found, "events": ev, "actions": ac, "orders": od}
+    de = [{**d, "deadline": valid_date(d.get("deadline")),
+           "options": [{**o, "when": valid_date(o.get("when")) or _month(o.get("when"))} for o in d.get("options") or []]}
+          for d in found.get("decisions", [])]  # fmt: skip
+    return {**found, "events": ev, "actions": ac, "orders": od, "decisions": de}
+
+
+def _month(v: Any) -> str | None:
+    m = re.fullmatch(r"(\d{4})-(\d{2})", str(v or "").strip())
+    return f"{m.group(1)}-{m.group(2)}-01" if m and 1 <= int(m.group(2)) <= 12 else None
 
 
 def people_for(who: list[str], text: str, aliases: dict[str, str]) -> list[str]:

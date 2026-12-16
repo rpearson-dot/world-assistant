@@ -298,3 +298,47 @@ def _header_date(msg: Message) -> datetime | None:
 def view(u: Unwrapped) -> dict[str, Any]:
     return {"from": u.from_addr, "name": u.from_name, "date": u.date.isoformat() if u.date else None, "subject": u.subject,
             "note": u.note, "how": u.how}  # fmt: skip
+
+
+_ADDR_LINE = re.compile(r"^(?P<via>[^\s<>]+@[^\s<>]+)\s+on behalf of\s+(?P<name>[^<]*?)\s*<(?P<addr>[^<>\s]+@[^<>\s]+)>\s*$"
+                        r"|^(?P<name2>[^<@]*?)\s*<(?P<addr2>[^<>\s]+@[^<>\s]+)>\s*$|^(?P<addr3>[^\s<>@]+@[^\s<>@]+\.[a-z]{2,})\s*$",
+                        re.IGNORECASE)  # fmt: skip
+_RECIPIENT = re.compile(r"^(you|to me|to:.*|to\s.+|cc:.*|me)$", re.IGNORECASE)
+_NOISE = re.compile(r"^(inbox|external|\[external\]|important|reply|forward|reply all)$", re.IGNORECASE)
+
+
+def copied_head(body: str) -> tuple[dict[str, str], str] | None:
+    """The top of an email copied from a mail app's reading pane, without From:/Subject: labels:
+
+        Subject line
+        no-reply@mail.arbor-education.com on behalf of School <office@school.example>   (Outlook on the web)
+        You
+        Dear parents, ...
+
+    or Gmail's "Name <address>", a date line and "to me". Returns ({subject, name, address, date}, the rest) or None."""
+    lines = body.replace("\r\n", "\n").split("\n")
+    seen: list[tuple[int, str]] = [(i, ln.strip()) for i, ln in enumerate(lines[:20]) if ln.strip()][:8]
+    for k, (i, ln) in enumerate(seen):
+        m = _ADDR_LINE.match(ln)
+        if not m:
+            continue
+        before = [x for _, x in seen[:k] if not _NOISE.match(x)]
+        if not before or len(before) > 2:
+            return None
+        head = {"subject": before[0][:300], "name": (m.group("name") or m.group("name2") or "").strip().strip('"'),
+                "address": (m.group("addr") or m.group("addr2") or m.group("addr3") or "").lower(), "date": "",
+                "via": (m.group("via") or "").lower()}  # fmt: skip
+        j = k + 1
+        while j < len(seen) and j <= k + 3:
+            nxt = seen[j][1]
+            if _RECIPIENT.match(nxt) or _NOISE.match(nxt):
+                j += 1
+                continue
+            if when(re.sub(r"\s*\(.*\)$", "", nxt)) is not None or re.match(r"^(mon|tue|wed|thu|fri|sat|sun)\w*,?\s", nxt, re.IGNORECASE):
+                head["date"] = re.sub(r"\s*\(.*\)$", "", nxt)
+                j += 1
+                continue
+            break
+        rest = "\n".join(lines[seen[j - 1][0] + 1 :]) if j > 0 else body
+        return head, rest.strip()
+    return None

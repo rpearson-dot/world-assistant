@@ -139,13 +139,37 @@ async function api(method, path, body) {
 }
 const day = s => new Date(s.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const when = iso => iso ? new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-const KIND = { event: 'Event', action: 'To do', order: 'Order' };
+const KIND = { event: 'Event', action: 'To do', order: 'Order', decision: 'Your choice' };
 let D = null, aliases = {};
 
 function input(type, value, ph) { const i = el('input'); i.type = type; i.value = value || ''; if (ph) i.placeholder = ph; return i; }
 function peopleBoxes(sel) { const w = el('span', 'checks'); D.people.forEach(p => { const l = el('label'), c = el('input'); c.type = 'checkbox'; c.value = p.id; c.checked = (sel || []).includes(p.id); l.append(c, p.name); w.append(l); }); return w; }
 
+function decisionView(p, m) {
+  const d = p.data, box = el('div', 'prop'), h = el('div', 'h');
+  h.append(el('span', 'k', 'Your choice'), el('span', 'dim small', 'from ' + (m.orig_subject || m.subject)));
+  box.append(h, el('div', 's', d.question || 'Take part?'));
+  if (m.info) box.append(el('div', 'small', m.info));
+  if (d.earlier) box.append(el('div', 'small', 'Earlier, on ' + day(d.earlier.on) + ', you said ' + (d.earlier.decision === 'yes' ? 'yes' : 'no') + ' to something like this.'));
+  if (d.deadline) box.append(el('div', 'small', 'Reply by ' + day(d.deadline) + ' (on Home and life until then).'));
+  if (d.link) { let host = ''; try { host = new URL(d.link).hostname; } catch (e) {}
+    const a = el('a', '', 'Open the form (' + host + ')'); a.href = d.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; box.append(a);
+    if (/^(bit\.ly|tinyurl\.com|ow\.ly|t\.co|cutt\.ly|rb\.gy|tiny\.cc|is\.gd|t\.ly)$/.test(host)) box.append(el('div', 'dim small', 'A shortened link: you only see where it goes once it opens.')); }
+  const opts = d.options || [], boxes = [];
+  if (opts.length) { box.append(el('div', 'small dim', 'What you could agree to (tick what you signed up for; each with a date becomes a reminder):'));
+    opts.forEach((o, i) => { const l = el('label', 'small'), c = el('input'); c.type = 'checkbox'; c.checked = true; c.value = i; boxes.push(c);
+      l.append(c, ' ' + o.choice + (o.when ? ' (from ' + day(o.when) + ')' : '')); box.append(el('div', null), l); }); }
+  const acts = el('div', 'row'), out = el('span', 'dim small');
+  acts.append(button("We're taking part", async () => {
+    try { const r = await api('POST', '/v1/inbox/proposals/' + p.id + '/decide', { take_part: true, chosen: boxes.filter(c => c.checked).map(c => Number(c.value)) });
+      out.textContent = r.reminders.length ? r.reminders.length + ' reminder' + (r.reminders.length === 1 ? '' : 's') + ' added to Home and life for what you agreed to.' : 'Noted.';
+      setTimeout(load, 1500); } catch (e) { out.textContent = e.message; } }, 'primary'),
+    button('Not for us', async () => { try { await api('POST', '/v1/inbox/proposals/' + p.id + '/decide', { take_part: false }); load(); } catch (e) { out.textContent = e.message; } }), out);
+  box.append(acts); return box;
+}
+
 function propView(p, m) {
+  if (p.kind === 'decision') return decisionView(p, m);
   const d = p.data, box = el('div', 'prop'), h = el('div', 'h');
   h.append(el('span', 'k', KIND[p.kind] + (p.replaces ? ': change of date' : '')), el('span', 'dim small', 'from ' + (m.orig_subject || m.subject) + (p.source ? ' (' + p.source + ')' : '')));
   if (d.change_of) h.append(el('span', 'err small', 'was ' + day(d.change_of)));
@@ -180,6 +204,7 @@ function mailView(m) {
   box.append(el('div', 'dim small', (m.orig_name || m.orig_from || '') + (m.orig_from && m.orig_name ? ' <' + m.orig_from + '>' : '') + (m.pasted ? ' · pasted by ' + (by ? by.name : 'someone') : ' · forwarded by ' + (by ? by.name : m.from_addr)) + ' · ' + when(m.collected_at)));
   if (m.note) box.append(el('div', 'small', 'Note: ' + m.note));
   if (m.info) box.append(el('div', 'small', m.info));
+  if (m.status === 'read' && !m.proposals.length) box.append(el('div', 'small dim', 'Nothing to do in this one.'));
   const st = { queued: 'waiting for the model', reading: 'being read', read: 'read' + (m.model ? ' (' + m.model + ')' : '') }[m.status] || m.status;
   box.append(el('div', 'dim small', st + (m.error ? ': ' + m.error : '')));
   const row = el('div', 'row small'), cat = el('select');
@@ -188,7 +213,7 @@ function mailView(m) {
   cat.onchange = async () => { try { const r = await api('POST', '/v1/inbox/messages/' + m.id + '/label', { category: cat.value, whole_domain: true }); msg.textContent = 'Senders at ' + r.rule + ' are now ' + D.categories[r.category] + '.'; } catch (e) { msg.textContent = e.message; } };
   row.append(el('span', 'dim', 'Kind of sender:'), cat, button('Show what was read', () => detail(m.id)));
   if (m.kept) row.append(button('Process', async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/process'); load(); } catch (e) { msg.textContent = e.message; } }));
-  const waiting = m.proposals.filter(p => p.state === 'proposed').length;
+  const waiting = m.proposals.filter(p => p.state === 'proposed' && p.kind !== 'decision').length;
   if (waiting) row.append(button('Add all ' + waiting, async () => {
     if (!confirm('Add all ' + waiting + ' suggestion' + (waiting === 1 ? '' : 's') + ' from this email as they are (events are sent as invitations)?')) return;
     try { const r = await api('POST', '/v1/inbox/messages/' + m.id + '/add');
@@ -199,7 +224,9 @@ function mailView(m) {
     try { await api('DELETE', '/v1/inbox/messages/' + m.id); load(); } catch (e) { msg.textContent = e.message; } }));
   box.append(row);
   const done = m.proposals.filter(p => p.state === 'accepted');
-  done.forEach(p => { const l = el('div', 'small'); l.append(el('span', '', '✓ ' + KIND[p.kind] + ': ' + (p.data.what || 'order') + (p.data.date ? ', ' + day(p.data.date) : p.data.due ? ', by ' + day(p.data.due) : '') + (p.via === 'auto' ? ' (by itself)' : '')));
+  m.proposals.filter(p => p.kind === 'decision' && p.state !== 'proposed').forEach(p => box.append(el('div', 'small',
+    (p.data.decision === 'yes' ? '✓ Taking part' : '✗ Not for us') + ': ' + (p.data.question || '') + (p.data.decision === 'yes' && (p.data.options || []).length ? ' (' + (p.data.chosen || []).map(i => (p.data.options[i] || {}).choice).filter(Boolean).join('; ') + ')' : ''))));
+  done.filter(p => p.kind !== 'decision').forEach(p => { const l = el('div', 'small'); l.append(el('span', '', '✓ ' + KIND[p.kind] + ': ' + (p.data.what || 'order') + (p.data.date ? ', ' + day(p.data.date) : p.data.due ? ', by ' + day(p.data.due) : '') + (p.via === 'auto' ? ' (by itself)' : '')));
     if (p.kind !== 'order') l.append(' ', button('Take back', async () => { if (!confirm('Take this back' + (p.kind === 'event' ? ' and cancel the invitation' : '') + '?')) return; try { await api('POST', '/v1/inbox/proposals/' + p.id + '/cancel'); load(); } catch (e) { msg.textContent = e.message; } }));
     box.append(l); });
   return box;

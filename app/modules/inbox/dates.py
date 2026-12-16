@@ -129,3 +129,44 @@ AMOUNT = re.compile(r"£\s?(\d{1,4}(?:,\d{3})*(?:\.\d{2})?)")
 def amounts(text: str) -> list[str]:
     """Money mentioned, as written: ["£12.50"]."""
     return ["£" + m.group(1) for m in AMOUNT.finditer(text)]
+
+
+_PART = r"(early|mid|middle of|late|end of|beginning of|start of)?\s*"
+_VAGUE = re.compile(r"\b" + _PART + r"(?:in\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?(?:\s+(\d{4}))?\b"
+                    r"|\b" + _PART + r"(20\d\d)\b", re.IGNORECASE)  # fmt: skip
+_PART_DAY = {"early": 1, "beginning of": 1, "start of": 1, "mid": 15, "middle of": 15, "late": 22, "end of": 22}
+
+
+@dataclass(frozen=True)
+class Vague:
+    start: int
+    end: int
+    day: date  # the first day it could mean
+    label: str  # as written: "early 2027", "July"
+
+
+def vague(text: str, ref: date) -> list[Vague]:
+    """Dates given only roughly ("early 2027", "in July", "late March", "summer 2027" is not one), each as the first day
+    it could mean, skipping any span that dates() reads exactly."""
+    exact = [(f.start, f.end) for f in dates(text, ref)]
+    out: list[Vague] = []
+    for m in _VAGUE.finditer(text):
+        if any(not (m.end() <= a or m.start() >= b) for a, b in exact):
+            continue
+        part = (m.group(1) or m.group(4) or "").lower().strip()
+        if m.group(2):
+            month = MONTHS[m.group(2).lower()[:3]]
+            year = int(m.group(3)) if m.group(3) else None
+            if year is None:
+                year = ref.year if month >= ref.month else ref.year + 1
+            if m.group(2).lower() == "may" and not part and not m.group(3):  # "may" is usually the verb
+                continue
+            d = date(year, month, _PART_DAY.get(part, 1))
+        else:
+            year = int(m.group(5))
+            if not part:  # a bare year is too vague to remind about
+                continue
+            d = date(year, {"early": 1, "beginning of": 1, "start of": 1, "mid": 6, "middle of": 6, "late": 10, "end of": 11}.get(part, 1), 1)
+        if d >= ref - timedelta(days=7):
+            out.append(Vague(m.start(), m.end(), d, m.group(0).strip()))
+    return out

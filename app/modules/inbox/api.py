@@ -10,6 +10,7 @@
     DELETE /v1/inbox/messages/{id}                forget it and its undecided suggestions (accepted ones stay)
     POST   /v1/inbox/proposals/{id}/accept        accept, with any changes: an event is sent as an invitation, a thing to do
                                                   joins Home and life, an order's items go on the shopping list
+    POST   /v1/inbox/proposals/{id}/decide        answer an optional request: taking part (and in what) or not
     POST   /v1/inbox/proposals/{id}/ignore        not wanted
     POST   /v1/inbox/proposals/{id}/cancel        take back something accepted (an event's invitation is cancelled)
     GET    /v1/inbox/calendar                     what was added, and the shared calendar (its private address, if given)
@@ -278,6 +279,23 @@ async def _to_list(request: Request, d: dict[str, Any]) -> dict[str, Any]:
         except HTTPException as exc:
             return {"added": added, "why": str(exc.detail)}
     return {"added": added}
+
+
+class DecideIn(BaseModel):
+    take_part: bool
+    chosen: list[int] | None = Field(None, max_length=8, description="which options were agreed to (all, if not given)")
+    note: str = Field("", max_length=300)
+
+
+@router.post("/proposals/{pid}/decide")
+async def decide(request: Request, pid: int, body: DecideIn) -> dict[str, Any]:
+    """Answer an optional request: taking part (with the options agreed to, each with a date becoming a reminder) or not."""
+    try:
+        return await P.decide(request.app.state.engine, pid, await _who(request), body.take_part, body.chosen, body.note)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @router.post("/proposals/{pid}/ignore")
