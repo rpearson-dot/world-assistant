@@ -14,11 +14,14 @@ Needs docker-compose.paperless.yml (setup offers it: its own Tailscale device an
 | Uses when there | [scans](../scans/) |
 | Endpoints | `/v1/records`, `/archive` |
 | Scheduled jobs | `archive_file` |
+| Assistant tools | `records_search`, `records_due` |
+| Plugs into | `assistant.tools` |
 
 ## Files
 
 - `api.py`: The archive (the Archive tab of Home and life; module "archive"): what was filed in Paperless-ngx, records due for review, and the setting their review...
 - `paperless.py`: The archive: Paperless-ngx (docker-compose.paperless.yml), reached on the stack's internal network.
 - `records.py`: Records: what the household keeps from its post and email, filed in the archive (Paperless-ngx) and reviewed when its time is up.
+- `tools.py`: The archive's assistant tools, served with the rest over MCP (/mcp) and to Siri (/v1/ask): find a filed document, and what is due for review. Only when the...
 
 _Written by `scripts/module-readmes.py` from the module's declaration (app/modules/builtin.py) and its files; run it after changing either._

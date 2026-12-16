@@ -63,6 +63,18 @@ switched off hides its tools.
 | `add_place` | saves a place by `postcode` (or `lat` and `lon`); refuses to overwrite one unless `replace` |
 | `add_trip` | saves a trip between two saved places and routes it |
 
+**Home and life: the shared inbox, scanned post and the archive.** These read only, and only when "Let the assistant
+read what the inbox added" is ticked on the Inbox page. They give what was recorded (titles, kinds, senders, dates,
+who it is for), never what an email or letter says. Accepting, filing, keeping and destroying stay on the pages.
+
+| Tool | Answers |
+| --- | --- |
+| `inbox_coming_up` | events and things to do accepted from the shared inbox, for the person asking, a named person, or everyone (`days`) |
+| `inbox_to_review` | what is waiting on the Inbox and Scans tabs: suggestions, choices to make, letters to file, and which came from pages hard to read |
+| `scanner_status` | whether World Assistant is on the printer's panel, pages waiting to be put together, the last scan |
+| `records_search` | filed letters and emails matching some `words` (title, sender, reference, or the archive's full text), with links |
+| `records_due` | filed records due for review now, or within `days` |
+
 Anyone with the API token can use these, through MCP or `/v1/ask`, so keep the token to people and assistants
 you would let do them.
 

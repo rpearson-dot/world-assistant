@@ -141,6 +141,12 @@ class Client:
                 raise ArchiveError("the archive is still working on the document; it is checked again next time")
             await asyncio.sleep(poll)
 
+    async def search(self, words: str, limit: int = 25) -> list[int]:
+        """Paperless's full-text search: the ids of the documents that match, best first."""
+        d = await self._ok(await self.c.get("/api/documents/", params={"query": words[:200], "page_size": limit, "fields": "id"}),
+                           "search")  # fmt: skip
+        return [int(x["id"]) for x in (d or {}).get("results", []) if "id" in x]
+
     async def set_fields(self, doc: int, values: dict[str, Any]) -> None:
         """Set World Assistant's custom fields on a document, keeping any others it has."""
         cur = await self._ok(await self.c.get(f"/api/documents/{doc}/"), "read the document")

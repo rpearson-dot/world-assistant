@@ -30,6 +30,7 @@ New here? Read the [project README](../README.md) first: what World Assistant is
 | Fuel, charging and vehicles | [EV chargers](ev.md) |
 | Home | [Energy](energy.md), [power cuts](power.md) |
 | Environment | [Air, water, tides and overflows](environment.md), [flood warnings](floods.md) |
+| Home and life | [Household jobs and reminders](household.md), [people](people.md), [shared inbox](inbox.md), [scanned post and the archive](records.md), [schools](schools.md) |
 | Shopping | [Shopping list](shopping.md), [wishlist](wishlist.md), [outdoors](outdoors.md) |
 | Bikes | [Bike garage](bikes.md) |
 | Places and reference data | [Postcodes](postcodes.md), [boundaries and streets](boundaries.md) |
