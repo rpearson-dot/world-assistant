@@ -17,6 +17,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [0.141.1] - 2026-12-16
 
+### Changed
+- **Off-site backup sends only the newest World Assistant backup**, unpacked, instead of every file in the backups folder. restic keeps the history itself and can now tell what is unchanged, so a night sends only what changed rather than a whole new backup. The first run is much smaller too.
+- **Old off-site snapshots are dropped** once a new-style one exists: they held the whole backups folder and the keep rules would otherwise have held one for years.
+
 ### Fixed
 - **Off-site backup:** restic now waits five minutes for rclone (was one), so a slow first contact with OneDrive no longer fails the run, and a failure shows rclone's own error rather than "context deadline exceeded".
 

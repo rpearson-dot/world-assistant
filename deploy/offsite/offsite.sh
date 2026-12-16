@@ -4,7 +4,8 @@
 #   offsite.sh onedrive     the Microsoft OneDrive (rclone remote "onedrive", its login in /config/rclone.conf)
 #   offsite.sh pc           a PC's shared folder over SMB (WA_OFFSITE_PC_HOST, _SHARE, _USER; password from a secret)
 #
-# Each run: the repository is made if there is none; a snapshot of every folder under /src that has something in it;
+# Each run: the repository is made if there is none; a snapshot of the newest World Assistant backup (unpacked, as
+# world-assistant.tar) and one of every other folder under /src that has something in it;
 # on Sundays (or OFFSITE_FORGET=1) old snapshots are forgotten and pruned (7 daily, 5 weekly, 24 monthly, 7 yearly);
 # on the 1st of the month (or OFFSITE_CHECK=1) 5% of the data is read back and checked. What happened is written to
 # /status/<target>.json for the Settings page. The restic password is a secret: without it the backups cannot be read.
@@ -56,18 +57,50 @@ esac
 if ! restic "${ro[@]}" cat config >/dev/null 2>&1; then
   out="$(restic "${ro[@]}" init 2>&1)" || fail "the repository could not be made: $(why "$out")"
 fi
+# What happened in one restic backup: its summary is added up; 3 (some files could not be read) still made a snapshot
+snap=""; added=0; partial=false
+note() {  # output exit-code
+  local summary s a
+  summary="$(printf '%s\n' "$1" | grep '"message_type":"summary"' | tail -1)"
+  s="$(printf '%s' "$summary" | sed -n 's/.*"snapshot_id":"\([0-9a-f]*\)".*/\1/p')"
+  a="$(printf '%s' "$summary" | sed -n 's/.*"data_added":\([0-9]*\).*/\1/p')"
+  [ -n "$s" ] && snap="$s"
+  added=$(( added + ${a:-0} ))
+  [ "$2" -eq 3 ] && partial=true
+  if [ "$2" -ne 0 ] && [ "$2" -ne 3 ]; then fail "the backup failed: $(why "$1")"; fi
+}
+did=0
+# World Assistant's backups: only the newest, unpacked, as world-assistant.tar. restic keeps the history itself, and
+# unpacked it can tell what is the same as last night, so a night sends only what changed. (The tar.gz files
+# themselves look entirely new to it every night.)
+newest="$(ls -1t "$SRC"/world-assistant/wa-*.tar.gz 2>/dev/null | head -1)"
+if [ -n "$newest" ]; then
+  out="$(restic "${ro[@]}" backup --json --tag nightly --tag "file=$(basename "$newest")" --host world-assistant \
+    --stdin-from-command --stdin-filename world-assistant.tar -- gzip -dc "$newest" 2>&1)"
+  note "$out" $?
+  did=1
+fi
+# Everything else under /src (the archive's export) as folders
 paths=()
 for d in "$SRC"/*; do
+  [ "$d" = "$SRC/world-assistant" ] && continue
   [ -d "$d" ] && [ -n "$(ls -A "$d" 2>/dev/null)" ] && paths+=("$d")
 done
-[ ${#paths[@]} -gt 0 ] || fail "nothing to back up"
-out="$(restic "${ro[@]}" backup --json --no-scan --tag nightly --host world-assistant "${paths[@]}" 2>&1)"
-code=$?
-summary="$(printf '%s\n' "$out" | grep '"message_type":"summary"' | tail -1)"
-snap="$(printf '%s' "$summary" | sed -n 's/.*"snapshot_id":"\([0-9a-f]*\)".*/\1/p')"
-added="$(printf '%s' "$summary" | sed -n 's/.*"data_added":\([0-9]*\).*/\1/p')"
-# 3: some files could not be read (the snapshot was still made)
-if [ $code -ne 0 ] && [ $code -ne 3 ]; then fail "the backup failed: $(why "$out")"; fi
+if [ ${#paths[@]} -gt 0 ]; then
+  out="$(restic "${ro[@]}" backup --json --no-scan --tag nightly --host world-assistant "${paths[@]}" 2>&1)"
+  note "$out" $?
+  did=1
+fi
+[ "$did" = 1 ] || fail "nothing to back up"
+# Snapshots from before 0.141.1 held the whole backups folder; nothing newer replaces them, so the keep rules would
+# hold one for years. Once a new-style snapshot exists they go (the space comes back at the next prune).
+if [ -n "$newest" ]; then
+  old="$(restic "${ro[@]}" snapshots --json --path /src/world-assistant 2>/dev/null | grep -o '"id":"[0-9a-f]\{64\}"' | cut -d'"' -f4)"
+  if [ -n "$old" ]; then
+    # shellcheck disable=SC2086 # one id per word
+    restic "${ro[@]}" forget $old >/dev/null 2>&1 || fail "the old snapshots could not be dropped"
+  fi
+fi
 if [ "${OFFSITE_FORGET:-0}" = 1 ] || [ "$(date +%u)" = 7 ]; then
   restic "${ro[@]}" forget --prune --keep-daily 7 --keep-weekly 5 --keep-monthly 24 --keep-yearly 7 >/dev/null 2>&1 || fail "old snapshots could not be pruned"
 fi
@@ -76,5 +109,5 @@ if [ "${OFFSITE_CHECK:-0}" = 1 ] || [ "$(date +%d)" = 01 ]; then
   restic "${ro[@]}" check --read-data-subset=5% >/dev/null 2>&1 || fail "the check found a problem: run restic check by hand (docs/backup.md)"
   checked=true
 fi
-write true "$([ $code -eq 3 ] && echo 'some files could not be read' || true)" "$snap" "${added:-0}" "$checked"
-echo "offsite $target: snapshot $snap, ${added:-0} bytes added"
+write true "$($partial && echo 'some files could not be read' || true)" "$snap" "$added" "$checked"
+echo "offsite $target: snapshot $snap, $added bytes added"
