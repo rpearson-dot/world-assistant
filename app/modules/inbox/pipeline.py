@@ -40,6 +40,7 @@ DEFAULTS: dict[str, Any] = {
     "retention_days": 30, "link_sites": [], "aliases": {}, "invite_self": True, "default_invitees": [],
     "auto": {c: False for c in sort.CATEGORIES}, "assistant": False, "digest": True,
     "ai": {"kind": "none", "url": "", "model": "", "threads": 6, "hosted": False, "hosted_ok": False},
+    "self_employed": False,
 }  # fmt: skip
 MAX_TRIES = 3
 READ_BUDGET_S = 240
@@ -391,6 +392,8 @@ async def read_one(engine: Any, mid: int, client: Any = None) -> dict[str, Any]:
                 for k in ("events", "actions", "orders", "decisions"):
                     got[k] += a[k]
                 got["info"] = got["info"] or a["info"]
+                if a.get("document") and not got.get("document"):
+                    got["document"] = a["document"]
                 got["dropped"] += a.get("dropped", 0)
             found = extract.tidy(got)
             used = ai["kind"] + ":" + (ai.get("model") or llm.DEFAULT_MODEL.get(ai["kind"], ""))
@@ -410,11 +413,14 @@ async def read_one(engine: Any, mid: int, client: Any = None) -> dict[str, Any]:
         rule_decisions = extract.decisions_by_rules("\n".join(t for _, t in secs), m["orig_subject"] or m["subject"] or "",
                                                     m["links"] or [], sent.date())  # fmt: skip
     merged = extract.merge(found, cal, linked, rule_decisions)
+    if found.get("document"):
+        merged["document"] = {**found["document"], "date": extract.valid_date(found["document"].get("date"))}
     n = await propose(engine, st, m, merged)
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE inbox_message SET status = 'read', read_at = now(), model = :mo, error = :e, "
                                 "extracted = CAST(:x AS jsonb) WHERE id = :i"),
-                           {"mo": used, "e": error, "x": json.dumps({"info": merged.get("info", ""), "tries": tries, "counts": n}, default=str), "i": mid})  # fmt: skip
+                           {"mo": used, "e": error, "x": json.dumps({"info": merged.get("info", ""), "tries": tries, "counts": n,
+                                                                    "document": merged.get("document") or {}}, default=str), "i": mid})  # fmt: skip
     total = sum(n.values())
     titles = await _titles(engine, mid)
     await _tell(engine, f"inbox:read:{mid}", "To review" if total else "Read",
@@ -429,6 +435,9 @@ async def _titles(engine: Any, mid: int) -> list[str]:
         out = []
         for kind, data in rows:
             when = data.get("date") or data.get("due")
+            if kind == "file":
+                out.append("file: " + (data.get("title") or "the letter"))
+                continue
             label = data.get("what") or (("decide: " + data["question"]) if data.get("question") else "order from " + (data.get("shop") or "a shop"))
             out.append(label + (f" ({when})" if when else ""))
         return out
@@ -446,7 +455,7 @@ def similar(a: str, b: str) -> float:
 async def propose(engine: Any, st: dict[str, Any], m: dict[str, Any], merged: dict[str, Any]) -> dict[str, int]:
     """Proposals for one email; senders switched to act by themselves have their events and things to do accepted."""
     alltext = (m["body_text"] or "") + " " + (m["orig_subject"] or "")
-    counts = {"event": 0, "action": 0, "order": 0, "decision": 0}
+    counts = {"event": 0, "action": 0, "order": 0, "decision": 0, "file": 0}
     auto = bool(st["auto"].get(m["category"] or "unsorted"))
     async with engine.connect() as conn:
         earlier = [dict(r) for r in (await conn.execute(text(
@@ -481,6 +490,9 @@ async def propose(engine: Any, st: dict[str, Any], m: dict[str, Any], merged: di
                      "r": replaces})).scalar()  # fmt: skip
                 counts[kind] += 1
                 new_ids.append((int(pid), kind))
+        f = await _file_proposal(conn, st, m, merged, alltext, only_suggested=True)
+        if f:
+            counts["file"] += 1
     if auto:
         for pid, kind in new_ids:
             if kind in AUTO_KINDS:
@@ -489,6 +501,49 @@ async def propose(engine: Any, st: dict[str, Any], m: dict[str, Any], merged: di
                 except Exception:
                     log.warning("inbox: proposal %s was not accepted by itself", pid, exc_info=True)
     return counts
+
+
+async def _file_proposal(conn: Any, st: dict[str, Any], m: dict[str, Any], merged: dict[str, Any], alltext: str,
+                         only_suggested: bool) -> int | None:  # fmt: skip
+    """The "File" suggestion for a message, when the archive is set up (and, unless asked for, only for what is worth
+    keeping). None if there is one already."""
+    from app.modules.inbox import paperless, records
+
+    if not paperless.configured():
+        return None
+    f = records.proposal_for(m, merged, datetime.now(tz()).date(), bool(st.get("self_employed")), force=not only_suggested)
+    if f is None or (only_suggested and not f["suggested"]):
+        return None
+    had = (await conn.execute(text("SELECT 1 FROM inbox_proposal WHERE message_id = :m AND kind = 'file' AND state IN ('proposed', 'accepted')"),
+                              {"m": m["id"]})).first()  # fmt: skip
+    if had:
+        return None
+    people = extract.people_for([], alltext, st["aliases"])
+    return int((await conn.execute(text(
+        "INSERT INTO inbox_proposal (message_id, kind, data, people, source) VALUES (:m, 'file', CAST(:d AS jsonb), CAST(:p AS jsonb), :s) RETURNING id"),
+        {"m": m["id"], "d": json.dumps(f, default=str), "p": json.dumps(people), "s": records.SOURCES[f["source"]].lower()})).scalar())  # fmt: skip
+
+
+async def file_suggestion(engine: Any, mid: int) -> dict[str, Any]:
+    """A "File" suggestion for one email asked for on the Inbox page (one not suggested by itself)."""
+    from app.modules.inbox import paperless
+
+    if not paperless.configured():
+        raise ValueError("the archive is not set up: run scripts/setup.sh and add Paperless-ngx")
+    st = await settings(engine)
+    async with engine.connect() as conn:
+        m = (await conn.execute(text("SELECT * FROM inbox_message WHERE id = :i AND status NOT IN ('quarantined', 'removed')"), {"i": mid})).mappings().first()
+    if m is None:
+        raise LookupError("no such email")
+    m = dict(m)
+    if not m["raw"]:
+        raise ValueError("it is no longer kept, so it cannot be filed")
+    merged = {"document": (m["extracted"] or {}).get("document") or {}, "actions": [], "decisions": []}
+    async with engine.begin() as conn:
+        pid = await _file_proposal(conn, st, m, merged, (m["body_text"] or "") + " " + (m["orig_subject"] or ""), only_suggested=False)
+    if pid is None:
+        raise ValueError("it is being filed already")
+    return {"id": pid}
 
 
 # --- accepting --------------------------------------------------------------------------------------------------------
@@ -514,6 +569,12 @@ async def accept(engine: Any, pid: int, who: str | None, via: str = "person", da
     d = {**p["data"], **(data or {})}
     ppl = people if people is not None else list(p["people"] or [])
     out: dict[str, Any] = {"kind": p["kind"]}
+    if p["kind"] == "file":
+        from app.modules.inbox import records
+
+        if via == "auto":
+            raise ValueError("filing always asks")
+        d = records.checked(d)
     uid, seq = p["event_uid"], p["sequence"]
     if p["kind"] == "event":
         if not extract.valid_date(d.get("date")):
@@ -531,6 +592,8 @@ async def accept(engine: Any, pid: int, who: str | None, via: str = "person", da
                            {"d": json.dumps(d, default=str), "p": json.dumps(ppl), "w": who, "v": via, "u": uid, "s": seq, "i": pid})  # fmt: skip
         if p["kind"] == "event" and p["replaces"]:
             await conn.execute(text("UPDATE inbox_proposal SET state = 'replaced' WHERE id = :i"), {"i": p["replaces"]})
+        if p["kind"] == "file":
+            out["record"] = await records.queue(conn, p, d, ppl, who, d["source"])
     return out
 
 
@@ -731,12 +794,33 @@ async def daily(engine: Any, now: datetime | None = None) -> dict[str, Any]:
     now = (now or datetime.now(UTC)).astimezone(tz())
     st = await settings(engine)
     async with engine.begin() as conn:
+        # A scanned letter (the paper may be gone), or anything still waiting to be filed, is kept until it is filed or
+        # its "File" suggestion is turned down.
         a = await conn.execute(text("UPDATE inbox_message SET raw = NULL, body_text = NULL, parts = '[]'::jsonb "
-                                    "WHERE status <> 'quarantined' AND raw IS NOT NULL AND collected_at < now() - make_interval(days => :d)"),
+                                    "WHERE status <> 'quarantined' AND raw IS NOT NULL AND collected_at < now() - make_interval(days => :d) "
+                                    "AND NOT EXISTS (SELECT 1 FROM inbox_proposal p WHERE p.message_id = inbox_message.id AND p.kind = 'file' "
+                                    "AND p.state = 'proposed') "
+                                    "AND NOT EXISTS (SELECT 1 FROM record r WHERE r.message_id = inbox_message.id AND r.state IN ('queued', 'uploading'))"),
                                {"d": int(st["retention_days"])})  # fmt: skip
+        unfiled = (await conn.execute(text(
+            "SELECT count(*) FROM inbox_proposal p JOIN inbox_message m ON m.id = p.message_id WHERE p.kind = 'file' "
+            "AND p.state = 'proposed' AND m.mailbox = 'scan' AND p.created_at < now() - interval '7 days'"))).scalar()  # fmt: skip
+        due = (await conn.execute(text("SELECT count(*) FROM record WHERE state = 'filed' AND NOT hold AND review_on <= :t"),
+                                  {"t": now.date()})).scalar()  # fmt: skip
         b = await conn.execute(text("DELETE FROM inbox_message WHERE status = 'quarantined' AND collected_at < now() - interval '30 days'"))
         q = (await conn.execute(text("SELECT count(*) FROM inbox_message WHERE status = 'quarantined' AND collected_at > now() - interval '1 day'"))).scalar()
-    out: dict[str, Any] = {"forgotten": a.rowcount, "quarantine_removed": b.rowcount, "quarantined_today": int(q or 0)}
+    out: dict[str, Any] = {"forgotten": a.rowcount, "quarantine_removed": b.rowcount, "quarantined_today": int(q or 0),
+                           "scans_unfiled": int(unfiled or 0), "records_due": int(due or 0)}  # fmt: skip
+    if unfiled and now.weekday() in (0, 3):  # twice a week, not every day
+        await _tell(engine, f"inbox:unfiled:{now.date()}", "Post to file",
+                    f"{unfiled} scanned letter{'s have' if unfiled != 1 else ' has'} waited more than a week to be filed. "
+                    "See To review on the Inbox page.", None)  # fmt: skip
+    if due and now.day == 1:  # once a month
+        for p in await everyone(engine):
+            if p.is_admin:
+                await _tell(engine, f"inbox:review:{now.date()}:{p.id}", "Records to review",
+                            f"{due} record{'s are' if due != 1 else ' is'} due for review: keep, keep longer or destroy each, under "
+                            "Records on the Inbox page.", p.id)  # fmt: skip
     watched = await model_watch(engine)
     if watched:
         out["model"] = {"name": watched.get("name"), "digest": (watched.get("digest") or "")[:12]}

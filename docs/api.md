@@ -487,16 +487,23 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/inbox/messages/{mid}/add` | Accept everything still suggested from one email, as suggested (events invited, jobs added, shopping listed). |
 | POST | `/v1/inbox/messages/{mid}/again` | Read an email (again): its undecided suggestions are replaced. |
 | GET | `/v1/inbox/messages/{mid}/attachments/{n}` | Attachment |
+| POST | `/v1/inbox/messages/{mid}/file` | A "File" suggestion for an email that was not thought worth keeping by itself. |
+| POST | `/v1/inbox/messages/{mid}/join` | Join |
 | POST | `/v1/inbox/messages/{mid}/label` | Label |
+| POST | `/v1/inbox/messages/{mid}/pages` | Pages |
 | POST | `/v1/inbox/messages/{mid}/process` | Read an email (again): its undecided suggestions are replaced. |
+| POST | `/v1/inbox/messages/{mid}/split` | Split |
 | POST | `/v1/inbox/model/test` | Model Test |
 | POST | `/v1/inbox/paste` | An email pasted on the Inbox page (or an .eml file dropped there), read like a forwarded one. The person pasting it vouches for it. |
 | POST | `/v1/inbox/proposals/{pid}/accept` | Accept |
 | POST | `/v1/inbox/proposals/{pid}/cancel` | Cancel |
 | POST | `/v1/inbox/proposals/{pid}/decide` | Answer an optional request: taking part (with the options agreed to, each with a date becoming a reminder) or not. |
 | POST | `/v1/inbox/proposals/{pid}/ignore` | Ignore |
+| GET | `/v1/inbox/records` | Records List |
+| POST | `/v1/inbox/records/{rid}/review` | Review |
 | GET | `/v1/inbox/rules` | Rules |
 | DELETE | `/v1/inbox/rules/{rid}` | Delete Rule |
+| POST | `/v1/inbox/scans/finish` | Put the pages scanned so far together as a letter now (rather than three minutes after the last one). |
 | GET | `/v1/inbox/settings` | Get Settings  |
 | PUT | `/v1/inbox/settings` | Put Settings |
 | POST | `/v1/inbox/test` | Test |

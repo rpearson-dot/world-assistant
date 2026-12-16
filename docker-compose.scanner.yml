@@ -1,0 +1,67 @@
+# Puts World Assistant on your printer's panel as a place to scan to: Scan > Computer (WSD) > "World Assistant". Post you
+# scan there is read by the shared inbox like an email (docs/records.md). Setup offers it (scripts/setup.sh asks for the
+# printer's address); it works with printers that offer "Computer (WSD)" (Web Services for Devices) scanning.
+#
+# scan-listener subscribes to the printer's scan events and receives the pages (app/modules/inbox/scanner.py). The printer
+# calls it back on WA_SCAN_PORT (default 6390) of this server, so that port is published on your network; only the
+# printer's own address is listened to. It holds no keys, and runs as an unprivileged user with a read-only file system.
+# Pages wait in WA_DATA_DIR/scans until the worker puts each letter together (three minutes after its last page).
+#
+# Give the printer a fixed address on your router (a DHCP reservation): the listener finds it by that address.
+
+x-locked: &locked
+  user: "10001:10001"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs:
+    - /tmp
+
+services:
+  scan-listener:
+    <<: *locked
+    image: ${WA_IMAGE:-world-assistant:local}
+    restart: unless-stopped
+    command: ["python", "-m", "app.modules.inbox.scanner"]
+    networks: [scan]
+    ports:
+      - "${WA_SCAN_PORT:-6390}:6390"
+    environment:
+      TZ: ${TZ:-Europe/London}
+      WA_LOG_LEVEL: ${WA_LOG_LEVEL:-INFO}
+      WA_SCAN_PRINTER: ${WA_SCAN_PRINTER:?set WA_SCAN_PRINTER in .env to the printer's address (scripts/setup.sh asks)}
+      # The address the printer calls back: this server's address on your network and the published port.
+      WA_SCAN_NOTIFY: http://${WA_SCAN_HOST:?set WA_SCAN_HOST in .env to this server's address on your network}:${WA_SCAN_PORT:-6390}/wsd-scan
+      WA_SCAN_NAME: ${WA_SCAN_NAME:-World Assistant}
+      WA_SCAN_DPI: ${WA_SCAN_DPI:-300}
+      WA_SCAN_FEEDER: ${WA_SCAN_FEEDER:-false}
+      WA_SCAN_CHECK_PEER: ${WA_SCAN_CHECK_PEER:-true}
+      WA_SCANS_DIR: /scans
+    volumes:
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/scans:/scans
+    cpus: 0.5
+    mem_limit: 256m
+    labels:
+      net.unraid.docker.icon: "http://127.0.0.1:${WA_API_PORT:-8010}/icons/worker.png"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, sys, time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/scan-listener-alive') < 900 else 1)"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+
+  worker:
+    environment:
+      WA_SCANS_DIR: /scans
+    volumes:
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/scans:/scans
+
+  api:
+    environment:
+      WA_SCANS_DIR: /scans
+    volumes:
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/scans:/scans
+
+networks:
+  # Its own network, with a route to your home network (the printer) and nothing else of World Assistant's.
+  scan: {}

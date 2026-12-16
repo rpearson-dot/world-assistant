@@ -1389,15 +1389,17 @@ BUILTIN: tuple[Module, ...] = (
     Module(
         "inbox",
         "Shared inbox",
-        "School, club and shopping emails forwarded to one shared address, read for you: who first sent each, its PDFs "
-        "(scanned letters too), calendar files and trusted links, then events, things to do and shopping suggested on "
-        "Home and life. Accepted events go to each person's own calendar as invitations; things to do are reminded like "
-        "any household job. Only people allowed to (People page) can send to it; anyone else's email is set aside unread",
+        "School, club and shopping emails forwarded to one shared address, and post scanned at the printer, read for you: "
+        "who first sent each, its PDFs (scanned letters too), calendar files and trusted links, then events, things to do "
+        "and shopping suggested on Home and life, and what to file. Accepted events go to each person's own calendar as "
+        "invitations; things to do are reminded like any household job; filed letters go to the archive (Paperless-ngx) "
+        "and come up for review when their time is up. Only people allowed to (People page) can send to it; anyone else's "
+        "email is set aside unread",
         category="home",
         keys=("inbox_app_password",),
         link="https://myaccount.google.com/apppasswords",
         more_keys=("inbox_ical_url", "inbox_llm_api_key"),
-        jobs=("inbox_collect", "inbox_read", "inbox_daily"),
+        jobs=("inbox_collect", "inbox_read", "inbox_daily", "inbox_scans", "inbox_file"),
         note="Needs the shared mailbox's app password (Gmail: 2-Step Verification, then an app password). A model to read "
         "the wording is optional: the bundled Ollama (offered by setup, used by itself once running), one you run (Ollama or OpenAI-compatible) "
         "or Claude's API. Nothing is added until it is accepted, unless a kind of sender is set to act by itself.",
@@ -1407,12 +1409,14 @@ BUILTIN: tuple[Module, ...] = (
             Job("app.modules.inbox.api:inbox_collect", {"minute": {2, 17, 32, 47}, "timeout": 840, "max_tries": 1}),
             Job("app.modules.inbox.api:inbox_read", {"minute": set(range(4, 60, 5)), "timeout": 290, "max_tries": 1}),
             Job("app.modules.inbox.api:inbox_daily", {"hour": {7}, "minute": {53}, "timeout": 300, "max_tries": 1}),
+            Job("app.modules.inbox.api:inbox_scans", {"minute": set(range(60)), "timeout": 280, "max_tries": 1}),
+            Job("app.modules.inbox.api:inbox_file", {"minute": set(range(1, 60, 2)), "timeout": 290, "max_tries": 1}),
         ),
         tools=("inbox_coming_up",),
         provides={"assistant.tools": "app.modules.inbox.tools:TOOLS", "household.due": "app.modules.inbox.pipeline:household_due"},
         uses=("shopping",),
         tabs=(("household", "inbox", "/inbox", "Inbox"),),
-        services=("docker-compose.ollama.yml",),
+        services=("docker-compose.ollama.yml", "docker-compose.paperless.yml", "docker-compose.scanner.yml"),
         acts=(("Accepts events and things to do from chosen kinds of sender, and sends their invitations", "Inbox page: Acting by itself", "off"),),
         people="aware",
         sdk=15,
