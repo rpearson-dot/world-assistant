@@ -77,6 +77,32 @@ services:
     depends_on:
       - pocket-id
 
+  # Pocket ID's tailnet address inside the stack, for apps that sign people in with it and must call it from their
+  # container (the archive's Paperless-ngx): containers do not see the tailnet. It answers that name on the internal
+  # network with the certificate Tailscale got for it, and passes each connection to Pocket ID (app/tls_bridge.py).
+  # The certificate is readable by root only, so it runs as root, with no capabilities, a read-only file system and
+  # only that folder mounted, read-only.
+  id-bridge:
+    image: ${WA_IMAGE:-world-assistant:local}
+    restart: unless-stopped
+    user: "0:0"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    command: ["python", "-m", "app.tls_bridge", "/certs", "${WA_POCKETID_TAILSCALE_NAME:-id}.${WA_TAILNET:-}", "pocket-id:1411"]
+    networks:
+      internal:
+        aliases:
+          - ${WA_POCKETID_TAILSCALE_NAME:-id}.${WA_TAILNET:-}
+    volumes:
+      - ${WA_DATA_DIR:-/mnt/user/appdata/world-assistant}/pocketid-tailscale/certs:/certs:ro
+    cpus: 0.25
+    mem_limit: 96m
+    depends_on:
+      - pocket-id
+    labels:
+      net.unraid.docker.icon: "http://127.0.0.1:${WA_API_PORT:-8010}/icons/vault.png"
+
   api:
     environment:
       WA_POCKETID_URL: https://${WA_POCKETID_TAILSCALE_NAME:-id}.${WA_TAILNET:-}

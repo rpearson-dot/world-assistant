@@ -281,3 +281,23 @@ def test_the_archive_and_the_scanner_are_offered(project: Path) -> None:
     # again, keeping everything: each overlay once
     run(project, ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", *([""] * KEYS)])
     assert env(project)["COMPOSE_FILE"] == e["COMPOSE_FILE"]
+
+
+def test_the_archive_can_sign_in_with_pocket_id(project: Path) -> None:
+    # broker none; six overlays no; Pocket ID yes (tailnet); Ollama no; the archive yes (tailnet kept, documents
+    # folder kept), signing in with Pocket ID yes, a bad then a good client ID; scanner no; key files; the archive's
+    # auth key, a bad then a good client secret; Pocket ID's auth key
+    run(project, ["", "", "", "3", "n", "n", "n", "n", "n", "n", "y", "tail1234.ts.net", "n", "y", "", "", "y", "bad id!", "paperless-client",
+                  "n", "", "pl-key", "no good!", "s3cret-XYZ", "pid-key", *([""] * KEYS)])  # fmt: skip
+    import json as _json
+
+    got = _json.loads((project / "secrets" / "paperless_oidc.txt").read_text())
+    app = got["openid_connect"]["APPS"][0]
+    assert (app["provider_id"], app["client_id"], app["secret"]) == ("pocketid", "paperless-client", "s3cret-XYZ")
+    assert app["settings"]["server_url"] == "https://id.tail1234.ts.net"
+    # again, keeping everything: the client is kept
+    run(project, ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", *([""] * KEYS)])
+    assert _json.loads((project / "secrets" / "paperless_oidc.txt").read_text())["openid_connect"]["APPS"][0]["secret"] == "s3cret-XYZ"
+    # turned off: no provider
+    run(project, ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "n", "", "", "", "", "", "", *([""] * KEYS)])
+    assert (project / "secrets" / "paperless_oidc.txt").read_text() == "{}"

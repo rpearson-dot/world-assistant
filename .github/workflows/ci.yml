@@ -136,7 +136,7 @@ jobs:
       - name: The post and records overlays are valid compose (the archive and the scanner, docs/records.md)
         run: |
           WA_TAILNET=example.ts.net WA_SCAN_PRINTER=192.168.1.30 WA_SCAN_HOST=192.168.1.5 docker compose -f docker-compose.yml \
-            -f docker-compose.paperless.yml -f docker-compose.scanner.yml config -q
+            -f docker-compose.pocketid.yml -f docker-compose.paperless.yml -f docker-compose.scanner.yml config -q
       - name: Dockerfiles (hadolint)
         run: |
           for f in Dockerfile deploy/tests/Dockerfile deploy/updater/Dockerfile services/supermarket/Dockerfile; do

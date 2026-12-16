@@ -105,6 +105,8 @@ make_secret pocketid_tailscale_authkey ""
 make_secret paperless_secret_key "$(gen)"
 make_secret paperless_admin_password "$(gen)"
 make_secret paperless_tailscale_authkey ""
+# Signing in to the archive with Pocket ID: the provider's settings for Paperless (setup writes them; {} = not set up)
+make_secret paperless_oidc "{}"
 # Only needed if you use a Vault / OpenBao key vault (docs/secrets.md); leave empty otherwise.
 make_secret vault_token ""
 make_secret vault_role_id ""

@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.139.0] - 2026-12-16
+
+### Added
+- **Sign in to the archive with Pocket ID.** Setup asks for the client you made in Pocket ID and keeps its secret in the secrets folder (`paperless_oidc.txt`), not `.env`. See docs/records.md.
+  - A person's first sign-in makes their Paperless account, in the Household group.
+  - The admin password keeps working.
+- **`id-bridge`** (with Pocket ID): answers Pocket ID's tailnet address inside the stack, so apps that must call it from their own container can (Paperless). It presents the certificate Tailscale got for that address, which it reads again hourly. It runs as root, because that is the only way to read the key, but with no capabilities and a read-only file system.
+
 ## [0.138.0] - 2026-12-16
 
 ### Changed
