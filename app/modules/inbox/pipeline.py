@@ -507,9 +507,10 @@ async def _file_proposal(conn: Any, st: dict[str, Any], m: dict[str, Any], merge
                          only_suggested: bool) -> int | None:  # fmt: skip
     """The "File" suggestion for a message, when the archive is set up (and, unless asked for, only for what is worth
     keeping). None if there is one already."""
-    from app.modules.inbox import paperless, records
+    from app.modules.archive import paperless, records
+    from app.modules.gate import is_enabled
 
-    if not paperless.configured():
+    if not paperless.configured() or not await is_enabled("archive", conn.engine):
         return None
     f = records.proposal_for(m, merged, datetime.now(tz()).date(), bool(st.get("self_employed")), force=not only_suggested)
     if f is None or (only_suggested and not f["suggested"]):
@@ -526,7 +527,7 @@ async def _file_proposal(conn: Any, st: dict[str, Any], m: dict[str, Any], merge
 
 async def file_suggestion(engine: Any, mid: int) -> dict[str, Any]:
     """A "File" suggestion for one email asked for on the Inbox page (one not suggested by itself)."""
-    from app.modules.inbox import paperless
+    from app.modules.archive import paperless
 
     if not paperless.configured():
         raise ValueError("the archive is not set up: run scripts/setup.sh and add Paperless-ngx")
@@ -570,7 +571,7 @@ async def accept(engine: Any, pid: int, who: str | None, via: str = "person", da
     ppl = people if people is not None else list(p["people"] or [])
     out: dict[str, Any] = {"kind": p["kind"]}
     if p["kind"] == "file":
-        from app.modules.inbox import records
+        from app.modules.archive import records
 
         if via == "auto":
             raise ValueError("filing always asks")

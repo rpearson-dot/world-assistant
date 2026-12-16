@@ -19,7 +19,9 @@ import httpx
 import pytest
 from sqlalchemy import text
 
-from app.modules.inbox import paperless, records, scanner, scans
+from app.modules.archive import paperless, records
+from app.modules.scans import letters as scans
+from app.modules.scans import listener as scanner
 from tests.test_inbox import PA, _people, db  # noqa: F401 - db is a fixture
 
 # --- review dates -------------------------------------------------------------------------------------------------------
@@ -328,8 +330,10 @@ def test_post_scanned_is_read_filed_and_reviewed(db: str, monkeypatch: pytest.Mo
 
     from app import people
     from app.auth import require_token
+    from app.modules.archive import api as records_api
     from app.modules.inbox import api as A
     from app.modules.inbox import pipeline as P
+    from app.modules.scans import api as scans_api
 
     arch = _archive(monkeypatch, tmp_path)
 
@@ -356,6 +360,8 @@ def test_post_scanned_is_read_filed_and_reviewed(db: str, monkeypatch: pytest.Mo
         app = FastAPI()
         app.state.engine = engine
         app.include_router(A.router)
+        app.include_router(scans_api.router)
+        app.include_router(records_api.router)
         app.dependency_overrides[require_token] = lambda: None
         try:
             async with engine.begin() as conn:
@@ -365,7 +371,8 @@ def test_post_scanned_is_read_filed_and_reviewed(db: str, monkeypatch: pytest.Mo
             assert got["letters"] == 1 and [p.name for p in inc.iterdir()] == ["20261216-110000-0.jpg"]
             assert scans.status()["waiting_pages"] == 1
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
-                o = (await c.get("/v1/inbox")).json()
+                assert not [m for m in (await c.get("/v1/inbox")).json()["messages"] if m["scanned"]]  # post is on the Scans tab
+                o = (await c.get("/v1/scans")).json()
                 letter = next(m for m in o["messages"] if m["scanned"])
                 assert letter["n_parts"] == 2 and o["archive"]["configured"] and o["scanner"]["installed"]
                 files = [p for p in letter["proposals"] if p["kind"] == "file"]
@@ -374,25 +381,25 @@ def test_post_scanned_is_read_filed_and_reviewed(db: str, monkeypatch: pytest.Mo
                 assert (f["data"]["type"], f["data"]["source"], f["data"]["pages"]) == ("bill", "post", 2)
                 assert any(p["kind"] == "action" for p in letter["proposals"])  # pay by 1 April
                 # pages: turned and put in another order (nothing accepted yet), then split and joined back
-                r = await c.post(f"/v1/inbox/messages/{letter['id']}/pages", json={"order": [1, 0], "turn": {"1": 90}})
+                r = await c.post(f"/v1/scans/{letter['id']}/pages", json={"order": [1, 0], "turn": {"1": 90}})
                 assert r.status_code == 200, r.text
                 mid = r.json()["id"]
-                r = await c.post(f"/v1/inbox/messages/{mid}/split", json={"at": 1})
+                r = await c.post(f"/v1/scans/{mid}/split", json={"at": 1})
                 a, b = r.json()["ids"]
-                r = await c.post(f"/v1/inbox/messages/{b}/join", json={"other": a})
+                r = await c.post(f"/v1/scans/{b}/join", json={"other": a})
                 mid = r.json()["id"]
                 assert r.json()["pages"] == 2
-                o = (await c.get("/v1/inbox")).json()
+                o = (await c.get("/v1/scans")).json()
                 letter = next(m for m in o["messages"] if m["id"] == mid)
                 f = next(p for p in letter["proposals"] if p["kind"] == "file")
                 # filed with changes: a title, kept for good, for Person A
                 r = await c.post(f"/v1/inbox/proposals/{f['id']}/accept", json={"data": {"title": "Council tax 2027/28", "type": "bill",
                                   "correspondent": "Anytown Council", "date": "2026-12-10", "review_on": "2028-12-10", "keep": False}, "people": [PA]})  # fmt: skip
                 assert r.status_code == 200 and r.json()["record"], r.text
-                r = await c.post(f"/v1/inbox/messages/{mid}/pages", json={"order": [0]})
+                r = await c.post(f"/v1/scans/{mid}/pages", json={"order": [0]})
                 assert r.status_code == 409  # accepted: its pages stay as they are
                 assert (await records.file_waiting(engine)) == {"filed": 1, "not_yet": 0}
-                rec = (await c.get("/v1/inbox/records")).json()["recent"][0]
+                rec = (await c.get("/v1/records")).json()["recent"][0]
                 assert (rec["state"], rec["title"], rec["review_on"], rec["type_label"]) == ("filed", "Council tax 2027/28", "2028-12-10", "Bill")
                 assert rec["links"] == ["https://paperless.tail1234.ts.net/documents/1/details"]
                 doc = arch.docs[1]
@@ -400,26 +407,28 @@ def test_post_scanned_is_read_filed_and_reviewed(db: str, monkeypatch: pytest.Mo
                 fields = {arch.objects["custom_fields"][x["field"]]["name"]: x["value"] for x in doc["custom_fields"]}
                 assert fields == {"Review on": "2028-12-10", "Legal hold": False, "Reference": None, "World Assistant record": rec["id"]}
                 assert [o["name"] for o in arch.objects["tags"].values()] == ["Post", "Person A"]
-                o = (await c.get("/v1/inbox")).json()
+                o = (await c.get("/v1/scans")).json()
                 assert next(m for m in o["messages"] if m["id"] == mid)["record"]["state"] == "filed"
                 # its review: not due yet; a year on, it is
                 async with engine.begin() as conn:
                     await conn.execute(text("UPDATE record SET review_on = '2026-12-01'"))
-                due = (await c.get("/v1/inbox/records")).json()["due"]
+                due = (await c.get("/v1/records")).json()["due"]
                 assert [d["id"] for d in due] == [rec["id"]]
-                r = await c.post(f"/v1/inbox/records/{rec['id']}/review", json={"action": "extend"})
+                r = await c.post(f"/v1/records/{rec['id']}/review", json={"action": "extend"})
                 assert r.json()["review_on"] == records._plus_years(records._today(), 1).isoformat()
                 assert arch.docs[1]["custom_fields"][0]["value"] == r.json()["review_on"]
-                await c.post(f"/v1/inbox/records/{rec['id']}/review", json={"action": "hold"})
-                assert (await c.post(f"/v1/inbox/records/{rec['id']}/review", json={"action": "destroy"})).status_code == 409
-                await c.post(f"/v1/inbox/records/{rec['id']}/review", json={"action": "release"})
-                r = await c.post(f"/v1/inbox/records/{rec['id']}/review", json={"action": "destroy"})
+                await c.post(f"/v1/records/{rec['id']}/review", json={"action": "hold"})
+                assert (await c.post(f"/v1/records/{rec['id']}/review", json={"action": "destroy"})).status_code == 409
+                await c.post(f"/v1/records/{rec['id']}/review", json={"action": "release"})
+                r = await c.post(f"/v1/records/{rec['id']}/review", json={"action": "destroy"})
                 assert r.json() == {"id": rec["id"], "destroyed": True, "archive": [1]} and 1 not in arch.docs
                 async with engine.connect() as conn:
                     st, by, raw = (await conn.execute(text("SELECT r.state, r.destroyed_by::text, m.raw FROM record r JOIN inbox_message m ON m.id = r.message_id"))).one()
                 assert (st, by, raw) == ("destroyed", PA, None)
+                assert (await c.put("/v1/records/settings", json={"self_employed": True})).json() == {"self_employed": True}
+                assert (await c.get("/v1/records")).json()["self_employed"] is True
                 # the second letter: finished by hand; an unfiled scan is kept past the inbox's usual time
-                assert (await c.post("/v1/inbox/scans/finish")).json()["letters"] == 1
+                assert (await c.post("/v1/scans/finish")).json()["letters"] == 1
                 async with engine.begin() as conn:
                     await conn.execute(text("UPDATE inbox_message SET collected_at = now() - interval '60 days'"))
                 await P.daily(engine)

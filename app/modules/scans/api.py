@@ -1,0 +1,97 @@
+"""Scanned post (the Scans tab of Home and life; module "scans"): the scan listener's state, the letters scanned at the
+printer and what was found in each, and changing a letter's pages (docs/records.md).
+
+    GET    /v1/scans                       the scanner, and the scanned letters with their suggestions
+    POST   /v1/scans/finish                put the pages scanned so far together now, without waiting
+    POST   /v1/scans/{id}/pages            a letter's pages in another order, turned, or taken out
+    POST   /v1/scans/{id}/split            a letter as two, from a page on
+    POST   /v1/scans/{id}/join             another letter's pages added after this one's
+
+A letter is otherwise a message of the shared inbox: its text, pages (attachments), suggestions and Remove are under
+/v1/inbox (messages and proposals).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
+
+from app.auth import require_token
+from app.jobs import QUIET, tracked
+from app.modules.inbox.api import view
+from app.modules.inbox.page import page
+from app.modules.scans import letters as scans
+from app.pagestyle import themed
+
+router = APIRouter(prefix="/v1/scans", tags=["scans"], dependencies=[Depends(require_token)])
+page_router = APIRouter()
+
+
+@page_router.get("/scans", response_class=HTMLResponse, include_in_schema=False)
+async def scans_page(request: Request) -> str:
+    """The Scans tab: the shared inbox's page, showing scanned post and the scanner. It calls /v1/scans."""
+    return themed(page("scans"), "scans", request)
+
+
+def _fail(exc: Exception) -> HTTPException:
+    return HTTPException(404 if isinstance(exc, LookupError) else 409, str(exc))
+
+
+@router.get("")
+async def overview(request: Request, limit: int = 40) -> dict[str, Any]:
+    return {**await view(request.app.state.engine, scanned=True, limit=limit), "scanner": scans.status()}
+
+
+@router.post("/finish")
+async def finish(request: Request) -> dict[str, Any]:
+    """Put the pages scanned so far together as a letter now (rather than three minutes after the last one)."""
+    return await scans.take(request.app.state.engine, force=True)
+
+
+class PagesIn(BaseModel):
+    order: list[int] = Field(..., min_length=1, max_length=scans.MAX_PAGES, description="the pages to keep, in order (counted from 0)")
+    turn: dict[int, int] = Field(default_factory=dict, description="page (counted from 0) -> degrees clockwise: 90, 180 or 270")
+
+
+@router.post("/{mid}/pages")
+async def pages(request: Request, mid: int, body: PagesIn) -> dict[str, Any]:
+    if any(v % 90 for v in body.turn.values()):
+        raise HTTPException(422, "pages turn by 90, 180 or 270 degrees")
+    try:
+        return await scans.edit(request.app.state.engine, mid, body.order, body.turn)
+    except (LookupError, ValueError) as exc:
+        raise _fail(exc) from exc
+
+
+class SplitIn(BaseModel):
+    at: int = Field(..., ge=1, description="the first page of the second letter (counted from 0)")
+
+
+@router.post("/{mid}/split")
+async def split(request: Request, mid: int, body: SplitIn) -> dict[str, Any]:
+    try:
+        return await scans.split(request.app.state.engine, mid, body.at)
+    except (LookupError, ValueError) as exc:
+        raise _fail(exc) from exc
+
+
+class JoinIn(BaseModel):
+    other: int
+
+
+@router.post("/{mid}/join")
+async def join(request: Request, mid: int, body: JoinIn) -> dict[str, Any]:
+    try:
+        return await scans.join(request.app.state.engine, mid, body.other)
+    except (LookupError, ValueError) as exc:
+        raise _fail(exc) from exc
+
+
+async def scans_take(ctx: dict[str, Any]) -> Any:
+    """Every minute: pages from the scan listener put together into letters once no page has come for three minutes."""
+    if scans.folder() is None:
+        return {"skipped": "no scan listener (docker-compose.scanner.yml)"}
+    return await tracked(ctx["engine"], "inbox_scans", lambda: scans.take(ctx["engine"]), record_every=QUIET)

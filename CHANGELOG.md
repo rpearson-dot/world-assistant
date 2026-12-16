@@ -4,6 +4,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.137.0] - 2026-12-16
+
+### Changed
+- **Scanned post and the archive are modules of their own**, listed on the Modules page, each with its own tab of Home and life.
+  - **Scans** shows the scanner, the scanned letters and what was found in them.
+  - **Archive** shows the records due for review, the latest filed, and the self-employed setting.
+  - The Inbox tab shows emails only.
+  - Their APIs moved to `/v1/scans` and `/v1/records` (docs/records.md).
+  - Filing is suggested only while the Archive module is on.
+
 ## [0.136.1] - 2026-12-16
 
 ### Fixed

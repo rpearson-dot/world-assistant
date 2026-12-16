@@ -240,7 +240,7 @@ async def review(engine: Any, rid: int, action: str, who: str | None, until: str
         await conn.execute(text("UPDATE record SET " + ", ".join(f"{k} = :{k}" for k in sets) +  # nosec B608 - fixed column names
                                 ", reviewed_at = now(), reviewed_by = CAST(:w AS uuid) WHERE id = :i"), {**sets, "w": who, "i": rid})
     try:
-        from app.modules.inbox import paperless
+        from app.modules.archive import paperless
 
         if r["archive_ids"] and paperless.configured():
             fresh = {**dict(r), **sets}
@@ -254,7 +254,7 @@ async def review(engine: Any, rid: int, action: str, who: str | None, until: str
 
 
 async def destroy(engine: Any, r: dict[str, Any], who: str | None) -> dict[str, Any]:
-    from app.modules.inbox import paperless
+    from app.modules.archive import paperless
 
     gone: list[int] = []
     if r["archive_ids"]:
@@ -287,7 +287,8 @@ def documents(source: str, raw: bytes, title: str) -> list[tuple[str, str, bytes
     from email import message_from_bytes
     from email.policy import default as default_policy
 
-    from app.modules.inbox import scans, unwrap
+    from app.modules.inbox import unwrap
+    from app.modules.scans import letters as scans
 
     stem = re.sub(r"[^\w\- ]", "", title)[:80].strip() or "document"
     if source == "post":
@@ -308,7 +309,7 @@ def documents(source: str, raw: bytes, title: str) -> list[tuple[str, str, bytes
 
 async def file_waiting(engine: Any, budget_s: float = MAX_FILING_S) -> dict[str, Any]:
     """Records accepted for filing, put in the archive: uploaded, waited for, then given their details."""
-    from app.modules.inbox import paperless
+    from app.modules.archive import paperless
 
     if not paperless.configured():
         return {"skipped": "the archive is not set up"}

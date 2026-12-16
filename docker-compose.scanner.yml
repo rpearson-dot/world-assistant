@@ -2,7 +2,7 @@
 # scan there is read by the shared inbox like an email (docs/records.md). Setup offers it (scripts/setup.sh asks for the
 # printer's address); it works with printers that offer "Computer (WSD)" (Web Services for Devices) scanning.
 #
-# scan-listener subscribes to the printer's scan events and receives the pages (app/modules/inbox/scanner.py). The printer
+# scan-listener subscribes to the printer's scan events and receives the pages (app/modules/scans/listener.py). The printer
 # calls it back on WA_SCAN_PORT (default 6390) of this server, so that port is published on your network; only the
 # printer's own address is listened to. It holds no keys, and runs as an unprivileged user with a read-only file system.
 # Pages wait in WA_DATA_DIR/scans until the worker puts each letter together (three minutes after its last page).
@@ -22,7 +22,7 @@ services:
     <<: *locked
     image: ${WA_IMAGE:-world-assistant:local}
     restart: unless-stopped
-    command: ["python", "-m", "app.modules.inbox.scanner"]
+    command: ["python", "-m", "app.modules.scans.listener"]
     networks: [scan]
     ports:
       - "${WA_SCAN_PORT:-6390}:6390"

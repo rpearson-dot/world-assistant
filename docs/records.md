@@ -10,12 +10,16 @@ arrives. Only the first step differs:
 2. **Read.** The text is taken from the document itself, with OCR for scans and photos.
 3. **Understand.** What it is, who sent it, its date, and anything it asks of you (events, things to do, orders,
    decisions).
-4. **Suggest.** Each suggestion appears under *To review* on the Inbox page, including one to file the document.
+4. **Suggest.** Each suggestion appears under *To review*, on the Inbox tab for email and the Scans tab for post, including one to file the document.
 5. **Confirm.** You accept, change or turn down each suggestion.
 6. **Act and file.** Events go to calendars, things to do to Home and life, and the document to the archive.
 7. **Review.** When a record's review date comes, you keep it, keep it longer, or destroy it.
 
 ## Scanning post
+
+Scanned post and the archive are modules of their own (Modules page: *Scanned post* and *Archive*), each with a tab of
+Home and life. Both need the Shared inbox module, which reads what they bring in.
+
 
 With the scanner overlay (`docker-compose.scanner.yml`, offered by `scripts/setup.sh`), World Assistant appears on the
 printer's own panel. It works with printers that offer *Computer (WSD)* scanning: Web Services for Devices, which most
@@ -25,10 +29,10 @@ To scan a letter:
 
 1. At the printer, choose **Scan**, then **Computer (WSD)**, then **World Assistant**.
 2. Put one page on the glass at a time and press Start for each page.
-3. Pages scanned within three minutes of each other make one letter. *Finish now* on the Inbox page puts them together
+3. Pages scanned within three minutes of each other make one letter. *Finish now* on the Scans tab puts them together
    straight away.
 
-The Inbox page then shows the letter with what it found. Under *Pages* you can:
+The Scans tab (Home and life) then shows the letter with what it found. Under *Pages* you can:
 
 - turn a page;
 - put the pages in another order;
@@ -52,7 +56,7 @@ paper may be gone by then. If a scanned letter has waited more than a week to be
   - `WA_SCAN_DPI`: the resolution, 300 by default.
   - `WA_SCAN_FEEDER=true`: also offers a printer's document feeder.
 
-If the Inbox page says the scanner is *Not on the printer's panel yet*:
+If the Scans tab says the scanner is *Not on the printer's panel yet*:
 
 - check that the printer is on and on the network;
 - in the printer's Web Config, check that WSD is switched on (Network Settings, then Services or Protocol).
@@ -95,14 +99,14 @@ the record.
 
 | Kind | Review |
 |---|---|
-| Statements, payslips and P60s, tax | Records behind a Self Assessment return: **22 months after the end of the tax year** (2025/26 until 31 January 2028). Self-employed or a landlord (a setting on the Inbox page): **five years after the 31 January deadline**. |
+| Statements, payslips and P60s, tax | Records behind a Self Assessment return: **22 months after the end of the tax year** (2025/26 until 31 January 2028). Self-employed or a landlord (a setting on the Archive tab): **five years after the 31 January deadline**. |
 | Policies and contracts | 6 years |
 | Vehicle (MOT, V5C, tax) | 3 years |
 | Bills, receipts and invoices | 2 years |
 | School, appointments, letters, other | 1 year |
 | Medical, certificates and legal papers, pensions and mortgages | Kept for good |
 
-**Under Records on the Inbox page:**
+**On the Archive tab (Home and life):**
 - Records due for review are listed. For each: **Keep another year**, **Keep for good**, **Hold**, or **Destroy**.
 - Destroying deletes the documents from the archive and its trash, and forgets the email or scan it came from. The
   record is kept, saying when it was destroyed and by whom.
@@ -140,13 +144,15 @@ they come up for review.
 
 | | |
 |---|---|
-| `POST /v1/inbox/scans/finish` | put the pages scanned so far together now |
-| `POST /v1/inbox/messages/{id}/pages` | `{"order": [1, 0], "turn": {"1": 90}}`: pages in another order, turned, or taken out |
-| `POST /v1/inbox/messages/{id}/split` | `{"at": 2}`: two letters, the second from page 3 |
-| `POST /v1/inbox/messages/{id}/join` | `{"other": id}`: the other letter's pages added after this one's |
-| `POST /v1/inbox/messages/{id}/file` | a File suggestion for an email that didn't get one |
-| `GET /v1/inbox/records` | records due for review, and the latest filed |
-| `POST /v1/inbox/records/{id}/review` | `{"action": "keep" \| "extend" \| "hold" \| "release" \| "destroy", "until": "YYYY-MM-DD"}` |
+| `POST /v1/scans/finish` | put the pages scanned so far together now |
+| `POST /v1/scans/{id}/pages` | `{"order": [1, 0], "turn": {"1": 90}}`: pages in another order, turned, or taken out |
+| `POST /v1/scans/{id}/split` | `{"at": 2}`: two letters, the second from page 3 |
+| `POST /v1/scans/{id}/join` | `{"other": id}`: the other letter's pages added after this one's |
+| `POST /v1/records/from-message/{id}` | a File suggestion for an email that didn't get one |
+| `GET /v1/scans` | the scanner, and the scanned letters with their suggestions |
+| `GET /v1/records` | records due for review, and the latest filed |
+| `PUT /v1/records/settings` | `{"self_employed": true}` |
+| `POST /v1/records/{id}/review` | `{"action": "keep" \| "extend" \| "hold" \| "release" \| "destroy", "until": "YYYY-MM-DD"}` |
 
 A File suggestion is accepted like any other: `POST /v1/inbox/proposals/{id}/accept`, with `data` holding `title`,
 `type`, `correspondent`, `date`, `reference`, `review_on`, `keep` and `hold`.

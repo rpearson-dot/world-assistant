@@ -20,14 +20,8 @@
     POST   /v1/inbox/collect                      collect now
     GET    /v1/inbox/rules;  DELETE /v1/inbox/rules/{id}
 
-  Scanned post and records (docs/records.md):
-    POST   /v1/inbox/scans/finish                 put the pages scanned so far together now, without waiting
-    POST   /v1/inbox/messages/{id}/pages          a scanned letter's pages in another order, turned, or taken out
-    POST   /v1/inbox/messages/{id}/split          a scanned letter as two, from a page on
-    POST   /v1/inbox/messages/{id}/join           another scanned letter's pages added after this one's
-    POST   /v1/inbox/messages/{id}/file           a "File" suggestion for an email that did not get one by itself
-    GET    /v1/inbox/records                      records due for review, and the latest filed
-    POST   /v1/inbox/records/{id}/review          keep for good, keep longer, hold, release, or destroy
+  Scanned post is on its own tab (app/modules/scans/api.py, /v1/scans), and the archive on its own
+  (app/modules/archive/api.py, /v1/records): docs/records.md.
 """
 
 from __future__ import annotations
@@ -44,7 +38,7 @@ from sqlalchemy import text
 
 from app.auth import require_token
 from app.jobs import QUIET, tracked
-from app.modules.inbox import docs, invite, llm, mailbox, paperless, records, scans, sort
+from app.modules.inbox import docs, invite, llm, mailbox, sort
 from app.modules.inbox import pipeline as P
 from app.ttlcache import TTLCache
 
@@ -81,7 +75,18 @@ def _keys() -> dict[str, bool]:
 
 @router.get("")
 async def overview(request: Request, limit: int = 40) -> dict[str, Any]:
-    engine = request.app.state.engine
+    """Emails (forwarded or pasted) and what was found in them. Scanned post is on the Scans tab (/v1/scans)."""
+    return await view(request.app.state.engine, scanned=False, limit=limit)
+
+
+async def view(engine: Any, scanned: bool, limit: int = 40) -> dict[str, Any]:
+    """The Inbox (emails) or the Scans tab (scanned post): the messages, what was found in each, and what the page needs."""
+    from app.modules.archive import (  # the archive module's (it is used when it is there)
+        paperless,
+        records,
+    )
+    from app.modules.gate import is_enabled
+
     st = await P.settings(engine)
     limit = max(5, min(limit, 200))
     async with engine.connect() as conn:
@@ -89,9 +94,9 @@ async def overview(request: Request, limit: int = 40) -> dict[str, Any]:
             "SELECT id, collected_at, received_at, from_addr, subject, person_id::text AS person_id, status, why, orig_from, orig_name, "
             "orig_date, orig_subject, note, category, model, error, extracted, read_at, raw IS NOT NULL AS kept, "
             "jsonb_array_length(parts) AS n_parts, mailbox = 'pasted' AS pasted, mailbox = 'scan' AS scanned FROM inbox_message "
-            "WHERE status NOT IN ('quarantined', 'removed') "
+            "WHERE status NOT IN ('quarantined', 'removed') AND (mailbox = 'scan') = :scanned "
             "ORDER BY collected_at DESC LIMIT :n"),
-            {"n": limit})).mappings()]  # fmt: skip
+            {"n": limit, "scanned": scanned})).mappings()]  # fmt: skip
         quarantined = [dict(r) for r in (await conn.execute(text(
             "SELECT id, collected_at, from_addr, subject, why FROM inbox_message WHERE status = 'quarantined' "
             "ORDER BY collected_at DESC LIMIT 30"))).mappings()]  # fmt: skip
@@ -99,8 +104,10 @@ async def overview(request: Request, limit: int = 40) -> dict[str, Any]:
         props = [dict(r) for r in (await conn.execute(text(
             "SELECT id, message_id, kind, data, people, state, source, via, created_at, decided_at, replaces FROM inbox_proposal "
             "WHERE message_id = ANY(:ids) ORDER BY id"), {"ids": ids})).mappings()] if ids else []  # fmt: skip
-        waiting = (await conn.execute(text("SELECT count(*) FROM inbox_proposal WHERE state = 'proposed'"))).scalar()
-        queued = (await conn.execute(text("SELECT count(*) FROM inbox_message WHERE status = 'queued'"))).scalar()
+        waiting = (await conn.execute(text("SELECT count(*) FROM inbox_proposal p JOIN inbox_message m ON m.id = p.message_id "
+                                           "WHERE p.state = 'proposed' AND (m.mailbox = 'scan') = :s"), {"s": scanned})).scalar()  # fmt: skip
+        queued = (await conn.execute(text("SELECT count(*) FROM inbox_message WHERE status = 'queued' AND (mailbox = 'scan') = :s"),
+                                     {"s": scanned})).scalar()  # fmt: skip
         filed = {int(m): (st_, aids, err) for m, st_, aids, err in await conn.execute(text(
             "SELECT DISTINCT ON (message_id) message_id, state, archive_ids, error FROM record WHERE message_id = ANY(:ids) "
             "ORDER BY message_id, id DESC"), {"ids": ids})} if ids else {}  # fmt: skip
@@ -120,7 +127,7 @@ async def overview(request: Request, limit: int = 40) -> dict[str, Any]:
             "queued": int(queued or 0), "people": people, "senders": sorted({p.name for p in senders.values()}),
             "categories": sort.CATEGORIES, "models": llm.KINDS, "default_models": llm.DEFAULT_MODEL, "tools": docs.available(),
             "bundled_ollama": bool(get_settings().ollama_url), "model": await _model(engine, st),
-            "archive": {"configured": paperless.configured(), "url": paperless.public_url()}, "scanner": scans.status(),
+            "archive": {"configured": paperless.configured() and await is_enabled("archive", engine), "url": paperless.public_url()},
             "types": {k: v[0] for k, v in records.TYPES.items()}, "type_rules": {k: v[1] for k, v in records.TYPES.items()}}  # fmt: skip
 
 
@@ -473,96 +480,6 @@ async def delete_rule(request: Request, rid: int) -> dict[str, Any]:
     return {"removed": bool(r.rowcount)}
 
 
-# --- scanned post and records ------------------------------------------------------------------------------------------
-
-
-def _fail(exc: Exception) -> HTTPException:
-    return HTTPException(404 if isinstance(exc, LookupError) else 409, str(exc))
-
-
-@router.post("/scans/finish")
-async def scans_finish(request: Request) -> dict[str, Any]:
-    """Put the pages scanned so far together as a letter now (rather than three minutes after the last one)."""
-    return await scans.take(request.app.state.engine, force=True)
-
-
-class PagesIn(BaseModel):
-    order: list[int] = Field(..., min_length=1, max_length=scans.MAX_PAGES, description="the pages to keep, in order (counted from 0)")
-    turn: dict[int, int] = Field(default_factory=dict, description="page (counted from 0) -> degrees clockwise: 90, 180 or 270")
-
-
-@router.post("/messages/{mid}/pages")
-async def pages(request: Request, mid: int, body: PagesIn) -> dict[str, Any]:
-    if any(v % 90 for v in body.turn.values()):
-        raise HTTPException(422, "pages turn by 90, 180 or 270 degrees")
-    try:
-        return await scans.edit(request.app.state.engine, mid, body.order, body.turn)
-    except (LookupError, ValueError) as exc:
-        raise _fail(exc) from exc
-
-
-class SplitIn(BaseModel):
-    at: int = Field(..., ge=1, description="the first page of the second letter (counted from 0)")
-
-
-@router.post("/messages/{mid}/split")
-async def split(request: Request, mid: int, body: SplitIn) -> dict[str, Any]:
-    try:
-        return await scans.split(request.app.state.engine, mid, body.at)
-    except (LookupError, ValueError) as exc:
-        raise _fail(exc) from exc
-
-
-class JoinIn(BaseModel):
-    other: int
-
-
-@router.post("/messages/{mid}/join")
-async def join(request: Request, mid: int, body: JoinIn) -> dict[str, Any]:
-    try:
-        return await scans.join(request.app.state.engine, mid, body.other)
-    except (LookupError, ValueError) as exc:
-        raise _fail(exc) from exc
-
-
-@router.post("/messages/{mid}/file", status_code=201)
-async def file_it(request: Request, mid: int) -> dict[str, Any]:
-    """A "File" suggestion for an email that was not thought worth keeping by itself."""
-    try:
-        return await P.file_suggestion(request.app.state.engine, mid)
-    except (LookupError, ValueError) as exc:
-        raise _fail(exc) from exc
-
-
-def _record(r: dict[str, Any]) -> dict[str, Any]:
-    return {**{k: (v.isoformat() if isinstance(v, date | datetime) else v) for k, v in r.items() if k != "tasks"},
-            "type_label": records.label(r["doc_type"]), "links": [paperless.link(a) for a in r.get("archive_ids") or [] if paperless.link(a)]}  # fmt: skip
-
-
-@router.get("/records")
-async def records_list(request: Request, limit: int = 60) -> dict[str, Any]:
-    out = await records.listing(request.app.state.engine, datetime.now(P.tz()).date(), max(5, min(limit, 300)))
-    return {"due": [_record(r) for r in out["due"]], "recent": [_record(r) for r in out["recent"]], "counts": out["counts"],
-            "archive": {"configured": paperless.configured(), "url": paperless.public_url()}, "types": {k: v[0] for k, v in records.TYPES.items()}}  # fmt: skip
-
-
-class ReviewIn(BaseModel):
-    action: str = Field(..., pattern="^(keep|extend|hold|release|destroy)$")
-    until: str | None = Field(None, description="for extend: the new review date (YYYY-MM-DD); a year on if not given")
-
-
-@router.post("/records/{rid}/review")
-async def review(request: Request, rid: int, body: ReviewIn) -> dict[str, Any]:
-    if body.until and not P.extract.valid_date(body.until):
-        raise HTTPException(422, "until is not a date (YYYY-MM-DD)")
-    try:
-        return await records.review(request.app.state.engine, rid, body.action, await _who(request), body.until)
-    except (LookupError, ValueError) as exc:
-        raise _fail(exc) from exc
-    except paperless.ArchiveError as exc:
-        raise HTTPException(502, str(exc)) from exc
-
-
 # --- worker jobs ------------------------------------------------------------------------------------------------------
 
 
@@ -580,14 +497,3 @@ async def inbox_daily(ctx: dict[str, Any]) -> Any:
     """Each morning: emails past their time forgotten, admins told of any set aside, and on Sundays the week ahead."""
     return await tracked(ctx["engine"], "inbox_daily", lambda: P.daily(ctx["engine"]))
 
-
-async def inbox_scans(ctx: dict[str, Any]) -> Any:
-    """Every minute: pages from the scan listener put together into letters once no page has come for three minutes."""
-    if scans.folder() is None:
-        return {"skipped": "no scan listener (docker-compose.scanner.yml)"}
-    return await tracked(ctx["engine"], "inbox_scans", lambda: scans.take(ctx["engine"]), record_every=QUIET)
-
-
-async def inbox_file(ctx: dict[str, Any]) -> Any:
-    """Every minute: records accepted for filing, put in the archive with their details."""
-    return await tracked(ctx["engine"], "inbox_file", lambda: records.file_waiting(ctx["engine"]), record_every=QUIET)

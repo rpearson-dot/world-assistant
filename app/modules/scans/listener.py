@@ -18,7 +18,7 @@ It holds no keys and runs as an unprivileged user with a read-only file system; 
 protocol's shape follows Microsoft's WS-Scan specification and what Epson printers answer, as recorded by the MIT-licensed
 epson-scan-to-mac project (Sigma-Snaken).
 
-    python -m app.modules.inbox.scanner
+    python -m app.modules.scans.listener
 """
 
 from __future__ import annotations

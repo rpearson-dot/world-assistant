@@ -1389,17 +1389,16 @@ BUILTIN: tuple[Module, ...] = (
     Module(
         "inbox",
         "Shared inbox",
-        "School, club and shopping emails forwarded to one shared address, and post scanned at the printer, read for you: "
-        "who first sent each, its PDFs (scanned letters too), calendar files and trusted links, then events, things to do "
-        "and shopping suggested on Home and life, and what to file. Accepted events go to each person's own calendar as "
-        "invitations; things to do are reminded like any household job; filed letters go to the archive (Paperless-ngx) "
-        "and come up for review when their time is up. Only people allowed to (People page) can send to it; anyone else's "
-        "email is set aside unread",
+        "School, club and shopping emails forwarded to one shared address, read for you: who first sent each, its PDFs "
+        "(scanned letters too), calendar files and trusted links, then events, things to do and shopping suggested on "
+        "Home and life. Accepted events go to each person's own calendar as invitations; things to do are reminded like "
+        "any household job. Only people allowed to (People page) can send to it; anyone else's email is set aside unread. "
+        "Scanned post and the archive are modules of their own",
         category="home",
         keys=("inbox_app_password",),
         link="https://myaccount.google.com/apppasswords",
         more_keys=("inbox_ical_url", "inbox_llm_api_key"),
-        jobs=("inbox_collect", "inbox_read", "inbox_daily", "inbox_scans", "inbox_file"),
+        jobs=("inbox_collect", "inbox_read", "inbox_daily"),
         note="Needs the shared mailbox's app password (Gmail: 2-Step Verification, then an app password). A model to read "
         "the wording is optional: the bundled Ollama (offered by setup, used by itself once running), one you run (Ollama or OpenAI-compatible) "
         "or Claude's API. Nothing is added until it is accepted, unless a kind of sender is set to act by itself.",
@@ -1409,15 +1408,55 @@ BUILTIN: tuple[Module, ...] = (
             Job("app.modules.inbox.api:inbox_collect", {"minute": {2, 17, 32, 47}, "timeout": 840, "max_tries": 1}),
             Job("app.modules.inbox.api:inbox_read", {"minute": set(range(4, 60, 5)), "timeout": 290, "max_tries": 1}),
             Job("app.modules.inbox.api:inbox_daily", {"hour": {7}, "minute": {53}, "timeout": 300, "max_tries": 1}),
-            Job("app.modules.inbox.api:inbox_scans", {"minute": set(range(60)), "timeout": 280, "max_tries": 1}),
-            Job("app.modules.inbox.api:inbox_file", {"minute": set(range(1, 60, 2)), "timeout": 290, "max_tries": 1}),
         ),
         tools=("inbox_coming_up",),
         provides={"assistant.tools": "app.modules.inbox.tools:TOOLS", "household.due": "app.modules.inbox.pipeline:household_due"},
-        uses=("shopping",),
+        uses=("shopping", "archive", "scans"),
         tabs=(("household", "inbox", "/inbox", "Inbox"),),
-        services=("docker-compose.ollama.yml", "docker-compose.paperless.yml", "docker-compose.scanner.yml"),
+        services=("docker-compose.ollama.yml",),
         acts=(("Accepts events and things to do from chosen kinds of sender, and sends their invitations", "Inbox page: Acting by itself", "off"),),
+        people="aware",
+        sdk=15,
+    ),
+    Module(
+        "scans",
+        "Scanned post",
+        "World Assistant on your printer's own panel (Scan, then Computer (WSD)): post you scan is read like an email, with "
+        "events, things to do and where to file it suggested on the Scans tab. Pages scanned close together are one "
+        "letter, and can be turned, reordered, split or joined",
+        category="home",
+        extra_ready=("scans_dir",),
+        note="Needs docker-compose.scanner.yml (setup offers it: the printer's address, and this server's) and a printer "
+        "that scans to Computer (WSD). Give the printer a fixed address on your router (docs/records.md).",
+        jobs=("inbox_scans",),
+        routers=("app.modules.scans.api:router", "app.modules.scans.api:page_router"),
+        prefixes=("/v1/scans", "/scans"),
+        worker=(Job("app.modules.scans.api:scans_take", {"minute": set(range(60)), "timeout": 280, "max_tries": 1}),),
+        tabs=(("household", "scans", "/scans", "Scans"),),
+        services=("docker-compose.scanner.yml",),
+        needs=("inbox",),
+        uses=("archive",),
+        people="aware",
+        sdk=15,
+    ),
+    Module(
+        "archive",
+        "Archive",
+        "Letters and emails you file, kept in Paperless-ngx (searchable, on your tailnet) with who sent them, who they are "
+        "for and a review date by UK guidance; the Archive tab lists what is due for review: keep, keep longer, hold or destroy",
+        category="home",
+        extra_ready=("paperless_url",),
+        link="https://docs.paperless-ngx.com",
+        note="Needs docker-compose.paperless.yml (setup offers it: its own Tailscale device and where the documents live). "
+        "Sign in to Paperless as admin with paperless_admin_password from the secrets folder (docs/records.md).",
+        jobs=("inbox_file",),
+        routers=("app.modules.archive.api:router", "app.modules.archive.api:page_router"),
+        prefixes=("/v1/records", "/archive"),
+        worker=(Job("app.modules.archive.api:archive_file", {"minute": set(range(1, 60, 2)), "timeout": 290, "max_tries": 1}),),
+        tabs=(("household", "archive", "/archive", "Archive"),),
+        services=("docker-compose.paperless.yml",),
+        needs=("inbox",),
+        uses=("scans",),
         people="aware",
         sdk=15,
     ),

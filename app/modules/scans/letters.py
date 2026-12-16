@@ -1,4 +1,4 @@
-"""Scanned post: the pages the scan listener saves (app/modules/inbox/scanner.py) become letters in the shared inbox.
+"""Scanned post: the pages the scan listener saves (app/modules/scans/listener.py) become letters in the shared inbox.
 
 The printer's glass takes one page at a time, so a letter is several scans. Pages that arrive within GAP minutes of each
 other are one letter: once no page has come for that long (or someone presses "Finish now" on the Inbox page), they are
