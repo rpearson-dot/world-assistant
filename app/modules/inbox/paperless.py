@@ -20,7 +20,7 @@ import httpx
 from app.config import get_settings, read_secret
 
 API = "application/json; version=10"
-PASSWORD = "paperless_admin_password"  # nosec B105 - the secret's name, not its value
+ADMIN_KEY = "paperless_admin_password"  # nosec B105 - the secret's name, not its value
 FIELDS = {"Review on": "date", "Legal hold": "boolean", "Reference": "string", "World Assistant record": "integer"}
 WAIT_S = 240
 
@@ -53,7 +53,7 @@ class Client:
             raise ArchiveError("the archive (Paperless-ngx) is not set up: run scripts/setup.sh and add it")
         self._c = httpx.AsyncClient(base_url=self.url, timeout=60, follow_redirects=False, transport=self._transport,
                                     headers={"Accept": API})  # fmt: skip
-        pw = self._pw if self._pw is not None else (read_secret(PASSWORD) or "").strip()
+        pw = self._pw if self._pw is not None else (read_secret(ADMIN_KEY) or "").strip()
         if not pw:
             raise ArchiveError("the archive's password (paperless_admin_password) is missing")
         try:
