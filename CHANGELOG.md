@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.141.1] - 2026-12-16
+
+### Fixed
+- **Off-site backup:** restic now waits five minutes for rclone (was one), so a slow first contact with OneDrive no longer fails the run, and a failure shows rclone's own error rather than "context deadline exceeded".
+
 ## [0.141.0] - 2026-12-16
 
 ### Added

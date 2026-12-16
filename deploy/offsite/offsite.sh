@@ -20,6 +20,11 @@ export RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-$SECRETS/offsite_restic_pas
 export RESTIC_CACHE_DIR="${RESTIC_CACHE_DIR:-/cache}"
 export RCLONE_CONFIG="${RCLONE_CONFIG:-/config/rclone.conf}"
 folder="${WA_OFFSITE_FOLDER:-WorldAssistantBackup}"
+# restic waits a minute for rclone by default; a first contact with OneDrive can take longer
+ro=(-o "rclone.timeout=${WA_OFFSITE_RCLONE_TIMEOUT:-5m}")
+# the reason to report: rclone's own error if it gave one, else restic's last line
+why() { local r; r="$(printf '%s\n' "$1" | grep -E '^rclone: .*(ERROR|CRITICAL|Failed)' | tail -1 | sed 's/^rclone: [0-9/]* [0-9:]* *//')"
+  [ -n "$r" ] && printf '%s' "$r" || printf '%s\n' "$1" | grep -v '"message_type"' | tail -1; }
 
 write() {  # ok error snapshot added_bytes checked
   local tmp="$STATUS/.$target.json"
@@ -42,27 +47,27 @@ case "$target" in
   *) echo "usage: offsite.sh onedrive|pc" >&2; exit 2 ;;
 esac
 
-if ! restic cat config >/dev/null 2>&1; then
-  out="$(restic init 2>&1)" || fail "the repository could not be made: $(printf '%s' "$out" | tail -1)"
+if ! restic "${ro[@]}" cat config >/dev/null 2>&1; then
+  out="$(restic "${ro[@]}" init 2>&1)" || fail "the repository could not be made: $(why "$out")"
 fi
 paths=()
 for d in "$SRC"/*; do
   [ -d "$d" ] && [ -n "$(ls -A "$d" 2>/dev/null)" ] && paths+=("$d")
 done
 [ ${#paths[@]} -gt 0 ] || fail "nothing to back up"
-out="$(restic backup --json --no-scan --tag nightly --host world-assistant "${paths[@]}" 2>&1)"
+out="$(restic "${ro[@]}" backup --json --no-scan --tag nightly --host world-assistant "${paths[@]}" 2>&1)"
 code=$?
 summary="$(printf '%s\n' "$out" | grep '"message_type":"summary"' | tail -1)"
 snap="$(printf '%s' "$summary" | sed -n 's/.*"snapshot_id":"\([0-9a-f]*\)".*/\1/p')"
 added="$(printf '%s' "$summary" | sed -n 's/.*"data_added":\([0-9]*\).*/\1/p')"
 # 3: some files could not be read (the snapshot was still made)
-if [ $code -ne 0 ] && [ $code -ne 3 ]; then fail "the backup failed: $(printf '%s\n' "$out" | grep -v '"message_type"' | tail -1)"; fi
+if [ $code -ne 0 ] && [ $code -ne 3 ]; then fail "the backup failed: $(why "$out")"; fi
 if [ "${OFFSITE_FORGET:-0}" = 1 ] || [ "$(date +%u)" = 7 ]; then
-  restic forget --prune --keep-daily 7 --keep-weekly 5 --keep-monthly 24 --keep-yearly 7 >/dev/null 2>&1 || fail "old snapshots could not be pruned"
+  restic "${ro[@]}" forget --prune --keep-daily 7 --keep-weekly 5 --keep-monthly 24 --keep-yearly 7 >/dev/null 2>&1 || fail "old snapshots could not be pruned"
 fi
 checked=false
 if [ "${OFFSITE_CHECK:-0}" = 1 ] || [ "$(date +%d)" = 01 ]; then
-  restic check --read-data-subset=5% >/dev/null 2>&1 || fail "the check found a problem: run restic check by hand (docs/backup.md)"
+  restic "${ro[@]}" check --read-data-subset=5% >/dev/null 2>&1 || fail "the check found a problem: run restic check by hand (docs/backup.md)"
   checked=true
 fi
 write true "$([ $code -eq 3 ] && echo 'some files could not be read' || true)" "$snap" "${added:-0}" "$checked"
