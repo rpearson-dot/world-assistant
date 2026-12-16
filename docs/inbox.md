@@ -46,8 +46,9 @@ address on their account.
 No mailbox yet, or an email that never reached the shared address? At the top of the Inbox page, **Paste or drop an
 email**:
 
-- **Paste** an email (or a letter's text) copied from your mail app. Include the From, Sent and Subject lines if your mail
-  app copies them: they say who sent it and when, which sorts it and dates its "next Friday".
+- **Paste** an email (or a letter's text) copied from your mail app. Copied with its From, Sent and Subject lines, or as
+  Outlook on the web and Gmail copy it (the subject, then the sender, "on behalf of" included), it knows who sent it and
+  when, which sorts it and dates its "next Friday".
 - **Drag and drop**, or choose, saved emails (`.eml`: Apple Mail and Thunderbird drag them out as `.eml`; Outlook on the web
   downloads them). Each is read as its own email, attachments and all.
 - **Drop files**, such as a letter's PDF, a photo of one, or a Word or Excel file. They are read together as one email, with
@@ -56,6 +57,24 @@ email**:
 
 Press **Process**. It is read exactly like a forwarded email. The person pasting vouches for it, so no signature is
 checked; it is listed as "pasted by" them.
+
+## Your choice: optional requests
+
+Fundraising, volunteering, clubs and "if you'd like to" emails ask the household to choose, not to do something. They
+appear as one **Your choice** card, not a list of tasks:
+
+- the question, a link to the form to answer on, and the reply-by date if there is one (until then it is on Home and life
+  as "Decide: …");
+- each separate thing you could agree to, with roughly when (for example, "boards displayed early 2027" and "a second
+  campaign in July");
+- **We're taking part:** tick what you signed up for. Each ticked thing with a date becomes a reminder on Home and life
+  for that time, and nothing else is added. **Not for us** files it.
+- When a later email asks about the same thing, the card says what you decided before.
+
+Shortened links (bit.ly and similar) are never opened by World Assistant, because where they go can't be seen without
+opening them. Rough dates ("early 2027", "in July", "late March") are read as the first day they could mean.
+
+A thing to do with no date is due a week after it is accepted, not the same day. An email with nothing to do says so.
 
 ## Each email: Process, Add all, Remove
 

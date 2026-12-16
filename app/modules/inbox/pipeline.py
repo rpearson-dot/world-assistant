@@ -158,6 +158,10 @@ async def _ingest(engine: Any, st: dict[str, Any], mailbox: str, uv: int, uid: i
         u.from_addr, u.from_name, u.subject = "", "", "" if u.subject == "Pasted" else u.subject
     rules = await _rules(engine)
     cat, cat_why = sort.category(u.from_addr, rules)
+    via = str(msg.get("X-WA-Via") or "")
+    if cat == "unsorted" and via:  # sent for them by a service we know (Arbor for a school, say)
+        cat, cat_why = sort.category(via, rules)
+        cat_why += " (it was sent through " + via.rsplit("@", 1)[-1] + ")"
     parts = [docs.read(a.name, a.ctype, a.data, tz()) for a in u.attachments[:15]]
     found = [links.sort(x, u.from_addr, st["link_sites"]) for x in links.found(u.text, u.html_links)]
     pages = await _read_links(found, reader)
@@ -207,8 +211,21 @@ def pasted_message(text_: str, raw: bytes | None = None, files: list[tuple[str, 
         return message_from_bytes(raw, policy=default_policy), raw
     body = raw.decode("utf-8", errors="replace").replace("\r\n", "\n")
     m = EmailMessage()
-    m["Subject"] = "Pasted"
-    m["From"] = "pasted@inbox.invalid"
+    got = unwrap.copied_head(body)
+    if got:  # copied from a mail app's reading pane: subject, sender (and who sent it for them), maybe a date
+        head, body = got
+        m["Subject"] = head["subject"].replace("\n", " ")
+        m["From"] = f'"{head["name"]}" <{head["address"]}>' if head["name"] else head["address"]
+        if head.get("via"):
+            m["X-WA-Via"] = head["via"]
+        d = unwrap.when(head["date"]) if head["date"] else None
+        if d is not None:
+            from email.utils import format_datetime
+
+            m["Date"] = format_datetime(d if d.tzinfo else d.replace(tzinfo=tz()))
+    else:
+        m["Subject"] = "Pasted"
+        m["From"] = "pasted@inbox.invalid"
     m.set_content(body)
     return m, bytes(m)
 
@@ -368,10 +385,10 @@ async def read_one(engine: Any, mid: int, client: Any = None) -> dict[str, Any]:
     if ai["kind"] != "none":
         names = list(st["aliases"])
         try:
-            got: dict[str, Any] = {"events": [], "actions": [], "orders": [], "info": "", "dropped": 0}
+            got: dict[str, Any] = {"events": [], "actions": [], "orders": [], "decisions": [], "info": "", "dropped": 0}
             for c in extract.chunks(secs, names, sent.date()):
                 a = await llm.ask(ai, key_value(llm.KEY), c, sent.strftime("%Y-%m-%d (%A)"), client=client)
-                for k in ("events", "actions", "orders"):
+                for k in ("events", "actions", "orders", "decisions"):
                     got[k] += a[k]
                 got["info"] = got["info"] or a["info"]
                 got["dropped"] += a.get("dropped", 0)
@@ -388,7 +405,11 @@ async def read_one(engine: Any, mid: int, client: Any = None) -> dict[str, Any]:
             error = f"read by rules only: the model failed {MAX_TRIES} times ({error})"
     else:
         found = extract.by_rules(secs, sent.date())
-    merged = extract.merge(found, cal, linked)
+    rule_decisions = []
+    if not any(a.get("due") for a in found.get("actions", [])):  # an optional request, not a letter with things to do
+        rule_decisions = extract.decisions_by_rules("\n".join(t for _, t in secs), m["orig_subject"] or m["subject"] or "",
+                                                    m["links"] or [], sent.date())  # fmt: skip
+    merged = extract.merge(found, cal, linked, rule_decisions)
     n = await propose(engine, st, m, merged)
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE inbox_message SET status = 'read', read_at = now(), model = :mo, error = :e, "
@@ -408,7 +429,8 @@ async def _titles(engine: Any, mid: int) -> list[str]:
         out = []
         for kind, data in rows:
             when = data.get("date") or data.get("due")
-            out.append(data.get("what") or ("order from " + (data.get("shop") or "a shop")) + (f" ({when})" if when else ""))
+            label = data.get("what") or (("decide: " + data["question"]) if data.get("question") else "order from " + (data.get("shop") or "a shop"))
+            out.append(label + (f" ({when})" if when else ""))
         return out
 
 
@@ -424,18 +446,27 @@ def similar(a: str, b: str) -> float:
 async def propose(engine: Any, st: dict[str, Any], m: dict[str, Any], merged: dict[str, Any]) -> dict[str, int]:
     """Proposals for one email; senders switched to act by themselves have their events and things to do accepted."""
     alltext = (m["body_text"] or "") + " " + (m["orig_subject"] or "")
-    counts = {"event": 0, "action": 0, "order": 0}
+    counts = {"event": 0, "action": 0, "order": 0, "decision": 0}
     auto = bool(st["auto"].get(m["category"] or "unsorted"))
     async with engine.connect() as conn:
+        earlier = [dict(r) for r in (await conn.execute(text(
+            "SELECT id, data, state, decided_at FROM inbox_proposal WHERE kind = 'decision' AND state IN ('accepted', 'ignored') "
+            "AND decided_at > now() - interval '400 days'"))).mappings()]  # fmt: skip
         accepted = [dict(r) for r in (await conn.execute(text(
             "SELECT p.id, p.data FROM inbox_proposal p JOIN inbox_message e ON e.id = p.message_id "
             "WHERE p.kind = 'event' AND p.state = 'accepted' AND p.created_at > now() - interval '180 days' "
             "AND coalesce(e.category, '') = coalesce(:c, '')"), {"c": m["category"]})).mappings()]  # fmt: skip
     new_ids: list[tuple[int, str]] = []
     async with engine.begin() as conn:
-        for kind, items in (("event", merged["events"]), ("action", merged["actions"]), ("order", merged["orders"])):
+        for kind, items in (("event", merged["events"]), ("action", merged["actions"]), ("order", merged["orders"]),
+                            ("decision", merged.get("decisions") or [])):  # fmt: skip
             for it in items[:20]:
-                people = extract.people_for(it.get("who") or [], it.get("what", "") + " " + alltext if not it.get("who") else it.get("what", ""), st["aliases"])
+                if kind == "decision":  # what was decided before about something like it ("you said yes in December")
+                    prior = max(earlier, key=lambda e: similar(e["data"].get("question", ""), it["question"]), default=None)
+                    if prior and similar(prior["data"].get("question", ""), it["question"]) >= 0.35:
+                        it = {**it, "earlier": {"id": prior["id"], "decision": prior["data"].get("decision"),
+                                                "chosen": prior["data"].get("chosen") or [], "on": prior["decided_at"].isoformat()}}  # fmt: skip
+                people = extract.people_for(it.get("who") or [], (it.get("what") or it.get("question") or "") + " " + alltext if not it.get("who") else it.get("what", ""), st["aliases"])
                 replaces = None
                 if kind == "event":
                     for old in accepted:
@@ -478,6 +509,8 @@ async def accept(engine: Any, pid: int, who: str | None, via: str = "person", da
         raise LookupError("no such proposal")
     if p["state"] not in ("proposed",):
         raise ValueError("already " + p["state"])
+    if p["kind"] == "decision":
+        raise ValueError("a decision is answered with 'We're taking part' or 'Not for us'")
     d = {**p["data"], **(data or {})}
     ppl = people if people is not None else list(p["people"] or [])
     out: dict[str, Any] = {"kind": p["kind"]}
@@ -499,6 +532,41 @@ async def accept(engine: Any, pid: int, who: str | None, via: str = "person", da
         if p["kind"] == "event" and p["replaces"]:
             await conn.execute(text("UPDATE inbox_proposal SET state = 'replaced' WHERE id = :i"), {"i": p["replaces"]})
     return out
+
+
+async def decide(engine: Any, pid: int, who: str | None, take_part: bool, chosen: list[int] | None = None,
+                 note: str = "") -> dict[str, Any]:  # fmt: skip
+    """Answer an optional request. Yes, with the options agreed to: each that has a date becomes a reminder on Home and
+    life for that time ("the boards go up early 2027"), so World Assistant only reminds about what was agreed. No: it
+    is filed, and a later email about the same thing shows that you said no."""
+    p = await proposal(engine, pid)
+    if p is None or p["kind"] != "decision":
+        raise LookupError("no such decision")
+    if p["state"] != "proposed":
+        raise ValueError("already decided")
+    d = dict(p["data"])
+    opts = d.get("options") or []
+    picked = sorted({i for i in (chosen if chosen is not None else range(len(opts))) if 0 <= i < len(opts)}) if take_part else []
+    d.update({"decision": "yes" if take_part else "no", "chosen": picked, "note": note[:300]})
+    follow: list[int] = []
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE inbox_proposal SET state = :s, data = CAST(:d AS jsonb), decided_at = now(), "
+                                "decided_by = CAST(:w AS uuid), via = 'person' WHERE id = :i"),
+                           {"s": "accepted" if take_part else "ignored", "d": json.dumps(d, default=str), "w": who, "i": pid})  # fmt: skip
+        for i in picked:
+            o = opts[i]
+            when = extract.valid_date(o.get("when"))
+            if not when:
+                continue
+            act = {"what": (o.get("then") or o.get("choice") or "")[:200], "due": when, "link": d.get("link"),
+                   "source": "you agreed to take part: " + d.get("question", "")[:120], "from_decision": pid,
+                   "tentative": True}  # fmt: skip
+            nid = (await conn.execute(text(
+                "INSERT INTO inbox_proposal (message_id, kind, data, people, state, source, via, decided_at, decided_by) "
+                "VALUES (:m, 'action', CAST(:d AS jsonb), CAST(:p AS jsonb), 'accepted', :s, 'decision', now(), CAST(:w AS uuid)) RETURNING id"),
+                {"m": p["message_id"], "d": json.dumps(act), "p": json.dumps(p["people"] or []), "s": act["source"], "w": who})).scalar()  # fmt: skip
+            follow.append(int(nid))
+    return {"decision": d["decision"], "chosen": picked, "reminders": follow}
 
 
 async def ignore(engine: Any, pid: int, who: str | None) -> None:
@@ -569,19 +637,29 @@ async def send_invite(engine: Any, st: dict[str, Any], method: str, uid: str, se
 
 
 async def household_due(engine: Any) -> list[dict[str, Any]]:
-    """Accepted things to do, as Home and life jobs (the household.due point): assigned, reminded and ticked off there."""
+    """For Home and life (the household.due point): accepted things to do, as jobs; reminders from what you agreed to
+    take part in; and decisions still open that have a reply-by date. A thing to do with no date is due a week after it
+    was accepted, never the same day."""
     today = datetime.now(tz()).date()
     async with engine.connect() as conn:
         rows = (await conn.execute(text(
-            "SELECT p.id, p.data, p.decided_at FROM inbox_proposal p WHERE p.kind = 'action' AND p.state = 'accepted' "
-            "AND p.decided_at > now() - interval '120 days'"))).all()  # fmt: skip
+            "SELECT p.id, p.kind, p.state, p.data, p.decided_at, p.created_at FROM inbox_proposal p "
+            "WHERE ((p.kind = 'action' AND p.state = 'accepted') OR (p.kind = 'decision' AND p.state = 'proposed')) "
+            "AND coalesce(p.decided_at, p.created_at) > now() - interval '400 days'"))).all()  # fmt: skip
     out = []
-    for pid, data, decided in rows:
-        due = extract.valid_date(data.get("due")) or decided.astimezone(tz()).date().isoformat()
+    for pid, kind, _state, data, decided, _created in rows:
+        if kind == "decision":
+            due = extract.valid_date(data.get("deadline"))
+            if not due:
+                continue
+            title, lead = "Decide: " + data.get("question", "")[:190], 3
+        else:
+            due = extract.valid_date(data.get("due")) or (decided.astimezone(tz()).date() + timedelta(days=7)).isoformat()
+            title, lead = data.get("what", "")[:200], (14 if data.get("tentative") else 3)
         if date.fromisoformat(due) < today - timedelta(days=30):
             continue
-        out.append({"key": f"p{pid}", "title": data.get("what", "")[:200], "area": "family", "due": due, "lead_days": 3,
-                    "link": data.get("link") or "/inbox"})  # fmt: skip
+        out.append({"key": f"{'d' if kind == 'decision' else 'p'}{pid}", "title": title, "area": "family", "due": due,
+                    "lead_days": lead, "link": data.get("link") or "/inbox"})  # fmt: skip
     return out
 
 

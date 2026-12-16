@@ -4,6 +4,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.135.0] - 2026-12-16
+
+### Added
+- **Your choice: optional requests become one decision.** Fundraising, volunteering, clubs and "if you'd like to" emails become one card (not a list of tasks), with the form's link, any reply-by date and each thing you could agree to.
+  - "We're taking part", with what you signed up for ticked, adds a reminder on Home and life only for each agreed thing that has a date. "Not for us" files it.
+  - A later email about the same thing shows what you decided before.
+  - Open decisions with a reply-by date appear on Home and life as "Decide: …".
+  - The model is asked for decisions too, and any tasks that only belong to taking part (fill in the form, spread the word) fold into the decision.
+
+### Changed
+- **Pasted emails copied from Outlook on the web or Gmail** (the subject, then the sender, then "You" or "to me") keep their sender and subject. "Sent on behalf of" is understood, so an email a school sends through Arbor is sorted as school.
+- **Shortened links** (bit.ly, tinyurl and the like) are never opened: they are shown for you to open.
+- **Rough dates** ("early 2027", "in July", "late March") are read.
+- A thing to do with no date is due a week after it is accepted, not the same day. An email with nothing to do says so.
+
 ## [0.134.0] - 2026-12-15
 
 ### Added

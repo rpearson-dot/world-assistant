@@ -493,6 +493,7 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/inbox/paste` | An email pasted on the Inbox page (or an .eml file dropped there), read like a forwarded one. The person pasting it vouches for it. |
 | POST | `/v1/inbox/proposals/{pid}/accept` | Accept |
 | POST | `/v1/inbox/proposals/{pid}/cancel` | Cancel |
+| POST | `/v1/inbox/proposals/{pid}/decide` | Answer an optional request: taking part (with the options agreed to, each with a date becoming a reminder) or not. |
 | POST | `/v1/inbox/proposals/{pid}/ignore` | Ignore |
 | GET | `/v1/inbox/rules` | Rules |
 | DELETE | `/v1/inbox/rules/{rid}` | Delete Rule |

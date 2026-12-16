@@ -282,7 +282,7 @@ def test_a_hosted_model_needs_consent_and_each_kind_is_asked_its_own_way() -> No
 
     asyncio.run(go())
     assert seen[0]["headers"]["x-api-key"] == "k" and seen[0]["body"]["tool_choice"]["name"] == "record"
-    assert seen[1]["body"]["format"]["required"] == ["events", "actions", "orders", "info"] and seen[1]["body"]["options"]["num_thread"] == 6
+    assert seen[1]["body"]["format"]["required"] == ["events", "actions", "orders", "decisions", "info"] and seen[1]["body"]["options"]["num_thread"] == 6
     assert seen[2]["url"] == "http://lmstudio:1234/v1/chat/completions" and "authorization" not in seen[2]["headers"]
 
 
@@ -728,3 +728,110 @@ def test_dropped_files_are_read_together_with_the_pasted_text(db: str, monkeypat
             await engine.dispose()
 
     asyncio.run(go())
+
+
+# --- optional requests: a decision, then reminders only for what was agreed -------------------------------------------
+
+FUNDRAISER = """Help raise funds with a local estate agent!
+no-reply@mail.arbor-education.com on behalf of Example School<office@school.example>
+You
+Dear Parents and Carers,
+
+The estate agent will donate £15 for every board displayed outside a family home.
+
+Simply say 'yes' to displaying a board outside your home for a few weeks.
+
+Click here to opt in by completing this short form:
+https://bit.ly/abc123
+
+Please also spread the word to family and friends.
+
+Our first boards for the minibus fundraiser will be displayed early 2027.
+
+A second campaign will take place in July to support the whole-school production.
+"""
+
+
+def test_a_copied_email_without_from_lines_still_has_its_sender() -> None:
+    from app.modules.inbox import pipeline as P
+
+    msg, _ = P.pasted_message(FUNDRAISER)
+    u = unwrap.unwrap(msg)
+    assert (u.from_addr, u.from_name, u.subject) == ("office@school.example", "Example School", "Help raise funds with a local estate agent!")
+    assert msg["X-WA-Via"] == "no-reply@mail.arbor-education.com" and u.text.startswith("Dear Parents")
+    head, rest = unwrap.copied_head("Trip letter\nInbox\n\nOffice <office@school.sch.uk>\nWed, 10 Dec, 09:15 (6 days ago)\nto me\n\nDear parents")  # type: ignore[misc]
+    assert head["address"] == "office@school.sch.uk" and head["date"] == "Wed, 10 Dec, 09:15" and rest == "Dear parents"
+    assert unwrap.copied_head("Dear all,\nplease see below.") is None
+
+
+def test_shortened_links_are_never_opened_and_rough_dates_are_read() -> None:
+    lk = links.sort("https://bit.ly/abc123", "office@school.example", ["bit.ly"])
+    assert lk["how"] == "open-yourself" and lk.get("short")
+    got = [(v.day, v.label) for v in D.vague("displayed early 2027, again in July, not may", date(2026, 12, 16))]
+    assert got == [(date(2027, 1, 1), "early 2027"), (date(2027, 7, 1), "in July")]
+
+
+def test_an_optional_request_is_one_decision_and_its_tasks_fold_into_it() -> None:
+    from app.modules.inbox import pipeline as P
+
+    msg, _ = P.pasted_message(FUNDRAISER)
+    u = unwrap.unwrap(msg)
+    found_links = [links.sort(x, u.from_addr, []) for x in links.found(u.text, [])]
+    d = extract.decisions_by_rules(u.text, u.subject, found_links, date(2026, 12, 16))
+    assert len(d) == 1 and d[0]["link"] == "https://bit.ly/abc123"
+    assert [o["when"] for o in d[0]["options"]] == ["2027-01-01", "2027-07-01"]
+    model = {"events": [], "orders": [], "decisions": [], "info": "fundraising",
+             "actions": [{"what": "Complete the opt-in form", "link": "https://bit.ly/abc123"}, {"what": "Spread the word to family"},
+                         {"what": "Return the trip form", "due": "2027-01-06"}]}  # fmt: skip
+    merged = extract.merge(model, [], [], d)
+    assert [a["what"] for a in merged["actions"]] == ["Return the trip form"] and merged["decisions"] == d
+    assert extract.decisions_by_rules("Pay on ParentPay by 6 January", "Trip", [links.sort("https://www.parentpay.com/x", "", [])], date(2026, 12, 16)) == []
+
+
+def test_a_decision_makes_reminders_only_for_what_was_agreed(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.inbox import pipeline as P
+
+    async def tell(*a: Any, **k: Any) -> None:
+        return None
+
+    monkeypatch.setattr(P, "_tell", tell)
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(_people)
+            await P.save_settings(engine, P.DEFAULTS)
+            r = await P.paste(engine, PA, FUNDRAISER)
+            async with engine.connect() as conn:
+                m = (await conn.execute(text("SELECT category, orig_from FROM inbox_message WHERE id = :i"), {"i": r["id"]})).one()
+                props = [dict(x) for x in (await conn.execute(text("SELECT id, kind, data FROM inbox_proposal WHERE message_id = :i"), {"i": r["id"]})).mappings()]
+            assert tuple(m) == ("school", "office@school.example")  # sent through Arbor: a school
+            assert [p["kind"] for p in props] == ["decision"]
+            dec = props[0]
+            with pytest.raises(ValueError):
+                await P.accept(engine, dec["id"], PA)  # a decision is answered, not accepted
+            out = await P.decide(engine, dec["id"], PA, True, chosen=[0])  # the minibus boards only, not July's
+            assert out["decision"] == "yes" and out["chosen"] == [0] and len(out["reminders"]) == 1
+            due = [x for x in await P.household_due(engine) if x["key"] == f"p{out['reminders'][0]}"]
+            assert due and due[0]["due"] == "2027-01-01" and due[0]["lead_days"] == 14 and "early 2027" in due[0]["title"]
+            with pytest.raises(ValueError):
+                await P.decide(engine, dec["id"], PA, False)
+            # the same request again later: the page shows what was decided before
+            r2 = await P.paste(engine, PA, FUNDRAISER)
+            async with engine.connect() as conn:
+                again = (await conn.execute(text("SELECT data FROM inbox_proposal WHERE message_id = :i AND kind = 'decision'"), {"i": r2["id"]})).scalar()
+            assert again["earlier"]["decision"] == "yes" and again["earlier"]["chosen"] == [0]
+            no = await P.decide(engine, (await _decision_id(engine, r2["id"])), PA, False)
+            assert no == {"decision": "no", "chosen": [], "reminders": []}
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
+
+
+async def _decision_id(engine: Any, mid: int) -> int:
+    async with engine.connect() as conn:
+        return int((await conn.execute(text("SELECT id FROM inbox_proposal WHERE message_id = :i AND kind = 'decision'"), {"i": mid})).scalar())

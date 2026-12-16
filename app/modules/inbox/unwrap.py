@@ -298,3 +298,69 @@ def _header_date(msg: Message) -> datetime | None:
 def view(u: Unwrapped) -> dict[str, Any]:
     return {"from": u.from_addr, "name": u.from_name, "date": u.date.isoformat() if u.date else None, "subject": u.subject,
             "note": u.note, "how": u.how}  # fmt: skip
+
+
+_ADDR = re.compile(r"[^\s<>@]{1,64}@[^\s<>@]{1,253}")
+
+
+def _sender_line(line: str) -> dict[str, str] | None:
+    """A reading pane's sender line: "via@x on behalf of Name <addr>", "Name <addr>" or a bare address (string work,
+    no backtracking: lines are short and pasted text is untrusted)."""
+    if len(line) > 300:
+        return None
+    via = ""
+    if " on behalf of " in line:
+        via, line = (x.strip() for x in line.split(" on behalf of ", 1))
+        if not _ADDR.fullmatch(via):
+            return None
+    if line.endswith(">") and "<" in line:
+        name, _, addr = line[:-1].rpartition("<")
+        name, addr = name.strip().strip('"'), addr.strip()
+    elif not via and " " not in line:
+        name, addr = "", line
+    else:
+        return None
+    if not _ADDR.fullmatch(addr) or "." not in addr.rsplit("@", 1)[-1] or "@" in name:
+        return None
+    return {"name": name, "address": addr.lower(), "via": via.lower()}
+
+
+_RECIPIENT = re.compile(r"^(you|to me|to:.*|to\s.+|cc:.*|me)$", re.IGNORECASE)
+_NOISE = re.compile(r"^(inbox|external|\[external\]|important|reply|forward|reply all)$", re.IGNORECASE)
+
+
+def copied_head(body: str) -> tuple[dict[str, str], str] | None:
+    """The top of an email copied from a mail app's reading pane, without From:/Subject: labels:
+
+        Subject line
+        no-reply@mail.arbor-education.com on behalf of School <office@school.example>   (Outlook on the web)
+        You
+        Dear parents, ...
+
+    or Gmail's "Name <address>", a date line and "to me". Returns ({subject, name, address, date}, the rest) or None."""
+    lines = body.replace("\r\n", "\n").split("\n")
+    seen: list[tuple[int, str]] = [(i, ln.strip()) for i, ln in enumerate(lines[:20]) if ln.strip()][:8]
+    for k, (i, ln) in enumerate(seen):
+        sender = _sender_line(ln)
+        if not sender:
+            continue
+        before = [x for _, x in seen[:k] if not _NOISE.match(x)]
+        if not before or len(before) > 2:
+            return None
+        head = {"subject": before[0][:300], **sender, "date": ""}
+        j = k + 1
+        while j < len(seen) and j <= k + 3:
+            nxt = seen[j][1]
+            if len(nxt) > 120:
+                break
+            if _RECIPIENT.match(nxt) or _NOISE.match(nxt):
+                j += 1
+                continue
+            if when(re.sub(r"\s*\(.*\)$", "", nxt)) is not None or re.match(r"^(mon|tue|wed|thu|fri|sat|sun)\w*,?\s", nxt, re.IGNORECASE):
+                head["date"] = re.sub(r"\s*\(.*\)$", "", nxt)
+                j += 1
+                continue
+            break
+        rest = "\n".join(lines[seen[j - 1][0] + 1 :]) if j > 0 else body
+        return head, rest.strip()
+    return None

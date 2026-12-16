@@ -47,6 +47,8 @@ SIGN_IN = (
     "accounts.google.com", "login.microsoftonline.com", "spond.com", "teamsnap.com", "drive.google.com", "docs.google.com",
     "onedrive.live.com", "sharepoint.com", "dropbox.com", "wetransfer.com",
 )  # fmt: skip
+SHORTENERS = ("bit.ly", "bitly.com", "tinyurl.com", "ow.ly", "t.co", "buff.ly", "rebrand.ly", "is.gd", "cutt.ly", "shorturl.at",
+              "tiny.cc", "lnkd.in", "goo.gl", "rb.gy", "t.ly", "s.id", "v.gd", "shorturl.com", "short.io", "bl.ink")  # fmt: skip
 TRACKERS = ("safelinks.protection.outlook.com", "www.google.com", "google.com", "l.facebook.com", "urldefense.com")
 
 
@@ -105,6 +107,9 @@ def sort(url: str, sender: str, allowed: list[str]) -> dict[str, Any]:
         return {**out, "how": "listed", "why": "not a web address"}
     if any(_under(host, d) for d in SIGN_IN):
         return {**out, "how": "open-yourself", "why": "needs a sign-in"}
+    if any(_under(host, d) for d in SHORTENERS):
+        return {**out, "how": "open-yourself", "short": True,
+                "why": "a shortened link: where it goes can't be seen without opening it, so World Assistant doesn't"}
     if ACTION.search(u.path + "?" + u.query) or (real == url and _looks_tracked(u.path)):
         return {**out, "how": "open-yourself", "why": "opening it may do something (reply, pay, unsubscribe or tracking)"}
     sender_dom = sender.rsplit("@", 1)[-1].lower() if "@" in sender else ""
