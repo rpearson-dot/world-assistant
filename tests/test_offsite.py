@@ -80,9 +80,14 @@ echo "restic $*" >> "$LOG"
 [ "$1" = -o ] && shift 2
 case "$1" in
   cat) [ -e "$STATE/init" ] || { echo "Fatal: repository does not exist" >&2; exit 10; } ;;
+  snapshots) [ -e "$STATE/legacy" ] && echo '[{"time":"x","tree":"'"$(printf 'b%.0s' {1..64})"'","paths":["/src/archive","/src/world-assistant"],"id":"'"$(printf 'a%.0s' {1..64})"'","short_id":"aaaaaaaa"}]' || echo '[]' ;;
   init) [ -e "$STATE/broken" ] && { echo 'rclone: 2026/12/16 19:56:25 ERROR : onedrive: token expired' >&2; echo 'Fatal: unable to open repository: context deadline exceeded' >&2; exit 1; }
         touch "$STATE/init" ;;
-  backup) echo '{"message_type":"summary","snapshot_id":"abc123","data_added":2048}' ;;
+  backup) if [[ " $* " == *" --stdin-from-command "* ]]; then
+            args=("$@"); for i in "${!args[@]}"; do [ "${args[$i]}" = -- ] && cmd=("${args[@]:$((i+1))}"); done
+            "${cmd[@]}" > "$STATE/stdin" || exit 1
+          fi
+          echo '{"message_type":"summary","snapshot_id":"abc123","data_added":2048}' ;;
 esac
 """
 
@@ -98,7 +103,13 @@ def test_the_backup_script_initialises_backs_up_and_reports(tmp_path: Path) -> N
     src, status, secrets, state = (tmp_path / n for n in ("src", "status", "secrets", "state"))
     for d in (src / "world-assistant", src / "archive", src / "empty", status, secrets, state):
         d.mkdir(parents=True)
-    (src / "world-assistant" / "db.dump").write_text("x")
+    import gzip
+    import time
+
+    for i, name in enumerate(("wa-20261214-020000-v0.140.0.tar.gz", "wa-20261216-020000-v0.141.0.tar.gz")):
+        f = src / "world-assistant" / name
+        f.write_bytes(gzip.compress(f"backup {i}".encode()))
+        os.utime(f, (time.time() - 100 + i * 50,) * 2)
     (src / "archive" / "manifest.json").write_text("[]")
     (secrets / "offsite_restic_password").write_text("pw")
     (secrets / "offsite_pc_password").write_text("pcpw")
@@ -110,9 +121,19 @@ def test_the_backup_script_initialises_backs_up_and_reports(tmp_path: Path) -> N
                        text=True, timeout=60, check=False)  # fmt: skip
     assert r.returncode == 0, r.stdout + r.stderr
     s = json.loads((status / "pc.json").read_text())
-    assert s["ok"] and s["snapshot"] == "abc123" and s["added_bytes"] == 2048 and s["target"] == "pc"
+    assert s["ok"] and s["snapshot"] == "abc123" and s["added_bytes"] == 4096 and s["target"] == "pc"
     calls = log.read_text()
-    assert "rclone.timeout=5m init" in calls and "world-assistant" in calls and "archive" in calls and "empty" not in calls
+    assert "rclone.timeout=5m init" in calls and "/archive" in calls and "empty" not in calls
+    # only the newest of World Assistant's backups, unpacked, under one steady name (so restic can tell what changed)
+    assert "--stdin-filename world-assistant.tar" in calls and "file=wa-20261216-020000-v0.141.0.tar.gz" in calls
+    assert (state / "stdin").read_text() == "backup 1" and "20261214" not in calls
+    assert "forget" not in calls.replace("forget --prune", "")
+    # a repository with a snapshot from before: it is dropped once the new one is made
+    (state / "legacy").touch()
+    r = subprocess.run(["bash", str(ROOT / "deploy" / "offsite" / "offsite.sh"), "pc"], env=env, capture_output=True,
+                       text=True, timeout=60, check=False)  # fmt: skip
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert f"forget {'a' * 64}" in log.read_text()
     # a bad target is refused
     r = subprocess.run(["bash", str(ROOT / "deploy" / "offsite" / "offsite.sh"), "nas"], env=env, capture_output=True,
                        text=True, timeout=60, check=False)  # fmt: skip

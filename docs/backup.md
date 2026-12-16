@@ -62,6 +62,8 @@ repositories, sent through [rclone](https://rclone.org); Microsoft and the PC on
   the data is read back and checked.
 - **Watching:** Settings, Backups shows the last run to each. If OneDrive fails or has not run for two days, or the
   PC has had nothing for two weeks, admins get a notification.
+- **World Assistant's backups:** only the newest goes, unpacked, as `world-assistant.tar`. restic keeps the history,
+  and unpacked it can tell what is the same as the night before, so each night sends only what changed.
 - **Paperless:** its exporter writes the documents and their details to `paperless/export` at most every six hours;
   that folder is what is copied.
 
@@ -89,9 +91,10 @@ On any computer with restic and rclone (the same `rclone authorize` login for On
     restic -r rclone:onedrive:WorldAssistantBackup restore latest --target ./restored
 
 For the PC, use the shared folder directly: `restic -r '\\PC\Backups\WorldAssistantBackup' restore latest --target ./restored`.
-restic asks for the password. `restored/src/world-assistant` holds the backup files: copy one into the `backups`
-folder and restore it as above. `restored/src/archive` is a Paperless export: put it in `paperless/export` and run
-`docker compose exec paperless document_importer ../export` on a fresh Paperless.
+restic asks for the password. `restored/world-assistant.tar` is World Assistant's backup unpacked: `gzip` it,
+copy it into the `backups` folder with a name like `wa-20261216-020000-v0.141.1.tar.gz` (the snapshot's `file=` tag
+gives the original), and restore it as above. `restored/src/archive` is a Paperless export: put it in
+`paperless/export` and run `docker compose exec paperless document_importer ../export` on a fresh Paperless.
 
 ## OpenBao is not in these backups
 
