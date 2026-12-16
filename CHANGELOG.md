@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.136.1] - 2026-12-16
+
+### Fixed
+- **The nightly update could hang**, and Update now was then never picked up. Its check for newer images of the other containers waited for ever on Ollama's one-off model check, which a dry run never starts. The check no longer waits on what services depend on, is capped at five minutes, and the whole step at 30 minutes.
+
 ## [0.136.0] - 2026-12-16
 
 ### Added
