@@ -19,6 +19,8 @@
     GET/PUT /v1/inbox/settings                    the mailbox, who gets invitations, the model, names, sites, acting alone
     POST   /v1/inbox/test                         sign in to read and to send (nothing is sent)
     POST   /v1/inbox/model/test                   a made-up letter through the chosen model
+    GET/POST /v1/inbox/models                     the bundled Ollama's models: which, and download and check others
+                                                  (the updater does it: app/modules/inbox/models.py)
     POST   /v1/inbox/collect                      collect now
     GET    /v1/inbox/rules;  DELETE /v1/inbox/rules/{id}
 
@@ -195,6 +197,51 @@ async def look(request: Request, mid: int) -> dict[str, Any]:
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
+
+
+class ModelsIn(BaseModel):
+    text: str = Field(..., min_length=1, max_length=200, description="the text model, e.g. phi4-mini or hf.co/<owner>/<repo>:<quantisation>")
+    vision: str = Field("", max_length=200, description="the vision model for hard-to-read pages, or empty for none")
+
+
+@router.get("/models")
+async def models_state(request: Request) -> dict[str, Any]:
+    from app.modules.inbox import models
+
+    return await models.state(request.app.state.engine)
+
+
+@router.post("/models", status_code=202)
+async def models_ask(request: Request, body: ModelsIn) -> dict[str, Any]:
+    """Download and check these models for the bundled Ollama (the updater does it within a minute or two)."""
+    from app.modules.inbox import models
+
+    try:
+        return await models.ask(request.app.state.engine, body.text.strip(), body.vision.strip(), await _who(request))
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.get("/models/runner/next")
+async def models_next(request: Request) -> dict[str, Any] | None:
+    from app.modules.inbox import models
+
+    return await models.next_job(request.app.state.engine)
+
+
+class ModelsDoneIn(BaseModel):
+    ok: bool
+    log: str = Field("", max_length=20_000)
+
+
+@router.post("/models/runner/{job_id}/done")
+async def models_done(request: Request, job_id: str, body: ModelsDoneIn) -> dict[str, Any]:
+    from app.modules.inbox import models
+
+    try:
+        return await models.done(request.app.state.engine, job_id, body.ok, body.log)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 class LabelIn(BaseModel):

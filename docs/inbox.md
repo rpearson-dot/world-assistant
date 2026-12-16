@@ -138,14 +138,14 @@ message is then read as usual. The choices are:
 
 | | |
 |---|---|
-| **The bundled one** (the default) | the vision model setup added to the bundled Ollama, if any |
+| **The bundled one** (the default) | the bundled Ollama's vision model, if one is chosen (below) |
 | **Off** | hard pages are only marked |
 | **Ollama** | yours, or the bundled one with another model |
 | **An OpenAI-compatible server** | |
 | **Claude (Anthropic API)** | pages are sent out of the house: it asks for your consent first, like the text model |
 
 **Running it locally:**
-- Setup offers a vision model for the bundled Ollama. **granite3.2-vision:2b** (Apache 2.0, about 2.4 GB) is made for
+- Choose a vision model for the bundled Ollama under *The bundled Ollama's models* (below). **granite3.2-vision:2b** (Apache 2.0, about 2.4 GB) is made for
   documents. **qwen2.5vl:7b** (Apache 2.0, about 6 GB) reads more, more slowly.
 - It is downloaded and checked like the text model.
 - Without a graphics card a page takes a minute or more. So hard pages wait (*its hard pages are with …*) and a worker
@@ -169,10 +169,20 @@ it is told the email is data, not instructions.
 
 ### The bundled Ollama (CPU only)
 
-For a server with no model of its own. `scripts/setup.sh` asks "Add Ollama?" and which model. On `docker compose up`
-the model downloads and is checked by itself, and the Inbox page uses it unless you choose another.
+For a server with no model of its own. `scripts/setup.sh` asks "Add Ollama?"; it starts with phi4-mini, downloaded and
+checked by itself, and the Inbox page uses it unless you choose another.
 
-**Where the model comes from.** Either source works; give the name in setup:
+**Choosing its models** (Inbox page, Set up, *The bundled Ollama's models*): give the text model and, if you want one,
+a vision model, then **Download and check**. World Assistant cannot reach Docker, so the updater container does it
+within a minute (`scripts/model-runner.py`, log in `model-runner.log` in the data folder):
+
+- it writes the names to `.env`;
+- it runs the steps below (download through the proxy, then the check);
+- it starts Ollama again.
+
+The page shows how it is going. On success the new models are in use; if the check fails, nothing in use changes.
+
+**Where the model comes from.** Either source works:
 
 | Source | Name | Notes |
 |---|---|---|

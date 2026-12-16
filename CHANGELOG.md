@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.138.0] - 2026-12-16
+
+### Changed
+- **The bundled Ollama's models are chosen on the Inbox page** (Set up, *The bundled Ollama's models*), not in setup. Setup only asks whether to add Ollama, and a new install starts with phi4-mini.
+  - Give the text model and an optional vision model, then *Download and check*.
+  - The updater container writes the names to `.env`, downloads them through the model proxy, runs the digest and file check, and starts Ollama again (`scripts/model-runner.py`, in the background so Update now is never held up).
+  - The page shows progress and the log. On success the new models are in use; a failed check changes nothing in use.
+
 ## [0.137.0] - 2026-12-16
 
 ### Changed

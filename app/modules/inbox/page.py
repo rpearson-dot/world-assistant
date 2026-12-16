@@ -135,6 +135,20 @@ children included) is sent to it</label></p>
 <p id="mfp" class="dim small"></p>
 <div class="row"><button id="mtest" type="button">Try it on a made-up letter</button><span id="mmsg" class="dim"></span></div>
 
+<div id="bmodels" hidden>
+<h3>The bundled Ollama's models</h3>
+<p class="dim">The models the bundled Ollama runs, by name: from Ollama's library (phi4-mini) or Hugging Face
+(hf.co/&lt;owner&gt;/&lt;repo&gt;:&lt;quantisation&gt;). Download fetches them through the model proxy only, checks them against their
+published digests, then puts them in use; nothing changes if the check fails. It takes a few minutes, longer for big models.</p>
+<div class="grid2">
+  <label>Text model <input id="btext" maxlength="200" list="btexts"></label>
+  <label>Vision model (blank for none) <input id="bvision" maxlength="200" list="bvisions" placeholder="granite3.2-vision:2b"></label>
+</div>
+<datalist id="btexts"></datalist><datalist id="bvisions"></datalist>
+<div class="row"><button id="bgo" type="button">Download and check</button><span id="bmsg" class="dim"></span></div>
+<pre id="blog" class="doc" hidden></pre>
+</div>
+
 <h3>Reading pictures</h3>
 <p class="dim">A page Tesseract read badly, or that is mostly pictures (a flyer, a poster, a photo of a form), is marked
 <span class="badge">hard to read</span>, with the doubtful lines shown on the page. A vision model can look at those pages
@@ -431,9 +445,23 @@ function shownVision() { const k = $('vkind').value, v = D ? D.vision : {};
   $('lvurl').hidden = !(k === 'ollama' || k === 'openai'); $('lvmodel').hidden = !(k === 'ollama' || k === 'openai' || k === 'anthropic');
   $('lvhosted').hidden = k !== 'openai'; $('lvok').hidden = !(k === 'anthropic' || (k === 'openai' && $('vhosted').checked));
   $('vmodel').placeholder = (v && v.defaults && v.defaults[k]) || '';
-  $('vbund').textContent = k === 'none' ? (v && v.bundled_model ? 'The bundled Ollama has ' + v.bundled_model + ': hard pages go to it.' : 'Setup has not added a vision model to the bundled Ollama (run scripts/setup.sh again), so hard pages are only marked.')
+  $('vbund').textContent = k === 'none' ? (v && v.bundled_model ? 'The bundled Ollama has ' + v.bundled_model + ': hard pages go to it.' : 'The bundled Ollama has no vision model yet: choose one under "The bundled Ollama\'s models" above. Until then hard pages are only marked.')
     : k === 'ollama' ? 'Leave the address blank for the bundled Ollama. granite3.2-vision:2b (2.4 GB) is made for documents; qwen2.5vl:7b (6 GB) reads more, more slowly.'
     : k === 'anthropic' || k === 'openai' ? 'Uses the key under Reading the text.' : ''; }
+async function paintModels() {
+  if (!D.bundled_ollama) { $('bmodels').hidden = true; return; }
+  let M; try { M = await api('GET', '/v1/inbox/models'); } catch (e) { return; }
+  $('bmodels').hidden = false;
+  if (document.activeElement !== $('btext')) $('btext').value = M.text || ''; if (document.activeElement !== $('bvision')) $('bvision').value = M.vision || '';
+  $('btexts').replaceChildren(...M.suggested.text.map(n => Object.assign(el('option'), { value: n })));
+  $('bvisions').replaceChildren(...M.suggested.vision.map(n => Object.assign(el('option'), { value: n })));
+  const j = M.job; $('blog').hidden = !(j && j.log);
+  if (j) { $('blog').textContent = j.log || '';
+    $('bmsg').textContent = { waiting: 'Waiting for the updater (within a minute)…', running: 'Downloading and checking ' + j.text + (j.vision ? ' and ' + j.vision : '') + '…', done: '✓ ' + j.text + (j.vision ? ' and ' + j.vision : '') + ' are in use.', failed: '✗ Not changed: see below.' }[j.state] || j.state;
+    if (j.state === 'waiting' || j.state === 'running') setTimeout(paintModels, 15000); }
+}
+$('bgo').onclick = async () => { try { await api('POST', '/v1/inbox/models', { text: $('btext').value.trim(), vision: $('bvision').value.trim() }); paintModels(); } catch (e) { $('bmsg').textContent = e.message; } };
+
 function shownKind() { const k = $('kind').value;
   $('lurl').hidden = !(k === 'ollama' || k === 'openai'); $('lmodel').hidden = k === 'none'; $('lthreads').hidden = k !== 'ollama';
   $('lkey').hidden = !(k === 'openai' || k === 'anthropic'); $('lhosted').hidden = k !== 'openai';
@@ -500,7 +528,7 @@ async function load() {
   $('qcard').hidden = !D.quarantined.length;
   $('quar').replaceChildren(...D.quarantined.map(q => { const d = el('div', null, when(q.collected_at) + ' · ' + (q.from_addr || '?') + ' · ' + (q.subject || '') + ' · ' + q.why + ' ');
     d.append(button('Remove', async () => { try { await api('DELETE', '/v1/inbox/messages/' + q.id); load(); } catch (e) { msg.textContent = e.message; } })); return d; }));
-  paintSettings(D.settings); paintModel(D.model);
+  paintSettings(D.settings); paintModel(D.model); paintModels();
   try { const c = await api('GET', '/v1/inbox/calendar?days=30'); const box = $('cal'); box.replaceChildren();
     if (!c.added.length && !c.shared.length) box.append(el('p', 'dim', 'Nothing in the next 30 days.'));
     c.added.forEach(i => box.append(el('div', null, day(i.when) + (i.time ? ' ' + i.time : '') + ' · ' + i.what + (i.kind === 'action' ? ' (to do)' : '') + (i.where ? ' · ' + i.where : ''))));
