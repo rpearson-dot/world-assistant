@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.142.2] - 2026-12-18
+
+### Fixed
+- **Tell me about's report** could fail with Safari's "The string did not match the expected pattern": making it asked every source again straight after the graph had, and hit World Assistant's own limit on how often it asks Wikidata. A subject's answer is now kept for 15 minutes (the report and opening it again use it; `fresh=true` asks again), sources that are busy answer "try again in a minute", and the report page says what the server answered instead of Safari's words.
+
 ## [0.142.1] - 2026-12-16
 
 ### Changed

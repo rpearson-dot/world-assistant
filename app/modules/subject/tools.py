@@ -10,7 +10,7 @@ from app.assistant_base import Tool, ToolError, _props
 
 
 async def tell_me_about_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
-    from app.modules.subject.subject import candidates, get_graph
+    from app.modules.subject.subject import candidates, graph_of
 
     what = str(args.get("what") or "").strip()
     sid = str(args.get("id") or "").strip()
@@ -32,7 +32,7 @@ async def tell_me_about_tool(request: Request, args: dict[str, Any]) -> dict[str
             }
         sid = (top or cands)[0]["id"]
     try:
-        d = await get_graph(request, sid)
+        d = await graph_of(request, sid)
     except HTTPException as exc:
         raise ToolError(str(exc.detail)) from exc
     if args.get("report"):

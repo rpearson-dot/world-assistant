@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -124,14 +125,53 @@ async def get_resolve(
     }
 
 
+GRAPH_KEEP_S = 900  # a subject's answer is kept this long: its report, or opening it again, does not ask every source again
+
+
+def _graph_key(sid: str) -> str:
+    import hashlib
+
+    return "wa:subject:graph:" + hashlib.sha256(sid.encode()).hexdigest()[:32]
+
+
 @router.get("/graph")
 async def get_graph(
-    request: Request, id: str = Query(..., min_length=4, max_length=160)
+    request: Request, id: str = Query(..., min_length=4, max_length=160), fresh: bool = Query(False)
 ) -> dict[str, Any]:
-    from app.modules.enrich.enrich import open_clients
+    """Everything found about one subject (kept for 15 minutes; fresh=true asks every source again)."""
+    return await graph_of(request, id, fresh=fresh)
+
+
+async def graph_of(request: Request, id: str, fresh: bool = False) -> dict[str, Any]:
+    """Everything found about one subject. Kept for 15 minutes (fresh=true asks again): one answer can take a few hundred
+    requests to Wikidata and the rest, and World Assistant keeps to their limits."""
+    import json
+
+    from app.ratelimit import RateLimitExceeded
 
     if R.parse(id) is None:
         raise HTTPException(422, "Not a subject id: use one from /v1/subject/resolve.")
+    redis = getattr(request.app.state, "redis", None)
+    if redis is not None and not fresh:
+        try:
+            kept = await redis.get(_graph_key(id))
+        except Exception:  # noqa: BLE001 - a cache that cannot be read is no cache
+            kept = None
+        if kept:
+            return json.loads(kept)
+    try:
+        out = await _build_graph(request, id)
+    except RateLimitExceeded as exc:
+        raise HTTPException(503, "The sources are busy: World Assistant keeps to how often it may ask them. Try again in a minute.") from exc
+    if redis is not None:
+        with contextlib.suppress(Exception):  # not kept is fine
+            await redis.set(_graph_key(id), json.dumps(out, default=str), ex=GRAPH_KEEP_S)
+    return out
+
+
+async def _build_graph(request: Request, id: str) -> dict[str, Any]:
+    from app.modules.enrich.enrich import open_clients
+
     try:
         async with (
             open_clients(request.app.state.redis) as clients,
@@ -152,7 +192,7 @@ async def get_report(request: Request, id: str = Query(..., min_length=4, max_le
     """A summary report of one subject: what was found, grouped by source, with confidence and links, and as Markdown."""
     from app.modules.subject import report
 
-    return report.build(await get_graph(request, id))
+    return report.build(await graph_of(request, id))
 
 
 class EmailIn(BaseModel):
