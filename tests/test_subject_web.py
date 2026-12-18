@@ -200,3 +200,53 @@ def test_websites_that_share_a_registrant_or_an_id_find_each_other() -> None:
     assert a == []  # the first seen has nobody to share with yet
     assert b == [{"kind": "id", "shown": "Google Tag Manager container GTM-AAAAA", "domain": "a.example"}]
     assert c == [{"kind": "registrant", "shown": "registrant Example Trading Ltd", "domain": "a.example"}]
+
+
+def test_a_subject_is_kept_so_its_report_does_not_ask_every_source_again(monkeypatch: Any) -> None:
+    import asyncio
+
+    import httpx
+    from fastapi import FastAPI
+
+    from app.auth import require_token
+    from app.modules.subject import subject as S
+    from app.ratelimit import RateLimitExceeded
+
+    class Redis:
+        def __init__(self) -> None:
+            self.d: dict[str, Any] = {}
+
+        async def get(self, k: str) -> Any:
+            return self.d.get(k)
+
+        async def set(self, k: str, v: Any, ex: int | None = None) -> None:
+            self.d[k] = v
+
+    built: list[str] = []
+    busy = {"now": False}
+
+    async def build(request: Any, sid: str) -> dict[str, Any]:
+        if busy["now"]:
+            raise RateLimitExceeded("no slot for wa:ratelimit:wikidata within 30s")
+        built.append(sid)
+        return {"id": sid, "kind": "work", "name": "A Baking Show", "text": "A television series.", "problems": [],
+                "findings": [{"source": "wikidata", "title": "Television series", "text": "", "conf": {"level": "high"}}]}  # fmt: skip
+
+    monkeypatch.setattr(S, "_build_graph", build)
+    app = FastAPI()
+    app.state.redis = Redis()
+    app.include_router(S.router)
+    app.dependency_overrides[require_token] = lambda: None
+
+    async def go() -> None:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+            assert (await c.get("/v1/subject/graph", params={"id": "wd:Q12345"})).json()["name"] == "A Baking Show"
+            r = await c.get("/v1/subject/report", params={"id": "wd:Q12345"})
+            assert r.status_code == 200 and "Television series" in r.json()["markdown"]
+            assert built == ["wd:Q12345"]  # the report used what the graph had just found
+            busy["now"] = True
+            assert (await c.get("/v1/subject/graph", params={"id": "wd:Q12345"})).status_code == 200  # still kept
+            r = await c.get("/v1/subject/graph", params={"id": "wd:Q12345", "fresh": "true"})
+            assert r.status_code == 503 and "Try again in a minute" in r.json()["detail"]  # busy: said plainly, not a crash
+
+    asyncio.run(go())

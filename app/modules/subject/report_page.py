@@ -38,6 +38,16 @@ PAGE = """<!doctype html>
 <article class="rep" id="rep"><p class="dim">Making the report…</p></article>
 <script>
 const $ = id => document.getElementById(id), tok = $('t'), msg = $('msg');
+// The JSON answer, or a plain reason: a server error or a proxy's page is not JSON, and Safari's own words for that
+// ("The string did not match the expected pattern") say nothing useful
+async function answer(r) {
+  const body = await r.text(); let d = null;
+  try { d = JSON.parse(body); } catch (e) { d = null; }
+  if (r.ok && d) return d;
+  const why = d && (typeof d.detail === 'string' ? d.detail : d.detail && JSON.stringify(d.detail));
+  const said = (body || '').replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 160);
+  throw new Error(why || (r.ok ? 'The answer could not be read' : 'The server answered ' + r.status + (r.statusText ? ' ' + r.statusText : '')) + (why || !said ? '' : ': ' + said));
+}
 try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
 const id = new URLSearchParams(location.search).get('id') || '';
 let R = null;
@@ -46,7 +56,7 @@ async function load() {
   msg.textContent = ''; try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   if (!id) { $('rep').replaceChildren(el('p', 'dim', 'Open a report from Tell me about on the Graph page.')); return; }
   try { const r = await fetch('/v1/subject/report?id=' + encodeURIComponent(id), { headers: { Authorization: 'Bearer ' + tok.value } });
-    const d = await r.json(); if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status)); R = d; }
+    const d = await answer(r); R = d; }
   catch (e) { msg.textContent = e.message; return; }
   const a = $('rep'); a.replaceChildren(el('h1', null, R.name),
     el('p', 'meta', (R.kind || '') + ' · report made ' + R.generated.replace('T', ' ') + ' by World Assistant'), el('p', 'summary', R.summary));
@@ -100,6 +110,16 @@ EMAIL_PAGE = """<!doctype html>
 </section>
 <script>
 const $ = id => document.getElementById(id), tok = $('t');
+// The JSON answer, or a plain reason: a server error or a proxy's page is not JSON, and Safari's own words for that
+// ("The string did not match the expected pattern") say nothing useful
+async function answer(r) {
+  const body = await r.text(); let d = null;
+  try { d = JSON.parse(body); } catch (e) { d = null; }
+  if (r.ok && d) return d;
+  const why = d && (typeof d.detail === 'string' ? d.detail : d.detail && JSON.stringify(d.detail));
+  const said = (body || '').replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 160);
+  throw new Error(why || (r.ok ? 'The answer could not be read' : 'The server answered ' + r.status + (r.statusText ? ' ' + r.statusText : '')) + (why || !said ? '' : ': ' + said));
+}
 try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 $('go').onclick = async () => {
@@ -107,7 +127,7 @@ $('go').onclick = async () => {
   let d;
   try { const r = await fetch('/v1/subject/email-check', { method: 'POST', headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: $('m').value }) });
-    d = await r.json(); if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : ('HTTP ' + r.status)); }
+    d = await answer(r); }
   catch (e) { $('msg').textContent = e.message; return; }
   const o = $('out'); o.append(el('p', 'verdict ' + (d.verdict === 'genuine' ? 'good' : d.verdict === 'not_genuine' ? 'bad' : ''), d.words + '.'),
     el('p', 'dim', 'From ' + d.from));
