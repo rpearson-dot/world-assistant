@@ -61,10 +61,15 @@ async def wish_add_tool(request: Request, args: dict[str, Any]) -> dict[str, Any
     if args.get("must"):
         rules.append("must: " + ", ".join(str(m) for m in args["must"]))
     r = await _wrap(
-        add_wish(request, WishIn(name=_need(args, "name"), description="; ".join(rules)))
+        add_wish(request, WishIn(name=_need(args, "name"), description="; ".join(rules),
+                                 links=[str(u) for u in (args.get("links") or [])][:5]))
     )
     it = next((i for i in r["items"] if i["key"] == r["item"]["key"]), None)
     errs = f" ({'; '.join(r['errors'].values())})" if r.get("errors") else ""
+    if r.get("links"):
+        errs += f" Tracking the price at {len(r['links'])} link{'s' if len(r['links']) > 1 else ''}."
+    if r.get("unreadable"):
+        errs += " Not tracked: " + "; ".join(f"{u} ({why})" for u, why in r["unreadable"].items()) + "."
     head = (f"{r['item']['name']} was already on the {r['list']['name']} list" if r.get("already")
             else f"Added {r['item']['name']} to the {r['list']['name']} list in KitchenOwl")  # fmt: skip
     return {
@@ -124,7 +129,10 @@ TOOLS: list[Tool] = [
         "wish_add",
         "Add something to the family's Wishlist list in KitchenOwl (acts: adds it there) and check Aldi, "
         "Lidl and the other shops for it straight away, e.g. Kamado BBQ. A product counts when its name has every word (bbq also finds "
-        "barbecue and grill).",
+        "barbecue and grill). For something sold at ordinary shops, find the product's page first (search the web) and give "
+        "the links: John Lewis, EE, Cartridge Save, Epson and most shops' product pages work, and a PriceSpy product page "
+        "gives the lowest price across many shops; Currys, Argos and Very block it. Each link is read before it is saved, "
+        "and its price then checked every morning. Adding links to a wish already on the list adds them to it.",
         {
             "type": "object",
             "properties": {
@@ -136,6 +144,12 @@ TOOLS: list[Tool] = [
                     "type": "array",
                     "items": {"type": "string"},
                     "description": "words the product's name must have",
+                },
+                "links": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "maxItems": 5,
+                    "description": "https links to the product's page at shops (or PriceSpy), for its price",
                 },
             },
             "required": ["name"],

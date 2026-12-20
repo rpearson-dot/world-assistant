@@ -185,6 +185,18 @@ class Reader:
         return rp is None or rp.can_fetch(UA, url)
 
     async def get(self, url: str) -> str:
+        body, enc = await self.fetch(url)
+        return body.decode(enc or "utf-8", "replace")
+
+    async def sitemaps(self, site: str) -> list[str]:
+        """The sitemaps a site's robots.txt lists (where a site tells robots its pages are)."""
+        base = f"https://{urlparse(site).netloc or site}"
+        await self._allowed(base + "/")
+        rp = self._robots.get(base)
+        return list((rp.site_maps() if rp else None) or [])
+
+    async def fetch(self, url: str, most: int = MAX_BYTES) -> tuple[bytes, str | None]:
+        """The body of a public page that allows it (at most `most` bytes: more is an error), and its encoding."""
         for _ in range(5):
             await self._check(url)
             if not await self._allowed(url):
@@ -201,9 +213,11 @@ class Reader:
                     body = b""
                     async for chunk in r.aiter_bytes():
                         body += chunk
-                        if len(body) > MAX_BYTES:
-                            break
-                    return body.decode(r.encoding or "utf-8", "replace")
+                        if len(body) > most:
+                            if most == MAX_BYTES:
+                                break  # a page: its start is enough
+                            raise PageError(f"{shop_of(url)[1]} sent more than {most // 1_000_000} MB")
+                    return body, r.encoding
             except httpx.HTTPError as exc:
                 raise PageError(f"{shop_of(url)[1]} could not be reached ({type(exc).__name__})") from exc
         raise PageError("too many redirects")

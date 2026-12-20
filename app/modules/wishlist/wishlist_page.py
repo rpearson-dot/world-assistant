@@ -100,6 +100,14 @@ function wish(it) {
     + (it.last_on_sale ? '; last on sale ' + day(it.last_on_sale.on_sale) + (it.last_on_sale.price != null ? ' at ' + money(it.last_on_sale.price) : '') : '') + '.'
     : 'Not seen yet.'));
   if (it.now.length) { const ul = el('ul', 'seen'); it.now.forEach(s => ul.append(sighting(s))); d.append(ul); }
+  if ((it.suggest || []).length) {
+    const box = el('div', 'suggest'); box.append(el('p', 'dim', 'John Lewis may have it (from its product list). Track one to read its price every day:'));
+    it.suggest.forEach(sg => { const li = el('div', 'row'), m = el('span', 'err');
+      li.append(Object.assign(el('a', null, sg.name), { href: sg.url, target: '_blank', rel: 'noopener noreferrer' }),
+        button('Track this', () => guard(async () => { const r = await api('POST', '/v1/wishlist/share', { url: sg.url, name: it.name }); m.textContent = r.text; await load(); }, m)), m);
+      box.append(li); });
+    d.append(box);
+  }
   if (it.times_seen) {
     const det = el('details'); det.append(el('summary', 'dim', 'Every time it was seen (' + it.times_seen + ')'));
     const ul = el('ul', 'seen'); det.append(ul);
@@ -119,6 +127,10 @@ function wish(it) {
 
 function show(data) {
   const list = $('list'); list.replaceChildren();
+  const jx = data.jl_index || {};
+  if (jx.products || jx.error) list.append(el('p', 'dim small' + (jx.stale || (jx.error && !jx.ok_at) ? ' err' : ''),
+    'John Lewis product list: ' + (jx.products ? jx.products.toLocaleString() + ' products, from ' + day(jx.ok_at) : 'not read yet')
+    + (jx.error ? '; last refresh failed: ' + jx.error : '') + '.'));
   if (!data.items.length) list.append(el('p', 'dim', 'Nothing on the wishlist yet.'));
   data.items.forEach(it => list.append(wish(it)));
   $('listline').textContent = 'The wishes are the "' + data.list.name + '" list in KitchenOwl, so anyone can add one in the KitchenOwl app, or here.';

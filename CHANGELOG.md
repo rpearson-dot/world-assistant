@@ -4,6 +4,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.144.0] - 2026-12-20
+
+### Added
+- **Wishlist: links without typing them.** Ask the assistant to add a wish with its John Lewis or PriceSpy links (`wish_add` takes links, reads each before saving it, and adds them to a wish already there), or share a product's page from your phone with an iOS Shortcut (`POST /v1/wishlist/share`, docs/wishlist.md): it joins the wish it matches, or makes one named from the page.
+- **Wishlist: John Lewis suggestions,** from the product sitemap John Lewis publishes (read weekly; about 250,000 products): each wish without a John Lewis link shows the products that match it, with **Track this**. A failed or much smaller refresh keeps the last good list, and its age shows on the page.
+
+### Changed
+- Ink, cartridges and toner count as accessories in wishlist matching: an ink set "for ET-8500" is not the printer.
+
 ## [0.143.1] - 2026-12-20
 
 ### Fixed

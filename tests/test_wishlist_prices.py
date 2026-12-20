@@ -160,3 +160,73 @@ def test_prices_are_kept_and_a_good_one_is_told(monkeypatch: pytest.MonkeyPatch)
             sync.dispose()
 
     asyncio.run(go())
+
+
+def test_a_shared_page_becomes_a_wish_or_joins_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi import FastAPI
+
+    from app.auth import require_token
+    from app.modules.shopping import shopping as S
+
+    wishes = [{"key": "ko:5", "name": "Epson ET 8500", "description": "under £550", "category": None}]
+    added: list[tuple[str, str]] = []
+    described: list[tuple[str, str]] = []
+
+    async def the_list(request: Any) -> tuple[int, int, str]:
+        return 9, 2, "Wishlist"
+
+    async def items(request: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        return {"household_id": 9, "list_id": 2, "name": "Wishlist"}, [
+            {**w, "query": w["name"], "must": [], "max_price": W.rules(w["description"])[1], "links": PG.links_in(w["description"])}
+            for w in wishes]  # fmt: skip
+
+    async def add_item(request: Any, name: str, description: str = "", list_id: int | None = None, longest: int = 120) -> dict[str, Any]:
+        added.append((name, description))
+        if any(w["name"].lower() == name.lower() for w in wishes):
+            return {"added": False, "already": True, "item": {"key": "ko:5", "name": name}}
+        return {"added": True, "already": False, "item": {"key": "ko:6", "name": name}}
+
+    async def set_description(request: Any, key: str, description: str, list_id: int | None = None) -> None:
+        described.append((key, description))
+
+    async def check_now(request: Any, body: Any = None) -> dict[str, Any]:
+        return {"items": [], "list": {"name": "Wishlist"}, "errors": None}
+
+    async def readable(links: list[str], reader: Any = None) -> tuple[list[dict[str, Any]], dict[str, str]]:
+        ok = [{**PG.product_of(JL, u), "url": u} for u in links if "johnlewis" in u]  # type: ignore[dict-item]
+        return ok, {u: "Currys turned World Assistant away (HTTP 403)" for u in links if "johnlewis" not in u}
+
+    for name, fn in (("the_list", the_list), ("items", items), ("check_now", check_now), ("readable", readable)):
+        monkeypatch.setattr(W, name, fn)
+    monkeypatch.setattr(S, "add_item", add_item)
+    monkeypatch.setattr(S, "set_description", set_description)
+    app = FastAPI()
+    app.include_router(W.router)
+    app.dependency_overrides[require_token] = lambda: None
+    jl = "https://www.johnlewis.com/-/p5552092"
+
+    async def go() -> None:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+            # the page matches the wish already there: its link is added, the rest of its description kept
+            r = (await c.post("/v1/wishlist/share", json={"url": jl})).json()
+            assert r["wish"] == "Epson ET 8500" and not r["added"] and r["text"] == "Now tracking Epson ET 8500 at John Lewis: £599.99."
+            assert described[-1] == ("ko:5", f"under £550 {jl}")
+            # nothing matches: a new wish, named from the page
+            wishes.clear()
+            r = (await c.post("/v1/wishlist/share", json={"url": jl})).json()
+            assert r["added"] and added[-1] == ("Epson EcoTank ET-8500 Three-In-One Wi-Fi Photo Printer", jl)
+            # a page World Assistant can't price: said why, nothing added
+            r = await c.post("/v1/wishlist/share", json={"url": "https://www.currys.co.uk/p/1"})
+            assert r.status_code == 422 and "HTTP 403" in r.json()["detail"]
+            # the assistant's links: the readable ones saved, the rest said why
+            r = (await c.post("/v1/wishlist/items", json={"name": "Printer", "links": [jl, "https://www.currys.co.uk/p/1"]})).json()
+            assert r["links"] == [jl] and "currys" in next(iter(r["unreadable"])) and added[-1] == ("Printer", jl)
+
+    asyncio.run(go())
+
+
+def test_a_long_product_title_makes_a_short_wish() -> None:
+    assert W.short_name("Epson EcoTank ET-8500 Three-In-One Wi-Fi Photo Printer with High Capacity Integrated Ink Tank System, White") == (
+        "Epson EcoTank ET-8500 Three-In-One Wi-Fi Photo Printer")
+    assert W._with_links("under £550 https://a.example/1", ["https://a.example/1", "https://b.example/2"]) == (
+        "under £550 https://a.example/1 https://b.example/2")

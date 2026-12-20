@@ -35,6 +35,41 @@ shop's own product page. Paste one or more links into the item's description in 
 most useful link. Without a link, a wish is only looked for at Aldi and Lidl: shops' own searches are not read (John
 Lewis's robots.txt asks robots not to, and the others' carry no readable products).
 
+### Suggestions from John Lewis's product list
+
+John Lewis asks robots not to use its search, but publishes a sitemap (the list of every product page, for search
+engines). Every Sunday morning (and the first time prices are read) World Assistant reads it: about 250,000 links in
+51 files, 12 MB, half a minute. Each wish without a John Lewis link then shows the products whose link has every word
+of its name, closest first, with **Track this**, which adds the link and reads its price from then on. Ink, cartridges
+and other accessories are left out unless the wish asks for them.
+
+Suggestions are only suggestions: nothing is tracked until you choose one, and a tracked product's own page is read
+for its price, so if the sitemap ever fails, tracking carries on. A refresh that fails, or finds under half as many
+products as the last good one, keeps the last good list; the Wishlist page shows its age and any failure, and you
+get a notification once it is over a week old.
+
+    docker compose exec api python -m app.modules.wishlist.sources.wishlist.jl_index epson et 8500
+    docker compose exec api python -m app.modules.wishlist.sources.wishlist.jl_index --refresh
+
+### Adding links without typing them
+
+- **Ask the assistant:** "add the Epson ET-8500 to the wishlist with its John Lewis and PriceSpy links". It finds the
+  product pages on the web and gives them to `wish_add`, which reads each before saving it (links it cannot price are
+  said why) and adds them to the wish if it is already on the list.
+- **Share from your phone:** make an iOS Shortcut once (below). Then, on a product's page in Safari, tap Share, then
+  **Add to Wishlist**: the page is read, and its link added to the wish whose name it matches, or a new wish is made,
+  named from the page.
+
+The Shortcut (in the Shortcuts app; your phone needs to be on your tailnet):
+
+1. New shortcut, named **Add to Wishlist**. In its details, turn on **Show in Share Sheet**, receiving **URLs** and
+   **Safari web pages**.
+2. Add **Get Contents of URL**: `https://<World Assistant's address>/v1/wishlist/share`, Method **POST**, Header
+   `Authorization` = `Bearer <your API token>`, Request Body **JSON** with `url` = **Shortcut Input**.
+3. Add **Get Dictionary Value** for `text` from **Contents of URL**, then **Show Notification** with it.
+
+It answers "Added Epson EcoTank ET-8500 … to the wishlist: £599.99 at John Lewis." or why that page cannot be read.
+
 Shops tested in December 2026:
 
 | Shop | |
