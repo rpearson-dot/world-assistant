@@ -46,8 +46,7 @@ form.add { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minm
 <p class="dim">Aldi's Specialbuys and the Middle of Lidl are searched on Wednesday and Saturday evenings, before each
 week's new range goes on sale, or now with <b>Check now</b>. A product counts when its name has every word of the item
 (bbq also finds barbecue and grill). In KitchenOwl, an item's description can say <b>under £300</b> or
-<b>must: kamado</b>, or hold a link to the product at a shop: its price is read every morning, with John Lewis's
-search. A price at or under yours, or the lowest yet, is a notification. Tick an item off in KitchenOwl once it is
+<b>must: kamado</b>, or hold a link to the product at a shop (paste it in): its price is read every morning. A price at or under yours, or the lowest yet, is a notification. Tick an item off in KitchenOwl once it is
 bought. Nothing is ever bought here.</p>
 <p id="amsg" class="err"></p>
 <details><summary class="dim">Which KitchenOwl list</summary>

@@ -1,5 +1,5 @@
 """The wishlist: a KitchenOwl list of things to look out for in Aldi's Specialbuys and the Middle of Lidl, and the
-prices of things from other shops (a link to a product page, and John Lewis's search).
+prices of things at other shops (a link to the product's page in a wish's description).
 
 The wishes live in KitchenOwl (a list called "Wishlist" in the shopping household, or the one chosen here), so anyone
 in the family adds one in the KitchenOwl app and ticks it off when it is bought. World Assistant searches Aldi and
@@ -8,7 +8,7 @@ Lidl for each and keeps every time something matched, so it can say when an item
 An item's description can narrow it: "under £300" (or "max £300", "£300") is a top price, and "must: kamado"
 lists words a product's name has to have (otherwise every word of the item's name). A link to a product page (John
 Lewis, PriceSpy, EE, Cartridge Save, Epson UK or another shop that publishes its price) is read for its price every
-day; so is John Lewis's search. A price at or under the top price, or the lowest yet, is a notification. Anything else
+day. A price at or under the top price, or the lowest yet, is a notification. Anything else
 is left alone.
 
     GET  /v1/wishlist                   every wish, what is coming or on sale now, and when it was last seen
@@ -185,7 +185,7 @@ async def wishes(request: Request) -> dict[str, Any]:
 async def check(engine: AsyncEngine, client: httpx.AsyncClient, wishes_: list[dict[str, Any]],
                 today: date | None = None, record_last: bool = True, supermarkets: bool = True,
                 prices: bool = True, reader: Any = None) -> dict[str, Any]:  # fmt: skip
-    """Search Aldi and Lidl for each wish, and read the price of each wish's links and John Lewis's search; record what
+    """Search Aldi and Lidl for each wish, and read the price at each wish's links; record what
     matched and tell of a price at or under a wish's top price, or the lowest yet. One shop failing does not stop the
     others."""
     today = today or C.uk_today()
@@ -238,7 +238,8 @@ async def check(engine: AsyncEngine, client: httpx.AsyncClient, wishes_: list[di
 
 async def _prices(wishes_: list[dict[str, Any]], found: dict[str, list[dict[str, Any]]], errors: dict[str, str],
                   reader: Any = None) -> None:  # fmt: skip
-    """Each wish's links read for their price, and John Lewis searched for it; a second apart."""
+    """Each wish's links read for their price, a second apart. (Shops' own searches are not read: John Lewis's
+    robots.txt asks robots not to, and the others' cannot be read.)"""
     own = reader is None
     r = reader or PG.Reader()
     try:
@@ -249,16 +250,6 @@ async def _prices(wishes_: list[dict[str, Any]], found: dict[str, list[dict[str,
                 except PG.PageError as exc:
                     errors[PG.shop_of(link)[1]] = str(exc)
                 await asyncio.sleep(1)
-            if "John Lewis" in errors:
-                continue
-            try:
-                got = await r.jl_search(w["query"], lambda words, w=w: C.matches(words, w["query"], w["must"]))
-            except PG.PageError as exc:
-                errors["John Lewis"] = str(exc)
-                continue
-            have = {p["id"] for p in found.get(w["key"], [])}
-            found.setdefault(w["key"], []).extend(p for p in got if p["id"] not in have)
-            await asyncio.sleep(1)
     finally:
         if own:
             await r.__aexit__(None, None, None)
@@ -402,7 +393,7 @@ async def wishlist_check(ctx: dict[str, Any]) -> Any:
 
 
 async def wishlist_prices(ctx: dict[str, Any]) -> Any:
-    """The worker's daily read of the shops' prices (links and John Lewis): Aldi and Lidl stay twice a week."""
+    """The worker's daily read of the shops' prices at each wish's links: Aldi and Lidl stay twice a week."""
     from app.jobs import tracked
 
     async def run() -> Any:

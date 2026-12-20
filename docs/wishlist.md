@@ -1,7 +1,7 @@
 # Wishlist
 
 A KitchenOwl list of things to look out for in **Aldi's Specialbuys** and the **Middle of Lidl**, and the **prices of
-things at other shops** (John Lewis, and any product page you link). Anyone in the family
+things at other shops** (any shop's product page you link). Anyone in the family
 adds a wish in the KitchenOwl app (or on the Wishlist page, or by asking the assistant); World Assistant searches Aldi
 and Lidl for each one and remembers every time something matched, so it can say what is coming or on sale now and,
 for the rest, when each was last seen and last on sale.
@@ -29,18 +29,17 @@ once it is bought: what was seen is kept, and comes back if the item is added ag
 
 ## Prices at other shops
 
-Every morning (about 08:13), and with **Check now**, World Assistant reads:
-
-- **each link** in a wish's description: the shop's own product page. Paste one or more links into the item's
-  description in KitchenOwl. A link to the product on **PriceSpy** gives the lowest price across the shops it compares,
-  the highest, and how many shops: often the single most useful link.
-- **John Lewis's search** for the wish's name: products whose name has every word, at most three.
+Every morning (about 08:13), and with **Check now**, World Assistant reads **each link** in a wish's description: the
+shop's own product page. Paste one or more links into the item's description in KitchenOwl. A link to the product on
+**PriceSpy** gives the lowest price across the shops it compares, the highest, and how many shops: often the single
+most useful link. Without a link, a wish is only looked for at Aldi and Lidl: shops' own searches are not read (John
+Lewis's robots.txt asks robots not to, and the others' carry no readable products).
 
 Shops tested in December 2026:
 
 | Shop | |
 | --- | --- |
-| John Lewis | product links and its search |
+| John Lewis | product links (its robots.txt asks robots not to read its search) |
 | PriceSpy, EE, Cartridge Save, Epson UK | product links (their searches can't be read) |
 | Currys, Argos, Very | block automated visits: not read |
 | Wex, Costco | their pages carry no readable price |
@@ -52,10 +51,9 @@ are read with a plain request, public addresses only, robots.txt obeyed, a secon
 You get a notification (kind **Wishlist prices**) when a wish's best price is at or under its `under £…` price, or
 lower than any day before; each price once. The Wishlist page shows the best price now, each shop's price and stock.
 
-To see what World Assistant reads from a page, or from John Lewis's search:
+To see what World Assistant reads from a page:
 
     docker compose exec api python -m app.modules.wishlist.sources.wishlist.pages https://www.johnlewis.com/-/p5552092
-    docker compose exec api python -m app.modules.wishlist.sources.wishlist.pages epson et-8500
 
 ## When it checks
 

@@ -1,5 +1,5 @@
 """Wishlist prices at other shops: a product page's schema.org price (a shop's Offer, or a comparison's AggregateOffer),
-John Lewis's search, reading only public pages that allow it, and a notification at or under a wish's price or at its
+reading only public pages that allow it, and a notification at or under a wish's price or at its
 lowest yet."""
 
 from __future__ import annotations
@@ -43,16 +43,11 @@ def test_a_shops_price_and_a_comparisons_lowest_are_read() -> None:
     assert PG.product_of(graph, "https://y.example/p")["price"] == 1299.0  # type: ignore[index]
 
 
-def test_links_in_a_description_and_john_lewiss_search() -> None:
+def test_links_in_a_description() -> None:
     assert PG.links_in("under £550 https://www.johnlewis.com/-/p5552092, and https://pricespy.co.uk/a--p1.") == [
         "https://www.johnlewis.com/-/p5552092", "https://pricespy.co.uk/a--p1"]
     must, top = W.rules("under £550 https://www.johnlewis.com/-/p5552092")
     assert top == 550.0 and must == []  # a link's digits are not the price
-    html = _page({"@type": "ItemList", "itemListElement": [
-        {"@type": "ListItem", "url": "https://www.johnlewis.com/epson-ecotank-et-8500-three-in-one-wi-fi-photo-printer/p5552092"},
-        {"@type": "ListItem", "url": "https://www.johnlewis.com/epson-ecotank-et-2956-three-in-one/p6000000"}]})  # fmt: skip
-    got = PG.jl_links(html)
-    assert got[0][1].startswith("epson ecotank et 8500") and len(got) == 2
     assert PG.shop_of("https://www.currys.co.uk/x") == ("currys", "Currys") and PG.shop_of("https://shop.example/x")[1] == "shop.example"
 
 
@@ -88,8 +83,8 @@ def test_only_public_pages_that_allow_it_are_read() -> None:
 class Fake:
     """A reader that gives set prices: what the shops say today."""
 
-    def __init__(self, prices: dict[str, float], jl: list[dict[str, Any]] | None = None) -> None:
-        self.prices, self.jl = prices, jl or []
+    def __init__(self, prices: dict[str, float]) -> None:
+        self.prices = prices
 
     async def product(self, url: str) -> dict[str, Any]:
         if url not in self.prices:
@@ -97,9 +92,6 @@ class Fake:
         p = PG.product_of(SPY if "pricespy" in url else JL, url)
         assert p
         return {**p, "price": self.prices[url]}
-
-    async def jl_search(self, query: str, keep: Any, most: int = 3) -> list[dict[str, Any]]:
-        return [p for p in self.jl if keep(p["name"])]
 
 
 DB = os.environ.get("WA_TEST_DATABASE_URL")

@@ -108,7 +108,7 @@ TOOLS: list[Tool] = [
     Tool(
         "wishlist",
         "The family's Wishlist list in KitchenOwl: things to look out for in Aldi's Specialbuys, the "
-        "Middle of Lidl, and the prices of things at other shops (John Lewis, and any product page linked). Says which "
+        "Middle of Lidl, and the prices of things at other shops (any shop's product page linked in a wish's description). Says which "
         "are coming or on sale now (price, shop, date) and, for the rest, when each was last seen and last on sale.",
         {
             "type": "object",

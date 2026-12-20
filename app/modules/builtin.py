@@ -1573,8 +1573,7 @@ BUILTIN: tuple[Module, ...] = (
         jobs=("wishlist_check", "wishlist_prices"),
         link="https://www.aldi.co.uk/specialbuys",
         note="Add a KitchenOwl list called \"Wishlist\". Reads Aldi's and Lidl's own website searches (unofficial, "
-        "so they may need fixing when they change), and once a day the price on product pages you link and on John "
-        "Lewis's search",
+        "so they may need fixing when they change), and once a day the price on product pages you link",
         routers=(
             "app.modules.wishlist.wishlist:router",
             "app.modules.wishlist.wishlist_page:page_router",

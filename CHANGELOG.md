@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.143.1] - 2026-12-20
+
+### Fixed
+- **Wishlist:** John Lewis's search is no longer read: its robots.txt asks robots not to (`Disallow: /search`), so every check said so. A wish's price at other shops comes from the product links in its description (John Lewis's product pages are fine).
+
 ## [0.143.0] - 2026-12-20
 
 ### Added

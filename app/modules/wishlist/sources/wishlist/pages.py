@@ -1,4 +1,4 @@
-"""Prices from shops' own product pages, for wishes with a link, and John Lewis's search for the rest.
+"""Prices from shops' own product pages, for wishes with a link to one.
 
 Most shops describe a product page for search engines in schema.org JSON-LD: a Product with an Offer (its price and
 whether it is in stock) or, on a price-comparison site such as PriceSpy, an AggregateOffer (the lowest and highest
@@ -8,7 +8,10 @@ Argos and Very did when this was written) is told as a reason, not worked around
 Read gently and politely: public addresses only, each redirect checked, robots.txt obeyed, no cookies, a plain GET of
 at most MAX_BYTES, once a day.
 
-    python -m app.modules.wishlist.pages <link or words>      what World Assistant reads from a page, or JL's search
+    python -m app.modules.wishlist.sources.wishlist.pages <link>      what World Assistant reads from a page
+
+Shops' own searches are not read: John Lewis's robots.txt asks robots not to (Disallow: /search), and the other shops'
+search pages carry no readable products.
 """
 
 from __future__ import annotations
@@ -20,7 +23,7 @@ import re
 import socket
 import sys
 from typing import Any, Self
-from urllib.parse import quote, urljoin, urlparse
+from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
 import httpx
@@ -33,7 +36,6 @@ UA = f"WorldAssistant/{VERSION} (personal wishlist price check, once a day)"
 SHOPS = {"johnlewis.com": ("johnlewis", "John Lewis"), "pricespy.co.uk": ("pricespy", "PriceSpy"), "ee.co.uk": ("ee", "EE"),
          "cartridgesave.co.uk": ("cartridgesave", "Cartridge Save"), "epson.co.uk": ("epson", "Epson UK")}  # fmt: skip
 BLOCKING = {"currys.co.uk": "Currys", "argos.co.uk": "Argos", "very.co.uk": "Very"}
-JL_SEARCH = "https://www.johnlewis.com/search?search-term="
 LD = re.compile(r"<script[^>]+application/ld\+json[^>]*>(.*?)</script>", re.DOTALL | re.IGNORECASE)
 URLS = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
 
@@ -133,18 +135,6 @@ def links_in(text: str) -> list[str]:
     return [u.rstrip(".,;)") for u in URLS.findall(text or "")]
 
 
-def jl_links(html: str) -> list[tuple[str, str]]:
-    """(link, words from the link) for each product John Lewis's search lists, in its order."""
-    out = []
-    for b in _blocks(html):
-        for el in (b.get("itemListElement") or []) if isinstance(b, dict) and b.get("@type") == "ItemList" else []:
-            u = el.get("url") if isinstance(el, dict) else None
-            if u and "/p" in u:
-                slug = urlparse(u).path.split("/")[1] if urlparse(u).path.count("/") >= 2 else ""
-                out.append((u, slug.replace("-", " ")))
-    return out
-
-
 async def _resolve(host: str) -> list[str]:
     infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
     return sorted({str(i[4][0]) for i in infos})
@@ -225,33 +215,16 @@ class Reader:
             raise PageError(f"{shop_of(url)[1]}'s page has no price World Assistant can read")
         return p
 
-    async def jl_search(self, query: str, keep: Any, most: int = 3) -> list[dict[str, Any]]:
-        """John Lewis's search: the products whose link has every word (keep(words) says), each page then read for
-        its price; at most `most`."""
-        html = await self.get(JL_SEARCH + quote(query))
-        out = []
-        for u, words in jl_links(html):
-            if len(out) >= most:
-                break
-            if keep(words):
-                try:
-                    out.append(await self.product(urljoin("https://www.johnlewis.com/", u)))
-                except PageError:
-                    continue
-                await asyncio.sleep(1)
-        return out
-
 
 async def probe(arg: str) -> None:
     async with Reader() as r:
         try:
-            if arg.startswith("http"):
-                print(json.dumps(await r.product(arg), indent=2))
-            else:
-                print(json.dumps(await r.jl_search(arg, lambda w: True), indent=2))
+            print(json.dumps(await r.product(arg), indent=2))
         except PageError as exc:
             print(f"FAILED: {exc}")
 
 
 if __name__ == "__main__":
-    asyncio.run(probe(" ".join(sys.argv[1:]) or "epson et-8500"))
+    if len(sys.argv) != 2 or not sys.argv[1].startswith("https://"):
+        sys.exit("usage: python -m app.modules.wishlist.sources.wishlist.pages https://<a product page>")
+    asyncio.run(probe(sys.argv[1]))
