@@ -130,8 +130,8 @@ TOOLS: list[Tool] = [
         "Add something to the family's Wishlist list in KitchenOwl (acts: adds it there) and check Aldi, "
         "Lidl and the other shops for it straight away, e.g. Kamado BBQ. A product counts when its name has every word (bbq also finds "
         "barbecue and grill). For something sold at ordinary shops, find the product's page first (search the web) and give "
-        "the links: John Lewis, EE, Cartridge Save, Epson and most shops' product pages work, and a PriceSpy product page "
-        "gives the lowest price across many shops; Currys, Argos and Very block it. Each link is read before it is saved, "
+        "the links. Shops read: John Lewis, PriceSpy (the lowest price across many shops), EE, Cartridge Save, Epson UK, "
+        "Overclockers, Ebuyer, Box, M&S, Sainsbury's, Waitrose and Halfords; no others (Currys, Argos and Very block it). Each link is read before it is saved, "
         "and its price then checked every morning. Adding links to a wish already on the list adds them to it.",
         {
             "type": "object",

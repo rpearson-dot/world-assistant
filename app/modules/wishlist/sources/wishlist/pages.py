@@ -32,10 +32,43 @@ from app.version import VERSION
 
 MAX_BYTES = 3_000_000
 UA = f"WorldAssistant/{VERSION} (personal wishlist price check, once a day)"
-# shops known to publish a readable price, by the end of their host name; any other shop is tried as well
+# The shops World Assistant reads, tested from a home connection in December 2026 (their product pages publish a
+# readable price and robots.txt allows them): its own address for each host it may be reached at. Only these are
+# fetched, so a link can never make World Assistant ask anything else on the internet (or your network).
 SHOPS = {"johnlewis.com": ("johnlewis", "John Lewis"), "pricespy.co.uk": ("pricespy", "PriceSpy"), "ee.co.uk": ("ee", "EE"),
-         "cartridgesave.co.uk": ("cartridgesave", "Cartridge Save"), "epson.co.uk": ("epson", "Epson UK")}  # fmt: skip
-BLOCKING = {"currys.co.uk": "Currys", "argos.co.uk": "Argos", "very.co.uk": "Very"}
+         "cartridgesave.co.uk": ("cartridgesave", "Cartridge Save"), "epson.co.uk": ("epson", "Epson UK"),
+         "overclockers.co.uk": ("overclockers", "Overclockers"), "ebuyer.com": ("ebuyer", "Ebuyer"), "box.co.uk": ("box", "Box"),
+         "marksandspencer.com": ("mands", "M&S"), "sainsburys.co.uk": ("sainsburys", "Sainsbury's"),
+         "waitrose.com": ("waitrose", "Waitrose"), "halfords.com": ("halfords", "Halfords")}
+HOSTS = {"www.johnlewis.com": "www.johnlewis.com", "johnlewis.com": "www.johnlewis.com",
+         "pricespy.co.uk": "pricespy.co.uk", "www.pricespy.co.uk": "pricespy.co.uk",
+         "ee.co.uk": "ee.co.uk", "www.ee.co.uk": "ee.co.uk", "shop.ee.co.uk": "shop.ee.co.uk",
+         "www.cartridgesave.co.uk": "www.cartridgesave.co.uk", "cartridgesave.co.uk": "www.cartridgesave.co.uk",
+         "www.epson.co.uk": "www.epson.co.uk", "epson.co.uk": "www.epson.co.uk",
+         "www.overclockers.co.uk": "www.overclockers.co.uk", "overclockers.co.uk": "www.overclockers.co.uk",
+         "www.ebuyer.com": "www.ebuyer.com", "ebuyer.com": "www.ebuyer.com",
+         "box.co.uk": "box.co.uk", "www.box.co.uk": "box.co.uk",
+         "www.marksandspencer.com": "www.marksandspencer.com", "marksandspencer.com": "www.marksandspencer.com",
+         "www.sainsburys.co.uk": "www.sainsburys.co.uk", "sainsburys.co.uk": "www.sainsburys.co.uk",
+         "www.waitrose.com": "www.waitrose.com", "waitrose.com": "www.waitrose.com",
+         "www.halfords.com": "www.halfords.com", "halfords.com": "www.halfords.com"}
+# shops that turn automated visits away, or publish no readable price, when tested: said so by name
+BLOCKING = {"currys.co.uk": "Currys", "argos.co.uk": "Argos", "very.co.uk": "Very", "ocado.com": "Ocado",
+            "wexphotovideo.com": "Wex", "scan.co.uk": "Scan", "fenwick.co.uk": "Fenwick", "tesco.com": "Tesco",
+            "webuy.com": "CEX", "costco.co.uk": "Costco"}
+NAMES = ", ".join(n for _, n in SHOPS.values())
+
+
+def known(url: str, hosts: dict[str, str] | None = None) -> str:
+    """The link rebuilt on a known shop's own address (its path and query kept), or PageError naming the shops read."""
+    u = urlparse(url.strip())
+    host = (hosts or HOSTS).get((u.hostname or "").lower())
+    if u.scheme != "https" or host is None or u.username or u.password or u.port not in (None, 443):
+        name = shop_of(url)[1]
+        if any((u.hostname or "").endswith(b) for b in BLOCKING):
+            raise PageError(f"{name} turns World Assistant away, or has no price it can read. It reads: {NAMES}")
+        raise PageError(f"World Assistant doesn't read {name or 'that address'} (yet). It reads: {NAMES}")
+    return "https://" + host + (u.path or "/") + (f"?{u.query}" if u.query else "")
 LD = re.compile(r"<script[^>]+application/ld\+json[^>]*>(.*?)</script>", re.DOTALL | re.IGNORECASE)
 URLS = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
 
@@ -143,8 +176,10 @@ async def _resolve(host: str) -> list[str]:
 class Reader:
     """Plain GETs of public pages: each address and redirect checked, robots.txt obeyed, at most MAX_BYTES."""
 
-    def __init__(self, *, transport: httpx.AsyncBaseTransport | None = None, resolve: Any = _resolve) -> None:
+    def __init__(self, *, transport: httpx.AsyncBaseTransport | None = None, resolve: Any = _resolve,
+                 hosts: dict[str, str] | None = None) -> None:  # fmt: skip
         self._resolve = resolve
+        self._hosts = hosts
         self._robots: dict[str, RobotFileParser | None] = {}
         self._c = httpx.AsyncClient(timeout=httpx.Timeout(25.0, connect=10.0), transport=transport, follow_redirects=False,
                                     headers={"User-Agent": UA, "Accept": "text/html,application/xhtml+xml",
@@ -157,6 +192,7 @@ class Reader:
         await self._c.aclose()
 
     async def _check(self, url: str) -> None:
+        known(url, self._hosts)
         u = urlparse(url)
         if u.scheme != "https" or not u.hostname or u.username or u.password or u.port not in (None, 443):
             raise PageError("not a plain https web address")
@@ -171,8 +207,7 @@ class Reader:
             raise PageError("not a public address")
 
     async def _allowed(self, url: str) -> bool:
-        u = urlparse(url)
-        base = f"https://{u.netloc}"
+        base = "/".join(known(url, self._hosts).split("/", 3)[:3])
         if base not in self._robots:
             rp: RobotFileParser | None = RobotFileParser()
             try:
@@ -190,7 +225,7 @@ class Reader:
 
     async def sitemaps(self, site: str) -> list[str]:
         """The sitemaps a site's robots.txt lists (where a site tells robots its pages are)."""
-        base = f"https://{urlparse(site).netloc or site}"
+        base = "/".join(known(site, self._hosts).split("/", 3)[:3])
         await self._allowed(base + "/")
         rp = self._robots.get(base)
         return list((rp.site_maps() if rp else None) or [])
@@ -199,6 +234,7 @@ class Reader:
         """The body of a public page that allows it (at most `most` bytes: more is an error), and its encoding."""
         for _ in range(5):
             await self._check(url)
+            url = known(url, self._hosts)
             if not await self._allowed(url):
                 raise PageError(f"{shop_of(url)[1]} asks robots not to read that page")
             try:

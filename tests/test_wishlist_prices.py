@@ -61,7 +61,19 @@ def _reader(routes: dict[str, httpx.Response], addr: str = "93.184.216.34") -> P
     async def resolve(host: str) -> list[str]:
         return ["10.0.2.49"] if host.endswith(".lan.example") else [addr]
 
-    return PG.Reader(transport=httpx.MockTransport(handler), resolve=resolve)
+    hosts = {h: h for h in ("shop.example", "blocked.example", "box.lan.example")}
+    return PG.Reader(transport=httpx.MockTransport(handler), resolve=resolve, hosts=hosts)
+
+
+def test_only_known_shops_are_read_on_their_own_address() -> None:
+    assert PG.known("https://johnlewis.com/-/p5552092?x=1") == "https://www.johnlewis.com/-/p5552092?x=1"
+    assert PG.known("https://box.co.uk/a-printer") == "https://box.co.uk/a-printer"
+    for url, why in (("https://www.currys.co.uk/p/1", "Currys turns World Assistant away"),
+                     ("https://evil.example/p", "doesn't read evil.example"), ("http://www.johnlewis.com/p", "doesn't read"),
+                     ("https://www.johnlewis.com:8443/p", "doesn't read"), ("https://10.0.2.49/admin", "doesn't read")):  # fmt: skip
+        with pytest.raises(PG.PageError, match=why):
+            PG.known(url)
+    assert "John Lewis" in PG.NAMES and "Halfords" in PG.NAMES
 
 
 def test_only_public_pages_that_allow_it_are_read() -> None:
@@ -71,7 +83,7 @@ def test_only_public_pages_that_allow_it_are_read() -> None:
                             "https://shop.example/moved": httpx.Response(302, headers={"location": "https://box.lan.example/p"}),
                             "https://blocked.example/": httpx.Response(403, text="Access Denied")}) as r:  # fmt: skip
             assert (await r.product("https://shop.example/p"))["price"] == 599.99
-            for url, why in (("https://shop.example/secret/x", "asks robots not to read"), ("http://shop.example/p", "https"),
+            for url, why in (("https://shop.example/secret/x", "asks robots not to read"), ("http://shop.example/p", "doesn.t read"),
                              ("https://shop.example/moved", "not a public address"), ("https://blocked.example/x", "blocks automated visits"),
                              ("https://shop.example/none", "HTTP 404")):  # fmt: skip
                 with pytest.raises(PG.PageError, match=why):

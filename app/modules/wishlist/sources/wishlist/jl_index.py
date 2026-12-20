@@ -148,7 +148,7 @@ async def suggest(engine: AsyncEngine, query: str, must: list[str] | None = None
         sql = f"SELECT pid, slug FROM wishlist_jl WHERE {cond} ORDER BY length(slug) LIMIT 60"  # nosec B608
         rows = (await conn.execute(text(sql),
                                    params)).all()  # fmt: skip
-    have = {re.sub(r"\D", "", u.rsplit("/p", 1)[-1]) for u in skip or [] if "johnlewis.com" in u}
+    have = {re.sub(r"\D", "", u.rsplit("/p", 1)[-1]) for u in skip or [] if PG.shop_of(u)[0] == "johnlewis"}
     out = []
     for pid, slug in rows:
         words = slug.replace("-", " ")

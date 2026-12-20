@@ -221,7 +221,7 @@ async def wishes(request: Request) -> dict[str, Any]:
     for w in its:
         s = summary(w, await sightings(engine, w))
         # John Lewis products the wish may be, from its sitemap, until one of its links is John Lewis's
-        s["suggest"] = ([] if not idx.get("products") or any("johnlewis.com" in u for u in w.get("links") or [])
+        s["suggest"] = ([] if not idx.get("products") or any(PG.shop_of(u)[0] == "johnlewis" for u in w.get("links") or [])
                         else await JL.suggest(engine, w["query"], w["must"], skip=w.get("links")))  # fmt: skip
         out.append(s)
     return {"list": lst, "items": out, "last_check": await _setting(engine, LAST_KEY), "jl_index": idx}

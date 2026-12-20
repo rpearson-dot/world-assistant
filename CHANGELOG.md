@@ -11,6 +11,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 - **Wishlist: John Lewis suggestions,** from the product sitemap John Lewis publishes (read weekly; about 250,000 products): each wish without a John Lewis link shows the products that match it, with **Track this**. A failed or much smaller refresh keeps the last good list, and its age shows on the page.
 
 ### Changed
+- **Wishlist prices are read only from known, tested shops:** John Lewis, PriceSpy, EE, Cartridge Save, Epson UK, Overclockers, Ebuyer, Box, M&S, Sainsbury's, Waitrose and Halfords, each on its own address. A link to anywhere else is refused with that list, so a link can never make World Assistant ask anything else.
 - Ink, cartridges and toner count as accessories in wishlist matching: an ink set "for ET-8500" is not the printer.
 
 ## [0.143.1] - 2026-12-20

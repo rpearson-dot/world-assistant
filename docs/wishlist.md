@@ -70,18 +70,17 @@ The Shortcut (in the Shortcuts app; your phone needs to be on your tailnet):
 
 It answers "Added Epson EcoTank ET-8500 … to the wishlist: £599.99 at John Lewis." or why that page cannot be read.
 
-Shops tested in December 2026:
+Only these shops are read (tested from a home connection in December 2026: their product pages publish a
+readable price, and robots.txt allows them), so a link can never make World Assistant ask anything else:
 
-| Shop | |
+| Read | John Lewis, PriceSpy, EE, Cartridge Save, Epson UK, Overclockers, Ebuyer, Box, M&S, Sainsbury's, Waitrose, Halfords |
 | --- | --- |
-| John Lewis | product links (its robots.txt asks robots not to read its search) |
-| PriceSpy, EE, Cartridge Save, Epson UK | product links (their searches can't be read) |
-| Currys, Argos, Very | block automated visits: not read |
-| Wex, Costco | their pages carry no readable price |
+| Turn it away | Currys, Argos, Very, Ocado |
+| No readable price | Wex, Scan, Fenwick, Tesco, Costco, Sigma Sports, Merlin Cycles |
+| No usable sitemap or robots.txt | CEX, Chain Reaction, Wiggle, Evans Cycles, Tredz, Rutland Cycling, Leisure Lakes |
 
-Any other shop is tried: it works when its product page publishes its price the standard way (schema.org), as most
-do. A shop that refuses, or a link it asks robots not to read, shows as a reason on the page, not worked around. Pages
-are read with a plain request, public addresses only, robots.txt obeyed, a second apart.
+A link to any other shop is refused with that list. Adding a shop is a small change here, once it has been tested.
+Pages are read with a plain request, robots.txt obeyed, a second apart.
 
 You get a notification (kind **Wishlist prices**) when a wish's best price is at or under its `under £…` price, or
 lower than any day before; each price once. The Wishlist page shows the best price now, each shop's price and stock.
