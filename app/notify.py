@@ -40,11 +40,12 @@ KINDS = {"bikes": "Bike batteries and parts due", "firmware": "Firmware changes"
          "system": "System (sync failures, keys running out, recalls)",
          "modules": "3rd party modules that need your attention (an update held, falling behind, a limit reached)",
          "network": "A new device on your network",
+         "wishlist": "Wishlist prices (a wish at or under your price, or at its lowest yet)",
          "buses": "Bus log news (when BODS starts saying how full the buses are)",
          "chatter": "Social chatter (an area has read its history; an alert for areas and trips you switch on)",
          "household": "Household jobs due (each to the person it is assigned to, on their own topic)",
          "inbox": "Shared inbox: an email received, things to review, the week ahead (each to the person, on their own topic)"}  # fmt: skip
-DEFAULTS: dict[str, Any] = {"enabled": True, "kinds": {"bikes": True, "firmware": False, "environment": True, "home": True, "health": True, "system": False, "modules": True, "network": True, "buses": True, "chatter": True, "household": True, "inbox": True},
+DEFAULTS: dict[str, Any] = {"enabled": True, "kinds": {"bikes": True, "firmware": False, "environment": True, "home": True, "health": True, "system": False, "modules": True, "network": True, "buses": True, "chatter": True, "household": True, "inbox": True, "wishlist": True},
                             "quiet_from": "22:00", "quiet_to": "07:00", "topic": None}  # fmt: skip
 
 

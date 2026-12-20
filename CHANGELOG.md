@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.143.0] - 2026-12-20
+
+### Added
+- **Wishlist prices at other shops.** Put a link to the product in a wish's KitchenOwl description and its price is read every morning, from the shop's own product page (the standard schema.org data most shops publish); John Lewis's search is read for every wish too. A PriceSpy link gives the lowest price across the shops it compares. The Wishlist page shows the best price now and each shop's price and stock; a notification (new kind **Wishlist prices**) says when a wish is at or under its "under £…" price, or at its lowest yet. Public pages only, robots.txt obeyed; shops that block automated visits (Currys, Argos and Very, when tested) say so instead. `python -m app.modules.wishlist.sources.wishlist.pages <link or words>` shows what is read.
+
 ## [0.142.2] - 2026-12-18
 
 ### Fixed

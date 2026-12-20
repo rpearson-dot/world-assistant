@@ -46,7 +46,9 @@ form.add { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minm
 <p class="dim">Aldi's Specialbuys and the Middle of Lidl are searched on Wednesday and Saturday evenings, before each
 week's new range goes on sale, or now with <b>Check now</b>. A product counts when its name has every word of the item
 (bbq also finds barbecue and grill). In KitchenOwl, an item's description can say <b>under £300</b> or
-<b>must: kamado</b>. Tick an item off in KitchenOwl once it is bought. Nothing is ever bought here.</p>
+<b>must: kamado</b>, or hold a link to the product at a shop: its price is read every morning, with John Lewis's
+search. A price at or under yours, or the lowest yet, is a notification. Tick an item off in KitchenOwl once it is
+bought. Nothing is ever bought here.</p>
 <p id="amsg" class="err"></p>
 <details><summary class="dim">Which KitchenOwl list</summary>
 <form id="listform" class="bar"><select id="listsel"></select><button>Use this list</button></form>
@@ -65,7 +67,7 @@ function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.
 function button(text, onclick, cls) { const b = el('button', cls || null, text); b.type = 'button'; b.onclick = onclick; return b; }
 const money = v => v == null ? '' : '£' + Number(v).toFixed(2);
 const day = s => s ? new Date(s.length === 10 ? s + 'T12:00:00' : s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const shop = r => ({ aldi: 'Aldi', lidl: 'Lidl' }[r] || r);
+const shop = r => ({ aldi: 'Aldi', lidl: 'Lidl', johnlewis: 'John Lewis', pricespy: 'PriceSpy', ee: 'EE', cartridgesave: 'Cartridge Save', epson: 'Epson UK' }[r] || r);
 try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
 async function api(method, path, body) {
   const r = await fetch(path, { method, headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' },
@@ -81,9 +83,9 @@ function sighting(s) {
   const li = el('li');
   const name = s.url ? Object.assign(el('a', null, s.name), { href: s.url, target: '_blank', rel: 'noopener noreferrer' }) : el('span', null, s.name);
   li.append(el('b', null, shop(s.retailer) + ': '), name);
-  if (s.price != null) li.append(' ' + money(s.price));
+  if (s.price != null) li.append(' ' + money(s.price) + (s.offers ? ' (lowest of ' + s.offers + ' shops' + (s.high ? ', up to ' + money(s.high) : '') + ')' : ''));
   const when = s.status === 'coming' ? 'in store ' + day(s.on_sale) : s.status === 'on sale' ? 'on sale' + (s.on_sale ? ' since ' + day(s.on_sale) : '')
-    : s.status === 'sold out' ? 'sold out' + (s.on_sale ? ' (on sale ' + day(s.on_sale) + ')' : '') : (s.on_sale ? 'on sale ' + day(s.on_sale) : 'listed');
+    : s.status === 'sold out' ? 'sold out' + (s.on_sale ? ' (on sale ' + day(s.on_sale) + ')' : '') : s.status === 'unavailable' ? 'out of stock' : (s.on_sale ? 'on sale ' + day(s.on_sale) : 'listed');
   li.append(el('span', 'dim', ' · ' + when + ' · seen ' + day(s.last_seen)));
   return li;
 }
@@ -93,6 +95,7 @@ function wish(it) {
   if (it.now.length) h.append(el('span', 'chip ' + (it.now.some(s => s.status === 'coming') ? 'coming' : 'on'),
     it.now.some(s => s.status === 'coming') ? 'coming soon' : 'on sale now'));
   if (it.max_price) h.append(el('span', 'chip', 'up to ' + money(it.max_price)));
+  if (it.best) h.append(el('span', 'chip on', 'best ' + money(it.best.price) + ' at ' + shop(it.best.retailer)));
   d.append(h);
   d.append(el('p', 'dim', it.times_seen ? 'Last seen ' + day(it.last_seen.last_seen) + ' at ' + shop(it.last_seen.retailer)
     + (it.last_on_sale ? '; last on sale ' + day(it.last_on_sale.on_sale) + (it.last_on_sale.price != null ? ' at ' + money(it.last_on_sale.price) : '') : '') + '.'
@@ -110,6 +113,7 @@ function wish(it) {
     button('Tick off', () => { if (confirm('Tick ' + it.name + ' off the wishlist in KitchenOwl? What was seen is kept.'))
       guard(async () => { await api('DELETE', '/v1/wishlist/items/' + encodeURIComponent(it.key)); await load(); }, m); }), m);
   d.append(el('p', 'dim', 'Searches for "' + it.query + '"' + (it.must.length ? ', must have: ' + it.must.join(', ') : '')
+    + (it.links && it.links.length ? ' · reads the price at ' + it.links.length + ' link' + (it.links.length > 1 ? 's' : '') : '')
     + (it.description ? ' · KitchenOwl note: ' + it.description : '')), row);
   return d;
 }
