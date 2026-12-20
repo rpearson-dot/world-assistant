@@ -1565,14 +1565,16 @@ BUILTIN: tuple[Module, ...] = (
     Module(
         "wishlist",
         "Wishlist",
-        "A KitchenOwl list of things to look out for in Aldi's Specialbuys and the Middle of Lidl",
+        "A KitchenOwl list of things to look out for in Aldi's Specialbuys and the Middle of Lidl, and their prices "
+        "at other shops",
         category="home",
         keys=("kitchenowl_token",),
         needs=("shopping",),
-        jobs=("wishlist_check",),
+        jobs=("wishlist_check", "wishlist_prices"),
         link="https://www.aldi.co.uk/specialbuys",
-        note="Add a KitchenOwl list called \"Wishlist\". Reads Aldi's and Lidl's own website searches: unofficial, "
-        "so it may need fixing when they change",
+        note="Add a KitchenOwl list called \"Wishlist\". Reads Aldi's and Lidl's own website searches (unofficial, "
+        "so they may need fixing when they change), and once a day the price on product pages you link and on John "
+        "Lewis's search",
         routers=(
             "app.modules.wishlist.wishlist:router",
             "app.modules.wishlist.wishlist_page:page_router",
@@ -1582,6 +1584,10 @@ BUILTIN: tuple[Module, ...] = (
             Job(
                 "app.modules.wishlist.wishlist:wishlist_check",
                 {"weekday": {2, 5}, "hour": {18}, "minute": {40}, "timeout": 600, "max_tries": 1},
+            ),
+            Job(
+                "app.modules.wishlist.wishlist:wishlist_prices",
+                {"hour": {8}, "minute": {13}, "timeout": 900, "max_tries": 1},
             ),
         ),
         tools=("wishlist", "wish_add", "wish_remove", "wishlist_check"),

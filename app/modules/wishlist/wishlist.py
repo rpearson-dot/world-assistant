@@ -1,11 +1,15 @@
-"""The wishlist: a KitchenOwl list of things to look out for in Aldi's Specialbuys and the Middle of Lidl.
+"""The wishlist: a KitchenOwl list of things to look out for in Aldi's Specialbuys and the Middle of Lidl, and the
+prices of things from other shops (a link to a product page, and John Lewis's search).
 
 The wishes live in KitchenOwl (a list called "Wishlist" in the shopping household, or the one chosen here), so anyone
 in the family adds one in the KitchenOwl app and ticks it off when it is bought. World Assistant searches Aldi and
 Lidl for each and keeps every time something matched, so it can say when an item was last seen.
 
 An item's description can narrow it: "under £300" (or "max £300", "£300") is a top price, and "must: kamado"
-lists words a product's name has to have (otherwise every word of the item's name). Anything else is left alone.
+lists words a product's name has to have (otherwise every word of the item's name). A link to a product page (John
+Lewis, PriceSpy, EE, Cartridge Save, Epson UK or another shop that publishes its price) is read for its price every
+day; so is John Lewis's search. A price at or under the top price, or the lowest yet, is a notification. Anything else
+is left alone.
 
     GET  /v1/wishlist                   every wish, what is coming or on sale now, and when it was last seen
     GET  /v1/wishlist/{key}/seen        every time one was seen, newest first (key: "ko:<item id>")
@@ -40,6 +44,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.auth import require_token
 from app.modules.shopping import shopping as S
 from app.modules.wishlist.sources.wishlist import clients as C
+from app.modules.wishlist.sources.wishlist import pages as PG
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/wishlist", tags=["wishlist"], dependencies=[Depends(require_token)])
@@ -68,13 +73,13 @@ class CheckIn(BaseModel):
 class WishIn(BaseModel):
     name: str = Field(min_length=1, max_length=120, description="what you want, e.g. Kamado BBQ")
     description: str = Field(
-        default="", max_length=120, description='e.g. "under £300" or "must: kamado"'
+        default="", max_length=600, description='e.g. "under £300", "must: kamado", or a link to the product'
     )
 
 
 def rules(description: str) -> tuple[list[str], float | None]:
     """The words a product must have and the top price, from an item's description."""
-    d = description or ""
+    d = PG.URLS.sub(" ", description or "")  # a link's digits are not a price, nor its words musts
     m = MUST.search(d)
     must = [w for w in re.split(r"[,\s]+", m.group(1)) if w.strip()] if m else []
     p = PRICE.search(MUST.sub("", d))
@@ -131,14 +136,15 @@ async def items(request: Request) -> tuple[dict[str, Any], list[dict[str, Any]]]
     out = []
     for it in S.list_items(lists, lid):
         must, top = rules(it["description"])
-        out.append({**it, "query": it["name"], "must": must, "max_price": top})
+        out.append({**it, "query": it["name"], "must": must, "max_price": top, "links": PG.links_in(it["description"])[:5]})
     return {"household_id": hh, "list_id": lid, "name": lname}, out
 
 
 def _row(r: Any) -> dict[str, Any]:
     d = dict(r._mapping)
-    if d.get("price") is not None:
-        d["price"] = float(d["price"])
+    for k in ("price", "high"):
+        if d.get(k) is not None:
+            d[k] = float(d[k])
     for k in ("first_seen", "last_seen", "on_sale"):
         if d.get(k) is not None:
             d[k] = d[k].isoformat()
@@ -149,7 +155,7 @@ async def sightings(engine: AsyncEngine, wish: dict[str, Any]) -> list[dict[str,
     """Everything that matched this wish, newest first: by its KitchenOwl item, or its name if the item was made anew."""
     async with engine.connect() as conn:
         rows = [_row(r) for r in await conn.execute(text(
-            "SELECT item_key, item_name, retailer, product_id, name, brand, price, url, on_sale, status, availability, "
+            "SELECT item_key, item_name, retailer, product_id, name, brand, price, high, offers, url, on_sale, status, availability, "
             "first_seen, last_seen FROM wishlist_seen WHERE item_key = :k OR lower(item_name) = lower(:n) "
             "ORDER BY last_seen DESC, on_sale DESC NULLS LAST"), {"k": wish["key"], "n": wish["name"]})]  # fmt: skip
     today = C.uk_today()
@@ -161,8 +167,11 @@ async def sightings(engine: AsyncEngine, wish: dict[str, Any]) -> list[dict[str,
 
 def summary(wish: dict[str, Any], seen: list[dict[str, Any]]) -> dict[str, Any]:
     dated = [s for s in seen if s["on_sale"]]
-    return {**wish, "now": [s for s in seen if s["status"] in LIVE], "last_seen": seen[0] if seen else None,
-            "last_on_sale": max(dated, key=lambda s: s["on_sale"]) if dated else None, "times_seen": len(seen)}  # fmt: skip
+    now = [s for s in seen if s["status"] in LIVE]
+    priced = [s for s in now if s["price"] is not None and s["retailer"] not in RETAILERS]
+    return {**wish, "now": now, "last_seen": seen[0] if seen else None,
+            "last_on_sale": max(dated, key=lambda s: s["on_sale"]) if dated else None, "times_seen": len(seen),
+            "best": min(priced, key=lambda s: s["price"]) if priced else None}  # fmt: skip
 
 
 async def wishes(request: Request) -> dict[str, Any]:
@@ -174,12 +183,15 @@ async def wishes(request: Request) -> dict[str, Any]:
 
 
 async def check(engine: AsyncEngine, client: httpx.AsyncClient, wishes_: list[dict[str, Any]],
-                today: date | None = None, record_last: bool = True) -> dict[str, Any]:  # fmt: skip
-    """Search both retailers for each wish and record what matched. One retailer failing does not stop the other."""
+                today: date | None = None, record_last: bool = True, supermarkets: bool = True,
+                prices: bool = True, reader: Any = None) -> dict[str, Any]:  # fmt: skip
+    """Search Aldi and Lidl for each wish, and read the price of each wish's links and John Lewis's search; record what
+    matched and tell of a price at or under a wish's top price, or the lowest yet. One shop failing does not stop the
+    others."""
     today = today or C.uk_today()
     errors: dict[str, str] = {}
     found: dict[str, list[dict[str, Any]]] = {}
-    for w in wishes_:
+    for w in wishes_ if supermarkets else []:
         for r in RETAILERS:
             if r in errors:
                 continue
@@ -193,25 +205,93 @@ async def check(engine: AsyncEngine, client: httpx.AsyncClient, wishes_: list[di
                         not w["max_price"] or p["price"] is None or p["price"] <= w["max_price"]):  # fmt: skip
                     found.setdefault(w["key"], []).append(p)
             await asyncio.sleep(1)  # gently
+    if prices and wishes_:
+        await _prices(wishes_, found, errors, reader)
     names = {w["key"]: w["name"] for w in wishes_}
     async with engine.begin() as conn:
         for key, ps in found.items():
             for p in ps:
                 await conn.execute(text(
-                    "INSERT INTO wishlist_seen (item_key, item_name, retailer, product_id, name, brand, price, url, "
-                    "on_sale, status, availability) VALUES (:k, :iname, :r, :pid, :n, :b, :pr, :u, :d, :s, :a) "
+                    "INSERT INTO wishlist_seen (item_key, item_name, retailer, product_id, name, brand, price, high, offers, url, "
+                    "on_sale, status, availability) VALUES (:k, :iname, :r, :pid, :n, :b, :pr, :hi, :of, :u, :d, :s, :a) "
                     "ON CONFLICT (item_key, retailer, product_id) DO UPDATE SET item_name = EXCLUDED.item_name, "
                     "name = EXCLUDED.name, brand = EXCLUDED.brand, price = COALESCE(EXCLUDED.price, wishlist_seen.price), "
+                    "high = EXCLUDED.high, offers = EXCLUDED.offers, "
                     "url = COALESCE(EXCLUDED.url, wishlist_seen.url), on_sale = COALESCE(EXCLUDED.on_sale, wishlist_seen.on_sale), "
                     "status = EXCLUDED.status, availability = EXCLUDED.availability, last_seen = now()"),
                     {"k": key, "iname": names[key], "r": p["retailer"], "pid": p["id"], "n": p["name"], "b": p["brand"],
-                     "pr": p["price"], "u": p["url"], "d": date.fromisoformat(p["on_sale"]) if p["on_sale"] else None,
+                     "pr": p["price"], "hi": p.get("high"), "of": p.get("offers"), "u": p["url"],
+                     "d": date.fromisoformat(p["on_sale"]) if p["on_sale"] else None,
                      "s": p["status"], "a": p["availability"]})  # fmt: skip
+                if p["retailer"] not in RETAILERS and p["price"] is not None:
+                    await conn.execute(text(
+                        "INSERT INTO wishlist_price (item_key, retailer, product_id, day, price) VALUES (:k, :r, :pid, :d, :pr) "
+                        "ON CONFLICT (item_key, retailer, product_id, day) DO UPDATE SET price = EXCLUDED.price"),
+                        {"k": key, "r": p["retailer"], "pid": p["id"], "d": today, "pr": p["price"]})  # fmt: skip
+    told = await _tell(engine, wishes_, found, today)
     last = {"at": datetime.now(UTC).isoformat(), "wishes": len(wishes_), "matched": sum(len(v) for v in found.values()),
-            "errors": errors or None}  # fmt: skip
+            "errors": errors or None, "told": told or None}  # fmt: skip
     if record_last:
         await _put(engine, LAST_KEY, last)
     return {**last, "found": found}
+
+
+async def _prices(wishes_: list[dict[str, Any]], found: dict[str, list[dict[str, Any]]], errors: dict[str, str],
+                  reader: Any = None) -> None:  # fmt: skip
+    """Each wish's links read for their price, and John Lewis searched for it; a second apart."""
+    own = reader is None
+    r = reader or PG.Reader()
+    try:
+        for w in wishes_:
+            for link in w.get("links") or []:
+                try:
+                    found.setdefault(w["key"], []).append(await r.product(link))
+                except PG.PageError as exc:
+                    errors[PG.shop_of(link)[1]] = str(exc)
+                await asyncio.sleep(1)
+            if "John Lewis" in errors:
+                continue
+            try:
+                got = await r.jl_search(w["query"], lambda words, w=w: C.matches(words, w["query"], w["must"]))
+            except PG.PageError as exc:
+                errors["John Lewis"] = str(exc)
+                continue
+            have = {p["id"] for p in found.get(w["key"], [])}
+            found.setdefault(w["key"], []).extend(p for p in got if p["id"] not in have)
+            await asyncio.sleep(1)
+    finally:
+        if own:
+            await r.__aexit__(None, None, None)
+
+
+async def _tell(engine: AsyncEngine, wishes_: list[dict[str, Any]], found: dict[str, list[dict[str, Any]]],
+                today: date) -> list[str]:  # fmt: skip
+    """A notification for a wish whose best price from a shop is at or under its top price, or the lowest seen yet (each
+    price told once)."""
+    from app import notify
+
+    told = []
+    for w in wishes_:
+        ps = [p for p in found.get(w["key"], []) if p["retailer"] not in RETAILERS and p["price"] is not None and p["status"] in LIVE]
+        if not ps:
+            continue
+        best = min(ps, key=lambda p: p["price"])
+        async with engine.connect() as conn:
+            before = (await conn.execute(text("SELECT min(price) FROM wishlist_price WHERE item_key = :k AND day < :d"),
+                                         {"k": w["key"], "d": today})).scalar()  # fmt: skip
+        at = f"£{best['price']:.2f} at {best.get('shop') or best['retailer']}"
+        many = f" (the lowest of {best['offers']} shops)" if best.get("offers") else ""
+        if w["max_price"] and best["price"] <= w["max_price"]:
+            why, key = f"at or under your £{w['max_price']:.0f}", f"wishlist:under:{w['key']}:{best['price']:.2f}"
+        elif before is not None and best["price"] < float(before):
+            why, key = f"its lowest yet (was £{float(before):.2f})", f"wishlist:low:{w['key']}:{best['price']:.2f}"
+        else:
+            continue
+        got = await notify.send(engine, "wishlist", key, f"{w['name']}: {at}", f"{best['name']}: {at}{many}, {why}.",
+                                click=best["url"], tags=["shopping_cart"])  # fmt: skip
+        if got.get("sent"):
+            told.append(w["name"])
+    return told
 
 
 @router.get("")
@@ -280,7 +360,7 @@ async def seen(request: Request, key: str) -> dict[str, Any]:
 
 @router.post("/check")
 async def check_now(request: Request, body: CheckIn | None = None) -> dict[str, Any]:
-    """Search Aldi and Lidl now, for every wish or one. Takes a second or two per wish."""
+    """Search Aldi and Lidl and read the shops' prices now, for every wish or one. Takes a few seconds per wish."""
     _, its = await items(request)
     one = body.item if body else None
     todo = [i for i in its if one is None or i["key"] == one]
@@ -309,7 +389,7 @@ async def wishlist_check(ctx: dict[str, Any]) -> Any:
         except HTTPException as exc:
             return f"skipped: {exc.detail}"
         async with httpx.AsyncClient(timeout=TIMEOUT) as c:
-            out = await check(ctx["engine"], c, its)
+            out = await check(ctx["engine"], c, its, prices=False)
         log.info(
             "wishlist: %s wishes, %s matches, errors %s",
             out["wishes"],
@@ -319,6 +399,24 @@ async def wishlist_check(ctx: dict[str, Any]) -> Any:
         return {k: v for k, v in out.items() if k != "found"}
 
     return await tracked(ctx["engine"], "wishlist_check", run)
+
+
+async def wishlist_prices(ctx: dict[str, Any]) -> Any:
+    """The worker's daily read of the shops' prices (links and John Lewis): Aldi and Lidl stay twice a week."""
+    from app.jobs import tracked
+
+    async def run() -> Any:
+        req: Any = _Req(ctx["engine"])
+        try:
+            _, its = await items(req)
+        except HTTPException as exc:
+            return f"skipped: {exc.detail}"
+        async with httpx.AsyncClient(timeout=TIMEOUT) as c:
+            out = await check(ctx["engine"], c, its, supermarkets=False, record_last=False)
+        log.info("wishlist prices: %s wishes, %s found, errors %s", out["wishes"], out["matched"], out["errors"])
+        return {k: v for k, v in out.items() if k != "found"}
+
+    return await tracked(ctx["engine"], "wishlist_prices", run)
 
 
 async def probe(query: str) -> None:

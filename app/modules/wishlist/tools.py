@@ -9,11 +9,14 @@ from typing import Any
 from fastapi import Request
 
 from app.assistant_base import Tool, ToolError, _need, _props, _wrap
+from app.modules.wishlist.sources.wishlist.pages import SHOPS
+
+SHOP_NAMES = list(SHOPS.values())
 
 
 # --- The wishlist -----------------------------------------------------------------------------------------------
 def _seen_text(s: dict[str, Any]) -> str:
-    shop = {"aldi": "Aldi", "lidl": "Lidl"}.get(s["retailer"], s["retailer"])
+    shop = {"aldi": "Aldi", "lidl": "Lidl", **{k: n for k, n in SHOP_NAMES}}.get(s["retailer"], s["retailer"])
     price = f" at £{s['price']:.2f}" if s.get("price") is not None else ""
     when = {"coming": f"in store from {s.get('on_sale')}", "on sale": "on sale now", "sold out": "sold out"}.get(
         s["status"], f"listed{' for ' + s['on_sale'] if s.get('on_sale') else ''}")  # fmt: skip
@@ -22,7 +25,9 @@ def _seen_text(s: dict[str, Any]) -> str:
 
 def _wish_text(it: dict[str, Any]) -> str:
     if it["now"]:
-        return f"{it['name']}: " + "; ".join(_seen_text(s) for s in it["now"][:3]) + "."
+        best = it.get("best")
+        lead = f" Best price £{best['price']:.2f} at {dict(SHOP_NAMES).get(best['retailer'], best['retailer'])}." if best else ""
+        return f"{it['name']}: " + "; ".join(_seen_text(s) for s in it["now"][:3]) + "." + lead
     if it["last_seen"]:
         lo = it.get("last_on_sale")
         return (f"{it['name']}: not on sale now. Last seen {it['last_seen']['last_seen'][:10]}"
@@ -63,7 +68,7 @@ async def wish_add_tool(request: Request, args: dict[str, Any]) -> dict[str, Any
     head = (f"{r['item']['name']} was already on the {r['list']['name']} list" if r.get("already")
             else f"Added {r['item']['name']} to the {r['list']['name']} list in KitchenOwl")  # fmt: skip
     return {
-        "text": f"{head}, and checked Aldi and Lidl{errs}. {_wish_text(it or summary(r['item'], []))}",
+        "text": f"{head}, and checked Aldi, Lidl and the shops' prices{errs}. {_wish_text(it or summary(r['item'], []))}",
         "data": r,
     }
 
@@ -102,8 +107,8 @@ async def wishlist_check_tool(request: Request, args: dict[str, Any]) -> dict[st
 TOOLS: list[Tool] = [
     Tool(
         "wishlist",
-        "The family's Wishlist list in KitchenOwl: things to look out for in Aldi's Specialbuys and the "
-        "Middle of Lidl. Says which "
+        "The family's Wishlist list in KitchenOwl: things to look out for in Aldi's Specialbuys, the "
+        "Middle of Lidl, and the prices of things at other shops (John Lewis, and any product page linked). Says which "
         "are coming or on sale now (price, shop, date) and, for the rest, when each was last seen and last on sale.",
         {
             "type": "object",
@@ -111,14 +116,14 @@ TOOLS: list[Tool] = [
         },
         wishlist_tool,
         title="Wishlist",
-        summary="Things to look out for in Aldi's Specialbuys and the Middle of Lidl — which are coming or on sale now.",
+        summary="Things to look out for in Aldi's Specialbuys, the Middle of Lidl and other shops — which are on sale now, and the best price.",
         phrases=("what's on the wishlist", "is {name} on sale yet"),
         kind="query",
     ),
     Tool(
         "wish_add",
-        "Add something to the family's Wishlist list in KitchenOwl (acts: adds it there) and check Aldi and "
-        "Lidl for it straight away, e.g. Kamado BBQ. A product counts when its name has every word (bbq also finds "
+        "Add something to the family's Wishlist list in KitchenOwl (acts: adds it there) and check Aldi, "
+        "Lidl and the other shops for it straight away, e.g. Kamado BBQ. A product counts when its name has every word (bbq also finds "
         "barbecue and grill).",
         {
             "type": "object",
@@ -137,7 +142,7 @@ TOOLS: list[Tool] = [
         },
         wish_add_tool,
         title="Add to the wishlist",
-        summary="Adds something to the Wishlist and checks Aldi and Lidl for it straight away.",
+        summary="Adds something to the Wishlist and checks Aldi, Lidl and other shops for it straight away.",
         phrases=("add {name} to the wishlist", "watch for {name} in Aldi and Lidl"),
         kind="action",
     ),
@@ -157,12 +162,12 @@ TOOLS: list[Tool] = [
     ),
     Tool(
         "wishlist_check",
-        "Search Aldi and Lidl now for everything on the wishlist (it is also checked on Wednesday "
+        "Search Aldi and Lidl, and read other shops' prices, now for everything on the wishlist (it is also checked on Wednesday "
         "and Saturday evenings).",
         {"type": "object", "properties": {}},
         wishlist_check_tool,
         title="Check the wishlist",
-        summary="Searches Aldi and Lidl now for everything on the wishlist.",
+        summary="Searches Aldi, Lidl and other shops now for everything on the wishlist.",
         phrases=("check the wishlist now", "anything from the wishlist in Aldi or Lidl"),
         kind="query",
     ),

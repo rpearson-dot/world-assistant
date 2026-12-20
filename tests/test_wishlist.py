@@ -168,7 +168,8 @@ def test_the_kitchenowl_wishlist_is_checked_and_remembered(monkeypatch: pytest.M
                           " updated_at timestamptz not null default now())"))  # fmt: skip
         conn.execute(
             text("""CREATE TABLE wishlist_seen (item_key text, retailer text, product_id text, item_name text not null,
-            name text not null, brand text, price numeric(10,2), url text, on_sale date, status text not null, availability text,
+            name text not null, brand text, price numeric(10,2), high numeric(10,2), offers int, url text, on_sale date,
+            status text not null, availability text,
             first_seen timestamptz not null default now(), last_seen timestamptz not null default now(),
             PRIMARY KEY (item_key, retailer, product_id))""")
         )
@@ -196,6 +197,11 @@ def test_the_kitchenowl_wishlist_is_checked_and_remembered(monkeypatch: pytest.M
     monkeypatch.setattr(S, "add_item", add_item)
     monkeypatch.setattr(W.httpx, "AsyncClient", client)
     monkeypatch.setattr(W.asyncio, "sleep", lambda s: _done())
+
+    async def no_prices(*a: Any, **k: Any) -> None:  # other shops' pages: tests/test_wishlist_prices.py
+        return None
+
+    monkeypatch.setattr(W, "_prices", no_prices)
     monkeypatch.setenv("API_TOKEN", "s3cret")
     try:
         app.state.engine = create_async_engine(DB, poolclass=NullPool)  # type: ignore[arg-type]

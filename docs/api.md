@@ -971,7 +971,7 @@ pages themselves hold no data: each one calls these endpoints.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/v1/wishlist` | Every wish on the KitchenOwl wishlist: `now` is what is coming or on sale, `last_seen` the latest match, `last_on_sale` the latest on-sale date any match had. |
-| POST | `/v1/wishlist/check` | Search Aldi and Lidl now, for every wish or one. Takes a second or two per wish. |
+| POST | `/v1/wishlist/check` | Search Aldi and Lidl and read the shops' prices now, for every wish or one. Takes a few seconds per wish. |
 | POST | `/v1/wishlist/items` | Put a wish on the KitchenOwl wishlist, as adding it in the app does, and check Aldi and Lidl for it. |
 | DELETE | `/v1/wishlist/items/{key}` | Tick a wish off the KitchenOwl wishlist (its history stays, for if it comes back). |
 | GET | `/v1/wishlist/settings` | Which KitchenOwl list is the wishlist, and the household's lists to choose from. |

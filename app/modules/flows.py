@@ -329,8 +329,8 @@ FLOWS: dict[str, dict[str, Any]] = {
     },
     "wishlist": {
         "role": "source",
-        "reads": ("Aldi and Lidl special offers",),
-        "gives": (f"{HA}: wishlist matches",),
+        "reads": ("Aldi and Lidl special offers", "Shops' product pages and John Lewis's search: prices"),
+        "gives": (f"{HA}: wishlist matches", "notifications: a wish at your price or its lowest yet"),
     },
     "bikes": {
         "role": "processor",
