@@ -974,6 +974,7 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/wishlist/check` | Search Aldi and Lidl and read the shops' prices now, for every wish or one. Takes a few seconds per wish. |
 | POST | `/v1/wishlist/items` | Put a wish on the KitchenOwl wishlist, as adding it in the app does, and check it straight away. Links to the product at shops are read first: those World Assistant can price go into its description (an existing wish gets them added), the others are said why. |
 | DELETE | `/v1/wishlist/items/{key}` | Tick a wish off the KitchenOwl wishlist (its history stays, for if it comes back). |
+| GET | `/v1/wishlist/prices` | The table of prices at the shops: each wish's products, now, the change over a week, the lowest, 30 days. |
 | GET | `/v1/wishlist/settings` | Which KitchenOwl list is the wishlist, and the household's lists to choose from. |
 | PUT | `/v1/wishlist/settings` | Choose the KitchenOwl list to use as the wishlist (none: the one called Wishlist). Not the shopping list. |
 | POST | `/v1/wishlist/share` | A product's page shared from a phone (an iOS Shortcut or the share sheet): added as a link to the wish whose name it matches, or to the wish named, or as a new wish named from the page; then checked. |

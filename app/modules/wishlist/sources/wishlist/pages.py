@@ -57,6 +57,7 @@ BLOCKING = {"currys.co.uk": "Currys", "argos.co.uk": "Argos", "very.co.uk": "Ver
             "wexphotovideo.com": "Wex", "scan.co.uk": "Scan", "fenwick.co.uk": "Fenwick", "tesco.com": "Tesco",
             "webuy.com": "CEX", "costco.co.uk": "Costco"}
 NAMES = ", ".join(n for _, n in SHOPS.values())
+SHOPS_BY_KEY = dict(SHOPS.values())
 
 
 def known(url: str, hosts: dict[str, str] | None = None) -> str:

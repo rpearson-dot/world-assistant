@@ -35,21 +35,28 @@ shop's own product page. Paste one or more links into the item's description in 
 most useful link. Without a link, a wish is only looked for at Aldi and Lidl: shops' own searches are not read (John
 Lewis's robots.txt asks robots not to, and the others' carry no readable products).
 
-### Suggestions from John Lewis's product list
+### Suggestions from the shops' product lists
 
-John Lewis asks robots not to use its search, but publishes a sitemap (the list of every product page, for search
-engines). Every Sunday morning (and the first time prices are read) World Assistant reads it: about 250,000 links in
-51 files, 12 MB, half a minute. Each wish without a John Lewis link then shows the products whose link has every word
-of its name, closest first, with **Track this**, which adds the link and reads its price from then on. Ink, cartridges
-and other accessories are left out unless the wish asks for them.
+Most shops ask robots not to use their search, but publish a sitemap: the list of every product page, for search
+engines. Every Sunday morning (and the first time prices are read after a shop is added) World Assistant reads those
+of **John Lewis, Overclockers, Ebuyer, Box, M&S and Halfords** (John Lewis alone is about 250,000 links, 12 MB, half
+a minute). Each wish then shows the products whose link has every word of its name, closest first, at most two a
+shop and not from shops it already has a link to, each with **Track this**, which adds the link and reads its price
+from then on. Ink, cartridges and other accessories are left out unless the wish asks for them.
 
 Suggestions are only suggestions: nothing is tracked until you choose one, and a tracked product's own page is read
-for its price, so if the sitemap ever fails, tracking carries on. A refresh that fails, or finds under half as many
-products as the last good one, keeps the last good list; the Wishlist page shows its age and any failure, and you
-get a notification once it is over a week old.
+for its price, so if a sitemap ever fails, tracking carries on. Each shop's list is kept apart: a refresh that fails,
+or finds under half as many products as that shop's last good list, keeps the last good one; the Wishlist page shows
+each list's size, age and any failure, and you get a notification once one is over a week old.
 
-    docker compose exec api python -m app.modules.wishlist.sources.wishlist.jl_index epson et 8500
-    docker compose exec api python -m app.modules.wishlist.sources.wishlist.jl_index --refresh
+    docker compose exec api python -m app.modules.wishlist.sources.wishlist.shop_index epson et 8500
+    docker compose exec api python -m app.modules.wishlist.sources.wishlist.shop_index --refresh [johnlewis ebuyer …]
+
+### The prices table
+
+At the top of the Wishlist page, every product being tracked at a shop: the wish, the shop (with how many shops, for a
+PriceSpy link), the price now (or out of stock), the change since a week ago (▼ down, ▲ up), the lowest seen and when,
+and the last 30 days as a small line. One price a day is kept for each, from the morning check.
 
 ### Adding links without typing them
 

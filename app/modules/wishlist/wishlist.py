@@ -32,7 +32,7 @@ import json
 import logging
 import re
 import sys
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -44,8 +44,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.auth import require_token
 from app.modules.shopping import shopping as S
 from app.modules.wishlist.sources.wishlist import clients as C
-from app.modules.wishlist.sources.wishlist import jl_index as JL
 from app.modules.wishlist.sources.wishlist import pages as PG
+from app.modules.wishlist.sources.wishlist import shop_index as SX
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/wishlist", tags=["wishlist"], dependencies=[Depends(require_token)])
@@ -216,15 +216,16 @@ async def wishes(request: Request) -> dict[str, Any]:
     """Every wish with what is coming or on sale now and the last time anything matched."""
     lst, its = await items(request)
     engine = request.app.state.engine
-    idx = await JL.state(engine)
+    idx = await SX.state(engine)
     out = []
     for w in its:
         s = summary(w, await sightings(engine, w))
-        # John Lewis products the wish may be, from its sitemap, until one of its links is John Lewis's
-        s["suggest"] = ([] if not idx.get("products") or any(PG.shop_of(u)[0] == "johnlewis" for u in w.get("links") or [])
-                        else await JL.suggest(engine, w["query"], w["must"], skip=w.get("links")))  # fmt: skip
+        # products the wish may be at the shops whose lists are read, except shops it already has a link to
+        linked = {PG.shop_of(u)[0] for u in w.get("links") or []}
+        s["suggest"] = (await SX.suggest(engine, w["query"], w["must"], skip_shops=linked)
+                        if any(v.get("products") for v in idx.values()) else [])  # fmt: skip
         out.append(s)
-    return {"list": lst, "items": out, "last_check": await _setting(engine, LAST_KEY), "jl_index": idx}
+    return {"list": lst, "items": out, "last_check": await _setting(engine, LAST_KEY), "shop_lists": idx}
 
 
 async def check(engine: AsyncEngine, client: httpx.AsyncClient, wishes_: list[dict[str, Any]],
@@ -335,6 +336,50 @@ async def list_wishes(request: Request) -> dict[str, Any]:
     """Every wish on the KitchenOwl wishlist: `now` is what is coming or on sale, `last_seen` the latest match,
     `last_on_sale` the latest on-sale date any match had."""
     return await wishes(request)
+
+
+async def price_table(engine: AsyncEngine, wishes_: list[dict[str, Any]], today: date | None = None,
+                      days: int = 30) -> list[dict[str, Any]]:  # fmt: skip
+    """One row a wish and shop product: its price now and stock, the change since a week ago, the lowest seen and when,
+    and the last `days` of prices (one a day), for the Wishlist page's table."""
+    today = today or C.uk_today()
+    keys = [w["key"] for w in wishes_]
+    if not keys:
+        return []
+    names = {w["key"]: w["name"] for w in wishes_}
+    async with engine.connect() as conn:
+        seen = (await conn.execute(text(
+            "SELECT item_key, retailer, product_id, name, price, high, offers, url, status, last_seen FROM wishlist_seen "
+            "WHERE item_key = ANY(:k) AND retailer <> ALL(:sm) ORDER BY item_key, price NULLS LAST"),
+            {"k": keys, "sm": list(RETAILERS)})).mappings().all()  # fmt: skip
+        hist = (await conn.execute(text(
+            "SELECT item_key, retailer, product_id, day, price FROM wishlist_price WHERE item_key = ANY(:k) ORDER BY day"),
+            {"k": keys})).mappings().all()  # fmt: skip
+    by: dict[tuple[str, str, str], list[tuple[date, float]]] = {}
+    for h in hist:
+        by.setdefault((h["item_key"], h["retailer"], h["product_id"]), []).append((h["day"], float(h["price"])))
+    rows = []
+    for s in seen:
+        h = by.get((s["item_key"], s["retailer"], s["product_id"]), [])
+        now = float(s["price"]) if s["price"] is not None else None
+        week = [p for d, p in h if d <= today - timedelta(days=7)]
+        low = min(h, key=lambda x: (x[1], x[0])) if h else None
+        rows.append({"key": s["item_key"], "wish": names.get(s["item_key"], ""), "retailer": s["retailer"],
+                     "shop": PG.SHOPS_BY_KEY.get(s["retailer"], s["retailer"]), "name": s["name"], "url": s["url"],
+                     "price": now, "high": float(s["high"]) if s["high"] is not None else None, "offers": s["offers"],
+                     "in_stock": s["status"] in LIVE, "checked": s["last_seen"].isoformat(),
+                     "week_ago": week[-1] if week else None,
+                     "change": round(now - week[-1], 2) if now is not None and week else None,
+                     "lowest": low[1] if low else None, "lowest_on": low[0].isoformat() if low else None,
+                     "history": [[d.isoformat(), p] for d, p in h if d > today - timedelta(days=days)]})  # fmt: skip
+    return rows
+
+
+@router.get("/prices")
+async def prices(request: Request) -> dict[str, Any]:
+    """The table of prices at the shops: each wish's products, now, the change over a week, the lowest, 30 days."""
+    _, its = await items(request)
+    return {"rows": await price_table(request.app.state.engine, its)}
 
 
 @router.get("/settings")
@@ -480,8 +525,10 @@ async def wishlist_prices(ctx: dict[str, Any]) -> Any:
             _, its = await items(req)
         except HTTPException as exc:
             return f"skipped: {exc.detail}"
-        if not (await JL.state(ctx["engine"])).get("ok_at"):
-            await JL.refresh(ctx["engine"])  # the first time: suggestions from today, not next Sunday
+        have = await SX.state(ctx["engine"])
+        new = tuple(s for s in SX.SHOPS if not (have.get(s.key) or {}).get("ok_at"))
+        if new:
+            await SX.refresh(ctx["engine"], shops=new)  # a shop's first list: suggestions from today, not next Sunday
         async with httpx.AsyncClient(timeout=TIMEOUT) as c:
             out = await check(ctx["engine"], c, its, supermarkets=False, record_last=False)
         log.info("wishlist prices: %s wishes, %s found, errors %s", out["wishes"], out["matched"], out["errors"])
@@ -490,22 +537,24 @@ async def wishlist_prices(ctx: dict[str, Any]) -> Any:
     return await tracked(ctx["engine"], "wishlist_prices", run)
 
 
-async def jl_refresh(ctx: dict[str, Any]) -> Any:
-    """The worker's weekly read of John Lewis's product sitemap, for suggestions; an index over a week old is told."""
+async def shop_lists(ctx: dict[str, Any]) -> Any:
+    """The worker's weekly read of the shops' product sitemaps, for suggestions; a list over a week old is told."""
     from app import notify
     from app.jobs import tracked
 
     async def run() -> Any:
-        s = await JL.refresh(ctx["engine"])
-        if s.get("error") and (s.get("stale") or not s.get("ok_at")):
-            await notify.send(ctx["engine"], "health", f"wishlist:jl_index:{str(s.get('ok_at'))[:10]}",
-                              "Wishlist: John Lewis suggestions are out of date",
-                              f"John Lewis's product index could not be refreshed: {s['error']}. "
-                              + (f"Suggestions still use the one from {s['ok_at'][:10]}." if s.get("ok_at") else "There are no suggestions yet."))  # fmt: skip
-        log.info("wishlist: John Lewis index %s products, error %s", s.get("products"), s.get("error"))
-        return s
+        out = await SX.refresh(ctx["engine"])
+        for k, s in out.items():
+            if s.get("error") and (s.get("stale") or not s.get("ok_at")):
+                await notify.send(ctx["engine"], "health", f"wishlist:shop_list:{k}:{str(s.get('ok_at'))[:10]}",
+                                  f"Wishlist: {s['name']} suggestions are out of date",
+                                  f"{s['name']}'s product list could not be refreshed: {s['error']}. "
+                                  + (f"Suggestions still use the one from {s['ok_at'][:10]}." if s.get("ok_at")
+                                     else "There are no suggestions from it yet."))  # fmt: skip
+        log.info("wishlist: shop lists %s", {k: (s.get("products"), s.get("error")) for k, s in out.items()})
+        return out
 
-    return await tracked(ctx["engine"], "wishlist_jl_index", run)
+    return await tracked(ctx["engine"], "wishlist_shop_lists", run)
 
 
 async def probe(query: str) -> None:

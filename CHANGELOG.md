@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.145.0] - 2026-12-20
+
+### Added
+- **Wishlist prices table:** every product tracked at a shop, with its price now, the change over a week (▼/▲), the lowest seen and when, and a 30-day line (`GET /v1/wishlist/prices`).
+- **Suggestions from more shops:** the product sitemaps of Overclockers, Ebuyer, Box, M&S and Halfords are read weekly alongside John Lewis's, each list kept apart (its own size, age and last-good copy). A wish shows up to two products a shop, not from shops it already has a link to.
+
 ## [0.144.0] - 2026-12-20
 
 ### Added
