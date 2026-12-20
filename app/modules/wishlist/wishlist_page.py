@@ -28,6 +28,9 @@ PAGE = """<!doctype html>
 .wish .row { margin-top: 6px; }
 details summary { cursor: pointer; }
 form.add { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: end; }
+.prices { border-collapse: collapse; } .prices th, .prices td { padding: 4px 10px 4px 0; text-align: left; vertical-align: middle; }
+.prices .up { color: var(--bad); } .prices .down { color: var(--good); }
+.spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 </style></head><body><main>
 <!--NAV-->
 <h1>Wishlist</h1>
@@ -57,6 +60,7 @@ bought. Nothing is ever bought here.</p>
 <div class="card"><h2>Looking out for</h2>
 <div class="row"><button id="check" type="button" class="primary">Check now</button><span id="last" class="dim"></span></div>
 <p id="cmsg" class="err"></p>
+<div id="prices"></div>
 <div id="list"><p class="dim">Loading...</p></div>
 </div>
 
@@ -101,9 +105,9 @@ function wish(it) {
     : 'Not seen yet.'));
   if (it.now.length) { const ul = el('ul', 'seen'); it.now.forEach(s => ul.append(sighting(s))); d.append(ul); }
   if ((it.suggest || []).length) {
-    const box = el('div', 'suggest'); box.append(el('p', 'dim', 'John Lewis may have it (from its product list). Track one to read its price every day:'));
+    const box = el('div', 'suggest'); box.append(el('p', 'dim', 'It may be one of these (from the shops’ product lists). Track one to read its price every day:'));
     it.suggest.forEach(sg => { const li = el('div', 'row'), m = el('span', 'err');
-      li.append(Object.assign(el('a', null, sg.name), { href: sg.url, target: '_blank', rel: 'noopener noreferrer' }),
+      li.append(el('b', null, sg.shop + ':'), Object.assign(el('a', null, sg.name), { href: sg.url, target: '_blank', rel: 'noopener noreferrer' }),
         button('Track this', () => guard(async () => { const r = await api('POST', '/v1/wishlist/share', { url: sg.url, name: it.name }); m.textContent = r.text; await load(); }, m)), m);
       box.append(li); });
     d.append(box);
@@ -127,10 +131,13 @@ function wish(it) {
 
 function show(data) {
   const list = $('list'); list.replaceChildren();
-  const jx = data.jl_index || {};
-  if (jx.products || jx.error) list.append(el('p', 'dim small' + (jx.stale || (jx.error && !jx.ok_at) ? ' err' : ''),
-    'John Lewis product list: ' + (jx.products ? jx.products.toLocaleString() + ' products, from ' + day(jx.ok_at) : 'not read yet')
-    + (jx.error ? '; last refresh failed: ' + jx.error : '') + '.'));
+  const sl = Object.values(data.shop_lists || {});
+  if (sl.length) {
+    const p = el('p', 'dim small');
+    p.append('Shops’ product lists, for suggestions: ' + sl.filter(x => x.products).map(x => x.name + ' ' + x.products.toLocaleString() + ' (' + day(x.ok_at) + ')').join(', ') + '. ');
+    sl.filter(x => x.error).forEach(x => p.append(el('span', x.stale || !x.ok_at ? 'err' : 'dim', x.name + ': last refresh failed: ' + x.error + '. ')));
+    list.append(p);
+  }
   if (!data.items.length) list.append(el('p', 'dim', 'Nothing on the wishlist yet.'));
   data.items.forEach(it => list.append(wish(it)));
   $('listline').textContent = 'The wishes are the "' + data.list.name + '" list in KitchenOwl, so anyone can add one in the KitchenOwl app, or here.';
@@ -138,7 +145,38 @@ function show(data) {
   $('last').textContent = l ? ' Last checked ' + day(l.at) + (l.errors ? ' (' + Object.values(l.errors).join('; ') + ')' : '') : ' Not checked yet.';
 }
 async function load() {
-  try { show(await api('GET', '/v1/wishlist')); } finally { await lists(); }
+  try { show(await api('GET', '/v1/wishlist')); prices(await api('GET', '/v1/wishlist/prices')); } finally { await lists(); }
+}
+
+// Prices at the shops: now, the change over a week, the lowest seen, and the last 30 days as a small line
+function spark(h) {
+  if (!h || h.length < 2) return el('span', 'dim', '');
+  const ns = 'http://www.w3.org/2000/svg', w = 90, ht = 22, ps = h.map(x => x[1]);
+  const lo = Math.min(...ps), hi = Math.max(...ps), t0 = Date.parse(h[0][0]), t1 = Date.parse(h[h.length - 1][0]) || t0 + 1;
+  const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('width', w); svg.setAttribute('height', ht); svg.setAttribute('class', 'spark');
+  const pl = document.createElementNS(ns, 'polyline');
+  pl.setAttribute('points', h.map(x => ((Date.parse(x[0]) - t0) / ((t1 - t0) || 1) * (w - 2) + 1).toFixed(1) + ',' + (hi === lo ? ht / 2 : (ht - 2) - (x[1] - lo) / (hi - lo) * (ht - 4)).toFixed(1)).join(' '));
+  svg.append(pl); svg.setAttribute('aria-label', '30 days: ' + money(lo) + ' to ' + money(hi));
+  return svg;
+}
+function prices(d) {
+  const box = $('prices'); box.replaceChildren();
+  if (!d.rows.length) return;
+  box.append(el('h2', null, 'Prices at the shops'));
+  const t = el('table', 'prices'), hr = el('tr');
+  ['Wish', 'Shop', 'Now', 'Week', 'Lowest', '30 days'].forEach(h => hr.append(el('th', null, h))); t.append(hr);
+  d.rows.forEach(r => { const tr = el('tr');
+    tr.append(el('td', null, r.wish));
+    const at = el('td'); at.append(Object.assign(el('a', null, shop(r.retailer)), { href: r.url, target: '_blank', rel: 'noopener noreferrer', title: r.name }));
+    if (r.offers) at.append(el('span', 'dim', ' (' + r.offers + ' shops)'));
+    tr.append(at);
+    const now = el('td', r.in_stock ? '' : 'dim', r.price == null ? '' : money(r.price)); if (!r.in_stock) now.append(' out of stock'); tr.append(now);
+    tr.append(el('td', r.change == null ? 'dim' : r.change < 0 ? 'down' : r.change > 0 ? 'up' : 'dim',
+      r.change == null ? 'new' : r.change < 0 ? '▼ ' + money(-r.change) : r.change > 0 ? '▲ ' + money(r.change) : 'no change'));
+    tr.append(el('td', r.lowest != null && r.price != null && r.price <= r.lowest ? 'down' : '', r.lowest == null ? '' : money(r.lowest) + ' · ' + day(r.lowest_on)));
+    const sp = el('td'); sp.append(spark(r.history)); tr.append(sp);
+    t.append(tr); });
+  const wrap = el('div', 'scroll'); wrap.append(t); box.append(wrap);
 }
 async function lists() {
   const st = await api('GET', '/v1/wishlist/settings'), sel = $('listsel'); sel.replaceChildren();

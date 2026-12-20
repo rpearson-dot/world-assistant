@@ -165,6 +165,10 @@ def test_prices_are_kept_and_a_good_one_is_told(monkeypatch: pytest.MonkeyPatch)
             assert days == 6 and (float(spy.high), spy.offers) == (745.0, 7)
             best = W.summary(wish, await W.sightings(engine, wish))["best"]
             assert best["retailer"] == "johnlewis" and best["price"] == 549.0
+            rows = {r["retailer"]: r for r in await W.price_table(engine, [wish], date(2026, 12, 28))}
+            jl, spy = rows["johnlewis"], rows["pricespy"]
+            assert (jl["price"], jl["week_ago"], jl["change"], jl["lowest"], jl["lowest_on"]) == (549.0, 599.99, -50.99, 549.0, "2026-12-22")
+            assert spy["offers"] == 7 and [p for _, p in spy["history"]] == [596.89, 579.0, 579.0] and jl["in_stock"]
         finally:
             await engine.dispose()
             with sync.begin() as conn:

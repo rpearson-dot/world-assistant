@@ -1,5 +1,6 @@
-"""John Lewis's product index for wishlist suggestions: found through robots.txt, its sitemap indexes followed to
-their product files, colours counted once, a bad refresh keeping the last good index, and suggestions for a wish."""
+"""Shops' product lists for wishlist suggestions: found through robots.txt, sitemap indexes followed to their product
+files, colours counted once, each shop's link pattern, a bad refresh keeping that shop's last good list, and
+suggestions for a wish across shops."""
 
 from __future__ import annotations
 
@@ -10,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from app.modules.wishlist.sources.wishlist import jl_index as JL
 from app.modules.wishlist.sources.wishlist import pages as PG
+from app.modules.wishlist.sources.wishlist import shop_index as SX
 
 J = "https://www.johnlewis.com"
 
@@ -56,9 +57,23 @@ def _site(products: list[str] | None = None) -> Site:
                  f"{J}/sitemap/products/products-01.xml.gz": _urls(*CLOTHES)})  # fmt: skip
 
 
+JLS = SX.BY_KEY["johnlewis"]
+
+
 def test_a_sitemap_file_gives_each_product_once() -> None:
-    got = JL.products_in(gzip.decompress(_urls(*PRINTERS, *CLOTHES)).decode())
-    assert got["5552092"] == "epson-ecotank-et-8500-three-in-one-wi-fi-photo-printer-white" and len(got) == 4
+    got = SX.products_in(JLS, gzip.decompress(_urls(*PRINTERS, *CLOTHES)).decode())
+    assert got["5552092"][1] == "epson ecotank et 8500 three in one wi fi photo printer white" and len(got) == 4
+
+
+def test_each_shops_product_links_are_recognised() -> None:
+    cases = {"overclockers": ("https://www.overclockers.co.uk/arctic-p12-pro-reverse-a-rgb-black-pwm-fan-120mm/COO-ARC-06336.html", "arctic p12"),
+             "ebuyer": ("https://www.ebuyer.com/trust-gxt-716-rizza-rgb-led-chair-835800", "trust gxt 716"),
+             "box": ("https://box.co.uk/53n95b-687-ag-hp-officejet-pro-9720e-all-in-one-printer", "hp officejet pro"),
+             "mands": ("https://www.marksandspencer.com/ultimate-detangler-chrome-champagne-gold-90g/p/hbp60755000", "ultimate detangler"),
+             "halfords": ("https://www.halfords.com/bikes/road-bikes/carrera-virtuoso-mens-road-bike-123456.html", "carrera virtuoso")}  # fmt: skip
+    for k, (url, words) in cases.items():
+        got = SX.products_in(SX.BY_KEY[k], f"<urlset><url><loc>{url}</loc></url><url><loc>{SX.BY_KEY[k].site}/help</loc></url></urlset>")
+        assert len(got) == 1 and words in next(iter(got.values()))[1], k
 
 
 DB = os.environ.get("WA_TEST_DATABASE_URL")
@@ -73,37 +88,44 @@ def test_the_index_is_kept_fresh_and_safe_and_suggests() -> None:
 
     sync = sa.create_engine(DB)  # type: ignore[arg-type]
     with sync.begin() as conn:
-        conn.execute(text("DROP TABLE IF EXISTS wishlist_jl, app_setting"))
+        conn.execute(text("DROP TABLE IF EXISTS wishlist_index, app_setting"))
         conn.execute(text("CREATE TABLE app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"))
-        conn.execute(text("CREATE TABLE wishlist_jl (pid text primary key, slug text not null)"))
+        conn.execute(text("CREATE TABLE wishlist_index (shop text, url text, words text not null, PRIMARY KEY (shop, url))"))
 
     async def go() -> None:
         engine = create_async_engine(DB, poolclass=NullPool)  # type: ignore[arg-type]
         try:
             site = _site()
-            s = await JL.refresh(engine, site, pause=0)
-            assert s["error"] is None and s["products"] == 4 and not s["stale"]
+            s = (await SX.refresh(engine, site, shops=(JLS,), pause=0))["johnlewis"]
+            assert s["error"] is None and s["products"] == 4 and not s["stale"] and s["name"] == "John Lewis"
             assert "https://productsupport.johnlewis.com/sitemap.xml" not in site.read and f"{J}/category.xml" not in site.read
-            got = await JL.suggest(engine, "Epson ET 8500")
+            got = await SX.suggest(engine, "Epson ET 8500")
             assert [g["url"].rsplit("/p", 1)[1] for g in got] == ["5552092"]  # not the ink for it: an accessory
             assert got[0]["shop"] == "John Lewis" and got[0]["name"].startswith("Epson ecotank et 8500")
-            assert await JL.suggest(engine, "Epson ET 8500", skip=[f"{J}/-/p5552092"]) == []  # already linked
-            assert len(await JL.suggest(engine, "epson ecotank")) == 2
+            assert await SX.suggest(engine, "Epson ET 8500", skip_shops={"johnlewis"}) == []  # already has a JL link
+            assert len(await SX.suggest(engine, "epson ecotank")) == 2
             # a refresh finding under half as many: kept the last good index, said why
-            s = await JL.refresh(engine, _site(products=[]), pause=0)
-            assert "kept that one" in s["error"] and s["products"] == 4 and len(await JL.suggest(engine, "Epson ET 8500")) == 1
+            s = await SX.refresh_shop(engine, JLS, _site(products=[]), pause=0)
+            assert "kept that one" in s["error"] and s["products"] == 4 and len(await SX.suggest(engine, "Epson ET 8500")) == 1
             # the sitemap gone from robots.txt: the same
-            s = await JL.refresh(engine, Site({}, maps=[]), pause=0)
-            assert "lists no sitemap" in s["error"] and (await JL.state(engine))["products"] == 4
+            s = await SX.refresh_shop(engine, JLS, Site({}, maps=[]), pause=0)
+            assert "lists no sitemap" in s["error"] and (await SX.state(engine))["johnlewis"]["products"] == 4
             # an unreadable file: the same
             broken = _site()
             broken.files[f"{J}/sitemap/products/products-00.xml.gz"] = b"\x1f\x8bnot gzip"
-            s = await JL.refresh(engine, broken, pause=0)
+            s = await SX.refresh_shop(engine, JLS, broken, pause=0)
             assert s["error"] and s["products"] == 4
+            # another shop's list beside it: each kept apart, suggestions from both
+            ebuyer = Site({"https://www.ebuyer.com/sitemap.xml": _urls("https://www.ebuyer.com/epson-ecotank-et-8500-a4-photo-printer-123456")},
+                          maps=["https://www.ebuyer.com/sitemap.xml"])  # fmt: skip
+            await SX.refresh_shop(engine, SX.BY_KEY["ebuyer"], ebuyer, pause=0)
+            st = await SX.state(engine)
+            assert st["ebuyer"]["products"] == 1 and st["johnlewis"]["products"] == 4
+            assert {g["shop"] for g in await SX.suggest(engine, "Epson ET 8500")} == {"John Lewis", "Ebuyer"}
         finally:
             await engine.dispose()
             with sync.begin() as conn:
-                conn.execute(text("DROP TABLE IF EXISTS wishlist_jl, app_setting"))
+                conn.execute(text("DROP TABLE IF EXISTS wishlist_index, app_setting"))
             sync.dispose()
 
     asyncio.run(go())
@@ -126,10 +148,10 @@ def test_how_old_an_index_is_said(monkeypatch: pytest.MonkeyPatch) -> None:
                 async def execute(self, *a: Any) -> Any:
                     class R:
                         def scalar(self) -> Any:
-                            return {"ok_at": old, "products": 120000}
+                            return {"johnlewis": {"ok_at": old, "products": 120000}}
 
                     return R()
 
             return C()
 
-    assert asyncio.run(JL.state(E()))["stale"]  # type: ignore[arg-type]
+    assert asyncio.run(SX.state(E()))["johnlewis"]["stale"]  # type: ignore[arg-type]
