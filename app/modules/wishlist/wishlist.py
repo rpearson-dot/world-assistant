@@ -1,5 +1,5 @@
 """The wishlist: a KitchenOwl list of things to look out for in Aldi's Specialbuys and the Middle of Lidl, and the
-prices of things from other shops (a link to a product page, and John Lewis's search).
+prices of things at other shops (a link to the product's page in a wish's description).
 
 The wishes live in KitchenOwl (a list called "Wishlist" in the shopping household, or the one chosen here), so anyone
 in the family adds one in the KitchenOwl app and ticks it off when it is bought. World Assistant searches Aldi and
@@ -8,7 +8,7 @@ Lidl for each and keeps every time something matched, so it can say when an item
 An item's description can narrow it: "under £300" (or "max £300", "£300") is a top price, and "must: kamado"
 lists words a product's name has to have (otherwise every word of the item's name). A link to a product page (John
 Lewis, PriceSpy, EE, Cartridge Save, Epson UK or another shop that publishes its price) is read for its price every
-day; so is John Lewis's search. A price at or under the top price, or the lowest yet, is a notification. Anything else
+day. A price at or under the top price, or the lowest yet, is a notification. Anything else
 is left alone.
 
     GET  /v1/wishlist                   every wish, what is coming or on sale now, and when it was last seen
@@ -44,6 +44,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.auth import require_token
 from app.modules.shopping import shopping as S
 from app.modules.wishlist.sources.wishlist import clients as C
+from app.modules.wishlist.sources.wishlist import jl_index as JL
 from app.modules.wishlist.sources.wishlist import pages as PG
 
 log = logging.getLogger(__name__)
@@ -75,6 +76,43 @@ class WishIn(BaseModel):
     description: str = Field(
         default="", max_length=600, description='e.g. "under £300", "must: kamado", or a link to the product'
     )
+    links: list[str] = Field(default_factory=list, max_length=5,
+                             description="links to the product's page at shops, read for its price every day")  # fmt: skip
+
+
+class ShareIn(BaseModel):
+    url: str = Field(min_length=10, max_length=600, description="the product's page at a shop")
+    name: str = Field(default="", max_length=120, description="the wish to add it to or make; else from the page")
+
+
+def _with_links(description: str, links: list[str]) -> str:
+    """A description with these links added (once each), the rest of it kept."""
+    have = PG.links_in(description)
+    new = [u for u in links if u not in have]
+    return " ".join(x for x in [description.strip(), *new] if x).strip()
+
+
+async def readable(links: list[str], reader: Any = None) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """Each link read once: the products World Assistant can price, and why the others cannot be."""
+    ok, bad = [], {}
+    own = reader is None
+    r = reader or PG.Reader()
+    try:
+        for u in links:
+            try:
+                ok.append(await r.product(u))
+            except PG.PageError as exc:
+                bad[u] = str(exc)
+    finally:
+        if own:
+            await r.__aexit__(None, None, None)
+    return ok, bad
+
+
+def short_name(name: str) -> str:
+    """A wish's name from a long product title: before 'with', a comma or a dash, at most eight words."""
+    n = re.split(r"\s+(?:with|\||-|–)\s+|,", name, maxsplit=1)[0]
+    return " ".join(n.split()[:8])[:120] or name[:120]
 
 
 def rules(description: str) -> tuple[list[str], float | None]:
@@ -178,14 +216,21 @@ async def wishes(request: Request) -> dict[str, Any]:
     """Every wish with what is coming or on sale now and the last time anything matched."""
     lst, its = await items(request)
     engine = request.app.state.engine
-    out = [summary(w, await sightings(engine, w)) for w in its]
-    return {"list": lst, "items": out, "last_check": await _setting(engine, LAST_KEY)}
+    idx = await JL.state(engine)
+    out = []
+    for w in its:
+        s = summary(w, await sightings(engine, w))
+        # John Lewis products the wish may be, from its sitemap, until one of its links is John Lewis's
+        s["suggest"] = ([] if not idx.get("products") or any(PG.shop_of(u)[0] == "johnlewis" for u in w.get("links") or [])
+                        else await JL.suggest(engine, w["query"], w["must"], skip=w.get("links")))  # fmt: skip
+        out.append(s)
+    return {"list": lst, "items": out, "last_check": await _setting(engine, LAST_KEY), "jl_index": idx}
 
 
 async def check(engine: AsyncEngine, client: httpx.AsyncClient, wishes_: list[dict[str, Any]],
                 today: date | None = None, record_last: bool = True, supermarkets: bool = True,
                 prices: bool = True, reader: Any = None) -> dict[str, Any]:  # fmt: skip
-    """Search Aldi and Lidl for each wish, and read the price of each wish's links and John Lewis's search; record what
+    """Search Aldi and Lidl for each wish, and read the price at each wish's links; record what
     matched and tell of a price at or under a wish's top price, or the lowest yet. One shop failing does not stop the
     others."""
     today = today or C.uk_today()
@@ -238,7 +283,8 @@ async def check(engine: AsyncEngine, client: httpx.AsyncClient, wishes_: list[di
 
 async def _prices(wishes_: list[dict[str, Any]], found: dict[str, list[dict[str, Any]]], errors: dict[str, str],
                   reader: Any = None) -> None:  # fmt: skip
-    """Each wish's links read for their price, and John Lewis searched for it; a second apart."""
+    """Each wish's links read for their price, a second apart. (Shops' own searches are not read: John Lewis's
+    robots.txt asks robots not to, and the others' cannot be read.)"""
     own = reader is None
     r = reader or PG.Reader()
     try:
@@ -249,16 +295,6 @@ async def _prices(wishes_: list[dict[str, Any]], found: dict[str, list[dict[str,
                 except PG.PageError as exc:
                     errors[PG.shop_of(link)[1]] = str(exc)
                 await asyncio.sleep(1)
-            if "John Lewis" in errors:
-                continue
-            try:
-                got = await r.jl_search(w["query"], lambda words, w=w: C.matches(words, w["query"], w["must"]))
-            except PG.PageError as exc:
-                errors["John Lewis"] = str(exc)
-                continue
-            have = {p["id"] for p in found.get(w["key"], [])}
-            found.setdefault(w["key"], []).extend(p for p in got if p["id"] not in have)
-            await asyncio.sleep(1)
     finally:
         if own:
             await r.__aexit__(None, None, None)
@@ -334,10 +370,43 @@ async def put_wishlist_settings(request: Request, body: SettingsIn) -> dict[str,
 
 @router.post("/items", status_code=201)
 async def add_wish(request: Request, body: WishIn) -> dict[str, Any]:
-    """Put a wish on the KitchenOwl wishlist, as adding it in the app does, and check Aldi and Lidl for it."""
+    """Put a wish on the KitchenOwl wishlist, as adding it in the app does, and check it straight away. Links to the
+    product at shops are read first: those World Assistant can price go into its description (an existing wish gets
+    them added), the others are said why."""
     _, lid, _ = await the_list(request)
-    got = await S.add_item(request, body.name, body.description, list_id=lid)
-    return {**got, **await check_now(request, CheckIn(item=got["item"]["key"]))}
+    ok, bad = await readable([u.strip() for u in body.links if u.strip()])
+    links = [p["url"] for p in ok]
+    got = await S.add_item(request, body.name, _with_links(body.description, links), list_id=lid, longest=1000)
+    if got.get("already") and links:
+        _, its = await items(request)
+        have = next((i for i in its if i["key"] == got["item"]["key"]), None)
+        if have is not None:
+            await S.set_description(request, have["key"], _with_links(have["description"], links), list_id=lid)
+    out = {**got, **await check_now(request, CheckIn(item=got["item"]["key"]))}
+    return {**out, "links": links, "unreadable": bad or None}
+
+
+@router.post("/share")
+async def share(request: Request, body: ShareIn) -> dict[str, Any]:
+    """A product's page shared from a phone (an iOS Shortcut or the share sheet): added as a link to the wish whose
+    name it matches, or to the wish named, or as a new wish named from the page; then checked."""
+    ok, bad = await readable([body.url.strip()])
+    if not ok:
+        raise HTTPException(422, f"World Assistant can't read a price from that page: {bad[body.url.strip()]}")
+    p = ok[0]
+    _, its = await items(request)
+    want = body.name.strip()
+    hit = ([i for i in its if i["name"].lower() == want.lower()] if want
+           else [i for i in its if C.matches(p["name"], i["query"], i["must"])])  # fmt: skip
+    if len(hit) == 1:
+        _, lid, _ = await the_list(request)
+        await S.set_description(request, hit[0]["key"], _with_links(hit[0]["description"], [p["url"]]), list_id=lid)
+        out = await check_now(request, CheckIn(item=hit[0]["key"]))
+        return {**out, "wish": hit[0]["name"], "added": False, "price": p["price"], "shop": p["shop"],
+                "text": f"Now tracking {hit[0]['name']} at {p['shop']}: £{p['price']:.2f}."}  # fmt: skip
+    out = await add_wish(request, WishIn(name=want or short_name(p["name"]), links=[p["url"]]))
+    return {**out, "wish": out["item"]["name"], "added": True, "price": p["price"], "shop": p["shop"],
+            "text": f"Added {out['item']['name']} to the wishlist: £{p['price']:.2f} at {p['shop']}."}  # fmt: skip
 
 
 @router.delete("/items/{key}", status_code=204)
@@ -402,7 +471,7 @@ async def wishlist_check(ctx: dict[str, Any]) -> Any:
 
 
 async def wishlist_prices(ctx: dict[str, Any]) -> Any:
-    """The worker's daily read of the shops' prices (links and John Lewis): Aldi and Lidl stay twice a week."""
+    """The worker's daily read of the shops' prices at each wish's links: Aldi and Lidl stay twice a week."""
     from app.jobs import tracked
 
     async def run() -> Any:
@@ -411,12 +480,32 @@ async def wishlist_prices(ctx: dict[str, Any]) -> Any:
             _, its = await items(req)
         except HTTPException as exc:
             return f"skipped: {exc.detail}"
+        if not (await JL.state(ctx["engine"])).get("ok_at"):
+            await JL.refresh(ctx["engine"])  # the first time: suggestions from today, not next Sunday
         async with httpx.AsyncClient(timeout=TIMEOUT) as c:
             out = await check(ctx["engine"], c, its, supermarkets=False, record_last=False)
         log.info("wishlist prices: %s wishes, %s found, errors %s", out["wishes"], out["matched"], out["errors"])
         return {k: v for k, v in out.items() if k != "found"}
 
     return await tracked(ctx["engine"], "wishlist_prices", run)
+
+
+async def jl_refresh(ctx: dict[str, Any]) -> Any:
+    """The worker's weekly read of John Lewis's product sitemap, for suggestions; an index over a week old is told."""
+    from app import notify
+    from app.jobs import tracked
+
+    async def run() -> Any:
+        s = await JL.refresh(ctx["engine"])
+        if s.get("error") and (s.get("stale") or not s.get("ok_at")):
+            await notify.send(ctx["engine"], "health", f"wishlist:jl_index:{str(s.get('ok_at'))[:10]}",
+                              "Wishlist: John Lewis suggestions are out of date",
+                              f"John Lewis's product index could not be refreshed: {s['error']}. "
+                              + (f"Suggestions still use the one from {s['ok_at'][:10]}." if s.get("ok_at") else "There are no suggestions yet."))  # fmt: skip
+        log.info("wishlist: John Lewis index %s products, error %s", s.get("products"), s.get("error"))
+        return s
+
+    return await tracked(ctx["engine"], "wishlist_jl_index", run)
 
 
 async def probe(query: str) -> None:

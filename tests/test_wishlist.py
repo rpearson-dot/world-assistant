@@ -184,7 +184,7 @@ def test_the_kitchenowl_wishlist_is_checked_and_remembered(monkeypatch: pytest.M
         return LISTS
 
     async def add_item(request: Any, name: str, description: str = "", transport: Any = None,
-                       list_id: int | None = None) -> dict[str, Any]:  # fmt: skip
+                       list_id: int | None = None, longest: int = 120) -> dict[str, Any]:  # fmt: skip
         added.append((name, description, list_id))
         return {"added": True, "already": False, "item": {"key": "ko:77", "name": name}}
 

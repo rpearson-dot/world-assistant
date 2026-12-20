@@ -272,7 +272,8 @@ async def kitchenowl_post(
 
 
 async def add_item(request: Request, name: str, description: str = "",
-                   transport: httpx.AsyncBaseTransport | None = None, list_id: int | None = None) -> dict[str, Any]:  # fmt: skip
+                   transport: httpx.AsyncBaseTransport | None = None, list_id: int | None = None,
+                   longest: int = 120) -> dict[str, Any]:  # fmt: skip
     """Put an item on the chosen KitchenOwl list (or `list_id`, another list of the same household), as the
     KitchenOwl app does (it reuses the household's item of that name, so your usual product for it still applies).
     Already on the list: left as it is."""
@@ -292,12 +293,23 @@ async def add_item(request: Request, name: str, description: str = "",
         return {"added": False, "already": True, "item": have}
     body: dict[str, Any] = {"name": name}
     if description.strip():
-        body["description"] = description.strip()[:120]
+        body["description"] = description.strip()[:longest]
     got = await kitchenowl_post(
         f"/api/shoppinglist/{st['list_id']}/add-item-by-name", body, transport
     )
     return {"added": True, "already": False, "item": {"key": f"ko:{got.get('id')}", "name": got.get("name", name),
                                                        "description": body.get("description", "")}}  # fmt: skip
+
+
+async def set_description(request: Request, key: str, description: str, list_id: int | None = None,
+                          transport: httpx.AsyncBaseTransport | None = None) -> None:  # fmt: skip
+    """Change an item's description on a KitchenOwl list (as editing it in the app does). `key` is "ko:<item id>"."""
+    st = await load_settings(request)
+    lid = list_id or st["list_id"]
+    m = re.fullmatch(r"ko:(\d+)", key or "")
+    if not lid or not m:
+        raise HTTPException(422, 'say which item, as "ko:<id>"')
+    await kitchenowl_post(f"/api/shoppinglist/{lid}/item/{m.group(1)}", {"description": description.strip()[:1000]}, transport)
 
 
 async def remove_items(request: Request, keys: list[str], transport: httpx.AsyncBaseTransport | None = None,

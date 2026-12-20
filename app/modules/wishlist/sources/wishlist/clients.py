@@ -210,7 +210,8 @@ def _words(s: str) -> list[str]:
 
 # a product with one of these in its name is for the thing, not the thing, unless you asked for one
 ACCESSORY = {"cover", "covers", "case", "bag", "accessory", "accessories", "replacement", "spare", "spares", "refill",
-             "refills", "liner", "skin", "protector", "adapter", "adaptor", "mount", "strap", "parts"}  # fmt: skip
+             "refills", "liner", "skin", "protector", "adapter", "adaptor", "mount", "strap", "parts", "ink", "inks",
+             "cartridge", "cartridges", "toner", "toners"}  # fmt: skip
 
 
 def matches(name: str, query: str, must: list[str] | None = None) -> bool:

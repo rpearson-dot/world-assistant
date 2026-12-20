@@ -1,5 +1,5 @@
 """Wishlist prices at other shops: a product page's schema.org price (a shop's Offer, or a comparison's AggregateOffer),
-John Lewis's search, reading only public pages that allow it, and a notification at or under a wish's price or at its
+reading only public pages that allow it, and a notification at or under a wish's price or at its
 lowest yet."""
 
 from __future__ import annotations
@@ -43,16 +43,11 @@ def test_a_shops_price_and_a_comparisons_lowest_are_read() -> None:
     assert PG.product_of(graph, "https://y.example/p")["price"] == 1299.0  # type: ignore[index]
 
 
-def test_links_in_a_description_and_john_lewiss_search() -> None:
+def test_links_in_a_description() -> None:
     assert PG.links_in("under £550 https://www.johnlewis.com/-/p5552092, and https://pricespy.co.uk/a--p1.") == [
         "https://www.johnlewis.com/-/p5552092", "https://pricespy.co.uk/a--p1"]
     must, top = W.rules("under £550 https://www.johnlewis.com/-/p5552092")
     assert top == 550.0 and must == []  # a link's digits are not the price
-    html = _page({"@type": "ItemList", "itemListElement": [
-        {"@type": "ListItem", "url": "https://www.johnlewis.com/epson-ecotank-et-8500-three-in-one-wi-fi-photo-printer/p5552092"},
-        {"@type": "ListItem", "url": "https://www.johnlewis.com/epson-ecotank-et-2956-three-in-one/p6000000"}]})  # fmt: skip
-    got = PG.jl_links(html)
-    assert got[0][1].startswith("epson ecotank et 8500") and len(got) == 2
     assert PG.shop_of("https://www.currys.co.uk/x") == ("currys", "Currys") and PG.shop_of("https://shop.example/x")[1] == "shop.example"
 
 
@@ -66,7 +61,19 @@ def _reader(routes: dict[str, httpx.Response], addr: str = "93.184.216.34") -> P
     async def resolve(host: str) -> list[str]:
         return ["10.0.2.49"] if host.endswith(".lan.example") else [addr]
 
-    return PG.Reader(transport=httpx.MockTransport(handler), resolve=resolve)
+    hosts = {h: h for h in ("shop.example", "blocked.example", "box.lan.example")}
+    return PG.Reader(transport=httpx.MockTransport(handler), resolve=resolve, hosts=hosts)
+
+
+def test_only_known_shops_are_read_on_their_own_address() -> None:
+    assert PG.known("https://johnlewis.com/-/p5552092?x=1") == "https://www.johnlewis.com/-/p5552092?x=1"
+    assert PG.known("https://box.co.uk/a-printer") == "https://box.co.uk/a-printer"
+    for url, why in (("https://www.currys.co.uk/p/1", "Currys turns World Assistant away"),
+                     ("https://evil.example/p", "doesn't read evil.example"), ("http://www.johnlewis.com/p", "doesn't read"),
+                     ("https://www.johnlewis.com:8443/p", "doesn't read"), ("https://10.0.2.49/admin", "doesn't read")):  # fmt: skip
+        with pytest.raises(PG.PageError, match=why):
+            PG.known(url)
+    assert "John Lewis" in PG.NAMES and "Halfords" in PG.NAMES
 
 
 def test_only_public_pages_that_allow_it_are_read() -> None:
@@ -76,7 +83,7 @@ def test_only_public_pages_that_allow_it_are_read() -> None:
                             "https://shop.example/moved": httpx.Response(302, headers={"location": "https://box.lan.example/p"}),
                             "https://blocked.example/": httpx.Response(403, text="Access Denied")}) as r:  # fmt: skip
             assert (await r.product("https://shop.example/p"))["price"] == 599.99
-            for url, why in (("https://shop.example/secret/x", "asks robots not to read"), ("http://shop.example/p", "https"),
+            for url, why in (("https://shop.example/secret/x", "asks robots not to read"), ("http://shop.example/p", "doesn.t read"),
                              ("https://shop.example/moved", "not a public address"), ("https://blocked.example/x", "blocks automated visits"),
                              ("https://shop.example/none", "HTTP 404")):  # fmt: skip
                 with pytest.raises(PG.PageError, match=why):
@@ -88,8 +95,8 @@ def test_only_public_pages_that_allow_it_are_read() -> None:
 class Fake:
     """A reader that gives set prices: what the shops say today."""
 
-    def __init__(self, prices: dict[str, float], jl: list[dict[str, Any]] | None = None) -> None:
-        self.prices, self.jl = prices, jl or []
+    def __init__(self, prices: dict[str, float]) -> None:
+        self.prices = prices
 
     async def product(self, url: str) -> dict[str, Any]:
         if url not in self.prices:
@@ -97,9 +104,6 @@ class Fake:
         p = PG.product_of(SPY if "pricespy" in url else JL, url)
         assert p
         return {**p, "price": self.prices[url]}
-
-    async def jl_search(self, query: str, keep: Any, most: int = 3) -> list[dict[str, Any]]:
-        return [p for p in self.jl if keep(p["name"])]
 
 
 DB = os.environ.get("WA_TEST_DATABASE_URL")
@@ -168,3 +172,73 @@ def test_prices_are_kept_and_a_good_one_is_told(monkeypatch: pytest.MonkeyPatch)
             sync.dispose()
 
     asyncio.run(go())
+
+
+def test_a_shared_page_becomes_a_wish_or_joins_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi import FastAPI
+
+    from app.auth import require_token
+    from app.modules.shopping import shopping as S
+
+    wishes = [{"key": "ko:5", "name": "Epson ET 8500", "description": "under £550", "category": None}]
+    added: list[tuple[str, str]] = []
+    described: list[tuple[str, str]] = []
+
+    async def the_list(request: Any) -> tuple[int, int, str]:
+        return 9, 2, "Wishlist"
+
+    async def items(request: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        return {"household_id": 9, "list_id": 2, "name": "Wishlist"}, [
+            {**w, "query": w["name"], "must": [], "max_price": W.rules(w["description"])[1], "links": PG.links_in(w["description"])}
+            for w in wishes]  # fmt: skip
+
+    async def add_item(request: Any, name: str, description: str = "", list_id: int | None = None, longest: int = 120) -> dict[str, Any]:
+        added.append((name, description))
+        if any(w["name"].lower() == name.lower() for w in wishes):
+            return {"added": False, "already": True, "item": {"key": "ko:5", "name": name}}
+        return {"added": True, "already": False, "item": {"key": "ko:6", "name": name}}
+
+    async def set_description(request: Any, key: str, description: str, list_id: int | None = None) -> None:
+        described.append((key, description))
+
+    async def check_now(request: Any, body: Any = None) -> dict[str, Any]:
+        return {"items": [], "list": {"name": "Wishlist"}, "errors": None}
+
+    async def readable(links: list[str], reader: Any = None) -> tuple[list[dict[str, Any]], dict[str, str]]:
+        ok = [{**PG.product_of(JL, u), "url": u} for u in links if "johnlewis" in u]  # type: ignore[dict-item]
+        return ok, {u: "Currys turned World Assistant away (HTTP 403)" for u in links if "johnlewis" not in u}
+
+    for name, fn in (("the_list", the_list), ("items", items), ("check_now", check_now), ("readable", readable)):
+        monkeypatch.setattr(W, name, fn)
+    monkeypatch.setattr(S, "add_item", add_item)
+    monkeypatch.setattr(S, "set_description", set_description)
+    app = FastAPI()
+    app.include_router(W.router)
+    app.dependency_overrides[require_token] = lambda: None
+    jl = "https://www.johnlewis.com/-/p5552092"
+
+    async def go() -> None:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+            # the page matches the wish already there: its link is added, the rest of its description kept
+            r = (await c.post("/v1/wishlist/share", json={"url": jl})).json()
+            assert r["wish"] == "Epson ET 8500" and not r["added"] and r["text"] == "Now tracking Epson ET 8500 at John Lewis: £599.99."
+            assert described[-1] == ("ko:5", f"under £550 {jl}")
+            # nothing matches: a new wish, named from the page
+            wishes.clear()
+            r = (await c.post("/v1/wishlist/share", json={"url": jl})).json()
+            assert r["added"] and added[-1] == ("Epson EcoTank ET-8500 Three-In-One Wi-Fi Photo Printer", jl)
+            # a page World Assistant can't price: said why, nothing added
+            r = await c.post("/v1/wishlist/share", json={"url": "https://www.currys.co.uk/p/1"})
+            assert r.status_code == 422 and "HTTP 403" in r.json()["detail"]
+            # the assistant's links: the readable ones saved, the rest said why
+            r = (await c.post("/v1/wishlist/items", json={"name": "Printer", "links": [jl, "https://www.currys.co.uk/p/1"]})).json()
+            assert r["links"] == [jl] and "currys" in next(iter(r["unreadable"])) and added[-1] == ("Printer", jl)
+
+    asyncio.run(go())
+
+
+def test_a_long_product_title_makes_a_short_wish() -> None:
+    assert W.short_name("Epson EcoTank ET-8500 Three-In-One Wi-Fi Photo Printer with High Capacity Integrated Ink Tank System, White") == (
+        "Epson EcoTank ET-8500 Three-In-One Wi-Fi Photo Printer")
+    assert W._with_links("under £550 https://a.example/1", ["https://a.example/1", "https://b.example/2"]) == (
+        "under £550 https://a.example/1 https://b.example/2")
