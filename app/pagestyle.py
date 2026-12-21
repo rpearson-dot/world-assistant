@@ -142,6 +142,9 @@ ICONS = {
     "network": '<circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v5M12 12 6 17.5M12 12l6 5.5"/>',
     "mqtt": '<circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13"/>',
     "household": '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9l2 2 4-4M8 15h8"/>',
+    "inbox": '<path d="M3 13l3-8h12l3 8v6H3v-6z"/><path d="M3 13h5l1 3h6l1-3h5"/>',
+    "scan": '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M3 12h18"/>',
+    "life": '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M12 18s-3-1.8-3-4a1.7 1.7 0 0 1 3-1 1.7 1.7 0 0 1 3 1c0 2.2-3 4-3 4z"/>',
     "bell": '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2z"/><path d="M10 21h4"/>',
     "burger": '<path d="M4 6h16M4 12h16M4 18h16"/>',
     "more": '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
@@ -160,11 +163,14 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
     ("places", "/places", "Places", "places", False),
     ("vehicles", "/vehicles", "Vehicles", "vehicles", False),
     ("home", "/home", "Home", "ha", False),
-    ("household", "/household", "Home and life", "household", False),
+    ("household", "/household", "Tasks", "household", False),
+    ("inbox", "/inbox", "Inbox", "inbox", False),
+    ("scans", "/scans", "Scans", "scan", False),
     ("rooms", "/rooms", "Rooms", "aircon", False),
     ("networking", "/networking", "Networking", "network", False),
     ("bikes", "/bikes", "Bikes", "bikes", False),
     ("shopping", "/shopping", "Shopping", "shopping", False),
+    ("wishlist", "/wishlist", "Wishlist", "wishlist", False),
     ("graph", "/graph", "Graph", "graph", False),
     ("ha", "/ha", "Home Assistant", "ha", False),
     ("logs", "/logs", "Logs", "logs", False),
@@ -174,10 +180,11 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
 )
 
 
-# The menu: five groups along the top; the pages of the group you are in open in a row below. Pages in no group get no row.
+# The menu: six groups along the top; the pages of the group you are in open in a row below. Pages in no group get no row.
 GROUPS = (  # (id, label, icon, page ids)
     ("outside", "Outside", "map", ("here", "map", "events", "environment", "places")),
-    ("inside", "Inside", "ha", ("home", "household", "rooms", "energy", "networking", "shopping")),
+    ("inside", "Inside", "ha", ("home", "rooms", "energy", "networking")),
+    ("life", "Home and life", "life", ("household", "inbox", "scans", "shopping", "wishlist")),
     ("transport", "Transport", "bus", ("bus", "trains", "fuel", "vehicles", "bikes")),
     ("graph", "Graph", "graph", ("graph",)),
     ("settings", "Settings", "settings", ("settings", "ha", "people", "notifications", "logs")),
@@ -187,8 +194,7 @@ GROUP_OF = {pid: g[0] for g in GROUPS for pid in g[3]}
 
 # Pages that are parts of another: not in the menu themselves, but tabs along the top of their section, which the menu
 # shows as current while one of them is open.
-SECTIONS = {"shopping": (("shopping", "/shopping", "List"), ("wishlist", "/wishlist", "Wishlist"),
-                         ("outdoors", "/outdoors", "Outdoors")),
+SECTIONS = {"shopping": (("shopping", "/shopping", "List"), ("outdoors", "/outdoors", "Outdoors")),
             "environment": (("environment", "/environment", "Air"), ("pollen", "/pollen", "Pollen"),
                             ("floods", "/environment/floods", "Floods and rivers"), ("env-tides", "/environment/tides", "Tides"),
                             ("env-overflows", "/environment/overflows", "Overflows")),
