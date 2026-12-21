@@ -13,7 +13,7 @@ from app.pagestyle import themed
 PAGE = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>World Assistant home and life</title>
+<title>World Assistant tasks</title>
 <style>
 /*BASE_CSS*/
 .grp h2 { display: flex; gap: 8px; align-items: baseline; }
@@ -57,7 +57,7 @@ label.checks { flex-wrap: nowrap; }
 .menu .d.none { border-style: dashed; }
 </style></head><body><main>
 <!--NAV-->
-<h1>Home and life</h1>
+<h1>Tasks</h1>
 <form id="auth" class="bar"><input id="t" type="password" placeholder="API token" autocomplete="current-password">
 <button class="primary">Load</button></form>
 <p id="msg" class="err"></p>

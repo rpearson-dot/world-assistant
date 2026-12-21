@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.146.0] - 2026-12-21
+
+### Changed
+- **Home and life is its own menu group**, beside Outside and Inside: **Tasks** (the household jobs page, which was itself called Home and life), **Inbox**, **Scans** (with **Archive** as its tab), **Shopping** (List and Outdoors) and **Wishlist**. Inside keeps Home, Rooms, Energy and Networking.
+
 ## [0.145.0] - 2026-12-20
 
 ### Added

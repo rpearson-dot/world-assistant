@@ -103,9 +103,10 @@ def test_every_menu_page_is_in_one_group_and_the_current_groups_row_opens() -> N
 
     ids = [pid for _g, _l, _i, pids in P.GROUPS for pid in pids]
     assert sorted(ids) == sorted(p[0] for p in P.PAGES) and len(ids) == len(set(ids))
-    assert [g[1] for g in P.GROUPS] == ["Outside", "Inside", "Transport", "Graph", "Settings"]
-    assert P.GROUP_OF["logs"] == "settings" and P.GROUP_OF["shopping"] == "inside"
+    assert [g[1] for g in P.GROUPS] == ["Outside", "Inside", "Home and life", "Transport", "Graph", "Settings"]
+    assert P.GROUP_OF["logs"] == "settings" and P.GROUP_OF["shopping"] == "life" and P.GROUP_OF["inbox"] == "life"
     html = client.get("/logs").text
     assert 'data-g="settings" aria-label="Settings">' in html  # open
     assert 'data-g="transport" aria-label="Transport" hidden>' in html  # the others stay shut
-    assert 'data-g="inside" aria-label="Inside">' in client.get("/wishlist").text  # a part of Shopping opens Inside
+    assert 'data-g="life" aria-label="Home and life">' in client.get("/outdoors").text  # a part of Shopping opens its group
+    assert 'data-g="life" aria-label="Home and life">' in client.get("/archive").text  # and a part of Scans
