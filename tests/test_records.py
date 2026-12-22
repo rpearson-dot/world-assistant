@@ -591,6 +591,11 @@ def test_a_pdf_keeps_each_page_as_scanned() -> None:
     Image.new("RGB", (60, 60)).save(odd, "PNG")
     pdf = scans.pdf_of([big.getvalue(), odd.getvalue()])
     assert big.getvalue() in pdf  # the scanner's JPEG as it came: not decoded or compressed again
+    import shutil
+
+    if shutil.which("pdfinfo") is None:  # poppler: in the image, not always where the tests run
+        assert pdf.count(b"/Type /Page ") == 2 and b"/MediaBox [0 0 595.20 841.92]" in pdf
+        return
     with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
         f.write(pdf)
         f.flush()
