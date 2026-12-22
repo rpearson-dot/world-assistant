@@ -59,6 +59,19 @@ LOOK_S = 5  # how often the printer chosen on the Scans page is looked at
 PRINTER_FILE = "printer.json"  # {"address": ...}: written by the Scans page, read here; WA_SCAN_PRINTER until there is one
 
 
+SETTINGS_FILE = "scan-settings.json"  # {"high_dpi": 600}: the high-resolution choice on the panel (0 or none: not offered)
+MOST_DPI = 1200  # beyond this a page is too big to put together comfortably (an A4 page at 1200 dpi is 140 megapixels)
+
+
+def high_dpi(out: Path) -> int:
+    """The high-resolution choice set on the Scans page (0: not offered on the panel)."""
+    try:
+        v = int(json.loads((out / SETTINGS_FILE).read_text()).get("high_dpi") or 0)
+    except (OSError, ValueError, AttributeError, TypeError):
+        return 0
+    return v if 0 < v <= MOST_DPI else 0
+
+
 def chosen_printer(out: Path, default: str = "") -> str:
     """The printer's address chosen on the Scans page, else WA_SCAN_PRINTER's (from setup)."""
     try:
@@ -101,11 +114,24 @@ def find(xml: bytes, path: str) -> str | None:
     return el.text.strip() if el is not None and el.text else None
 
 
-def subscribe_body(notify: str, name: str, sources: list[str]) -> str:
+HIGH = ":high"  # a destination's context ends with this when it scans at the high resolution
+
+
+def destinations(sources: list[str], high: bool) -> list[str]:
+    """The names on the printer's panel, as their contexts: each source, and its high-resolution twin when offered."""
+    return [d for s in sources for d in ([s, s + HIGH] if high else [s])]
+
+
+def display_name(name: str, ctx: str) -> str:
+    src = ctx.removesuffix(HIGH)
+    return (name + SOURCES[src][1] + (" (high resolution)" if ctx.endswith(HIGH) else ""))[:40]
+
+
+def subscribe_body(notify: str, name: str, sources: list[str], high: bool = False) -> str:
     dests = "".join(
-        f"<wscn:ScanDestination><wscn:ClientDisplayName>{escape((name + SOURCES[s][1])[:40])}</wscn:ClientDisplayName>"
-        f"<wscn:ClientContext>{s}</wscn:ClientContext></wscn:ScanDestination>"
-        for s in sources
+        f"<wscn:ScanDestination><wscn:ClientDisplayName>{escape(display_name(name, d))}</wscn:ClientDisplayName>"
+        f"<wscn:ClientContext>{d}</wscn:ClientContext></wscn:ScanDestination>"
+        for d in destinations(sources, high)
     )
     ref = f"<wsa:ReferenceParameters><wse:Identifier>{CLIENT_ID}</wse:Identifier></wsa:ReferenceParameters>"
     return (
@@ -118,7 +144,9 @@ def subscribe_body(notify: str, name: str, sources: list[str]) -> str:
     )
 
 
-def ticket(source: str, dpi: int, name: str) -> str:
+def ticket(source: str, dpi: int, name: str, high: bool = False) -> str:
+    """What to scan: the whole A4 glass (or the feeder's stack) in colour at `dpi`. A high-resolution scan is kept for
+    the archive, so it is compressed less and marked as mixed text and pictures."""
     src, _, images = SOURCES[source]
     region = (
         "<wscn:ScanRegion><wscn:ScanRegionXOffset>0</wscn:ScanRegionXOffset><wscn:ScanRegionYOffset>0</wscn:ScanRegionYOffset>"
@@ -129,9 +157,9 @@ def ticket(source: str, dpi: int, name: str) -> str:
     return (
         "<wscn:ScanTicket><wscn:JobDescription><wscn:JobName>post</wscn:JobName>"
         f"<wscn:JobOriginatingUserName>{escape(name)}</wscn:JobOriginatingUserName></wscn:JobDescription>"
-        "<wscn:DocumentParameters><wscn:Format>exif</wscn:Format><wscn:CompressionQualityFactor>50</wscn:CompressionQualityFactor>"
+        f"<wscn:DocumentParameters><wscn:Format>exif</wscn:Format><wscn:CompressionQualityFactor>{85 if high else 50}</wscn:CompressionQualityFactor>"
         f"<wscn:ImagesToTransfer>{images}</wscn:ImagesToTransfer><wscn:InputSource>{src}</wscn:InputSource>"
-        "<wscn:ContentType>Text</wscn:ContentType>"
+        f"<wscn:ContentType>{'Mixed' if high else 'Text'}</wscn:ContentType>"
         f"<wscn:InputSize><wscn:InputMediaSize><wscn:Width>{A4_W}</wscn:Width><wscn:Height>{A4_H}</wscn:Height></wscn:InputMediaSize></wscn:InputSize>"
         "<wscn:Exposure><wscn:ExposureSettings><wscn:Contrast>0</wscn:Contrast><wscn:Brightness>0</wscn:Brightness>"
         "<wscn:Sharpness>0</wscn:Sharpness></wscn:ExposureSettings></wscn:Exposure>"
@@ -169,6 +197,8 @@ class Listener:
                                       "renewed": None, "last_scan": None, "scans": 0}  # fmt: skip
         self.printer_ips = _addresses(printer)
         self.check_peer = True
+        self.high_dpi = high_dpi(out)
+        self.state["high_dpi"] = self.high_dpi or None
 
     def post(self, action: str, body: str, header: str = "") -> tuple[str, bytes]:
         r = self.http.post(self.url, content=envelope(self.url, action, body, header),
@@ -176,7 +206,7 @@ class Listener:
         return r.headers.get("content-type", ""), r.content
 
     def subscribe(self) -> None:
-        _, resp = self.post(f"{NS['wse']}/Subscribe", subscribe_body(self.notify, self.name, self.sources))
+        _, resp = self.post(f"{NS['wse']}/Subscribe", subscribe_body(self.notify, self.name, self.sources, bool(self.high_dpi)))
         root = parse(resp)
         sub = root.find(".//wse:Identifier", NS)
         if sub is None or not sub.text:
@@ -189,7 +219,33 @@ class Listener:
         now = _now()
         self.state.update(subscribed=True, error=None, since=now, renewed=now)
         self.save_state()
-        log.info("on the printer's panel as %s", ", ".join(self.name + SOURCES[s][1] for s in self.tokens if s in SOURCES))
+        log.info("on the printer's panel as %s", ", ".join(display_name(self.name, d) for d in self.tokens
+                                                           if d.removesuffix(HIGH) in SOURCES))  # fmt: skip
+        self.capabilities()
+
+    def capabilities(self) -> None:
+        """The resolutions the printer's scanner offers (from the glass, and the feeder if it has one), for the Scans page.
+        A printer that does not say leaves the list empty; scanning is not affected."""
+        body = ("<wscn:GetScannerElementsRequest><wscn:RequestedElements><wscn:Name>wscn:ScannerConfiguration</wscn:Name>"
+                "</wscn:RequestedElements></wscn:GetScannerElementsRequest>")  # fmt: skip
+        try:
+            _, resp = self.post(f"{SCAN}/GetScannerElements", body)
+            root = parse(resp)
+        except (httpx.HTTPError, ValueError, ET.ParseError):
+            return
+        found = {}
+        for src, path in (("glass", ".//wscn:Platen/wscn:PlatenResolutions"), ("feeder", ".//wscn:ADF/wscn:ADFFront/wscn:ADFResolutions")):
+            el = root.find(path, NS)
+            if el is None:
+                continue
+            w = {int(x.text) for x in el.iterfind("wscn:Widths/wscn:Width", NS) if x.text and x.text.strip().isdigit()}
+            h = {int(x.text) for x in el.iterfind("wscn:Heights/wscn:Height", NS) if x.text and x.text.strip().isdigit()}
+            dpis = sorted((w & h) if h else w)
+            if dpis:
+                found[src] = dpis
+        if found:
+            self.state["resolutions"] = found
+            self.save_state()
 
     def renew(self) -> bool:
         if not self.sub_id:
@@ -232,6 +288,17 @@ class Listener:
             if now != self.printer:
                 self.set_printer(now)
                 return True
+            hi = high_dpi(self.out)
+            if hi != self.high_dpi:  # offered, changed or taken off: the panel's names are set again
+                was = bool(self.high_dpi)
+                self.high_dpi = hi
+                self.state["high_dpi"] = hi or None
+                if was != bool(hi):
+                    self.unsubscribe()
+                    with self.lock:
+                        self.sub_id, self.tokens = None, {}
+                    return True
+                self.save_state()
             stop.wait(min(LOOK_S, max(0.0, end - time.monotonic())))
         return False
 
@@ -271,11 +338,13 @@ class Listener:
     def scan(self, ctx: str, scan_id: str) -> list[Path]:
         with self.lock:
             token = self.tokens.get(ctx)
-        if ctx not in SOURCES or not token:
+        source, high = ctx.removesuffix(HIGH), ctx.endswith(HIGH)
+        if source not in SOURCES or not token or (high and not self.high_dpi):
             log.warning("a scan for a destination this listener did not register (%s)", ctx[:40])
             return []
+        dpi = self.high_dpi if high else self.dpi
         body = (f"<wscn:CreateScanJobRequest><wscn:ScanIdentifier>{escape(scan_id)}</wscn:ScanIdentifier>"
-                f"<wscn:DestinationToken>{escape(token)}</wscn:DestinationToken>{ticket(ctx, self.dpi, self.name)}</wscn:CreateScanJobRequest>")  # fmt: skip
+                f"<wscn:DestinationToken>{escape(token)}</wscn:DestinationToken>{ticket(source, dpi, self.name, high)}</wscn:CreateScanJobRequest>")  # fmt: skip
         try:
             _, resp = self.post(f"{SCAN}/CreateScanJob", body)
         except httpx.HTTPError as exc:
@@ -299,12 +368,12 @@ class Listener:
             if img is None:  # no more pages (the printer answers with a fault)
                 break
             saved.append(self.keep(img, f"{stamp}-{n:03d}"))
-            if SOURCES[ctx][2] == 1:
+            if SOURCES[source][2] == 1:
                 break
         if saved:
             self.state.update(last_scan=_now(), scans=int(self.state.get("scans") or 0) + len(saved), error=None)
             self.save_state()
-            log.info("scanned %d page%s", len(saved), "" if len(saved) == 1 else "s")
+            log.info("scanned %d page%s%s", len(saved), "" if len(saved) == 1 else "s", f" at {dpi} dpi" if high else "")
         return saved
 
     def keep(self, img: bytes, stem: str) -> Path:

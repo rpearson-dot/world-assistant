@@ -51,6 +51,12 @@ paper may be gone by then. If a scanned document has waited more than a week to 
   seconds: that is all a new printer needs. Only an address on your own network is taken (a private IPv4 address, or
   a name such as `epson.lan`). Setup asks for it too, as a starting point (the Scans page's choice wins), and for this
   server's address on your network.
+- **High resolution.** On the Scans page, choose a resolution under **High resolution** (the list is what your
+  printer says its scanner offers, above 300 dpi and up to 1200). A second name then appears on the printer's panel,
+  **World Assistant (high resolution)**: use it for photos, certificates and keepsakes. Its pages are archived at that
+  resolution, as the scanner sent them (never compressed again), and read the same way as every scan: from a 300 dpi
+  greyscale copy, which is what reads text best. Scanning once is enough. Ordinary scans stay at 300 dpi. An A4 page
+  at 600 dpi is about four times the size of one at 300, and Paperless takes longer to read it.
 - **How it works.** The listener (`scan-listener`) subscribes to the printer's scan events and names itself on the panel.
   The printer calls it back on port `WA_SCAN_PORT` (6390). The listener listens only to the printer's own address, holds
   no keys, and runs unprivileged with a read-only file system.

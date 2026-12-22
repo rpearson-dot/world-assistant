@@ -514,3 +514,90 @@ def test_the_printer_is_changed_on_the_scans_page(tmp_path: Path, monkeypatch: p
     st = json.loads((tmp_path / "status.json").read_text())
     assert st["printer"] == "192.168.1.40" and not st["subscribed"]
     assert lis._wait(threading.Event(), 0.05) is False  # no change: waits it out
+
+
+CAPS = ('<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:wscn="http://schemas.microsoft.com/windows/2006/08/wdp/scan">'
+        "<soap:Body><wscn:GetScannerElementsResponse><wscn:ScannerElements><wscn:ElementData><wscn:ScannerConfiguration>"
+        "<wscn:Platen><wscn:PlatenResolutions><wscn:Widths><wscn:Width>100</wscn:Width><wscn:Width>300</wscn:Width>"
+        "<wscn:Width>600</wscn:Width><wscn:Width>1200</wscn:Width></wscn:Widths><wscn:Heights><wscn:Height>100</wscn:Height>"
+        "<wscn:Height>300</wscn:Height><wscn:Height>600</wscn:Height><wscn:Height>1200</wscn:Height></wscn:Heights>"
+        "</wscn:PlatenResolutions></wscn:Platen></wscn:ScannerConfiguration></wscn:ElementData></wscn:ScannerElements>"
+        "</wscn:GetScannerElementsResponse></soap:Body></soap:Envelope>")  # fmt: skip
+
+
+def test_high_resolution_is_a_second_name_on_the_panel_at_a_resolution_the_printer_offers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.auth import require_token
+    from app.modules.scans import api as scans_api
+
+    # the panel's names: the high-resolution twin only when it is offered
+    body = scanner.subscribe_body("http://192.168.1.5:6390/wsd-scan", "World Assistant", ["glass"], high=True)
+    assert "<wscn:ClientContext>glass:high</wscn:ClientContext>" in body and "World Assistant (high resolution)" in body
+    assert ":high" not in scanner.subscribe_body("http://x", "World Assistant", ["glass"])
+    t = scanner.ticket("glass", 1200, "World Assistant", high=True)
+    assert "<wscn:Width>1200</wscn:Width>" in t and "<wscn:ContentType>Mixed</wscn:ContentType>" in t and "<wscn:CompressionQualityFactor>85" in t
+    # the printer says what it offers; the page's choice is kept in the scans folder; the listener follows it
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        action = request.content.decode().split("Action>")[1].split("<")[0].rsplit("/", 1)[-1]
+        asked.append(action)
+        return httpx.Response(200, content=CAPS.encode() if action == "GetScannerElements" else b"<x/>")
+
+    lis = scanner.Listener("192.168.1.30", "http://192.168.1.5:6390/wsd-scan", tmp_path, client=httpx.Client(transport=httpx.MockTransport(handler)))
+    lis.capabilities()
+    assert json.loads((tmp_path / "status.json").read_text())["resolutions"] == {"glass": [100, 300, 600, 1200]}
+    monkeypatch.setattr(scans, "folder", lambda: tmp_path)
+    app = FastAPI()
+    app.include_router(scans_api.router)
+    app.dependency_overrides[require_token] = lambda: None
+    c = TestClient(app)
+    assert c.put("/v1/scans/settings", json={"high_dpi": 2400}).status_code == 422  # beyond 1200
+    r = c.put("/v1/scans/settings", json={"high_dpi": 900})
+    assert r.status_code == 422 and "100, 300, 600, 1200" in r.json()["detail"]  # not one the printer offers
+    assert c.put("/v1/scans/settings", json={"high_dpi": 300}).status_code == 422  # no higher than an ordinary scan
+    r = c.put("/v1/scans/settings", json={"high_dpi": 1200}).json()["scanner"]
+    assert r["high_dpi"] == 1200 and r["resolutions"] == {"glass": [100, 300, 600, 1200]}
+    # offering it changes the panel: off the old subscription, so the next one carries both names
+    lis.sub_id = "sub-1"
+    monkeypatch.setattr(scanner, "LOOK_S", 0.01)
+    assert lis._wait(threading.Event(), 1) is True and lis.high_dpi == 1200 and lis.sub_id is None and asked[-1] == "Unsubscribe"
+    # a different high resolution needs no new subscription
+    c.put("/v1/scans/settings", json={"high_dpi": 600})
+    assert lis._wait(threading.Event(), 0.1) is False and lis.high_dpi == 600
+    # a scan from the high-resolution name asks for that resolution; one from a name never offered is ignored
+    lis.tokens = {"glass": "t1", "glass:high": "t2"}
+    sent: list[str] = []
+    monkeypatch.setattr(lis, "post", lambda action, body, header="": (sent.append(body), ("", b"<x/>"))[1])
+    lis.scan("glass:high", "scan-1")
+    assert "<wscn:Width>600</wscn:Width>" in sent[0] and "<wscn:DestinationToken>t2</wscn:DestinationToken>" in sent[0]
+    lis.high_dpi = 0
+    assert lis.scan("glass:high", "scan-2") == [] and len(sent) == 1
+
+
+def test_a_pdf_keeps_each_page_as_scanned() -> None:
+    import io as _io
+    import subprocess
+    import tempfile
+
+    from PIL import Image
+
+    big, odd = _io.BytesIO(), _io.BytesIO()
+    Image.new("RGB", (4960, 7016), (10, 120, 200)).save(big, "JPEG", dpi=(600, 600))
+    Image.new("RGB", (60, 60)).save(odd, "PNG")
+    pdf = scans.pdf_of([big.getvalue(), odd.getvalue()])
+    assert big.getvalue() in pdf  # the scanner's JPEG as it came: not decoded or compressed again
+    import shutil
+
+    if shutil.which("pdfinfo") is None:  # poppler: in the image, not always where the tests run
+        assert pdf.count(b"/Type /Page ") == 2 and b"/MediaBox [0 0 595.20 841.92]" in pdf
+        return
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+        f.write(pdf)
+        f.flush()
+        info = subprocess.run(["pdfinfo", f.name], capture_output=True, text=True, check=True).stdout
+        assert "Pages:           2" in info and "595.2 x 841.92 pts (A4)" in info

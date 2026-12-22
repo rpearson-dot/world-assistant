@@ -3,6 +3,7 @@ printer and what was found in each, and changing a document's pages (docs/record
 
     GET    /v1/scans                       the scanner, and the scanned documents with their suggestions
     PUT    /v1/scans/printer               the printer's address (the listener moves to it within seconds)
+    PUT    /v1/scans/settings              high-resolution scanning offered on the panel, and at what resolution
     POST   /v1/scans/finish                put the pages scanned so far together now, without waiting
     POST   /v1/scans/{id}/pages            a document's pages in another order, turned, or taken out
     POST   /v1/scans/{id}/split            a document as two, from a page on
@@ -78,6 +79,28 @@ async def set_printer(request: Request, body: PrinterIn) -> dict[str, Any]:
         raise HTTPException(422, str(exc)) from exc
     try:
         scans.choose_printer(a)
+    except OSError as exc:
+        raise HTTPException(503, "the scanner's folder could not be written: is the scanner overlay installed?") from exc
+    return {"scanner": scans.status()}
+
+
+class SettingsIn(BaseModel):
+    high_dpi: int = Field(0, ge=0, le=1200, description="the resolution of the panel's high-resolution choice (0: not offered)")
+
+
+@router.put("/settings")
+async def settings(request: Request, body: SettingsIn) -> dict[str, Any]:
+    """High-resolution scanning: a second name on the printer's panel, "World Assistant (high resolution)", scanning at
+    one of the resolutions the printer offers. Its pages are archived at that resolution; reading them uses a 300 dpi
+    greyscale copy, as for any scan."""
+    st = scans.status()
+    offered = sorted({d for ds in (st.get("resolutions") or {}).values() for d in ds})
+    if body.high_dpi and offered and body.high_dpi not in offered:
+        raise HTTPException(422, f"the printer offers {', '.join(map(str, offered))} dpi")
+    if body.high_dpi and body.high_dpi <= 300:
+        raise HTTPException(422, "choose more than 300 dpi: ordinary scans are already 300")
+    try:
+        scans.choose_high_dpi(body.high_dpi)
     except OSError as exc:
         raise HTTPException(503, "the scanner's folder could not be written: is the scanner overlay installed?") from exc
     return {"scanner": scans.status()}

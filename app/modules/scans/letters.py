@@ -69,6 +69,16 @@ def choose_printer(address: str) -> None:
     os.replace(tmp, f / "printer.json")
 
 
+def choose_high_dpi(dpi: int) -> None:
+    """Offer high-resolution scanning on the printer's panel at `dpi` (0: stop offering it); the listener follows."""
+    f = folder()
+    if f is None:
+        raise OSError("no scans folder")
+    tmp = f / ".scan-settings.json.part"
+    tmp.write_text(json.dumps({"high_dpi": int(dpi)}))
+    os.replace(tmp, f / "scan-settings.json")
+
+
 def status(now: datetime | None = None) -> dict[str, Any]:
     """For the Inbox page: whether the listener is on the printer's panel, and any pages waiting to be put together."""
     f = folder()
@@ -85,8 +95,12 @@ def status(now: datetime | None = None) -> dict[str, Any]:
         chosen = str(json.loads((f / "printer.json").read_text()).get("address") or "")
     except (OSError, ValueError, AttributeError):
         chosen = ""
+    try:
+        high = int(json.loads((f / "scan-settings.json").read_text()).get("high_dpi") or 0)
+    except (OSError, ValueError, AttributeError, TypeError):
+        high = 0
     return {"installed": True, **{k: st.get(k) for k in ("name", "printer", "subscribed", "error", "since", "renewed", "last_scan")},
-            "chosen": chosen or None,
+            "chosen": chosen or None, "high_dpi": high or None, "resolutions": st.get("resolutions") or {},
             "waiting_pages": len(files),
             "closes_in_s": max(0, int(GAP_MINUTES * 60 - (now.timestamp() - newest))) if newest else None}  # fmt: skip
 
@@ -176,19 +190,47 @@ def turned(data: bytes, degrees: int) -> bytes:
 
 
 def pdf_of(pages: list[bytes]) -> bytes:
-    """The pages as one PDF (A4 at the scan's resolution), for the archive."""
+    """The pages as one PDF, each at its scan's resolution, for the archive. A JPEG page (as scanners send) goes in as
+    it is, never decoded or compressed again: no loss, and little memory even at 1200 dpi; any other picture is made a
+    JPEG first."""
     from PIL import Image
 
-    imgs = []
+    objs: list[bytes] = []
+    kids = []
     for data in pages:
         with Image.open(io.BytesIO(data)) as im:
-            dpi = im.info.get("dpi", (300, 300))[0] or 300
-            imgs.append((im.convert("RGB"), dpi))
-    if not imgs:
+            dpi = float((im.info.get("dpi") or (300, 300))[0] or 300)
+            if im.format == "JPEG" and im.mode in ("RGB", "L"):
+                jpeg, (w, h), mode = data, im.size, im.mode
+            else:
+                buf = io.BytesIO()
+                rgb = im.convert("RGB")
+                rgb.save(buf, "JPEG", quality=90)
+                jpeg, (w, h), mode = buf.getvalue(), rgb.size, "RGB"
+        n = 3 + len(objs)  # 1 catalog, 2 pages; then image, contents, page for each
+        pw, ph = w / dpi * 72, h / dpi * 72
+        cs = "/DeviceRGB" if mode == "RGB" else "/DeviceGray"
+        objs.append(f"<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace {cs} /BitsPerComponent 8 "
+                    f"/Filter /DCTDecode /Length {len(jpeg)} >>\nstream\n".encode() + jpeg + b"\nendstream")
+        draw = f"q {pw:.2f} 0 0 {ph:.2f} 0 0 cm /Im0 Do Q".encode()
+        objs.append(f"<< /Length {len(draw)} >>\nstream\n".encode() + draw + b"\nendstream")
+        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {pw:.2f} {ph:.2f}] /Contents {n + 1} 0 R "
+                    f"/Resources << /XObject << /Im0 {n} 0 R >> >> >>".encode())
+        kids.append(n + 2)
+    if not kids:
         raise ValueError("no pages")
+    allobjs = [b"<< /Type /Catalog /Pages 2 0 R >>",
+               f"<< /Type /Pages /Kids [{' '.join(f'{k} 0 R' for k in kids)}] /Count {len(kids)} >>".encode(), *objs]
     out = io.BytesIO()
-    first, dpi = imgs[0]
-    first.save(out, "PDF", save_all=True, append_images=[i for i, _ in imgs[1:]], resolution=float(dpi))
+    out.write(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for k, body in enumerate(allobjs, 1):
+        offsets.append(out.tell())
+        out.write(f"{k} 0 obj\n".encode() + body + b"\nendobj\n")
+    xref = out.tell()
+    out.write(f"xref\n0 {len(allobjs) + 1}\n0000000000 65535 f \n".encode())
+    out.write("".join(f"{o:010d} 00000 n \n" for o in offsets).encode())
+    out.write(f"trailer\n<< /Size {len(allobjs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
     return out.getvalue()
 
 

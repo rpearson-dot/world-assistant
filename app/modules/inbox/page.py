@@ -398,6 +398,18 @@ function paintScanner(s) {
       const r = await api('PUT', '/v1/scans/printer', { address: addr.value }); said.textContent = 'Saved: World Assistant moves to ' + ((r.scanner && r.scanner.chosen) || addr.value.trim()) + ' within a few seconds.'; setTimeout(load, 8000);
     } catch (e) { said.textContent = e.message; } }), said);
   b.append(pr, el('div', 'dim small', 'Give the printer a fixed address on your router, and switch on WSD in its Web Config.'));
+  // high resolution: a second name on the panel, at one of the resolutions the printer says it offers
+  const offered = [...new Set(Object.values(s.resolutions || {}).flat())].filter(d => d > 300 && d <= 1200).sort((x, y) => x - y);
+  const hr = el('div', 'row'), sel = el('select'), hsaid = el('span', 'dim small');
+  [[0, 'not offered']].concat(offered.map(d => [d, d + ' dpi'])).forEach(([v, t]) => { const o = el('option', null, t); o.value = v; if ((s.high_dpi || 0) === v) o.selected = true; sel.append(o); });
+  if (s.high_dpi && !offered.includes(s.high_dpi)) { const o = el('option', null, s.high_dpi + ' dpi'); o.value = s.high_dpi; o.selected = true; sel.append(o); }
+  sel.setAttribute('aria-label', 'High-resolution scanning');
+  sel.onchange = async () => { try { await api('PUT', '/v1/scans/settings', { high_dpi: Number(sel.value) });
+    hsaid.textContent = Number(sel.value) ? 'Saved: "' + (s.name || 'World Assistant') + ' (high resolution)" appears on the printer\u2019s panel within a few seconds.' : 'Saved: no longer offered on the panel.'; setTimeout(load, 8000);
+  } catch (e) { hsaid.textContent = e.message; } };
+  hr.append(el('span', null, 'High resolution'), sel, hsaid);
+  b.append(hr, el('div', 'dim small', offered.length ? 'For photos, certificates and keepsakes: archived at that resolution, and read from a 300 dpi greyscale copy, as every scan is.'
+    : 'The resolutions the printer offers show here once World Assistant is on its panel.'));
   b.append(el('div', 'dim', 'Put one page on the glass at a time; pages scanned within three minutes of each other are one document.' + (s.last_scan ? ' Last scan ' + when(s.last_scan) + '.' : '')));
   if (s.waiting_pages) { const r = el('div', 'row'); r.append(el('span', '', s.waiting_pages + ' page' + (s.waiting_pages === 1 ? '' : 's') + ' waiting' + (s.closes_in_s ? ' (put together in ' + Math.ceil(s.closes_in_s / 60) + ' min)' : '') + '. '),
     button('Finish now', async () => { try { await api('POST', '/v1/scans/finish'); load(); } catch (e) { msg.textContent = e.message; } })); b.append(r); }
