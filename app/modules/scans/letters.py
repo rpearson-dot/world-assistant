@@ -15,6 +15,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import os
 from datetime import UTC, datetime, timedelta
 from email import message_from_bytes
 from email.message import EmailMessage
@@ -58,6 +59,16 @@ def batches(files: list[Path], gap: timedelta) -> list[list[Path]]:
     return out
 
 
+def choose_printer(address: str) -> None:
+    """Write the printer's address for the scan listener (it looks every few seconds); OSError if there is no folder."""
+    f = folder()
+    if f is None:
+        raise OSError("no scans folder")
+    tmp = f / ".printer.json.part"
+    tmp.write_text(json.dumps({"address": address}))
+    os.replace(tmp, f / "printer.json")
+
+
 def status(now: datetime | None = None) -> dict[str, Any]:
     """For the Inbox page: whether the listener is on the printer's panel, and any pages waiting to be put together."""
     f = folder()
@@ -70,7 +81,12 @@ def status(now: datetime | None = None) -> dict[str, Any]:
     files = _incoming()
     now = now or datetime.now(UTC)
     newest = max((p.stat().st_mtime for p in files), default=None)
+    try:
+        chosen = str(json.loads((f / "printer.json").read_text()).get("address") or "")
+    except (OSError, ValueError, AttributeError):
+        chosen = ""
     return {"installed": True, **{k: st.get(k) for k in ("name", "printer", "subscribed", "error", "since", "renewed", "last_scan")},
+            "chosen": chosen or None,
             "waiting_pages": len(files),
             "closes_in_s": max(0, int(GAP_MINUTES * 60 - (now.timestamp() - newest))) if newest else None}  # fmt: skip
 

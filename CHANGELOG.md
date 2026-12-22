@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.147.0] - 2026-12-22
+
+### Added
+- **The printer's address is set on the Scans page** (`PUT /v1/scans/printer`): the scan listener leaves the old printer's panel and joins the new one's within a few seconds, with no setup or restart. Only an address on your own network is taken. Setup's answer is the starting point.
+
 ## [0.146.0] - 2026-12-21
 
 ### Changed

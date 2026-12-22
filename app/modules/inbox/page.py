@@ -390,7 +390,14 @@ async function pagesView(m, box) {
 function paintScanner(s) {
   const b = $('scan'); b.replaceChildren();
   if (!s.installed) { b.append(el('div', 'dim', 'The scanner is not set up: run scripts/setup.sh on the server and answer yes to "The scanner" (docs/records.md).')); return; }
-  b.append(el('div', s.subscribed ? 'ok' : 'err', s.subscribed ? '✓ On the printer\'s panel as "' + (s.name || 'World Assistant') + '": Scan, then Computer (WSD).' : 'Not on the printer\'s panel yet' + (s.error ? ': ' + s.error : '') + '. Is the printer on, and at ' + (s.printer || 'the address set in setup') + '?'));
+  b.append(el('div', s.subscribed ? 'ok' : 'err', s.subscribed ? '✓ On the printer\'s panel as "' + (s.name || 'World Assistant') + '": Scan, then Computer (WSD).' : 'Not on the printer\'s panel yet' + (s.error ? ': ' + s.error : '') + '. Is the printer on, and at ' + (s.printer || 'the address below') + '?'));
+  // the printer's address: changing it moves the listener to the new printer within seconds
+  const pr = el('div', 'row'), addr = el('input'), said = el('span', 'dim small');
+  addr.value = s.chosen || s.printer || ''; addr.placeholder = 'e.g. 192.168.1.40'; addr.size = 18; addr.setAttribute('aria-label', 'The printer\'s address');
+  pr.append(el('span', null, 'Printer address'), addr, button('Save', async () => { try {
+      const r = await api('PUT', '/v1/scans/printer', { address: addr.value }); said.textContent = 'Saved: World Assistant moves to ' + ((r.scanner && r.scanner.chosen) || addr.value.trim()) + ' within a few seconds.'; setTimeout(load, 8000);
+    } catch (e) { said.textContent = e.message; } }), said);
+  b.append(pr, el('div', 'dim small', 'Give the printer a fixed address on your router, and switch on WSD in its Web Config.'));
   b.append(el('div', 'dim', 'Put one page on the glass at a time; pages scanned within three minutes of each other are one document.' + (s.last_scan ? ' Last scan ' + when(s.last_scan) + '.' : '')));
   if (s.waiting_pages) { const r = el('div', 'row'); r.append(el('span', '', s.waiting_pages + ' page' + (s.waiting_pages === 1 ? '' : 's') + ' waiting' + (s.closes_in_s ? ' (put together in ' + Math.ceil(s.closes_in_s / 60) + ' min)' : '') + '. '),
     button('Finish now', async () => { try { await api('POST', '/v1/scans/finish'); load(); } catch (e) { msg.textContent = e.message; } })); b.append(r); }

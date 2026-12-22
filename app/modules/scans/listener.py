@@ -32,6 +32,7 @@ import logging
 import os
 import socket
 import threading
+import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -54,6 +55,17 @@ SCAN = NS["wscn"]
 ANON = "http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous"
 PORT = 6390
 RENEW_S = 600
+LOOK_S = 5  # how often the printer chosen on the Scans page is looked at
+PRINTER_FILE = "printer.json"  # {"address": ...}: written by the Scans page, read here; WA_SCAN_PRINTER until there is one
+
+
+def chosen_printer(out: Path, default: str = "") -> str:
+    """The printer's address chosen on the Scans page, else WA_SCAN_PRINTER's (from setup)."""
+    try:
+        a = str(json.loads((out / PRINTER_FILE).read_text()).get("address") or "").strip()
+    except (OSError, ValueError, AttributeError):
+        a = ""
+    return a or default
 RETRY_S = 60
 MAX_EVENT = 256_000
 MAX_IMAGE = 60_000_000
@@ -145,7 +157,9 @@ class Listener:
     def __init__(self, printer: str, notify: str, out: Path, name: str = "World Assistant", dpi: int = 300,
                  sources: list[str] | None = None, url: str | None = None, client: httpx.Client | None = None) -> None:  # fmt: skip
         self.printer, self.notify, self.out, self.name, self.dpi = printer, notify, out, name, dpi
+        self._fixed_url = url
         self.url = url or f"http://{printer}:80/WDP/SCAN"
+        self.default = printer
         self.sources = sources or ["glass"]
         self.http = client or httpx.Client(timeout=90)
         self.sub_id: str | None = None
@@ -198,8 +212,34 @@ class Listener:
             except httpx.HTTPError:
                 pass
 
+    def set_printer(self, printer: str) -> None:
+        """Another printer (its address changed on the Scans page): off the old one's panel, onto the new one's."""
+        self.unsubscribe()
+        with self.lock:
+            self.printer, self.sub_id, self.tokens = printer, None, {}
+            self.url = self._fixed_url or f"http://{printer}:80/WDP/SCAN"
+        self.printer_ips = _addresses(printer)
+        self.state.update(printer=printer, subscribed=False, error=None if printer else "no printer chosen yet: set its address on the Scans page",
+                          since=None, renewed=None)  # fmt: skip
+        self.save_state()
+        log.info("the printer is now %s", printer or "(none)")
+
+    def _wait(self, stop: threading.Event, seconds: float) -> bool:
+        """Wait, but not past a change of printer on the Scans page (then switch to it). True if it changed."""
+        end = time.monotonic() + seconds
+        while not stop.is_set() and time.monotonic() < end:
+            now = chosen_printer(self.out, self.default)
+            if now != self.printer:
+                self.set_printer(now)
+                return True
+            stop.wait(min(LOOK_S, max(0.0, end - time.monotonic())))
+        return False
+
     def keep_subscribed(self, stop: threading.Event) -> None:
         while not stop.is_set():
+            if not self.printer:
+                self._wait(stop, RENEW_S)
+                continue
             if not self.renew():
                 try:
                     self.subscribe()
@@ -207,9 +247,9 @@ class Listener:
                     self.state.update(subscribed=False, error=_why(exc))
                     self.save_state()
                     log.warning("the printer could not be subscribed to (%s); trying again in a minute", _why(exc))
-                    stop.wait(RETRY_S)
+                    self._wait(stop, RETRY_S)
                     continue
-            stop.wait(RENEW_S)
+            self._wait(stop, RENEW_S)
 
     def allowed(self, peer: str) -> bool:
         return not self.check_peer or not self.printer_ips or peer in self.printer_ips
@@ -354,14 +394,18 @@ def _why(exc: BaseException | None) -> str:
 
 def main() -> None:  # pragma: no cover - the container's entry point
     logging.basicConfig(level=os.environ.get("WA_LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    printer = os.environ.get("WA_SCAN_PRINTER", "").strip()
     notify = os.environ.get("WA_SCAN_NOTIFY", "").strip()
     out = Path(os.environ.get("WA_SCANS_DIR", "/scans"))
-    if not printer or not notify:
-        raise SystemExit("set WA_SCAN_PRINTER (the printer's address) and WA_SCAN_NOTIFY in .env (scripts/setup.sh asks)")
+    default = os.environ.get("WA_SCAN_PRINTER", "").strip()
+    printer = chosen_printer(out, default)
+    if not notify:
+        raise SystemExit("set WA_SCAN_NOTIFY in .env (scripts/setup.sh asks)")
     sources = ["glass"] + (["feeder"] if os.environ.get("WA_SCAN_FEEDER", "").lower() in ("1", "true", "yes") else [])
     lis = Listener(printer, notify, out, os.environ.get("WA_SCAN_NAME", "World Assistant")[:40], int(os.environ.get("WA_SCAN_DPI", "300")), sources)
+    lis.default = default
     lis.check_peer = os.environ.get("WA_SCAN_CHECK_PEER", "true").lower() not in ("0", "false", "no")
+    if not printer:
+        lis.state["error"] = "no printer chosen yet: set its address on the Scans page"
     server = http.server.ThreadingHTTPServer(("", PORT), handler_for(lis))  # nosec B104 - the published port the printer calls
     threading.Thread(target=server.serve_forever, daemon=True).start()
     stop = threading.Event()
