@@ -480,3 +480,37 @@ def test_an_email_can_be_filed_on_request_with_its_attachments(db: str, monkeypa
             await engine.dispose()
 
     asyncio.run(go())
+
+
+def test_the_printer_is_changed_on_the_scans_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.modules.scans import api as scans_api
+
+    # only an address on your own network
+    assert scans_api.local_address(" 192.168.1.40 ") == "192.168.1.40" and scans_api.local_address("Epson-ET8500.lan") == "epson-et8500.lan"
+    assert scans_api.local_address("epson") == "epson"
+    for bad in ("8.8.8.8", "127.0.0.1", "169.254.1.1", "printer.example.com", "fe80::1", "a b", "http://192.168.1.40"):
+        with pytest.raises(ValueError):
+            scans_api.local_address(bad)
+    # the page writes it; the status says which was chosen
+    monkeypatch.setattr(scans, "folder", lambda: tmp_path)
+    scans.choose_printer("192.168.1.40")
+    assert scans.status()["chosen"] == "192.168.1.40" and scanner.chosen_printer(tmp_path, "192.168.1.30") == "192.168.1.40"
+    assert scanner.chosen_printer(tmp_path / "none", "192.168.1.30") == "192.168.1.30"  # until then, setup's
+    # the listener, on the old printer, moves to the new one: off the old panel, onto the new
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.host + " " + request.content.decode().split("Action>")[1].split("<")[0].rsplit("/", 1)[-1])
+        return httpx.Response(200, content=b"<x/>")
+
+    lis = scanner.Listener("192.168.1.30", "http://192.168.1.5:6390/wsd-scan", tmp_path, client=httpx.Client(transport=httpx.MockTransport(handler)))
+    lis.sub_id = "old-sub"
+    monkeypatch.setattr(scanner, "LOOK_S", 0.01)
+    import threading
+
+    assert lis._wait(threading.Event(), 1) is True
+    assert lis.printer == "192.168.1.40" and lis.url == "http://192.168.1.40:80/WDP/SCAN" and lis.sub_id is None
+    assert seen == ["192.168.1.30 Unsubscribe"]
+    st = json.loads((tmp_path / "status.json").read_text())
+    assert st["printer"] == "192.168.1.40" and not st["subscribed"]
+    assert lis._wait(threading.Event(), 0.05) is False  # no change: waits it out

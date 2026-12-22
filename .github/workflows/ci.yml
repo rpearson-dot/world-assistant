@@ -127,9 +127,13 @@ jobs:
           WA_PRIVATE_DENYLIST: ${{ secrets.WA_PRIVATE_DENYLIST }}
         run: python scripts/check-private-names.py
       - name: Known vulnerabilities in the locked dependencies (pip-audit)
+        env:
+          # Accepted (agreed 22 Dec 2026) until Pillow 13.1.0, which fixes it: remove this when Dependabot bumps Pillow. CVE-2026-137940,
+          # Pillow's ImageMath integer overflow (local, medium; no fixed Pillow yet; World Assistant does not use ImageMath).
+          PIP_AUDIT_ACCEPT: --ignore-vuln CVE-2026-137940
         run: |
           for f in requirements.lock requirements-dev.lock requirements-ci-tools.lock; do
-            echo "== $f"; pip-audit -r "$f" --disable-pip --no-deps --progress-spinner off
+            echo "== $f"; pip-audit -r "$f" --disable-pip --no-deps --progress-spinner off $PIP_AUDIT_ACCEPT
           done
       - name: The optional sign-in service overlay is valid compose (Pocket ID, docs/pocket-id.md)
         run: WA_TAILNET=example.ts.net docker compose -f docker-compose.yml -f docker-compose.pocketid.yml config -q

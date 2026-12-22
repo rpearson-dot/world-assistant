@@ -2,6 +2,7 @@
 printer and what was found in each, and changing a document's pages (docs/records.md).
 
     GET    /v1/scans                       the scanner, and the scanned documents with their suggestions
+    PUT    /v1/scans/printer               the printer's address (the listener moves to it within seconds)
     POST   /v1/scans/finish                put the pages scanned so far together now, without waiting
     POST   /v1/scans/{id}/pages            a document's pages in another order, turned, or taken out
     POST   /v1/scans/{id}/split            a document as two, from a page on
@@ -43,6 +44,43 @@ def _fail(exc: Exception) -> HTTPException:
 @router.get("")
 async def overview(request: Request, limit: int = 40) -> dict[str, Any]:
     return {**await view(request.app.state.engine, scanned=True, limit=limit), "scanner": scans.status()}
+
+
+class PrinterIn(BaseModel):
+    address: str = Field(..., min_length=1, max_length=63, description="the printer's address on your network, e.g. 192.168.1.40 or epson.lan")
+
+
+def local_address(a: str) -> str:
+    """An address on your own network: a private IPv4 address, or a name with no dot or ending .local, .lan, .home,
+    .internal or .home.arpa. Anything else is refused: the listener only ever talks to your printer."""
+    import ipaddress
+    import re
+
+    a = a.strip().lower()
+    try:
+        ip = ipaddress.ip_address(a)
+    except ValueError:
+        if re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*", a) and (
+                "." not in a or a.endswith((".local", ".lan", ".home", ".internal", ".home.arpa"))):  # fmt: skip
+            return a
+        raise ValueError("give the printer's address on your network, such as 192.168.1.40 or epson.lan") from None
+    if ip.version != 4 or not ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_unspecified:
+        raise ValueError("give the printer's IPv4 address on your own network, such as 192.168.1.40")
+    return str(ip)
+
+
+@router.put("/printer")
+async def set_printer(request: Request, body: PrinterIn) -> dict[str, Any]:
+    """The printer to scan from: the scan listener leaves the old printer's panel and joins this one's within seconds."""
+    try:
+        a = local_address(body.address)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    try:
+        scans.choose_printer(a)
+    except OSError as exc:
+        raise HTTPException(503, "the scanner's folder could not be written: is the scanner overlay installed?") from exc
+    return {"scanner": scans.status()}
 
 
 @router.post("/finish")

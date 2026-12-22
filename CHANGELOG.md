@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.147.0] - 2026-12-22
+
+### Added
+- **The printer's address is set on the Scans page** (`PUT /v1/scans/printer`): the scan listener leaves the old printer's panel and joins the new one's within a few seconds, with no setup or restart. Only an address on your own network is taken. Setup's answer is the starting point.
+
+### Security
+- The dependency audit accepts CVE-2026-137940 (Pillow's ImageMath divide and modulo, a crash; medium) until Pillow 13.1.0, which fixes it, is released: World Assistant never uses ImageMath.
+
 ## [0.146.0] - 2026-12-21
 
 ### Changed

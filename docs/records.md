@@ -46,7 +46,10 @@ paper may be gone by then. If a scanned document has waited more than a week to 
 
 ### Setting it up
 
-- **Give the printer a fixed address** on your router (a DHCP reservation). Setup asks for that address and for this
+- **Give the printer a fixed address** on your router (a DHCP reservation), and enter it on the **Scans** page
+  (**Printer address**, then Save). The listener leaves the old printer's panel and joins the new one's within a few
+  seconds: that is all a new printer needs. Only an address on your own network is taken (a private IPv4 address, or
+  a name such as `epson.lan`). Setup asks for it too, as a starting point (the Scans page's choice wins), and for this
   server's address on your network.
 - **How it works.** The listener (`scan-listener`) subscribes to the printer's scan events and names itself on the panel.
   The printer calls it back on port `WA_SCAN_PORT` (6390). The listener listens only to the printer's own address, holds

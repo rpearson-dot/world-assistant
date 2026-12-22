@@ -29,7 +29,7 @@ services:
     environment:
       TZ: ${TZ:-Europe/London}
       WA_LOG_LEVEL: ${WA_LOG_LEVEL:-INFO}
-      WA_SCAN_PRINTER: ${WA_SCAN_PRINTER:?set WA_SCAN_PRINTER in .env to the printer's address (scripts/setup.sh asks)}
+      WA_SCAN_PRINTER: ${WA_SCAN_PRINTER:-}  # until one is set on the Scans page (setup asks)
       # The address the printer calls back: this server's address on your network and the published port.
       WA_SCAN_NOTIFY: http://${WA_SCAN_HOST:?set WA_SCAN_HOST in .env to this server's address on your network}:${WA_SCAN_PORT:-6390}/wsd-scan
       WA_SCAN_NAME: ${WA_SCAN_NAME:-World Assistant}
