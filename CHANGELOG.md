@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.148.0] - 2026-12-22
+
+### Added
+- **High-resolution scanning:** choose a resolution on the Scans page, from those the printer says its scanner offers (WS-Scan's ScannerConfiguration), and a second name, "World Assistant (high resolution)", appears on the printer's panel. Its pages are archived at that resolution; reading uses a 300 dpi greyscale copy, as for every scan, so one scan does both.
+
+### Changed
+- A scanned document's PDF holds each page as the scanner sent it (the JPEG placed as it is): no second compression, and little memory even at 1200 dpi.
+
 ## [0.147.0] - 2026-12-22
 
 ### Added
