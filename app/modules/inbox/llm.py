@@ -216,6 +216,42 @@ async def ask(cfg: dict[str, Any], key: str, text: str, sent: str, client: httpx
     return checked(raw)
 
 
+async def answer(cfg: dict[str, Any], key: str, system: str, prompt: str, schema: dict[str, Any], name: str,
+                 client: httpx.AsyncClient | None = None) -> dict[str, Any]:  # fmt: skip
+    """Any text through the chosen model with its own instructions and JSON shape (a recipe, say): the parsed answer.
+    The same consent rule as for email: a hosted model only once its box is ticked."""
+    kind = cfg.get("kind") or "none"
+    if kind == "none":
+        raise LLMError("no model is chosen (choose one on the Inbox page)")
+    if (kind == "anthropic" or (kind == "openai" and cfg.get("hosted"))) and not cfg.get("hosted_ok"):
+        raise LLMError("tick 'I accept that email text is sent to it' on the Inbox page first")
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=float(cfg.get("timeout") or (900 if kind == "ollama" else 180)))
+    spec = (system, prompt, schema, name)
+    try:
+        if kind == "ollama":
+            raw = await _ollama(client, cfg, "", "", own=spec)
+        elif kind == "openai":
+            raw = await _openai(client, cfg, key, "", "", own=spec)
+        elif kind == "anthropic":
+            raw = await _anthropic(client, cfg, key, "", "", own=spec)
+        else:
+            raise LLMError(f"unknown model kind {kind!r}")
+    except httpx.HTTPError as exc:
+        raise LLMError(f"the model could not be reached ({type(exc).__name__})") from exc
+    finally:
+        if own:
+            await client.aclose()
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError as exc:
+            raise LLMError("the model's answer was not JSON") from exc
+    if not isinstance(raw, dict):
+        raise LLMError("the model's answer was not the expected shape")
+    return raw
+
+
 def _url(cfg: dict[str, Any], fallback: str = "") -> str:
     u = (cfg.get("url") or fallback or "").strip().rstrip("/")
     if not u.startswith(("http://", "https://")):
@@ -223,13 +259,15 @@ def _url(cfg: dict[str, Any], fallback: str = "") -> str:
     return u
 
 
-async def _ollama(client: httpx.AsyncClient, cfg: dict[str, Any], text: str, sent: str, source: str = "email") -> Any:
+async def _ollama(client: httpx.AsyncClient, cfg: dict[str, Any], text: str, sent: str, source: str = "email",
+                  own: tuple[str, str, dict[str, Any], str] | None = None) -> Any:  # fmt: skip
     from app.config import get_settings
 
+    system, prompt, schema, _ = own or (SYSTEM, _prompt(text, sent, source), SCHEMA, "")
     url = _url(cfg, get_settings().ollama_url)
-    body = {"model": cfg.get("model") or get_settings().ollama_model or DEFAULT_MODEL["ollama"], "stream": False, "format": SCHEMA, "keep_alive": "5m", "think": False,
+    body = {"model": cfg.get("model") or get_settings().ollama_model or DEFAULT_MODEL["ollama"], "stream": False, "format": schema, "keep_alive": "5m", "think": False,
             "options": {"temperature": 0, "num_ctx": 8192, "num_thread": int(cfg.get("threads") or 6)},
-            "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": _prompt(text, sent, source)}]}  # fmt: skip
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}  # fmt: skip
     r = await client.post(url + "/api/chat", json=body)
     if r.status_code == 404:
         raise LLMError(f"Ollama has no model {body['model']!r} (the bundled one downloads WA_OLLAMA_MODEL when it starts)")
@@ -238,19 +276,21 @@ async def _ollama(client: httpx.AsyncClient, cfg: dict[str, Any], text: str, sen
     return (r.json().get("message") or {}).get("content") or ""
 
 
-async def _openai(client: httpx.AsyncClient, cfg: dict[str, Any], key: str, text: str, sent: str, source: str = "email") -> Any:
+async def _openai(client: httpx.AsyncClient, cfg: dict[str, Any], key: str, text: str, sent: str, source: str = "email",
+                  own: tuple[str, str, dict[str, Any], str] | None = None) -> Any:  # fmt: skip
+    system, prompt, schema, name = own or (SYSTEM, _prompt(text, sent, source), SCHEMA, "household_email")
     url = _url(cfg)
     url = url + ("/chat/completions" if url.endswith("/v1") else "/v1/chat/completions")
     if not cfg.get("model"):
         raise LLMError("set the model's name on the Inbox page")
     headers = {"Authorization": f"Bearer {key}"} if key else {}
     body: dict[str, Any] = {"model": cfg["model"], "temperature": 0,
-                            "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": _prompt(text, sent, source)}],
-                            "response_format": {"type": "json_schema", "json_schema": {"name": "household_email", "schema": SCHEMA}}}  # fmt: skip
+                            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+                            "response_format": {"type": "json_schema", "json_schema": {"name": name, "schema": schema}}}  # fmt: skip
     r = await client.post(url, json=body, headers=headers)
     if r.status_code == 400:  # a server without JSON schemas: plain JSON mode, with the shape in the prompt
         body["response_format"] = {"type": "json_object"}
-        body["messages"][0]["content"] = SYSTEM + " Answer with JSON in this shape: " + json.dumps(SCHEMA)
+        body["messages"][0]["content"] = system + " Answer with JSON in this shape: " + json.dumps(schema)
         r = await client.post(url, json=body, headers=headers)
     if r.status_code in (401, 403):
         raise LLMError("the server refused the key")
@@ -260,12 +300,14 @@ async def _openai(client: httpx.AsyncClient, cfg: dict[str, Any], key: str, text
     return ((choices[0] or {}).get("message") or {}).get("content") or ""
 
 
-async def _anthropic(client: httpx.AsyncClient, cfg: dict[str, Any], key: str, text: str, sent: str, source: str = "email") -> Any:
+async def _anthropic(client: httpx.AsyncClient, cfg: dict[str, Any], key: str, text: str, sent: str, source: str = "email",
+                     own: tuple[str, str, dict[str, Any], str] | None = None) -> Any:  # fmt: skip
     if not key:
         raise LLMError("add an Anthropic API key on the Inbox page")
-    body = {"model": cfg.get("model") or DEFAULT_MODEL["anthropic"], "max_tokens": 2048, "temperature": 0, "system": SYSTEM,
-            "messages": [{"role": "user", "content": _prompt(text, sent, source)}],
-            "tools": [{"name": "record", "description": "Record what the email asks of the household.", "input_schema": SCHEMA}],
+    system, prompt, schema, _ = own or (SYSTEM, _prompt(text, sent, source), SCHEMA, "")
+    body = {"model": cfg.get("model") or DEFAULT_MODEL["anthropic"], "max_tokens": 4096, "temperature": 0, "system": system,
+            "messages": [{"role": "user", "content": prompt}],
+            "tools": [{"name": "record", "description": "Record what was read.", "input_schema": schema}],
             "tool_choice": {"type": "tool", "name": "record"}}  # fmt: skip
     r = await client.post(ANTHROPIC, json=body, headers={"x-api-key": key, "anthropic-version": "2023-06-01"})
     if r.status_code in (401, 403):

@@ -346,7 +346,10 @@ function mailView(m) {
   if (m.scanned && m.kept) row.append(button('Pages', () => pagesView(m, box)));
   if (D.archive.configured && WA.has('archive') && m.kept && !m.record && !m.proposals.some(p => p.kind === 'file' && p.state === 'proposed'))
     row.append(button('File', async () => { try { await api('POST', '/v1/records/from-message/' + m.id); load(); } catch (e) { msg.textContent = e.message; } }));
-  if (m.kept) row.append(button('Process', async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/process'); load(); } catch (e) { msg.textContent = e.message; } }));
+  if (WA.has('recipes') && m.scanned && m.kept) { const hw = el('input'); hw.type = 'checkbox'; const hl = el('label', 'dim'); hl.append(hw, ' Handwritten');
+    row.append(button('This is a recipe', async () => { try { const r = await api('POST', '/v1/recipes/from-message/' + m.id, { handwritten: hw.checked });
+      msg.textContent = 'Being read as a recipe: it will be on the Recipes page in a few minutes.'; msg.append(' ', Object.assign(el('a', null, 'Open'), { href: '/recipes?id=' + r.id })); } catch (e) { msg.textContent = e.message; } }), hl); }
+  if (m.kept) row.append(button('Process',async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/process'); load(); } catch (e) { msg.textContent = e.message; } }));
   const waiting = m.proposals.filter(p => p.state === 'proposed' && p.kind !== 'decision').length;
   if (waiting) row.append(button('Add all ' + waiting, async () => {
     if (!confirm('Add all ' + waiting + ' suggestion' + (waiting === 1 ? '' : 's') + ' from this as they are (events are sent as invitations, and anything to file is filed)?')) return;

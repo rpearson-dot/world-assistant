@@ -1414,7 +1414,7 @@ BUILTIN: tuple[Module, ...] = (
         ),
         tools=("inbox_coming_up", "inbox_to_review"),
         provides={"assistant.tools": "app.modules.inbox.tools:TOOLS", "household.due": "app.modules.inbox.pipeline:household_due"},
-        uses=("shopping", "archive", "scans"),
+        uses=("shopping", "archive", "scans", "recipes"),
         services=("docker-compose.ollama.yml",),
         acts=(("Accepts events and things to do from chosen kinds of sender, and sends their invitations", "Inbox page: Acting by itself", "off"),),
         people="aware",
@@ -1440,6 +1440,23 @@ BUILTIN: tuple[Module, ...] = (
         needs=("inbox",),
         uses=("archive",),
         people="aware",
+        sdk=15,
+    ),
+    Module(
+        "recipes",
+        "Recipes from scans",
+        "A recipe scanned from a book or a handwritten card read into a KitchenOwl recipe: every amount in grams (liquids "
+        "too, by the book's UK, US or metric measures) so it scales, oven temperatures in °C, kept as a draft with its book "
+        "and pages to check beside the scan before you send it",
+        category="home",
+        note="Mark a scan with This is a recipe on the Scans page. Needs a model chosen on the Inbox page (one that reads "
+        "pictures for handwriting) and KitchenOwl set up on the Shopping page.",
+        jobs=("recipes_read",),
+        routers=("app.modules.recipes.api:router", "app.modules.recipes.api:page_router"),
+        prefixes=("/v1/recipes", "/recipes"),
+        worker=(Job("app.modules.recipes.api:recipes_read", {"minute": set(range(60)), "timeout": 950, "max_tries": 1}),),
+        needs=("inbox", "shopping"),
+        uses=("scans",),
         sdk=15,
     ),
     Module(

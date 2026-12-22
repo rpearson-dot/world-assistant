@@ -1,0 +1,226 @@
+"""Recipes from scans: amounts to grams by the book's measures (liquids too), small amounts kept to 0.1 g, oven
+temperatures to °C with the fan option, and a scan read by a pretend model into a draft that is changed and sent to a
+pretend KitchenOwl."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import subprocess
+from typing import Any
+
+import httpx
+import pytest
+from sqlalchemy import text
+
+from app.modules.recipes import convert as K
+from app.modules.recipes import read as R
+from tests.test_inbox import PA, _people
+from tests.test_inbox import db as inbox_db  # noqa: F401 - a fixture
+
+
+@pytest.fixture
+def db(inbox_db: str) -> Any:  # noqa: F811
+    import importlib
+
+    import sqlalchemy as sa
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    sync = sa.create_engine(inbox_db)
+    with sync.begin() as conn:
+        conn.execute(text("DROP TABLE IF EXISTS recipe_draft, recipe_book CASCADE"))
+        conn.execute(text("DELETE FROM app_setting WHERE key LIKE 'recipes.%'"))
+        with Operations.context(MigrationContext.configure(conn)):
+            importlib.import_module("migrations.versions.0108_recipes").upgrade()
+    yield inbox_db
+    with sync.begin() as conn:
+        conn.execute(text("DROP TABLE IF EXISTS recipe_draft, recipe_book CASCADE"))
+    sync.dispose()
+
+
+def g(q: str, u: str, name: str, m: str = "uk", est: float | None = None) -> dict[str, Any]:
+    return K.to_grams(q, u, name, m, est)
+
+
+def test_quantities_as_written() -> None:
+    assert K.number("1½") == 1.5 and K.number("1 1/2") == 1.5 and K.number("¾") == 0.75
+    assert K.number("2-3") == 2 and K.number("2 to 3") == 2 and K.number("0,5") == 0.5 and K.number("a few") is None
+
+
+def test_everything_becomes_grams_by_the_books_measures() -> None:
+    assert g("1", "cup", "plain flour")["amount"] == "130 g"  # a UK cup is 250 ml
+    assert g("1", "cup", "plain flour", "us")["amount"] == "125 g"
+    assert g("1", "pint", "milk")["amount"] == "585 g"  # UK pint, 568 ml
+    assert g("1", "pint", "milk", "us")["amount"] == "485 g"
+    assert g("8", "oz", "butter")["amount"] == "225 g" and g("2", "lb", "potatoes")["amount"] == "905 g"
+    assert g("3", "fl oz", "water")["amount"] == "85 g" and g("1", "l", "stock")["amount"] == "1 kg"
+    assert g("1", "stick", "butter", "us")["amount"] == "115 g"
+
+
+def test_small_amounts_are_not_rounded() -> None:
+    assert g("1/4", "tsp", "citric acid")["amount"] == "1.2 g"
+    assert g("1", "tsp", "rennet")["amount"] == "5.2 g"
+    assert g("7", "g", "fast-action yeast")["amount"] == "7 g" and g("2.5", "g", "salt")["amount"] == "2.5 g"
+    assert g("1", "pinch", "salt")["amount"] == "0.4 g"
+    assert K.rounded(9.96) == 10.0 and K.rounded(12.4) == 12 and K.rounded(123) == 125
+
+
+def test_counts_stay_counts_and_unknowns_are_marked() -> None:
+    eggs = g("2", "", "eggs")
+    assert eggs["amount"] == "2" and eggs["grams"] is None and not eggs["estimated"]
+    odd = g("1", "cup", "mystery crumble")
+    assert odd["estimated"] and odd["amount"] == "250 g"
+    told = g("1", "cup", "mystery crumble", est=110)
+    assert told["estimated"] and told["amount"] == "110 g" and "model" in told["how"]
+    assert g("1", "handful", "parsley")["amount"] == "1 handful" and g("1", "handful", "parsley")["estimated"]
+    assert not g("1", "cup", "water")["estimated"]
+
+
+def test_oven_temperatures_and_the_fan() -> None:
+    assert K.oven("Heat the oven to 350°F.") == "Heat the oven to 175°C."
+    assert K.oven("Bake at gas mark 4") == "Bake at 180°C"
+    assert K.oven("Bake at gas mark 4", fan=True) == "Bake at 160°C (fan)"
+    assert K.oven("Bake at 180°C for 20 minutes", fan=True) == "Bake at 160°C for 20 minutes (fan)"
+    assert K.oven("Bake at 160°C fan", fan=True, says_fan=True) == "Bake at 160°C fan"
+    assert K.oven("Stir well", fan=True) == "Stir well"
+
+
+def test_ingredients_are_linked_in_the_method() -> None:
+    s = K.with_pills("Rub the butter into the plain flour, then the flour into the milk.", ["plain flour", "butter", "milk", "egg"])
+    assert s == "Rub the @butter into the @plain_flour, then the flour into the @milk."
+
+
+def test_what_kitchenowl_is_sent() -> None:
+    from app.modules.recipes.api import to_kitchenowl
+
+    r = R.convert_recipe(R.from_answer({"title": "Scones", "servings": 8, "servings_text": "Makes 8", "prep_minutes": 15, "cook_minutes": 12,
+        "ingredients": [{"quantity": "8", "unit": "oz", "name": "self-raising flour"}, {"quantity": "1", "unit": "", "name": "egg", "note": "beaten"},
+                        {"quantity": "1", "unit": "tsp", "name": "baking powder", "group": "Dry"}],
+        "steps": ["Heat the oven to gas mark 7.", "Rub the self-raising flour together."]}), "uk", fan=True)  # fmt: skip
+    body = to_kitchenowl(r, {"title": "A Baking Book", "author": "A Baker"}, "42")
+    assert body["yields"] == 8 and body["time"] == 27 and body["cook_time"] == 12 and body["visibility"] == 0
+    assert body["source"] == "A Baking Book, A Baker, p. 42"
+    assert body["items"] == [{"name": "self-raising flour", "description": "225 g", "optional": False},
+                             {"name": "egg", "description": "1 beaten", "optional": False},
+                             {"name": "baking powder", "description": "4.5 g dry", "optional": False}]  # fmt: skip
+    assert "1. Heat the oven to 200°C. (fan)" in body["description"] and "@self-raising_flour" in body["description"]
+    assert body["description"].startswith("*Makes 8*")
+
+
+def test_the_page_script_compiles(tmp_path: Any) -> None:
+    from app.modules.recipes.page import PAGE
+
+    f = tmp_path / "r.js"
+    f.write_text(re.findall(r"<script>(.*?)</script>", PAGE, re.DOTALL)[-1].replace("\\\\n", "\\n"))
+    subprocess.run(["node", "--check", str(f)], check=True)
+
+
+def test_the_page_calls_real_routes() -> None:
+    from app.main import app
+    from app.modules.recipes.page import PAGE
+
+    paths = set(app.openapi()["paths"])
+    for p in set(re.findall(r"'(/v1/recipes[^']*)'", PAGE)):
+        p = p.rstrip("/")
+        assert any(x == p or x.startswith(p + "/") for x in paths), p
+
+
+READ = {"title": "Victoria sponge", "servings": 8, "servings_text": "Serves 8", "cook_minutes": 25,
+        "ingredients": [{"quantity": "8", "unit": "oz", "name": "caster sugar"}, {"quantity": "4", "unit": "", "name": "eggs"},
+                        {"quantity": "½", "unit": "tsp", "name": "fast-action yeast"}, {"quantity": "2", "unit": "tbsp", "name": "milk"}],
+        "steps": ["Heat the oven to 350°F.", "Beat the caster sugar and eggs."], "book_title": "A Baking Book", "author": "A Baker",
+        "page": "42", "says_fan": False}  # fmt: skip
+
+
+@pytest.mark.skipif(not os.environ.get("WA_TEST_DATABASE_URL"), reason="WA_TEST_DATABASE_URL not set")
+def test_a_scan_is_read_changed_and_sent(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi import FastAPI
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.auth import require_token
+    from app.modules.inbox import llm
+    from app.modules.inbox import pipeline as P
+    from app.modules.recipes import api as RA
+    from app.modules.shopping import shopping as S
+
+    asked: list[str] = []
+
+    async def answer(cfg: Any, key: Any, system: str, prompt: str, schema: Any, name: str, client: Any = None) -> dict[str, Any]:
+        asked.append(prompt)
+        return READ
+
+    async def tell(*a: Any, **k: Any) -> None:
+        return None
+
+    sent: list[tuple[str, Any]] = []
+
+    async def post(path: str, body: Any, transport: Any = None) -> Any:
+        sent.append((path, body))
+        return {"id": 321}
+
+    async def ko_settings(request: Any) -> dict[str, Any]:
+        return {"household_id": 3}
+
+    monkeypatch.setattr(llm, "answer", answer)
+    monkeypatch.setattr(P, "_tell", tell)
+    monkeypatch.setattr(S, "kitchenowl_post", post)
+    monkeypatch.setattr(S, "load_settings", ko_settings)
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        app = FastAPI()
+        app.state.engine = engine
+        app.include_router(RA.router)
+        app.dependency_overrides[require_token] = lambda: None
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(_people)
+            await P.save_settings(engine, {**P.DEFAULTS})
+            mid = (await P.paste(engine, PA, "From: A <a@example.test>\nSubject: Sponge\n\nA recipe"))["id"]
+            parts = [{"name": "scan.pdf", "pages": 1, "texts": ["VICTORIA SPONGE  Serves 8\n8oz caster sugar ... 350F"]}]
+            async with engine.begin() as conn:
+                await conn.execute(text("UPDATE inbox_message SET parts = CAST(:p AS jsonb) WHERE id = :i"), {"p": json.dumps(parts), "i": mid})
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+                did = (await c.post(f"/v1/recipes/from-message/{mid}", json={})).json()["id"]
+                assert (await c.post("/v1/recipes/from-message/999999", json={})).status_code == 404
+                assert (await R.read_waiting(engine))["read"] == 1
+                assert "VICTORIA SPONGE" in asked[0]
+                d = (await c.get(f"/v1/recipes/{did}")).json()
+                assert d["state"] == "draft" and d["pages"] == "42" and d["book_id"] is None
+                ings = {i["name"]: i for i in d["recipe"]["ingredients"]}
+                assert ings["caster sugar"]["amount"] == "225 g" and ings["eggs"]["amount"] == "4"
+                assert ings["fast-action yeast"]["amount"] == "1.6 g"
+                assert d["recipe"]["method"][0] == "Heat the oven to 175°C."
+
+                # a book in US measures: its spoons and cups weigh less
+                b = (await c.post("/v1/recipes/books", json={"title": "A Baking Book", "author": "A Baker", "measures": "us"})).json()
+                r = (await c.put(f"/v1/recipes/{did}", json={"book_id": b["id"]})).json()
+                assert {i["name"]: i for i in r["recipe"]["ingredients"]}["milk"]["amount"] == "30 g"
+                assert (await c.put(f"/v1/recipes/{did}", json={"book_id": 99999})).status_code == 422
+
+                # your own amount is kept; the fan setting changes the method
+                rec = {**r["recipe"], "ingredients": [{**i, "amount": "2 g" if i["name"] == "fast-action yeast" else ""} for i in r["recipe"]["ingredients"]]}
+                rec = {k: rec[k] for k in ("title", "servings", "servings_text", "prep", "cook", "total", "ingredients", "steps", "notes", "says_fan", "tags", "intro")}
+                rec["ingredients"] = [{k: i.get(k) for k in ("group", "quantity", "unit", "name", "note", "optional", "amount")} for i in rec["ingredients"]]
+                assert (await c.put("/v1/recipes/settings", json={"measures": "uk", "fan": True, "pills": True})).status_code == 200
+                r = (await c.put(f"/v1/recipes/{did}", json={"recipe": rec})).json()
+                assert {i["name"]: i for i in r["recipe"]["ingredients"]}["fast-action yeast"]["amount"] == "2 g"
+                assert r["recipe"]["method"][0] == "Heat the oven to 155°C. (fan)"
+
+                s = (await c.post(f"/v1/recipes/{did}/send")).json()
+                assert s == {"sent": True, "kitchenowl_id": 321, "updated": False}
+                path, body = sent[0]
+                assert path == "/api/household/3/recipe" and body["source"] == "A Baking Book, A Baker, p. 42" and body["yields"] == 8
+                assert {"name": "fast-action yeast", "description": "2 g", "optional": False} in body["items"]
+                assert (await c.post(f"/v1/recipes/{did}/send")).json()["updated"] and sent[1][0] == "/api/recipe/321"
+                o = (await c.get("/v1/recipes")).json()
+                assert o["drafts"][0]["state"] == "sent" and o["drafts"][0]["book"] == "A Baking Book" and o["settings"]["fan"]
+                assert (await c.post(f"/v1/recipes/{did}/again", json={"handwritten": False})).json()["state"] == "queued"
+                assert (await c.delete(f"/v1/recipes/{did}")).status_code == 200
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
