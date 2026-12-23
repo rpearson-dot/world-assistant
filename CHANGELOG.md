@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Fixed
 - A send KitchenOwl fails half way (it saves the recipe before its ingredients) no longer leaves a copy each time: the next send finishes the half-made recipe.
+- An amount printed in grams ("50g honey") that the model put in its estimate is the amount, not a guess to check.
+- The Recipes page lines up: labels over their boxes, an **Optional** column for the tick box, and × says it removes the line.
 - Servings written as a bare number ("2") are the recipe's yield, rather than a line of text over the method.
 
 ## [0.149.0] - 2026-12-23

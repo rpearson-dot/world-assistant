@@ -366,3 +366,9 @@ def test_a_failed_send_is_finished_not_repeated(db: str, monkeypatch: pytest.Mon
             await engine.dispose()
 
     asyncio.run(go())
+
+
+def test_an_amount_in_grams_read_as_an_estimate_is_the_amount() -> None:
+    r = R.convert_recipe(R.from_answer({"title": "S", "ingredients": [{"quantity": "", "unit": "g", "name": "cider vinegar", "grams_estimate": 50}], "steps": []}))
+    i = r["ingredients"][0]
+    assert i["quantity"] == "50" and i["amount"] == "50 g" and not i["estimated"]
