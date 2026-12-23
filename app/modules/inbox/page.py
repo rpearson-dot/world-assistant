@@ -445,6 +445,11 @@ function paintScanner(s) {
   hr.append(el('span', null, 'High resolution'), sel, hsaid);
   b.append(hr, el('div', 'dim small', offered.length ? 'For photos, certificates and keepsakes: archived at that resolution, and read from a 300 dpi greyscale copy, as every scan is.'
     : 'The resolutions the printer offers show here once World Assistant is on its panel.'));
+  if (WA.has('recipes')) { const rr = el('label', 'row'), rc = el('input'), rsaid = el('span', 'dim small'); rc.type = 'checkbox'; rc.checked = !!s.recipe;
+    rc.onchange = async () => { try { await api('PUT', '/v1/scans/settings', { recipe: rc.checked });
+      rsaid.textContent = rc.checked ? 'Saved: "' + (s.name || 'World Assistant') + ' (recipe)" appears on the printer\u2019s panel within a few seconds.' : 'Saved: no longer offered on the panel.'; setTimeout(load, 8000);
+    } catch (e) { rsaid.textContent = e.message; } };
+    rr.append(rc, ' Offer "' + (s.name || 'World Assistant') + ' (recipe)" on the printer: what you scan to it goes straight to the Recipes page, not read as post', rsaid); b.append(rr); }
   b.append(el('div', 'dim', 'Put one page on the glass at a time; pages scanned within three minutes of each other are one document.' + (s.last_scan ? ' Last scan ' + when(s.last_scan) + '.' : '')));
   if (s.waiting_pages) { const r = el('div', 'row'); r.append(el('span', '', s.waiting_pages + ' page' + (s.waiting_pages === 1 ? '' : 's') + ' waiting' + (s.closes_in_s ? ' (put together in ' + Math.ceil(s.closes_in_s / 60) + ' min)' : '') + '. '),
     button('Finish now', async () => { try { await api('POST', '/v1/scans/finish'); load(); } catch (e) { msg.textContent = e.message; } })); b.append(r); }

@@ -4,7 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.149.0] - 2026-12-23
+
 ### Added
+- **"World Assistant (recipe)" on the printer's panel** (tick it on the Scans page): what you scan to it goes straight to the Recipes page. Its text is read from the pages, but it is never read by the model as post, so there is no File card and no wait for the post reading; it is never put together with post scanned at the same time. A page with hardly any print is read as handwriting when a model that reads pictures is chosen. Forgetting its draft puts it on the Scans page, read as post after all.
 - **Crop a scanned page** on the Scans page (**Pages**, then **Crop**, and drag over the part to keep), for a recipe on a two-page spread or a receipt on a big sheet. Cropping happens after turning and the page keeps its scan's resolution (`crop` in `POST /v1/scans/{id}/pages`).
 
 - **It's a recipe** on a scan's File suggestion, beside File and Don't file.

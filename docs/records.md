@@ -35,6 +35,8 @@ To scan a document (a letter, certificate, form, receipt, anything on paper):
 The Scans tab (Home and life) then shows the document with what it found. Under *Pages* you can:
 
 - turn a page;
+- (with Recipes from scans) offer "World Assistant (recipe)" on the panel: what is scanned to it goes straight to the
+  Recipes page ([recipes.md](recipes.md));
 - crop a page to the part you want (**Crop**, then drag over it): a recipe from a two-page spread, say. The cropped page keeps its scan's resolution;
 - put the pages in another order;
 - take a page out;

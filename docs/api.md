@@ -802,7 +802,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/scans` | Overview |
 | POST | `/v1/scans/finish` | Put the pages scanned so far together as a document now (rather than three minutes after the last one). |
 | PUT | `/v1/scans/printer` | The printer to scan from: the scan listener leaves the old printer's panel and joins this one's within seconds. |
-| PUT | `/v1/scans/settings` | High-resolution scanning: a second name on the printer's panel, "World Assistant (high resolution)", scanning at one of the resolutions the printer offers. Its pages are archived at that resolution; reading them uses a 300 dpi greyscale copy, as for any scan. |
+| PUT | `/v1/scans/settings` | High-resolution scanning: a second name on the printer's panel, "World Assistant (high resolution)", scanning at one of the resolutions the printer offers. Its pages are archived at that resolution; reading them uses a 300 dpi greyscale copy, as for any scan. And "World Assistant (recipe)": what is scanned to it is not read as post, but goes straight to the Recipes page. Leave either out to keep it as it is. |
 | POST | `/v1/scans/{mid}/join` | Join |
 | POST | `/v1/scans/{mid}/pages` | Pages |
 | POST | `/v1/scans/{mid}/split` | Split |

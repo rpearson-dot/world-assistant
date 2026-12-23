@@ -652,10 +652,17 @@ async def decide(engine: Any, pid: int, who: str | None, take_part: bool, chosen
     return {"decision": d["decision"], "chosen": picked, "reminders": follow}
 
 
-async def hand_on(engine: Any, mid: int, to: str | None, who: str | None = None) -> None:
+async def hand_on(engine: Any, mid: int, to: str | None, who: str | None = None, skip_reading: bool = False) -> None:
     """A message handed on to another module (a scan marked as a recipe: "recipes"): its open suggestions are set aside,
-    it leaves the Scans tab, and its pages are kept while it is there. to=None hands it back."""
+    it leaves the Scans tab, and its pages are kept while it is there; with skip_reading the model does not read it as
+    post (it was scanned as a recipe). to=None hands it back, to be read as post if it never was."""
     async with engine.begin() as conn:
+        if skip_reading and to:
+            await conn.execute(text("UPDATE inbox_message SET status = 'read', read_at = now() "
+                                    "WHERE id = :i AND status IN ('queued', 'looking') AND extracted IS NULL"), {"i": mid})  # fmt: skip
+        if not to:
+            await conn.execute(text("UPDATE inbox_message SET status = 'queued', read_at = NULL WHERE id = :i AND handed_to IS NOT NULL "
+                                    "AND status = 'read' AND extracted IS NULL AND raw IS NOT NULL"), {"i": mid})  # fmt: skip
         r = await conn.execute(text("UPDATE inbox_message SET handed_to = :t WHERE id = :i AND status NOT IN ('quarantined', 'removed')"),
                                {"t": to, "i": mid})  # fmt: skip
         if not r.rowcount:

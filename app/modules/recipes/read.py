@@ -146,6 +146,11 @@ async def read_one(engine: Any, draft_id: int) -> dict[str, Any]:
         if d["message_id"] is None:
             raise LookupError("the scanned document is no longer there")
         words = await page_texts(engine, d["message_id"], d["handwritten"])
+        if not d["handwritten"] and len("".join(words.split())) < LITTLE:  # hardly any print: a handwritten card, most likely
+            try:
+                words = await page_texts(engine, d["message_id"], True) or words
+            except (ValueError, llm.LLMError):
+                pass  # no model that reads pictures (or it failed): the print there is, if any
         if not words.strip():
             raise ValueError("no text could be read from the scan" + ("" if d["handwritten"] else ": if it is handwritten, tick Handwritten"))
         st = await P.settings(engine)
@@ -194,8 +199,15 @@ async def settings(engine: Any) -> dict[str, Any]:
     return {**DEFAULTS, **{k: v[k] for k in DEFAULTS if k in v}}
 
 
+LITTLE = 60  # characters of print below which a page is read as handwriting (when a model that reads pictures is chosen)
+
+
 async def read_waiting(engine: Any, most: int = 2) -> dict[str, Any]:
-    """The worker's turn: queued recipes read, oldest first (a few at a time: a page can take minutes on a CPU)."""
+    """The worker's turn: scans sent to "World Assistant (recipe)" made drafts, then queued recipes read, oldest first
+    (a few at a time: a page can take minutes on a CPU)."""
+    async with engine.begin() as conn:
+        await conn.execute(text("INSERT INTO recipe_draft (message_id) SELECT m.id FROM inbox_message m WHERE m.handed_to = 'recipes' "
+                                "AND NOT EXISTS (SELECT 1 FROM recipe_draft d WHERE d.message_id = m.id) ORDER BY m.id"))  # fmt: skip
     async with engine.connect() as conn:
         ids = (await conn.execute(text("SELECT id FROM recipe_draft WHERE state = 'queued' ORDER BY id LIMIT :n"), {"n": most})).scalars().all()
     done = [await read_one(engine, i) for i in ids]

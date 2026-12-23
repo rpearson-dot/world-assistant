@@ -59,8 +59,16 @@ LOOK_S = 5  # how often the printer chosen on the Scans page is looked at
 PRINTER_FILE = "printer.json"  # {"address": ...}: written by the Scans page, read here; WA_SCAN_PRINTER until there is one
 
 
-SETTINGS_FILE = "scan-settings.json"  # {"high_dpi": 600}: the high-resolution choice on the panel (0 or none: not offered)
+SETTINGS_FILE = "scan-settings.json"  # {"high_dpi": 600, "recipe": true}: the extra names on the panel (0 or none: not offered)
 MOST_DPI = 1200  # beyond this a page is too big to put together comfortably (an A4 page at 1200 dpi is 140 megapixels)
+
+
+def recipe_offered(out: Path) -> bool:
+    """Whether "World Assistant (recipe)" is on the printer's panel (set on the Scans page)."""
+    try:
+        return bool(json.loads((out / SETTINGS_FILE).read_text()).get("recipe"))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return False
 
 
 def high_dpi(out: Path) -> int:
@@ -115,23 +123,29 @@ def find(xml: bytes, path: str) -> str | None:
 
 
 HIGH = ":high"  # a destination's context ends with this when it scans at the high resolution
+RECIPE = ":recipe"  # ... and this when what it scans is a recipe (straight to the Recipes page, not read as post)
 
 
-def destinations(sources: list[str], high: bool) -> list[str]:
-    """The names on the printer's panel, as their contexts: each source, and its high-resolution twin when offered."""
-    return [d for s in sources for d in ([s, s + HIGH] if high else [s])]
+def source_of(ctx: str) -> str:
+    return ctx.removesuffix(HIGH).removesuffix(RECIPE)
+
+
+def destinations(sources: list[str], high: bool, recipe: bool = False) -> list[str]:
+    """The names on the printer's panel, as their contexts: each source, and its high-resolution and recipe twins when
+    offered."""
+    return [d for s in sources for d in [s] + ([s + HIGH] if high else []) + ([s + RECIPE] if recipe else [])]
 
 
 def display_name(name: str, ctx: str) -> str:
-    src = ctx.removesuffix(HIGH)
-    return (name + SOURCES[src][1] + (" (high resolution)" if ctx.endswith(HIGH) else ""))[:40]
+    extra = " (high resolution)" if ctx.endswith(HIGH) else " (recipe)" if ctx.endswith(RECIPE) else ""
+    return (name + SOURCES[source_of(ctx)][1] + extra)[:40]
 
 
-def subscribe_body(notify: str, name: str, sources: list[str], high: bool = False) -> str:
+def subscribe_body(notify: str, name: str, sources: list[str], high: bool = False, recipe: bool = False) -> str:
     dests = "".join(
         f"<wscn:ScanDestination><wscn:ClientDisplayName>{escape(display_name(name, d))}</wscn:ClientDisplayName>"
         f"<wscn:ClientContext>{d}</wscn:ClientContext></wscn:ScanDestination>"
-        for d in destinations(sources, high)
+        for d in destinations(sources, high, recipe)
     )
     ref = f"<wsa:ReferenceParameters><wse:Identifier>{CLIENT_ID}</wse:Identifier></wsa:ReferenceParameters>"
     return (
@@ -199,6 +213,8 @@ class Listener:
         self.check_peer = True
         self.high_dpi = high_dpi(out)
         self.state["high_dpi"] = self.high_dpi or None
+        self.recipe = recipe_offered(out)
+        self.state["recipe"] = self.recipe
 
     def post(self, action: str, body: str, header: str = "") -> tuple[str, bytes]:
         r = self.http.post(self.url, content=envelope(self.url, action, body, header),
@@ -206,7 +222,7 @@ class Listener:
         return r.headers.get("content-type", ""), r.content
 
     def subscribe(self) -> None:
-        _, resp = self.post(f"{NS['wse']}/Subscribe", subscribe_body(self.notify, self.name, self.sources, bool(self.high_dpi)))
+        _, resp = self.post(f"{NS['wse']}/Subscribe", subscribe_body(self.notify, self.name, self.sources, bool(self.high_dpi), self.recipe))
         root = parse(resp)
         sub = root.find(".//wse:Identifier", NS)
         if sub is None or not sub.text:
@@ -220,7 +236,7 @@ class Listener:
         self.state.update(subscribed=True, error=None, since=now, renewed=now)
         self.save_state()
         log.info("on the printer's panel as %s", ", ".join(display_name(self.name, d) for d in self.tokens
-                                                           if d.removesuffix(HIGH) in SOURCES))  # fmt: skip
+                                                           if source_of(d) in SOURCES))  # fmt: skip
         self.capabilities()
 
     def capabilities(self) -> None:
@@ -299,6 +315,14 @@ class Listener:
                         self.sub_id, self.tokens = None, {}
                     return True
                 self.save_state()
+            rec = recipe_offered(self.out)
+            if rec != self.recipe:  # "World Assistant (recipe)" offered or taken off: the panel's names are set again
+                self.recipe = rec
+                self.state["recipe"] = rec
+                self.unsubscribe()
+                with self.lock:
+                    self.sub_id, self.tokens = None, {}
+                return True
             stop.wait(min(LOOK_S, max(0.0, end - time.monotonic())))
         return False
 
@@ -338,8 +362,8 @@ class Listener:
     def scan(self, ctx: str, scan_id: str) -> list[Path]:
         with self.lock:
             token = self.tokens.get(ctx)
-        source, high = ctx.removesuffix(HIGH), ctx.endswith(HIGH)
-        if source not in SOURCES or not token or (high and not self.high_dpi):
+        source, high, recipe = source_of(ctx), ctx.endswith(HIGH), ctx.endswith(RECIPE)
+        if source not in SOURCES or not token or (high and not self.high_dpi) or (recipe and not self.recipe):
             log.warning("a scan for a destination this listener did not register (%s)", ctx[:40])
             return []
         dpi = self.high_dpi if high else self.dpi
@@ -367,13 +391,14 @@ class Listener:
             img = image_of(ctype, resp)
             if img is None:  # no more pages (the printer answers with a fault)
                 break
-            saved.append(self.keep(img, f"{stamp}-{n:03d}"))
+            saved.append(self.keep(img, f"{stamp}-{n:03d}" + ("-recipe" if recipe else "")))
             if SOURCES[source][2] == 1:
                 break
         if saved:
             self.state.update(last_scan=_now(), scans=int(self.state.get("scans") or 0) + len(saved), error=None)
             self.save_state()
-            log.info("scanned %d page%s%s", len(saved), "" if len(saved) == 1 else "s", f" at {dpi} dpi" if high else "")
+            log.info("scanned %d page%s%s%s", len(saved), "" if len(saved) == 1 else "s", f" at {dpi} dpi" if high else "",
+                     " (a recipe)" if recipe else "")  # fmt: skip
         return saved
 
     def keep(self, img: bytes, stem: str) -> Path:

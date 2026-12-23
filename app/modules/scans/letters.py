@@ -69,14 +69,34 @@ def choose_printer(address: str) -> None:
     os.replace(tmp, f / "printer.json")
 
 
-def choose_high_dpi(dpi: int) -> None:
-    """Offer high-resolution scanning on the printer's panel at `dpi` (0: stop offering it); the listener follows."""
+def scan_settings() -> dict[str, Any]:
+    f = folder()
+    try:
+        v = json.loads((f / "scan-settings.json").read_text()) if f else {}
+    except (OSError, ValueError):
+        v = {}
+    return v if isinstance(v, dict) else {}
+
+
+def choose(high_dpi: int | None = None, recipe: bool | None = None) -> None:
+    """The extra names on the printer's panel: high-resolution scanning at `high_dpi` (0: not offered), and
+    "World Assistant (recipe)". The listener follows within seconds."""
     f = folder()
     if f is None:
         raise OSError("no scans folder")
+    v = scan_settings()
+    if high_dpi is not None:
+        v["high_dpi"] = int(high_dpi)
+    if recipe is not None:
+        v["recipe"] = bool(recipe)
     tmp = f / ".scan-settings.json.part"
-    tmp.write_text(json.dumps({"high_dpi": int(dpi)}))
+    tmp.write_text(json.dumps(v))
     os.replace(tmp, f / "scan-settings.json")
+
+
+def choose_high_dpi(dpi: int) -> None:
+    """Offer high-resolution scanning on the printer's panel at `dpi` (0: stop offering it); the listener follows."""
+    choose(high_dpi=dpi)
 
 
 def status(now: datetime | None = None) -> dict[str, Any]:
@@ -96,11 +116,11 @@ def status(now: datetime | None = None) -> dict[str, Any]:
     except (OSError, ValueError, AttributeError):
         chosen = ""
     try:
-        high = int(json.loads((f / "scan-settings.json").read_text()).get("high_dpi") or 0)
-    except (OSError, ValueError, AttributeError, TypeError):
+        high = int(scan_settings().get("high_dpi") or 0)
+    except (ValueError, TypeError):
         high = 0
     return {"installed": True, **{k: st.get(k) for k in ("name", "printer", "subscribed", "error", "since", "renewed", "last_scan")},
-            "chosen": chosen or None, "high_dpi": high or None, "resolutions": st.get("resolutions") or {},
+            "chosen": chosen or None, "high_dpi": high or None, "recipe": bool(scan_settings().get("recipe")), "resolutions": st.get("resolutions") or {},
             "waiting_pages": len(files),
             "closes_in_s": max(0, int(GAP_MINUTES * 60 - (now.timestamp() - newest))) if newest else None}  # fmt: skip
 
@@ -113,7 +133,9 @@ async def take(engine: Any, force: bool = False, now: datetime | None = None, re
     now = now or datetime.now(UTC)
     gap = timedelta(minutes=GAP_MINUTES)
     done = []
-    for group in batches(files, gap):
+    recipe = [p for p in files if p.stem.endswith("-recipe")]  # scanned to "World Assistant (recipe)": never one letter with post
+    groups = [(g, False) for g in batches([p for p in files if p not in recipe], gap)] + [(g, True) for g in batches(recipe, gap)]
+    for group, is_recipe in groups:
         if not force and now.timestamp() - group[-1].stat().st_mtime <= gap.total_seconds():
             continue  # more pages may come
         when = datetime.fromtimestamp(group[0].stat().st_mtime, UTC)
@@ -129,7 +151,8 @@ async def take(engine: Any, force: bool = False, now: datetime | None = None, re
         if not mine:
             continue
         try:
-            mid = await letter(engine, [p.read_bytes() for p in mine if p.stat().st_size <= MAX_PAGE_BYTES], when, reader=reader)
+            mid = await letter(engine, [p.read_bytes() for p in mine if p.stat().st_size <= MAX_PAGE_BYTES], when, reader=reader,
+                               recipe=is_recipe)  # fmt: skip
         except Exception:
             for p in mine:  # put back, to be tried again next minute
                 p.rename(group[0].parent / p.name)
@@ -151,8 +174,9 @@ def message_of(pages: list[bytes], when: datetime) -> EmailMessage:
     return m
 
 
-async def letter(engine: Any, pages: list[bytes], when: datetime, reader: Any = None) -> int:
-    """One scanned letter into the inbox (read straight away with no model, otherwise queued for it)."""
+async def letter(engine: Any, pages: list[bytes], when: datetime, reader: Any = None, recipe: bool = False) -> int:
+    """One scanned letter into the inbox (read straight away with no model, otherwise queued for it). A recipe is handed
+    straight on to the Recipes page instead: its text is read from the pages, but not by the model as post."""
     from app.modules.inbox import pipeline as P
 
     st = await P.settings(engine)
@@ -162,7 +186,12 @@ async def letter(engine: Any, pages: list[bytes], when: datetime, reader: Any = 
         uid = int((await conn.execute(text("SELECT coalesce(max(uid), 0) + 1 FROM inbox_message WHERE mailbox = :m"), {"m": MAILBOX})).scalar())
     mid, _ = await P._ingest(engine, st, MAILBOX, 0, uid, when, msg, raw, "", str(msg["Subject"]), None, "scanned at the printer",
                              reader, receipt=False)  # fmt: skip
-    await P._tell(engine, f"inbox:scan:{mid}", "Post scanned", f"{len(pages)} page{'s' if len(pages) != 1 else ''} scanned: reading it now.", None)
+    n = f"{len(pages)} page{'s' if len(pages) != 1 else ''}"
+    if recipe:
+        await P.hand_on(engine, mid, "recipes", skip_reading=True)
+        await P._tell(engine, f"inbox:scan:{mid}", "Recipe scanned", f"{n} scanned: it will be on the Recipes page in a few minutes.", None)
+        return mid
+    await P._tell(engine, f"inbox:scan:{mid}", "Post scanned", f"{n} scanned: reading it now.", None)
     return mid
 
 

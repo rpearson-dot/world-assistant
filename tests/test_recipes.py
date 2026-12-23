@@ -242,3 +242,60 @@ def test_a_scan_is_read_changed_and_sent(db: str, monkeypatch: pytest.MonkeyPatc
             await engine.dispose()
 
     asyncio.run(go())
+
+
+@pytest.mark.skipif(not os.environ.get("WA_TEST_DATABASE_URL"), reason="WA_TEST_DATABASE_URL not set")
+def test_a_recipe_scanned_at_the_panel_skips_the_post(db: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    import time
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.inbox import llm
+    from app.modules.inbox import pipeline as P
+    from app.modules.scans import letters as scans
+    from tests.test_records import _jpeg
+
+    told: list[str] = []
+
+    async def tell(engine: Any, key: str, title: str, *a: Any, **k: Any) -> None:
+        told.append(title)
+
+    async def answer(*a: Any, **k: Any) -> dict[str, Any]:
+        return READ
+
+    monkeypatch.setattr(P, "_tell", tell)
+    monkeypatch.setattr(llm, "answer", answer)
+    monkeypatch.setattr(scans, "folder", lambda: tmp_path)
+    inc = tmp_path / "incoming"
+    inc.mkdir()
+    old = time.time() - 600
+    for name, words in (("20261223-100000-000000-001-recipe.jpg", "VICTORIA SPONGE\n8oz caster sugar\n4 eggs"),
+                        ("20261223-100010-000000-001.jpg", "Anytown Council\nCouncil Tax Bill")):  # fmt: skip
+        (inc / name).write_bytes(_jpeg(words))
+        os.utime(inc / name, (old, old))
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(_people)
+            await P.save_settings(engine, {**P.DEFAULTS, "ai": {**P.DEFAULTS["ai"], "kind": "ollama", "url": "http://ollama.invalid"}})
+            got = await scans.take(engine)
+            assert got["letters"] == 2  # scanned seconds apart, but a recipe is never one letter with post
+            async with engine.connect() as conn:
+                rows = {r["handed_to"]: r for r in (await conn.execute(text("SELECT id, handed_to, status FROM inbox_message"))).mappings()}
+            assert rows["recipes"]["status"] == "read" and rows[None]["status"] in ("queued", "looking")  # only the post waits for the model
+            assert "Recipe scanned" in told and "Post scanned" in told
+            assert (await R.read_waiting(engine))["read"] == 1
+            async with engine.connect() as conn:
+                d = (await conn.execute(text("SELECT message_id, state, recipe->>'title' AS t FROM recipe_draft"))).mappings().one()
+            assert d["message_id"] == rows["recipes"]["id"] and d["state"] == "draft" and d["t"] == "Victoria sponge"
+            # forgotten: back to the Scans page, and read as post after all
+            await P.hand_on(engine, d["message_id"], None)
+            async with engine.connect() as conn:
+                st = (await conn.execute(text("SELECT status, handed_to FROM inbox_message WHERE id = :i"), {"i": d["message_id"]})).mappings().one()
+            assert st["status"] == "queued" and st["handed_to"] is None
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())

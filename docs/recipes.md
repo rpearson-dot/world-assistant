@@ -6,7 +6,13 @@ amount in grams, oven temperatures in °C, kept as a draft beside the scan until
 Needs: the Scanned post module (or any scanned document in the inbox), a model chosen on the Inbox page (one that reads
 pictures, for handwriting), and KitchenOwl set up on the Shopping page ([shopping.md](shopping.md)).
 
-## 1. Scan and mark it
+## 1. Scan it
+
+The quickest way: tick **Offer "World Assistant (recipe)" on the printer** on the Scans page once, then scan recipes to
+that name on the printer's panel (Scan, then Computer (WSD)). They go straight to the Recipes page: never read as post,
+no File card. A page with hardly any print (a handwritten card) is read by the picture-reading model, if one is chosen.
+
+Or scan to World Assistant as post and mark it afterwards:
 
 Scan the page on the printer as usual (World Assistant, or World Assistant (high resolution)). On the **Scans** page,
 crop it first if the page holds more than the recipe (**Pages**, then **Crop**), then choose **This is a recipe** on it (or **It's a recipe** on
