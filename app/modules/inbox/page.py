@@ -260,8 +260,10 @@ function fileView(p, m) {
       review_on: keep.checked ? null : (rev.value || null), keep: keep.checked, hold: hold.checked };
     try { await api('POST', '/v1/inbox/proposals/' + p.id + '/accept', { data, people: [...ppl.querySelectorAll('input:checked')].map(c => c.value) });
       out.textContent = 'Filing it in the archive now.'; setTimeout(load, 1500); } catch (e) { out.textContent = e.message; } }, 'primary'),
-    button("Don't file", async () => { try { await api('POST', '/v1/inbox/proposals/' + p.id + '/ignore'); load(); } catch (e) { out.textContent = e.message; } }), out);
-  box.append(acts); return box;
+    button("Don't file", async () => { try { await api('POST', '/v1/inbox/proposals/' + p.id + '/ignore'); load(); } catch (e) { out.textContent = e.message; } }));
+  if (WA.has('recipes') && d.source === 'post') acts.append(button("It's a recipe", async () => { try { const r = await api('POST', '/v1/recipes/from-message/' + p.message_id, {});
+    location.href = '/recipes?id=' + r.id; } catch (e) { out.textContent = e.message; } }));
+  acts.append(out); box.append(acts); return box;
 }
 
 function propView(p, m) {
@@ -342,14 +344,15 @@ function mailView(m) {
   Object.entries(D.categories).filter(([k]) => k !== 'unsorted' || m.category === 'unsorted').forEach(([k, v]) => { const o = el('option', null, v); o.value = k; cat.append(o); });
   cat.value = m.category || 'unsorted';
   cat.onchange = async () => { try { const r = await api('POST', '/v1/inbox/messages/' + m.id + '/label', { category: cat.value, whole_domain: true }); msg.textContent = 'Senders at ' + r.rule + ' are now ' + D.categories[r.category] + '.'; } catch (e) { msg.textContent = e.message; } };
-  row.append(el('span', 'dim', 'Kind of sender:'), cat, button('Show what was read', () => detail(m.id)));
+  if (!m.scanned) row.append(el('span', 'dim', 'Kind of sender:'), cat);  // post scanned here has no sender to sort
+  row.append(button('Show what was read', () => detail(m.id)));
   if (m.scanned && m.kept) row.append(button('Pages', () => pagesView(m, box)));
   if (D.archive.configured && WA.has('archive') && m.kept && !m.record && !m.proposals.some(p => p.kind === 'file' && p.state === 'proposed'))
     row.append(button('File', async () => { try { await api('POST', '/v1/records/from-message/' + m.id); load(); } catch (e) { msg.textContent = e.message; } }));
   if (RECIPE[m.id]) row.append(Object.assign(el('a', null, 'Recipe: ' + (RECIPE[m.id].title || 'being read')), { href: '/recipes?id=' + RECIPE[m.id].id }));
   else if (WA.has('recipes') && m.scanned && m.kept) { const hw = el('input'); hw.type = 'checkbox'; const hl = el('label', 'dim'); hl.append(hw, ' Handwritten');
     row.append(button('This is a recipe', async () => { try { const r = await api('POST', '/v1/recipes/from-message/' + m.id, { handwritten: hw.checked });
-      msg.textContent = 'Being read as a recipe: it will be on the Recipes page in a few minutes.'; msg.append(' ', Object.assign(el('a', null, 'Open'), { href: '/recipes?id=' + r.id })); load(); } catch (e) { msg.textContent = e.message; } }), hl); }
+      location.href = '/recipes?id=' + r.id; } catch (e) { msg.textContent = e.message; } }), hl); }
   if (m.kept) row.append(button('Process',async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/process'); load(); } catch (e) { msg.textContent = e.message; } }));
   const waiting = m.proposals.filter(p => p.state === 'proposed' && p.kind !== 'decision').length;
   if (waiting) row.append(button('Add all ' + waiting, async () => {

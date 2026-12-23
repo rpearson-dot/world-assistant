@@ -753,7 +753,7 @@ pages themselves hold no data: each one calls these endpoints.
 | PUT | `/v1/recipes/books/{bid}` | Change a book; its drafts are converted again (a book's measures change their grams). |
 | POST | `/v1/recipes/from-message/{mid}` | This scanned document is a recipe: queued to be read (a page can take minutes on a CPU). Marked twice, it is the same draft. |
 | PUT | `/v1/recipes/settings` | Put Settings |
-| DELETE | `/v1/recipes/{did}` | Forget |
+| DELETE | `/v1/recipes/{did}` | Forget a draft; its scan goes back to the Scans tab unless another draft still has it. |
 | GET | `/v1/recipes/{did}` | One |
 | PUT | `/v1/recipes/{did}` | Change a draft while it is a draft (or after sending, to send it again): converted again on saving. |
 | POST | `/v1/recipes/{did}/again` | Read the scan again (your changes to the recipe are replaced; the book and pages are kept). |

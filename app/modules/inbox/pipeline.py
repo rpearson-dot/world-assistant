@@ -652,6 +652,19 @@ async def decide(engine: Any, pid: int, who: str | None, take_part: bool, chosen
     return {"decision": d["decision"], "chosen": picked, "reminders": follow}
 
 
+async def hand_on(engine: Any, mid: int, to: str | None, who: str | None = None) -> None:
+    """A message handed on to another module (a scan marked as a recipe: "recipes"): its open suggestions are set aside,
+    it leaves the Scans tab, and its pages are kept while it is there. to=None hands it back."""
+    async with engine.begin() as conn:
+        r = await conn.execute(text("UPDATE inbox_message SET handed_to = :t WHERE id = :i AND status NOT IN ('quarantined', 'removed')"),
+                               {"t": to, "i": mid})  # fmt: skip
+        if not r.rowcount:
+            raise LookupError("no such document")
+        if to:
+            await conn.execute(text("UPDATE inbox_proposal SET state = 'ignored', decided_at = now(), decided_by = CAST(:w AS uuid) "
+                                    "WHERE message_id = :i AND state = 'proposed'"), {"i": mid, "w": who})  # fmt: skip
+
+
 async def ignore(engine: Any, pid: int, who: str | None) -> None:
     async with engine.begin() as conn:
         r = await conn.execute(text("UPDATE inbox_proposal SET state = 'ignored', decided_at = now(), decided_by = CAST(:w AS uuid) "
@@ -815,9 +828,10 @@ async def daily(engine: Any, now: datetime | None = None) -> dict[str, Any]:
     st = await settings(engine)
     async with engine.begin() as conn:
         # A scanned letter (the paper may be gone), or anything still waiting to be filed, is kept until it is filed or
-        # its "File" suggestion is turned down.
+        # its "File" suggestion is turned down; one handed on (a recipe) while it is there.
         a = await conn.execute(text("UPDATE inbox_message SET raw = NULL, body_text = NULL, parts = '[]'::jsonb "
-                                    "WHERE status <> 'quarantined' AND raw IS NOT NULL AND collected_at < now() - make_interval(days => :d) "
+                                    "WHERE status <> 'quarantined' AND raw IS NOT NULL AND handed_to IS NULL "
+                                    "AND collected_at < now() - make_interval(days => :d) "
                                     "AND NOT EXISTS (SELECT 1 FROM inbox_proposal p WHERE p.message_id = inbox_message.id AND p.kind = 'file' "
                                     "AND p.state = 'proposed') "
                                     "AND NOT EXISTS (SELECT 1 FROM record r WHERE r.message_id = inbox_message.id AND r.state IN ('queued', 'uploading'))"),

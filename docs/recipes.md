@@ -9,8 +9,9 @@ pictures, for handwriting), and KitchenOwl set up on the Shopping page ([shoppin
 ## 1. Scan and mark it
 
 Scan the page on the printer as usual (World Assistant, or World Assistant (high resolution)). On the **Scans** page,
-crop it first if the page holds more than the recipe (**Pages**, then **Crop**), then choose **This is a recipe** on it;
-it then shows **Recipe:** and a link to its draft instead. Tick **Handwritten** first for a card in someone's hand: each page is then read by the
+crop it first if the page holds more than the recipe (**Pages**, then **Crop**), then choose **This is a recipe** on it (or **It's a recipe** on
+its File suggestion). The scan then belongs to the Recipes page: it leaves Scanned documents, its post suggestions are
+set aside, and its pages are kept while the draft is there. **Forget** puts it back on the Scans page. Tick **Handwritten** first for a card in someone's hand: each page is then read by the
 vision model, as Tesseract reads handwriting badly. A page takes a minute or several on a CPU; the draft appears on the
 **Recipes** page (Home and life) when it is read.
 
@@ -30,7 +31,8 @@ The scan is on the left, the recipe on the right:
 
 ## 3. Send it
 
-**Send to KitchenOwl** makes a recipe private to your household: servings as its yield (KitchenOwl scales by it), the
+**Send to KitchenOwl** makes a recipe private to your household (an ingredient listed twice, such as flour for the dough
+and for dusting, is one item with the grams added up, as KitchenOwl holds each once): servings as its yield (KitchenOwl scales by it), the
 times, the book, author and page as its source, the ingredients with their grams, and the method as a numbered list with
 each ingredient linked, so KitchenOwl shows its scaled amount there too. Sending again updates the same recipe.
 

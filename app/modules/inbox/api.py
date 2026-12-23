@@ -101,7 +101,7 @@ async def view(engine: Any, scanned: bool, limit: int = 40) -> dict[str, Any]:
             "(SELECT jsonb_agg(jsonb_build_object('n', t.i - 1, 'name', t.p->>'name', 'kind', t.p->>'kind', 'quality', t.p->'quality')) "
             " FROM jsonb_array_elements(parts) WITH ORDINALITY AS t(p, i) WHERE jsonb_array_length(coalesce(t.p->'quality', '[]'::jsonb)) > 0) AS quality "
             "FROM inbox_message "
-            "WHERE status NOT IN ('quarantined', 'removed') AND (mailbox = 'scan') = :scanned "
+            "WHERE status NOT IN ('quarantined', 'removed') AND (mailbox = 'scan') = :scanned AND handed_to IS NULL "
             "ORDER BY collected_at DESC LIMIT :n"),
             {"n": limit, "scanned": scanned})).mappings()]  # fmt: skip
         quarantined = [dict(r) for r in (await conn.execute(text(

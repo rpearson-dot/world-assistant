@@ -110,6 +110,18 @@ def test_what_kitchenowl_is_sent() -> None:
     assert body["description"].startswith("*Makes 8*")
 
 
+def test_an_ingredient_twice_is_sent_once() -> None:
+    from app.modules.recipes.api import to_kitchenowl
+
+    r = R.convert_recipe(R.from_answer({"title": "Bread", "tags": ["Baking", "baking"], "ingredients": [
+        {"quantity": "300", "unit": "g", "name": "Plain flour", "group": "Dough"}, {"quantity": "1", "unit": "tbsp", "name": "plain flour"},
+        {"quantity": "1", "unit": "", "name": "egg"}, {"quantity": "1", "unit": "", "name": "Egg", "note": "to glaze"}], "steps": []}))  # fmt: skip
+    body = to_kitchenowl(r, None, None)
+    assert body["items"] == [{"name": "Plain flour", "description": "310 g", "optional": False},
+                             {"name": "egg", "description": "1 + 1 to glaze", "optional": False}]  # fmt: skip
+    assert body["tags"] == ["baking"] or body["tags"] == ["Baking"]
+
+
 def test_the_page_script_compiles(tmp_path: Any) -> None:
     from app.modules.recipes.page import PAGE
 
@@ -186,6 +198,9 @@ def test_a_scan_is_read_changed_and_sent(db: str, monkeypatch: pytest.MonkeyPatc
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
                 did = (await c.post(f"/v1/recipes/from-message/{mid}", json={})).json()["id"]
                 assert (await c.post(f"/v1/recipes/from-message/{mid}", json={"handwritten": True})).json()["id"] == did  # marked twice: one draft
+                async with engine.connect() as conn:  # handed on: off the inbox's lists, its post suggestions set aside
+                    assert (await conn.execute(text("SELECT handed_to FROM inbox_message WHERE id = :i"), {"i": mid})).scalar() == "recipes"
+                    assert not (await conn.execute(text("SELECT count(*) FROM inbox_proposal WHERE message_id = :i AND state = 'proposed'"), {"i": mid})).scalar()
                 assert (await c.post("/v1/recipes/from-message/999999", json={})).status_code == 404
                 assert (await R.read_waiting(engine))["read"] == 1
                 assert "VICTORIA SPONGE" in asked[0]
@@ -221,6 +236,8 @@ def test_a_scan_is_read_changed_and_sent(db: str, monkeypatch: pytest.MonkeyPatc
                 assert o["drafts"][0]["state"] == "sent" and o["drafts"][0]["book"] == "A Baking Book" and o["settings"]["fan"]
                 assert (await c.post(f"/v1/recipes/{did}/again", json={"handwritten": False})).json()["state"] == "queued"
                 assert (await c.delete(f"/v1/recipes/{did}")).status_code == 200
+                async with engine.connect() as conn:  # forgotten: the scan is the inbox's again
+                    assert (await conn.execute(text("SELECT handed_to FROM inbox_message WHERE id = :i"), {"i": mid})).scalar() is None
         finally:
             await engine.dispose()
 

@@ -323,7 +323,7 @@ def db() -> Any:
         conn.execute(text("CREATE TABLE person (id uuid primary key, name text, role text, login text, created_at timestamptz default now(), disabled_at timestamptz)"))
         conn.execute(text("CREATE TABLE person_oidc (person_id uuid primary key references person(id) on delete cascade, issuer text, subject text, email text)"))
         with Operations.context(MigrationContext.configure(conn)):
-            for name in ("0101_person_email", "0102_inbox", "0103_records", "0104_inbox_rating"):
+            for name in ("0101_person_email", "0102_inbox", "0103_records", "0104_inbox_rating", "0109_inbox_handed"):
                 importlib.import_module(f"migrations.versions.{name}").upgrade()
     yield URL
     with sync.begin() as conn:
