@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.150.0] - 2026-12-23
+
 ### Added
 - A recipe's draft says where the method and the ingredients give different amounts ("vegetable oil: 50 g in the ingredients, 30 g in the method"): a small model can put an amount on the wrong line.
 
