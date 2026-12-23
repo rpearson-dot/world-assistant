@@ -260,8 +260,10 @@ function fileView(p, m) {
       review_on: keep.checked ? null : (rev.value || null), keep: keep.checked, hold: hold.checked };
     try { await api('POST', '/v1/inbox/proposals/' + p.id + '/accept', { data, people: [...ppl.querySelectorAll('input:checked')].map(c => c.value) });
       out.textContent = 'Filing it in the archive now.'; setTimeout(load, 1500); } catch (e) { out.textContent = e.message; } }, 'primary'),
-    button("Don't file", async () => { try { await api('POST', '/v1/inbox/proposals/' + p.id + '/ignore'); load(); } catch (e) { out.textContent = e.message; } }), out);
-  box.append(acts); return box;
+    button("Don't file", async () => { try { await api('POST', '/v1/inbox/proposals/' + p.id + '/ignore'); load(); } catch (e) { out.textContent = e.message; } }));
+  if (WA.has('recipes') && d.source === 'post') acts.append(button("It's a recipe", async () => { try { const r = await api('POST', '/v1/recipes/from-message/' + p.message_id, {});
+    location.href = '/recipes?id=' + r.id; } catch (e) { out.textContent = e.message; } }));
+  acts.append(out); box.append(acts); return box;
 }
 
 function propView(p, m) {
@@ -342,13 +344,15 @@ function mailView(m) {
   Object.entries(D.categories).filter(([k]) => k !== 'unsorted' || m.category === 'unsorted').forEach(([k, v]) => { const o = el('option', null, v); o.value = k; cat.append(o); });
   cat.value = m.category || 'unsorted';
   cat.onchange = async () => { try { const r = await api('POST', '/v1/inbox/messages/' + m.id + '/label', { category: cat.value, whole_domain: true }); msg.textContent = 'Senders at ' + r.rule + ' are now ' + D.categories[r.category] + '.'; } catch (e) { msg.textContent = e.message; } };
-  row.append(el('span', 'dim', 'Kind of sender:'), cat, button('Show what was read', () => detail(m.id)));
+  if (!m.scanned) row.append(el('span', 'dim', 'Kind of sender:'), cat);  // post scanned here has no sender to sort
+  row.append(button('Show what was read', () => detail(m.id)));
   if (m.scanned && m.kept) row.append(button('Pages', () => pagesView(m, box)));
   if (D.archive.configured && WA.has('archive') && m.kept && !m.record && !m.proposals.some(p => p.kind === 'file' && p.state === 'proposed'))
     row.append(button('File', async () => { try { await api('POST', '/v1/records/from-message/' + m.id); load(); } catch (e) { msg.textContent = e.message; } }));
-  if (WA.has('recipes') && m.scanned && m.kept) { const hw = el('input'); hw.type = 'checkbox'; const hl = el('label', 'dim'); hl.append(hw, ' Handwritten');
+  if (RECIPE[m.id]) row.append(Object.assign(el('a', null, 'Recipe: ' + (RECIPE[m.id].title || 'being read')), { href: '/recipes?id=' + RECIPE[m.id].id }));
+  else if (WA.has('recipes') && m.scanned && m.kept) { const hw = el('input'); hw.type = 'checkbox'; const hl = el('label', 'dim'); hl.append(hw, ' Handwritten');
     row.append(button('This is a recipe', async () => { try { const r = await api('POST', '/v1/recipes/from-message/' + m.id, { handwritten: hw.checked });
-      msg.textContent = 'Being read as a recipe: it will be on the Recipes page in a few minutes.'; msg.append(' ', Object.assign(el('a', null, 'Open'), { href: '/recipes?id=' + r.id })); } catch (e) { msg.textContent = e.message; } }), hl); }
+      location.href = '/recipes?id=' + r.id; } catch (e) { msg.textContent = e.message; } }), hl); }
   if (m.kept) row.append(button('Process',async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/process'); load(); } catch (e) { msg.textContent = e.message; } }));
   const waiting = m.proposals.filter(p => p.state === 'proposed' && p.kind !== 'decision').length;
   if (waiting) row.append(button('Add all ' + waiting, async () => {
@@ -369,13 +373,40 @@ function mailView(m) {
   return box;
 }
 
+function cropView(wrap, url, p, done) {
+  // the page as it will be turned, with a box dragged over the part to keep (fractions of the turned page)
+  const old = wrap.querySelector('.cropper'); if (old) old.remove();
+  const box = el('div', 'cropper'), cv = el('canvas'), out = el('span', 'dim small', 'Drag over the part to keep.');
+  cv.style.maxWidth = '100%'; cv.style.cursor = 'crosshair'; cv.style.touchAction = 'none';
+  const img = new Image(); let sel = p.crop ? [...p.crop] : null, from = null;
+  const css = getComputedStyle(document.body), accent = css.getPropertyValue('--accent') || 'currentColor', shade = css.getPropertyValue('--bg') || 'gray';
+  const draw = () => { const g = cv.getContext('2d'), q = p.turn % 180 !== 0, w = cv.width, h = cv.height;
+    g.save(); g.clearRect(0, 0, w, h); g.translate(w / 2, h / 2); g.rotate(p.turn * Math.PI / 180);
+    g.drawImage(img, -(q ? h : w) / 2, -(q ? w : h) / 2, q ? h : w, q ? w : h); g.restore();
+    if (sel) { const [x0, y0, x1, y1] = sel; g.fillStyle = shade; g.globalAlpha = 0.6;
+      g.fillRect(0, 0, w, y0 * h); g.fillRect(0, y1 * h, w, h - y1 * h); g.fillRect(0, y0 * h, x0 * w, (y1 - y0) * h); g.fillRect(x1 * w, y0 * h, w - x1 * w, (y1 - y0) * h);
+      g.globalAlpha = 1; g.strokeStyle = accent; g.lineWidth = 2; g.strokeRect(x0 * w, y0 * h, (x1 - x0) * w, (y1 - y0) * h); } };
+  img.onload = () => { const q = p.turn % 180 !== 0, iw = q ? img.naturalHeight : img.naturalWidth, ih = q ? img.naturalWidth : img.naturalHeight,
+    k = Math.min(1, 900 / iw, 900 / ih); cv.width = Math.round(iw * k); cv.height = Math.round(ih * k); draw(); };
+  img.src = url;
+  const at = e => { const r = cv.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; };
+  cv.onpointerdown = e => { from = at(e); cv.setPointerCapture(e.pointerId); };
+  cv.onpointermove = e => { if (!from) return; const [x, y] = at(e); sel = [Math.min(from[0], x), Math.min(from[1], y), Math.max(from[0], x), Math.max(from[1], y)]; draw(); };
+  cv.onpointerup = () => { from = null; if (sel && (sel[2] - sel[0] < 0.05 || sel[3] - sel[1] < 0.05)) { sel = null; draw(); } };
+  const r = el('div', 'row');
+  r.append(button('Use this crop', () => { if (!sel) { out.textContent = 'Drag over the part to keep first.'; return; } p.crop = sel.map(v => Math.round(v * 10000) / 10000); box.remove(); done(); }, 'primary'),
+    button('No crop', () => { p.crop = null; box.remove(); done(); }), button('Cancel', () => box.remove()), out);
+  box.append(cv, r); wrap.prepend(box);
+}
+
 async function pagesView(m, box) {
   const old = box.querySelector('.pages'); if (old) { old.remove(); return; }
   const wrap = el('div', 'pages'), strip = el('div', 'thumbs'), out = el('span', 'dim small');
-  const pages = []; for (let i = 0; i < m.n_parts; i++) pages.push({ n: i, turn: 0, gone: false });
+  const pages = []; for (let i = 0; i < m.n_parts; i++) pages.push({ n: i, turn: 0, gone: false, crop: null });
   const urls = await Promise.all(pages.map(async p => { const r = await fetch('/v1/inbox/messages/' + m.id + '/attachments/' + p.n, { headers: { Authorization: 'Bearer ' + tok.value } }); return r.ok ? URL.createObjectURL(await r.blob()) : ''; }));
   const paint = () => { strip.replaceChildren(...pages.map((p, i) => { const f = el('figure', p.gone ? 'gone' : null), img = el('img'); img.src = urls[p.n]; img.alt = 'page ' + (p.n + 1); img.style.transform = 'rotate(' + p.turn + 'deg)';
-    const b = el('div', 'row'); b.append(button('↻', () => { p.turn = (p.turn + 90) % 360; paint(); }), button('←', () => { if (i) { [pages[i - 1], pages[i]] = [pages[i], pages[i - 1]]; paint(); } }),
+    const b = el('div', 'row'); b.append(button('↻', () => { p.turn = (p.turn + 90) % 360; p.crop = null; paint(); }),
+      button(p.crop ? 'Cropped' : 'Crop', () => cropView(wrap, urls[p.n], p, paint)), button('←', () => { if (i) { [pages[i - 1], pages[i]] = [pages[i], pages[i - 1]]; paint(); } }),
       button(p.gone ? 'Keep' : '✕', () => { p.gone = !p.gone; paint(); }));
     f.append(img, el('span', null, 'Page ' + (p.n + 1)), b);
     if (i) f.append(button('Split here', async () => { if (!confirm('Make two documents: pages before this one, and this one on?')) return; try { await api('POST', '/v1/scans/' + m.id + '/split', { at: i }); load(); } catch (e) { out.textContent = e.message; } }));
@@ -383,7 +414,8 @@ async function pagesView(m, box) {
   paint();
   const acts = el('div', 'row');
   acts.append(button('Save the pages', async () => { const keep = pages.filter(p => !p.gone); if (!keep.length) { out.textContent = 'Keep at least one page (or Remove the document).'; return; }
-    try { await api('POST', '/v1/scans/' + m.id + '/pages', { order: keep.map(p => p.n), turn: Object.fromEntries(keep.filter(p => p.turn).map(p => [p.n, p.turn])) }); out.textContent = 'Saved: reading it again.'; setTimeout(load, 1200); } catch (e) { out.textContent = e.message; } }, 'primary'));
+    try { await api('POST', '/v1/scans/' + m.id + '/pages', { order: keep.map(p => p.n), turn: Object.fromEntries(keep.filter(p => p.turn).map(p => [p.n, p.turn])),
+      crop: Object.fromEntries(keep.filter(p => p.crop).map(p => [p.n, p.crop])) }); out.textContent = 'Saved: reading it again.'; setTimeout(load, 1200); } catch (e) { out.textContent = e.message; } }, 'primary'));
   const others = D.messages.filter(x => x.scanned && x.kept && x.id !== m.id);
   if (others.length) { const sel = el('select'); others.forEach(x => sel.append(Object.assign(el('option', null, 'Post scanned ' + when(x.collected_at) + ' (' + x.n_parts + ' page' + (x.n_parts === 1 ? '' : 's') + ')'), { value: x.id })));
     acts.append(el('span', 'dim small', 'Add the pages of'), sel, button('Join', async () => { try { await api('POST', '/v1/scans/' + m.id + '/join', { other: Number(sel.value) }); load(); } catch (e) { out.textContent = e.message; } })); }
@@ -413,6 +445,11 @@ function paintScanner(s) {
   hr.append(el('span', null, 'High resolution'), sel, hsaid);
   b.append(hr, el('div', 'dim small', offered.length ? 'For photos, certificates and keepsakes: archived at that resolution, and read from a 300 dpi greyscale copy, as every scan is.'
     : 'The resolutions the printer offers show here once World Assistant is on its panel.'));
+  if (WA.has('recipes')) { const rr = el('label', 'row'), rc = el('input'), rsaid = el('span', 'dim small'); rc.type = 'checkbox'; rc.checked = !!s.recipe;
+    rc.onchange = async () => { try { await api('PUT', '/v1/scans/settings', { recipe: rc.checked });
+      rsaid.textContent = rc.checked ? 'Saved: "' + (s.name || 'World Assistant') + ' (recipe)" appears on the printer\u2019s panel within a few seconds.' : 'Saved: no longer offered on the panel.'; setTimeout(load, 8000);
+    } catch (e) { rsaid.textContent = e.message; } };
+    rr.append(rc, ' Offer "' + (s.name || 'World Assistant') + ' (recipe)" on the printer: what you scan to it goes straight to the Recipes page, not read as post', rsaid); b.append(rr); }
   b.append(el('div', 'dim', 'Put one page on the glass at a time; pages scanned within three minutes of each other are one document.' + (s.last_scan ? ' Last scan ' + when(s.last_scan) + '.' : '')));
   if (s.waiting_pages) { const r = el('div', 'row'); r.append(el('span', '', s.waiting_pages + ' page' + (s.waiting_pages === 1 ? '' : 's') + ' waiting' + (s.closes_in_s ? ' (put together in ' + Math.ceil(s.closes_in_s / 60) + ' min)' : '') + '. '),
     button('Finish now', async () => { try { await api('POST', '/v1/scans/finish'); load(); } catch (e) { msg.textContent = e.message; } })); b.append(r); }
@@ -603,10 +640,12 @@ async function save() {
   } catch (e) { $('smsg').textContent = e.message; }
 }
 
+let RECIPE = {};
 async function load() {
   if (MODE === 'archive') return paintRecords();
   if (MODE === 'scans' && !WA.has('scans')) { msg.textContent = 'The Scanned post module is off: turn it on under Modules.'; return; }
   try { D = await api('GET', MODE === 'scans' ? '/v1/scans' : '/v1/inbox'); msg.textContent = ''; } catch (e) { msg.textContent = e.message; return; }
+  RECIPE = {}; if (MODE === 'scans' && WA.has('recipes')) try { for (const d of (await api('GET', '/v1/recipes')).drafts) if (d.message_id && d.state !== 'failed' && !RECIPE[d.message_id]) RECIPE[d.message_id] = d; } catch (e) {}
   const waiting = []; D.messages.forEach(m => m.proposals.filter(p => p.state === 'proposed').forEach(p => waiting.push([p, m])));
   $('nwait').textContent = waiting.length ? '(' + waiting.length + ')' : '';
   $('props').replaceChildren(...(waiting.length ? waiting.map(([p, m]) => { const v = propView(p, m);

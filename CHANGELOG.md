@@ -4,6 +4,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.149.0] - 2026-12-23
+
+### Added
+- **"World Assistant (recipe)" on the printer's panel** (tick it on the Scans page): what you scan to it goes straight to the Recipes page. Its text is read from the pages, but it is never read by the model as post, so there is no File card and no wait for the post reading; it is never put together with post scanned at the same time. A page with hardly any print is read as handwriting when a model that reads pictures is chosen. Forgetting its draft puts it on the Scans page, read as post after all.
+- **Crop a scanned page** on the Scans page (**Pages**, then **Crop**, and drag over the part to keep), for a recipe on a two-page spread or a receipt on a big sheet. Cropping happens after turning and the page keeps its scan's resolution (`crop` in `POST /v1/scans/{id}/pages`).
+
+- **It's a recipe** on a scan's File suggestion, beside File and Don't file.
+
+### Changed
+- A scan marked as a recipe is the Recipes page's: it leaves Scanned documents, its post suggestions (File and the rest) are set aside, its pages are kept while its draft is there, and marking it opens the draft. Forgetting the draft puts the scan back. Marking it twice opens the same draft.
+- Scanned post has no Kind of sender (there is no sender to sort).
+
+### Fixed
+- Sending a recipe with the same ingredient twice (flour for the dough and for dusting) failed with KitchenOwl's HTTP 500: KitchenOwl holds an ingredient once a recipe, so they are sent as one, their grams added up. Tags are sent once each too.
+- A turned page keeps its scan's resolution in the archive's PDF, and is saved at a higher JPEG quality (92).
+
 ## [0.148.0] - 2026-12-22
 
 ### Added

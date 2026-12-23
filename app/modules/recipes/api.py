@@ -48,15 +48,34 @@ class FromScan(BaseModel):
 
 @router.post("/from-message/{mid}")
 async def from_message(request: Request, mid: int, body: FromScan) -> dict[str, Any]:
-    """This scanned document is a recipe: queued to be read (a page can take minutes on a CPU)."""
+    """This scanned document is a recipe: queued to be read (a page can take minutes on a CPU). Marked twice, it is the
+    same draft."""
     engine = request.app.state.engine
     async with engine.begin() as conn:
         if not (await conn.execute(text("SELECT 1 FROM inbox_message WHERE id = :i"), {"i": mid})).scalar():
             raise HTTPException(404, "no such document")
+        had = (await conn.execute(text("SELECT id, state FROM recipe_draft WHERE message_id = :m AND state <> 'failed' ORDER BY id LIMIT 1"),
+                                  {"m": mid})).mappings().first()  # fmt: skip
+        if had:  # marked already: the same draft (Read the scan again on the Recipes page reads it afresh)
+            return {"id": had["id"], "state": had["state"]}
         did = (await conn.execute(text("INSERT INTO recipe_draft (message_id, handwritten, book_id, pages) "
                                        "VALUES (:m, :h, :b, NULLIF(:p, '')) RETURNING id"),
                                   {"m": mid, "h": body.handwritten, "b": body.book_id, "p": body.pages.strip()})).scalar()  # fmt: skip
+    await _hand(engine, mid, "recipes")
     return {"id": did, "state": "queued"}
+
+
+async def _hand(engine: Any, mid: int | None, to: str | None) -> None:
+    """The scan is the Recipes page's now (off the Scans tab, its post suggestions set aside, its pages kept), or the
+    Scans tab's again when its last draft is forgotten."""
+    from app.modules.inbox import pipeline as P
+
+    if mid is None:
+        return
+    try:
+        await P.hand_on(engine, mid, to)
+    except LookupError:
+        pass
 
 
 async def _books(engine: Any) -> list[dict[str, Any]]:
@@ -185,10 +204,15 @@ async def again(request: Request, did: int, body: AgainIn) -> dict[str, Any]:
 
 @router.delete("/{did:int}")
 async def forget(request: Request, did: int) -> dict[str, Any]:
-    async with request.app.state.engine.begin() as conn:
-        n = (await conn.execute(text("DELETE FROM recipe_draft WHERE id = :i"), {"i": did})).rowcount
-    if not n:
-        raise HTTPException(404, "no such recipe")
+    """Forget a draft; its scan goes back to the Scans tab unless another draft still has it."""
+    engine = request.app.state.engine
+    async with engine.begin() as conn:
+        mid = (await conn.execute(text("DELETE FROM recipe_draft WHERE id = :i RETURNING message_id"), {"i": did})).first()
+        if mid is None:
+            raise HTTPException(404, "no such recipe")
+        others = (await conn.execute(text("SELECT count(*) FROM recipe_draft WHERE message_id = :m"), {"m": mid[0]})).scalar() if mid[0] else 0
+    if mid[0] and not others:
+        await _hand(engine, mid[0], None)
     return {"deleted": did}
 
 
@@ -208,15 +232,33 @@ def to_kitchenowl(r: dict[str, Any], book: dict[str, Any] | None, pages: str | N
     parts = [r.get("intro") or "", "\n".join(f"{n}. {s}" for n, s in enumerate(method or [], 1)), r.get("notes") or ""]
     if r.get("servings_text"):
         parts.insert(0, f"*{r['servings_text']}*")
-    items = []
+    items: list[dict[str, Any]] = []
+    seen: dict[str, dict[str, Any]] = {}
     for i in r.get("ingredients") or []:
         extra = ", ".join(x for x in (i.get("note") or "", (i.get("group") or "").lower()) if x)
-        items.append({"name": i["name"], "description": " ".join(x for x in (i.get("amount") or "", extra) if x).strip(),
-                      "optional": bool(i.get("optional"))})  # fmt: skip
+        desc = " ".join(x for x in (i.get("amount") or "", extra) if x).strip()
+        key = i["name"].strip().lower()
+        if key in seen:  # KitchenOwl holds an ingredient once a recipe: the same one twice (for the dough, for the glaze) is one
+            had = seen[key]
+            g = [x.get("grams") for x in had["_from"] + [i]]
+            if all(isinstance(x, int | float) for x in g) and not any(x.get("amount_set") for x in had["_from"] + [i]):
+                from app.modules.recipes import convert as K
+
+                had["description"] = K.show(sum(g))
+            else:
+                had["description"] = " + ".join(x for x in (had["description"], desc) if x)
+            had["optional"] = had["optional"] and bool(i.get("optional"))
+            had["_from"].append(i)
+            continue
+        seen[key] = {"name": i["name"].strip(), "description": desc, "optional": bool(i.get("optional")), "_from": [i]}
+        items.append(seen[key])
+    for it in items:
+        it.pop("_from")
+    tags = list({t.strip().lower(): t.strip() for t in r.get("tags") or [] if t.strip()}.values())
     total = r.get("total") or ((r.get("prep") or 0) + (r.get("cook") or 0)) or 0
     body: dict[str, Any] = {"name": r.get("title") or "A recipe", "description": "\n\n".join(p for p in parts if p.strip()),
                             "yields": int(r.get("servings") or 0), "time": int(total), "prep_time": int(r.get("prep") or 0),
-                            "cook_time": int(r.get("cook") or 0), "items": items, "tags": list(r.get("tags") or []), "visibility": 0}  # fmt: skip
+                            "cook_time": int(r.get("cook") or 0), "items": items, "tags": tags, "visibility": 0}  # fmt: skip
     if source:
         body["source"] = source[:500]
     return body

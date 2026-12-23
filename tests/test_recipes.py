@@ -110,6 +110,18 @@ def test_what_kitchenowl_is_sent() -> None:
     assert body["description"].startswith("*Makes 8*")
 
 
+def test_an_ingredient_twice_is_sent_once() -> None:
+    from app.modules.recipes.api import to_kitchenowl
+
+    r = R.convert_recipe(R.from_answer({"title": "Bread", "tags": ["Baking", "baking"], "ingredients": [
+        {"quantity": "300", "unit": "g", "name": "Plain flour", "group": "Dough"}, {"quantity": "1", "unit": "tbsp", "name": "plain flour"},
+        {"quantity": "1", "unit": "", "name": "egg"}, {"quantity": "1", "unit": "", "name": "Egg", "note": "to glaze"}], "steps": []}))  # fmt: skip
+    body = to_kitchenowl(r, None, None)
+    assert body["items"] == [{"name": "Plain flour", "description": "310 g", "optional": False},
+                             {"name": "egg", "description": "1 + 1 to glaze", "optional": False}]  # fmt: skip
+    assert body["tags"] == ["baking"] or body["tags"] == ["Baking"]
+
+
 def test_the_page_script_compiles(tmp_path: Any) -> None:
     from app.modules.recipes.page import PAGE
 
@@ -185,6 +197,10 @@ def test_a_scan_is_read_changed_and_sent(db: str, monkeypatch: pytest.MonkeyPatc
                 await conn.execute(text("UPDATE inbox_message SET parts = CAST(:p AS jsonb) WHERE id = :i"), {"p": json.dumps(parts), "i": mid})
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
                 did = (await c.post(f"/v1/recipes/from-message/{mid}", json={})).json()["id"]
+                assert (await c.post(f"/v1/recipes/from-message/{mid}", json={"handwritten": True})).json()["id"] == did  # marked twice: one draft
+                async with engine.connect() as conn:  # handed on: off the inbox's lists, its post suggestions set aside
+                    assert (await conn.execute(text("SELECT handed_to FROM inbox_message WHERE id = :i"), {"i": mid})).scalar() == "recipes"
+                    assert not (await conn.execute(text("SELECT count(*) FROM inbox_proposal WHERE message_id = :i AND state = 'proposed'"), {"i": mid})).scalar()
                 assert (await c.post("/v1/recipes/from-message/999999", json={})).status_code == 404
                 assert (await R.read_waiting(engine))["read"] == 1
                 assert "VICTORIA SPONGE" in asked[0]
@@ -220,6 +236,69 @@ def test_a_scan_is_read_changed_and_sent(db: str, monkeypatch: pytest.MonkeyPatc
                 assert o["drafts"][0]["state"] == "sent" and o["drafts"][0]["book"] == "A Baking Book" and o["settings"]["fan"]
                 assert (await c.post(f"/v1/recipes/{did}/again", json={"handwritten": False})).json()["state"] == "queued"
                 assert (await c.delete(f"/v1/recipes/{did}")).status_code == 200
+                async with engine.connect() as conn:  # forgotten: the scan is the inbox's again
+                    assert (await conn.execute(text("SELECT handed_to FROM inbox_message WHERE id = :i"), {"i": mid})).scalar() is None
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
+
+
+@pytest.mark.skipif(not os.environ.get("WA_TEST_DATABASE_URL"), reason="WA_TEST_DATABASE_URL not set")
+def test_a_recipe_scanned_at_the_panel_skips_the_post(db: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    import time
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.inbox import llm
+    from app.modules.inbox import pipeline as P
+    from app.modules.scans import letters as scans
+    from tests.test_records import _jpeg
+
+    told: list[str] = []
+
+    async def tell(engine: Any, key: str, title: str, *a: Any, **k: Any) -> None:
+        told.append(title)
+
+    async def answer(*a: Any, **k: Any) -> dict[str, Any]:
+        return READ
+
+    async def texts(engine: Any, mid: int, handwritten: bool) -> str:  # the page's print (Tesseract is not everywhere tests run)
+        return "VICTORIA SPONGE  8oz caster sugar  4 eggs  Heat the oven to 350F and bake for 25 minutes"
+
+    monkeypatch.setattr(P, "_tell", tell)
+    monkeypatch.setattr(llm, "answer", answer)
+    monkeypatch.setattr(R, "page_texts", texts)
+    monkeypatch.setattr(scans, "folder", lambda: tmp_path)
+    inc = tmp_path / "incoming"
+    inc.mkdir()
+    old = time.time() - 600
+    for name, words in (("20261223-100000-000000-001-recipe.jpg", "VICTORIA SPONGE\n8oz caster sugar\n4 eggs"),
+                        ("20261223-100010-000000-001.jpg", "Anytown Council\nCouncil Tax Bill")):  # fmt: skip
+        (inc / name).write_bytes(_jpeg(words))
+        os.utime(inc / name, (old, old))
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(_people)
+            await P.save_settings(engine, {**P.DEFAULTS, "ai": {**P.DEFAULTS["ai"], "kind": "ollama", "url": "http://ollama.invalid"}})
+            got = await scans.take(engine)
+            assert got["letters"] == 2  # scanned seconds apart, but a recipe is never one letter with post
+            async with engine.connect() as conn:
+                rows = {r["handed_to"]: r for r in (await conn.execute(text("SELECT id, handed_to, status FROM inbox_message"))).mappings()}
+            assert rows["recipes"]["status"] == "read" and rows[None]["status"] in ("queued", "looking")  # only the post waits for the model
+            assert "Recipe scanned" in told and "Post scanned" in told
+            assert (await R.read_waiting(engine))["read"] == 1
+            async with engine.connect() as conn:
+                d = (await conn.execute(text("SELECT message_id, state, recipe->>'title' AS t FROM recipe_draft"))).mappings().one()
+            assert d["message_id"] == rows["recipes"]["id"] and d["state"] == "draft" and d["t"] == "Victoria sponge"
+            # forgotten: back to the Scans page, and read as post after all
+            await P.hand_on(engine, d["message_id"], None)
+            async with engine.connect() as conn:
+                st = (await conn.execute(text("SELECT status, handed_to FROM inbox_message WHERE id = :i"), {"i": d["message_id"]})).mappings().one()
+            assert st["status"] == "queued" and st["handed_to"] is None
         finally:
             await engine.dispose()
 

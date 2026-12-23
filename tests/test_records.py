@@ -216,6 +216,33 @@ def test_pages_turn_and_become_one_pdf() -> None:
     assert scans.pages_of(bytes(m)) == [a, b] and str(m["Subject"]) == "Post scanned Wed 16 Dec 10:42"
 
 
+def test_a_page_is_cropped_after_turning_and_keeps_its_resolution() -> None:
+    from PIL import Image
+
+    src = io.BytesIO()
+    Image.new("RGB", (1200, 1800), "white").save(src, "JPEG", dpi=(600, 600))
+    with Image.open(io.BytesIO(scans.turned(src.getvalue(), 90, [0.5, 0.0, 1.0, 0.5]))) as im:
+        assert im.size == (900, 600) and round(im.info["dpi"][0]) == 600  # turned to 1800 x 1200, then the top right quarter
+    with Image.open(io.BytesIO(scans.turned(src.getvalue(), 0, [0.1, 0.1, 0.9, 0.6]))) as im:
+        assert im.size == (960, 900)
+
+
+def test_a_crop_must_be_on_the_page() -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.auth import require_token
+    from app.modules.scans import api as scans_api
+
+    app = FastAPI()
+    app.include_router(scans_api.router)
+    app.dependency_overrides[require_token] = lambda: None
+    c = TestClient(app)
+    for bad in ([0.5, 0, 0.4, 1], [0, 0, 1.2, 1], [0, 0, 0.01, 1], [0, 0, 1]):
+        r = c.post("/v1/scans/1/pages", json={"order": [0], "crop": {"0": bad}})
+        assert r.status_code == 422, bad
+
+
 # --- the archive, against a pretend Paperless-ngx ----------------------------------------------------------------------------
 
 
@@ -601,3 +628,48 @@ def test_a_pdf_keeps_each_page_as_scanned() -> None:
         f.flush()
         info = subprocess.run(["pdfinfo", f.name], capture_output=True, text=True, check=True).stdout
         assert "Pages:           2" in info and "595.2 x 841.92 pts (A4)" in info
+
+
+def test_recipe_is_a_name_on_the_panel_whose_pages_are_kept_apart(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.auth import require_token
+    from app.modules.scans import api as scans_api
+
+    body = scanner.subscribe_body("http://x", "World Assistant", ["glass"], high=True, recipe=True)
+    assert "<wscn:ClientContext>glass:recipe</wscn:ClientContext>" in body and "World Assistant (recipe)" in body and "glass:high" in body
+    assert ":recipe" not in scanner.subscribe_body("http://x", "World Assistant", ["glass"])
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.content.decode().split("Action>")[1].split("<")[0].rsplit("/", 1)[-1])
+        return httpx.Response(200, content=b"<x/>")
+
+    lis = scanner.Listener("192.168.1.30", "http://192.168.1.5:6390/wsd-scan", tmp_path, client=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert lis.recipe is False
+    monkeypatch.setattr(scans, "folder", lambda: tmp_path)
+    app = FastAPI()
+    app.include_router(scans_api.router)
+    app.dependency_overrides[require_token] = lambda: None
+    c = TestClient(app)
+    c.put("/v1/scans/settings", json={"high_dpi": 600})
+    r = c.put("/v1/scans/settings", json={"recipe": True}).json()["scanner"]
+    assert r["recipe"] is True and r["high_dpi"] == 600  # one leaves the other as it was
+    lis.high_dpi = 600
+    lis.sub_id = "sub-1"
+    monkeypatch.setattr(scanner, "LOOK_S", 0.01)
+    assert lis._wait(threading.Event(), 1) is True and lis.recipe and lis.sub_id is None and asked[-1] == "Unsubscribe"
+    # a scan from the recipe name: at the ordinary resolution, its pages marked as a recipe's
+    lis.tokens = {"glass": "t1", "glass:recipe": "t3"}
+    sent: list[str] = []
+    ctype, mtom = _mtom(_jpeg("Scones", (400, 600), noise=False))
+    monkeypatch.setattr(lis, "post", lambda action, body, header="": (sent.append(body), (ctype, mtom) if "RetrieveImage" in action
+                                                                                          else ("", b"<x><wscn:JobId xmlns:wscn='" + scanner.SCAN.encode() + b"'>1</wscn:JobId><wscn:JobToken xmlns:wscn='" + scanner.SCAN.encode() + b"'>j</wscn:JobToken></x>"))[1])  # fmt: skip
+    saved = lis.scan("glass:recipe", "scan-1")
+    assert "<wscn:DestinationToken>t3</wscn:DestinationToken>" in sent[0] and "<wscn:Width>300</wscn:Width>" in sent[0]
+    assert saved and saved[0].name.endswith("-recipe.jpg")
+    lis.recipe = False
+    assert lis.scan("glass:recipe", "scan-2") == []

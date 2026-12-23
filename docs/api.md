@@ -751,9 +751,9 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/recipes` | Overview |
 | POST | `/v1/recipes/books` | Add Book |
 | PUT | `/v1/recipes/books/{bid}` | Change a book; its drafts are converted again (a book's measures change their grams). |
-| POST | `/v1/recipes/from-message/{mid}` | This scanned document is a recipe: queued to be read (a page can take minutes on a CPU). |
+| POST | `/v1/recipes/from-message/{mid}` | This scanned document is a recipe: queued to be read (a page can take minutes on a CPU). Marked twice, it is the same draft. |
 | PUT | `/v1/recipes/settings` | Put Settings |
-| DELETE | `/v1/recipes/{did}` | Forget |
+| DELETE | `/v1/recipes/{did}` | Forget a draft; its scan goes back to the Scans tab unless another draft still has it. |
 | GET | `/v1/recipes/{did}` | One |
 | PUT | `/v1/recipes/{did}` | Change a draft while it is a draft (or after sending, to send it again): converted again on saving. |
 | POST | `/v1/recipes/{did}/again` | Read the scan again (your changes to the recipe are replaced; the book and pages are kept). |
@@ -802,7 +802,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/scans` | Overview |
 | POST | `/v1/scans/finish` | Put the pages scanned so far together as a document now (rather than three minutes after the last one). |
 | PUT | `/v1/scans/printer` | The printer to scan from: the scan listener leaves the old printer's panel and joins this one's within seconds. |
-| PUT | `/v1/scans/settings` | High-resolution scanning: a second name on the printer's panel, "World Assistant (high resolution)", scanning at one of the resolutions the printer offers. Its pages are archived at that resolution; reading them uses a 300 dpi greyscale copy, as for any scan. |
+| PUT | `/v1/scans/settings` | High-resolution scanning: a second name on the printer's panel, "World Assistant (high resolution)", scanning at one of the resolutions the printer offers. Its pages are archived at that resolution; reading them uses a 300 dpi greyscale copy, as for any scan. And "World Assistant (recipe)": what is scanned to it is not read as post, but goes straight to the Recipes page. Leave either out to keep it as it is. |
 | POST | `/v1/scans/{mid}/join` | Join |
 | POST | `/v1/scans/{mid}/pages` | Pages |
 | POST | `/v1/scans/{mid}/split` | Split |
