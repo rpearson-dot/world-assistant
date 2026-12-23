@@ -114,7 +114,7 @@ def test_the_page_script_compiles(tmp_path: Any) -> None:
     from app.modules.recipes.page import PAGE
 
     f = tmp_path / "r.js"
-    f.write_text(re.findall(r"<script>(.*?)</script>", PAGE, re.DOTALL)[-1].replace("\\\\n", "\\n"))
+    f.write_text(PAGE.split("<script>")[-1].split("</script>")[0].replace("\\\\n", "\\n"))
     subprocess.run(["node", "--check", str(f)], check=True)
 
 
