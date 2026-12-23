@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
 
 from sqlalchemy import text
@@ -101,6 +102,10 @@ def convert_recipe(r: dict[str, Any], measures: str = "uk", fan: bool = False) -
     names = [i["name"] for i in ings]
     out["method"] = [K.with_pills(K.oven(s, fan=fan, says_fan=bool(r.get("says_fan"))), names) for s in r.get("steps") or []]
     out["measures"], out["fan"] = measures, fan
+    out["checks"] = K.checks(ings, r.get("steps") or [], measures)
+    if not out.get("servings") and out.get("servings_text"):  # "Serves 4-6", "2": the first number
+        m = re.search(r"\d+", out["servings_text"])
+        out["servings"] = int(m.group()) if m and 0 < int(m.group()) < 1000 else out.get("servings")
     return out
 
 

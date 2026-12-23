@@ -68,6 +68,7 @@ KitchenOwl can scale it, and oven temperatures become °C. Check it here beside 
 <p class="dim">A book's measures decide what its cups, pints and spoons weigh; changing them converts its recipes again.</p>
 <p id="bmsg" class="err"></p>
 </details>
+<div id="checks" class="err"></div>
 <h3>Ingredients</h3>
 <p class="dim">As written on the left, what goes to KitchenOwl on the right. Type your own amount (e.g. 7 g) to keep it;
 clear it to convert again. <span class="est">Check</span> marks a weight the table did not know.</p>
@@ -174,6 +175,8 @@ async function open(id) {
   const b = all.books.find(x => x.id === d.book_id) || { title: seen.book_title || '', author: seen.author || '', measures: all.settings.measures };
   for (const k of ['title', 'author', 'publisher', 'year', 'isbn', 'measures']) $('b_' + k).value = b[k] == null ? '' : b[k];
   $('b_save').disabled = !d.book_id;
+  const ck = $('checks'); ck.replaceChildren();
+  if ((r.checks || []).length) { ck.append(el('b', null, 'Check: the method and the ingredients differ')); const ul = el('ul'); for (const c of r.checks) ul.append(el('li', null, c)); ck.append(ul); }
   const tb = $('ings'); tb.replaceChildren(); for (const i of r.ingredients || []) tb.append(ingRow(i));
   const m = $('method'); m.replaceChildren(); for (const s of r.method || []) m.append(el('li', null, s));
   $('send').textContent = d.kitchenowl_id ? 'Update in KitchenOwl' : 'Send to KitchenOwl';

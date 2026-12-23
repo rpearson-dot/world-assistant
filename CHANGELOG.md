@@ -4,6 +4,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+- A recipe's draft says where the method and the ingredients give different amounts ("vegetable oil: 50 g in the ingredients, 30 g in the method"): a small model can put an amount on the wrong line.
+
+### Fixed
+- A send KitchenOwl fails half way (it saves the recipe before its ingredients) no longer leaves a copy each time: the next send finishes the half-made recipe.
+- Servings written as a bare number ("2") are the recipe's yield, rather than a line of text over the method.
+
 ## [0.149.0] - 2026-12-23
 
 ### Added

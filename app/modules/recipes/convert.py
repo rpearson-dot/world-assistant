@@ -190,3 +190,25 @@ def with_pills(step: str, names: list[str]) -> str:
         if m:
             step = step[: m.start()] + pill(n) + step[m.end():]
     return step
+
+
+AMOUNT_IN_STEP = re.compile(r"(\d+(?:[.,]\d+)?|[½¼¾⅓⅔])\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|fl oz)\b\.?\s+(?:of\s+)?(?:the\s+)?", re.IGNORECASE)
+
+
+def checks(ingredients: list[dict], steps: list[str], measures: str = "uk") -> list[str]:
+    """Where the method gives an ingredient a different amount from the list ("30g of vegetable oil" against 50 g): the
+    model may have put an amount on the wrong line, or the book differs. For you to check before sending."""
+    out: list[str] = []
+    for step in steps:
+        for m in AMOUNT_IN_STEP.finditer(step):
+            rest = step[m.end():].lower()
+            ing = next((i for i in sorted(ingredients, key=lambda i: -len(i.get("name") or ""))
+                        if i.get("name") and rest.startswith(i["name"].lower())), None)  # fmt: skip
+            if ing is None or not isinstance(ing.get("grams"), int | float):
+                continue
+            said = to_grams(m.group(1), m.group(2), ing["name"], measures).get("grams")
+            if said and abs(said - ing["grams"]) > max(1.0, 0.1 * max(said, ing["grams"])):
+                line = f"{ing['name']}: {show(ing['grams'])} in the ingredients, {m.group(1)} {m.group(2)} in the method"
+                if line not in out:
+                    out.append(line)
+    return out

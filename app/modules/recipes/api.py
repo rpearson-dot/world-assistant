@@ -17,6 +17,7 @@ check and change; Send to KitchenOwl then makes it a KitchenOwl recipe that scal
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -230,7 +231,7 @@ def to_kitchenowl(r: dict[str, Any], book: dict[str, Any] | None, pages: str | N
 
         method = [K.oven(s, fan=bool(r.get("fan")), says_fan=bool(r.get("says_fan"))) for s in r.get("steps") or []]
     parts = [r.get("intro") or "", "\n".join(f"{n}. {s}" for n, s in enumerate(method or [], 1)), r.get("notes") or ""]
-    if r.get("servings_text"):
+    if re.search(r"[^\d\s-]", r.get("servings_text") or ""):  # "Makes 12 scones" says more than the yield; "2" does not
         parts.insert(0, f"*{r['servings_text']}*")
     items: list[dict[str, Any]] = []
     seen: dict[str, dict[str, Any]] = {}
@@ -283,12 +284,33 @@ async def send(request: Request, did: int) -> dict[str, Any]:
     if d["kitchenowl_id"]:
         got = await S.kitchenowl_post(f"/api/recipe/{int(d['kitchenowl_id'])}", body)
     else:
-        got = await S.kitchenowl_post(f"/api/household/{int(st['household_id'])}/recipe", body)
+        try:
+            got = await S.kitchenowl_post(f"/api/household/{int(st['household_id'])}/recipe", body)
+        except HTTPException:
+            # KitchenOwl saves the recipe before its ingredients, so a failure can leave it half made: sending again
+            # finishes that one rather than making another
+            await _adopt(engine, did, int(st["household_id"]), body["name"])
+            raise
     kid = (got or {}).get("id") or d["kitchenowl_id"]
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE recipe_draft SET state = 'sent', kitchenowl_id = :k, sent_at = now(), updated_at = now() "
                                 "WHERE id = :i"), {"k": kid, "i": did})  # fmt: skip
     return {"sent": True, "kitchenowl_id": kid, "updated": bool(d["kitchenowl_id"])}
+
+
+async def _adopt(engine: Any, did: int, hid: int, name: str) -> None:
+    from app.modules.shopping import shopping as S
+
+    try:
+        mine = [r for r in await S.kitchenowl_get(f"/api/household/{hid}/recipe") or [] if isinstance(r, dict) and r.get("name") == name]
+    except HTTPException:
+        return
+    async with engine.connect() as conn:
+        taken = set((await conn.execute(text("SELECT kitchenowl_id FROM recipe_draft WHERE kitchenowl_id IS NOT NULL"))).scalars())
+    left = [int(r["id"]) for r in mine if isinstance(r.get("id"), int) and r["id"] not in taken]
+    if left:
+        async with engine.begin() as conn:
+            await conn.execute(text("UPDATE recipe_draft SET kitchenowl_id = :k WHERE id = :i"), {"k": max(left), "i": did})
 
 
 class BookIn(BaseModel):
