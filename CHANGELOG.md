@@ -4,6 +4,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+- **Crop a scanned page** on the Scans page (**Pages**, then **Crop**, and drag over the part to keep), for a recipe on a two-page spread or a receipt on a big sheet. Cropping happens after turning and the page keeps its scan's resolution (`crop` in `POST /v1/scans/{id}/pages`).
+
+### Changed
+- A scan marked as a recipe shows **Recipe:** with a link to its draft in place of the button; marking it again opens the same draft rather than making a second.
+- A turned page keeps its scan's resolution in the archive's PDF, and is saved at a higher JPEG quality (92).
+
 ## [0.148.0] - 2026-12-22
 
 ### Added

@@ -115,14 +115,19 @@ async def finish(request: Request) -> dict[str, Any]:
 class PagesIn(BaseModel):
     order: list[int] = Field(..., min_length=1, max_length=scans.MAX_PAGES, description="the pages to keep, in order (counted from 0)")
     turn: dict[int, int] = Field(default_factory=dict, description="page (counted from 0) -> degrees clockwise: 90, 180 or 270")
+    crop: dict[int, list[float]] = Field(default_factory=dict, description="page (counted from 0) -> [left, top, right, bottom] "
+                                         "as fractions (0 to 1) of the page after turning")
 
 
 @router.post("/{mid}/pages")
 async def pages(request: Request, mid: int, body: PagesIn) -> dict[str, Any]:
     if any(v % 90 for v in body.turn.values()):
         raise HTTPException(422, "pages turn by 90, 180 or 270 degrees")
+    for c in body.crop.values():
+        if len(c) != 4 or not (0 <= c[0] < c[2] <= 1 and 0 <= c[1] < c[3] <= 1) or c[2] - c[0] < 0.05 or c[3] - c[1] < 0.05:
+            raise HTTPException(422, "a crop is left, top, right and bottom, between 0 and 1, and at least a twentieth of the page")
     try:
-        return await scans.edit(request.app.state.engine, mid, body.order, body.turn)
+        return await scans.edit(request.app.state.engine, mid, body.order, body.turn, body.crop)
     except (LookupError, ValueError) as exc:
         raise _fail(exc) from exc
 

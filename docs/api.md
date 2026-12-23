@@ -751,7 +751,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/recipes` | Overview |
 | POST | `/v1/recipes/books` | Add Book |
 | PUT | `/v1/recipes/books/{bid}` | Change a book; its drafts are converted again (a book's measures change their grams). |
-| POST | `/v1/recipes/from-message/{mid}` | This scanned document is a recipe: queued to be read (a page can take minutes on a CPU). |
+| POST | `/v1/recipes/from-message/{mid}` | This scanned document is a recipe: queued to be read (a page can take minutes on a CPU). Marked twice, it is the same draft. |
 | PUT | `/v1/recipes/settings` | Put Settings |
 | DELETE | `/v1/recipes/{did}` | Forget |
 | GET | `/v1/recipes/{did}` | One |

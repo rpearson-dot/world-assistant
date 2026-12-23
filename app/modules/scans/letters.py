@@ -177,15 +177,22 @@ def pages_of(raw: bytes) -> list[bytes]:
     return out
 
 
-def turned(data: bytes, degrees: int) -> bytes:
-    """A page turned clockwise by 90, 180 or 270 degrees."""
+def turned(data: bytes, degrees: int, crop: list[float] | None = None) -> bytes:
+    """A page turned clockwise by 90, 180 or 270 degrees, then cropped to [left, top, right, bottom] (fractions of the
+    turned page). Its resolution is kept, so the archive's PDF stays the right size."""
     from PIL import Image
 
-    if degrees % 360 == 0:
+    if degrees % 360 == 0 and not crop:
         return data
     with Image.open(io.BytesIO(data)) as im:
+        dpi = im.info.get("dpi") or (300, 300)
+        page = im.convert("RGB" if im.mode not in ("L", "RGB") else im.mode).rotate(-degrees, expand=True)
+        if crop:
+            w, h = page.size
+            x0, y0, x1, y1 = crop
+            page = page.crop((round(x0 * w), round(y0 * h), round(x1 * w), round(y1 * h)))
         out = io.BytesIO()
-        im.convert("RGB").rotate(-degrees, expand=True).save(out, "JPEG", quality=85)
+        page.save(out, "JPEG", quality=92, dpi=tuple(round(float(d)) for d in dpi[:2]))
     return out.getvalue()
 
 
@@ -254,14 +261,16 @@ async def _replace(engine: Any, old: list[int], letters: list[list[bytes]], when
     return [await letter(engine, pages, when) for pages in letters if pages]
 
 
-async def edit(engine: Any, mid: int, order: list[int] | None = None, turn: dict[int, int] | None = None) -> dict[str, Any]:
-    """Put a scanned letter's pages in another order (pages left out are taken out) and turn any of them; it is read again."""
+async def edit(engine: Any, mid: int, order: list[int] | None = None, turn: dict[int, int] | None = None,
+               crop: dict[int, list[float]] | None = None) -> dict[str, Any]:
+    """Put a scanned letter's pages in another order (pages left out are taken out), turn and crop any of them; it is
+    read again."""
     m = await _scan(engine, mid)
     pages = pages_of(bytes(m["raw"]))
     order = list(range(len(pages))) if order is None else [i for i in order if 0 <= i < len(pages)]
     if not order:
         raise ValueError("a letter needs at least one page (remove it instead)")
-    new = [turned(pages[i], int((turn or {}).get(i, 0))) for i in order]
+    new = [turned(pages[i], int((turn or {}).get(i, 0)), (crop or {}).get(i)) for i in order]
     ids = await _replace(engine, [mid], [new], m["received_at"] or datetime.now(UTC))
     return {"id": ids[0], "pages": len(new)}
 

@@ -185,6 +185,7 @@ def test_a_scan_is_read_changed_and_sent(db: str, monkeypatch: pytest.MonkeyPatc
                 await conn.execute(text("UPDATE inbox_message SET parts = CAST(:p AS jsonb) WHERE id = :i"), {"p": json.dumps(parts), "i": mid})
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
                 did = (await c.post(f"/v1/recipes/from-message/{mid}", json={})).json()["id"]
+                assert (await c.post(f"/v1/recipes/from-message/{mid}", json={"handwritten": True})).json()["id"] == did  # marked twice: one draft
                 assert (await c.post("/v1/recipes/from-message/999999", json={})).status_code == 404
                 assert (await R.read_waiting(engine))["read"] == 1
                 assert "VICTORIA SPONGE" in asked[0]

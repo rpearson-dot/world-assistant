@@ -216,6 +216,33 @@ def test_pages_turn_and_become_one_pdf() -> None:
     assert scans.pages_of(bytes(m)) == [a, b] and str(m["Subject"]) == "Post scanned Wed 16 Dec 10:42"
 
 
+def test_a_page_is_cropped_after_turning_and_keeps_its_resolution() -> None:
+    from PIL import Image
+
+    src = io.BytesIO()
+    Image.new("RGB", (1200, 1800), "white").save(src, "JPEG", dpi=(600, 600))
+    with Image.open(io.BytesIO(scans.turned(src.getvalue(), 90, [0.5, 0.0, 1.0, 0.5]))) as im:
+        assert im.size == (900, 600) and round(im.info["dpi"][0]) == 600  # turned to 1800 x 1200, then the top right quarter
+    with Image.open(io.BytesIO(scans.turned(src.getvalue(), 0, [0.1, 0.1, 0.9, 0.6]))) as im:
+        assert im.size == (960, 900)
+
+
+def test_a_crop_must_be_on_the_page() -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.auth import require_token
+    from app.modules.scans import api as scans_api
+
+    app = FastAPI()
+    app.include_router(scans_api.router)
+    app.dependency_overrides[require_token] = lambda: None
+    c = TestClient(app)
+    for bad in ([0.5, 0, 0.4, 1], [0, 0, 1.2, 1], [0, 0, 0.01, 1], [0, 0, 1]):
+        r = c.post("/v1/scans/1/pages", json={"order": [0], "crop": {"0": bad}})
+        assert r.status_code == 422, bad
+
+
 # --- the archive, against a pretend Paperless-ngx ----------------------------------------------------------------------------
 
 

@@ -35,6 +35,7 @@ To scan a document (a letter, certificate, form, receipt, anything on paper):
 The Scans tab (Home and life) then shows the document with what it found. Under *Pages* you can:
 
 - turn a page;
+- crop a page to the part you want (**Crop**, then drag over it): a recipe from a two-page spread, say. The cropped page keeps its scan's resolution;
 - put the pages in another order;
 - take a page out;
 - split the document into two, or join it to another scanned one.
@@ -183,7 +184,7 @@ link, never what it says.
 | | |
 |---|---|
 | `POST /v1/scans/finish` | put the pages scanned so far together now |
-| `POST /v1/scans/{id}/pages` | `{"order": [1, 0], "turn": {"1": 90}}`: pages in another order, turned, or taken out |
+| `POST /v1/scans/{id}/pages` | `{"order": [1, 0], "turn": {"1": 90}, "crop": {"0": [0.5, 0, 1, 1]}}`: pages in another order, turned, cropped (left, top, right, bottom as fractions of the turned page) or taken out |
 | `POST /v1/scans/{id}/split` | `{"at": 2}`: two documents, the second from page 3 |
 | `POST /v1/scans/{id}/join` | `{"other": id}`: the other document's pages added after this one's |
 | `POST /v1/records/from-message/{id}` | a File suggestion for an email that didn't get one |

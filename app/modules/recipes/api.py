@@ -48,11 +48,16 @@ class FromScan(BaseModel):
 
 @router.post("/from-message/{mid}")
 async def from_message(request: Request, mid: int, body: FromScan) -> dict[str, Any]:
-    """This scanned document is a recipe: queued to be read (a page can take minutes on a CPU)."""
+    """This scanned document is a recipe: queued to be read (a page can take minutes on a CPU). Marked twice, it is the
+    same draft."""
     engine = request.app.state.engine
     async with engine.begin() as conn:
         if not (await conn.execute(text("SELECT 1 FROM inbox_message WHERE id = :i"), {"i": mid})).scalar():
             raise HTTPException(404, "no such document")
+        had = (await conn.execute(text("SELECT id, state FROM recipe_draft WHERE message_id = :m AND state <> 'failed' ORDER BY id LIMIT 1"),
+                                  {"m": mid})).mappings().first()  # fmt: skip
+        if had:  # marked already: the same draft (Read the scan again on the Recipes page reads it afresh)
+            return {"id": had["id"], "state": had["state"]}
         did = (await conn.execute(text("INSERT INTO recipe_draft (message_id, handwritten, book_id, pages) "
                                        "VALUES (:m, :h, :b, NULLIF(:p, '')) RETURNING id"),
                                   {"m": mid, "h": body.handwritten, "b": body.book_id, "p": body.pages.strip()})).scalar()  # fmt: skip

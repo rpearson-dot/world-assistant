@@ -9,7 +9,8 @@ pictures, for handwriting), and KitchenOwl set up on the Shopping page ([shoppin
 ## 1. Scan and mark it
 
 Scan the page on the printer as usual (World Assistant, or World Assistant (high resolution)). On the **Scans** page,
-choose **This is a recipe** on it. Tick **Handwritten** first for a card in someone's hand: each page is then read by the
+crop it first if the page holds more than the recipe (**Pages**, then **Crop**), then choose **This is a recipe** on it;
+it then shows **Recipe:** and a link to its draft instead. Tick **Handwritten** first for a card in someone's hand: each page is then read by the
 vision model, as Tesseract reads handwriting badly. A page takes a minute or several on a CPU; the draft appears on the
 **Recipes** page (Home and life) when it is read.
 
