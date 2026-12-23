@@ -14,9 +14,18 @@ PAGE = """<!doctype html>
 .split { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
 @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
 .scan img { width: 100%; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; }
-.grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: end; }
-.ings { border-collapse: collapse; width: 100%; } .ings td, .ings th { padding: 3px 4px 3px 0; text-align: left; vertical-align: top; }
-.ings input { width: 100%; box-sizing: border-box; } .ings .n { width: 4.5em; } .ings .u { width: 5em; }
+.grid { display: grid; gap: 10px 12px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); align-items: end; }
+.grid > label:not(.tick) { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.grid > label > input, .grid > label > select { width: 100%; box-sizing: border-box; min-width: 0; }
+.grid .wide { grid-column: 1 / -1; }
+label.tick { display: flex; gap: 8px; align-items: center; justify-content: flex-start; text-align: left; }
+label.tick input { width: auto; flex: none; margin: 0; }
+.ings { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.ings td, .ings th { padding: 3px 4px 3px 0; text-align: left; vertical-align: top; }
+.ings th { font-weight: normal; font-size: 13px; }
+.ings input:not([type=checkbox]) { width: 100%; box-sizing: border-box; min-width: 0; }
+.ings col.q { width: 4.5em; } .ings col.u { width: 4.5em; } .ings col.k { width: 6.5em; } .ings col.o { width: 4.2em; } .ings col.x { width: 2.6em; }
+.ings td.o, .ings th.o { text-align: center; } .ings td.o input { margin-top: 12px; } .ings td:last-child button { margin-top: 4px; }
 .ings .est { color: var(--bad); font-size: 12px; } .ings .how { font-size: 12px; }
 textarea { width: 100%; box-sizing: border-box; min-height: 5em; }
 .method li { margin: 4px 0; }
@@ -41,9 +50,9 @@ KitchenOwl can scale it, and oven temperatures become °C. Check it here beside 
 <div>
 <form id="rf">
 <div class="grid">
-  <label>Title <input id="title" maxlength="200" required></label>
-  <label>Serves (KitchenOwl scales by this) <input id="servings" type="number" min="0" max="1000"></label>
-  <label>As written <input id="servings_text" maxlength="80" placeholder="Makes 12"></label>
+  <label class="wide">Title <input id="title" maxlength="200" required></label>
+  <label title="KitchenOwl scales the recipe by this">Serves <input id="servings" type="number" min="0" max="1000"></label>
+  <label>Serves, as written <input id="servings_text" maxlength="80" placeholder="Makes 12"></label>
   <label>Preparation (minutes) <input id="prep" type="number" min="0"></label>
   <label>Cooking (minutes) <input id="cook" type="number" min="0"></label>
   <label>Total (minutes) <input id="total" type="number" min="0"></label>
@@ -51,8 +60,8 @@ KitchenOwl can scale it, and oven temperatures become °C. Check it here beside 
 <h3>Where it is from</h3>
 <div class="grid">
   <label>Book <select id="book"></select></label>
-  <label>Pages <input id="pages" maxlength="40" placeholder="42-43"></label>
-  <span class="dim" id="seen"></span>
+  <label>Pages <input id="pages" maxlength="40" placeholder="e.g. 42-43"></label>
+  <span class="dim wide" id="seen"></span>
 </div>
 <details id="bookd"><summary class="dim">Add a book, or change this one</summary>
 <div class="grid">
@@ -68,10 +77,13 @@ KitchenOwl can scale it, and oven temperatures become °C. Check it here beside 
 <p class="dim">A book's measures decide what its cups, pints and spoons weigh; changing them converts its recipes again.</p>
 <p id="bmsg" class="err"></p>
 </details>
+<div id="checks" class="err"></div>
 <h3>Ingredients</h3>
-<p class="dim">As written on the left, what goes to KitchenOwl on the right. Type your own amount (e.g. 7 g) to keep it;
-clear it to convert again. <span class="est">Check</span> marks a weight the table did not know.</p>
-<table class="ings"><thead><tr><th>Amount</th><th>Unit</th><th>Ingredient</th><th>Note</th><th>KitchenOwl</th><th></th></tr></thead>
+<p class="dim">Amount, unit and ingredient as written; <b>KitchenOwl</b> is what is sent, in grams. Type your own there (e.g. 7 g)
+to keep it; clear it to convert again. <span class="est">Check</span> marks a weight that is a guess. Tick <b>Optional</b> for
+an ingredient the recipe says you can leave out; <b>×</b> removes the line.</p>
+<table class="ings"><colgroup><col class="q"><col class="u"><col><col><col class="k"><col class="o"><col class="x"></colgroup>
+<thead><tr><th>Amount</th><th>Unit</th><th>Ingredient</th><th>Note</th><th>KitchenOwl</th><th class="o">Optional</th><th></th></tr></thead>
 <tbody id="ings"></tbody></table>
 <button type="button" id="addi">Add an ingredient</button>
 <h3>Method</h3>
@@ -80,13 +92,13 @@ clear it to convert again. <span class="est">Check</span> marks a weight the tab
 <label>Introduction <textarea id="intro" rows="3"></textarea></label>
 <label>Notes <textarea id="notes" rows="3"></textarea></label>
 <div class="grid">
-  <label>Tags (commas) <input id="tags" maxlength="400"></label>
-  <label><input type="checkbox" id="says_fan"> The recipe gives a fan oven temperature</label>
+  <label class="wide">Tags (commas) <input id="tags" maxlength="400"></label>
+  <label class="tick wide"><input type="checkbox" id="says_fan"> The recipe gives a fan oven temperature</label>
 </div>
 <div class="row"><button class="primary">Save and convert</button>
   <button type="button" id="send">Send to KitchenOwl</button>
   <button type="button" id="again">Read the scan again</button>
-  <label><input type="checkbox" id="hand"> Handwritten</label>
+  <label class="tick"><input type="checkbox" id="hand"> Handwritten</label>
   <button type="button" id="forget">Forget</button></div>
 <p id="emsg" class="err"></p>
 </form>
@@ -97,8 +109,8 @@ clear it to convert again. <span class="est">Check</span> marks a weight the tab
 <div class="card"><h2>Settings</h2>
 <form id="sf" class="grid">
   <label>Measures for a recipe from no book <select id="s_measures"><option value="uk">UK</option><option value="us">US</option><option value="metric">Metric</option></select></label>
-  <label><input type="checkbox" id="s_fan"> Fan oven: take 20 °C off where the recipe does not give a fan temperature</label>
-  <label><input type="checkbox" id="s_pills"> Link ingredients in the method (KitchenOwl shows their scaled amounts there)</label>
+  <label class="tick wide"><input type="checkbox" id="s_fan"> Fan oven: take 20 °C off where the recipe does not give a fan temperature</label>
+  <label class="tick wide"><input type="checkbox" id="s_pills"> Link ingredients in the method (KitchenOwl shows their scaled amounts there)</label>
   <button class="primary">Save</button>
 </form>
 <p class="dim">Grams are to 0.1 g below 10 g (yeast, citric acid, rennet), to 1 g below 100 g, then to 5 g. Eggs, onions and other
@@ -153,12 +165,14 @@ function ingRow(i) {
   tr.append(cell('quantity', 'n'), cell('unit', 'u'), cell('name'), cell('note'));
   const td = el('td'), a = el('input', 'n'); a.dataset.k = 'amount'; a.value = i.amount_set ? (i.amount || '') : ''; a.placeholder = i.amount || '';
   td.append(a);
-  if (i.estimated) td.append(el('div', 'est', 'Check'));
-  if (i.how) td.append(el('div', 'how dim', i.how));
-  const extra = el('td'); const opt = el('input'); opt.type = 'checkbox'; opt.dataset.k = 'optional'; opt.checked = !!i.optional; opt.title = 'optional';
-  extra.append(opt, button('×', () => tr.remove()));
+  if (i.estimated) td.append(el('div', 'est', 'Check: ' + (i.how || 'a guess')));
+  else if (i.how && !['a count', ((i.quantity || '') + ' ' + (i.unit || '')).trim()].includes(i.how)) td.append(el('div', 'how dim', i.how));
+  const ot = el('td', 'o'), opt = el('input'); opt.type = 'checkbox'; opt.dataset.k = 'optional'; opt.checked = !!i.optional;
+  opt.setAttribute('aria-label', 'Optional'); opt.title = 'Optional: the recipe says it can be left out'; ot.append(opt);
+  const rm = button('×', () => tr.remove()); rm.title = 'Remove this ingredient'; rm.setAttribute('aria-label', 'Remove this ingredient');
+  const extra = el('td'); extra.append(rm);
   tr.dataset.group = i.group || ''; if (i.grams_estimate != null) tr.dataset.est = i.grams_estimate;
-  tr.append(td, extra); return tr;
+  tr.append(td, ot, extra); return tr;
 }
 async function open(id) {
   const d = await api('GET', '/v1/recipes/' + id); cur = d; $('edit').hidden = false;
@@ -174,6 +188,8 @@ async function open(id) {
   const b = all.books.find(x => x.id === d.book_id) || { title: seen.book_title || '', author: seen.author || '', measures: all.settings.measures };
   for (const k of ['title', 'author', 'publisher', 'year', 'isbn', 'measures']) $('b_' + k).value = b[k] == null ? '' : b[k];
   $('b_save').disabled = !d.book_id;
+  const ck = $('checks'); ck.replaceChildren();
+  if ((r.checks || []).length) { ck.append(el('b', null, 'Check: the method and the ingredients differ')); const ul = el('ul'); for (const c of r.checks) ul.append(el('li', null, c)); ck.append(ul); }
   const tb = $('ings'); tb.replaceChildren(); for (const i of r.ingredients || []) tb.append(ingRow(i));
   const m = $('method'); m.replaceChildren(); for (const s of r.method || []) m.append(el('li', null, s));
   $('send').textContent = d.kitchenowl_id ? 'Update in KitchenOwl' : 'Send to KitchenOwl';

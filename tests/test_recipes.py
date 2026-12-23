@@ -303,3 +303,72 @@ def test_a_recipe_scanned_at_the_panel_skips_the_post(db: str, monkeypatch: pyte
             await engine.dispose()
 
     asyncio.run(go())
+
+
+def test_the_method_and_the_ingredients_are_checked_against_each_other() -> None:
+    from app.modules.recipes.api import to_kitchenowl
+
+    r = R.convert_recipe(R.from_answer({"title": "Sauce", "servings_text": "2", "ingredients": [
+        {"quantity": "50", "unit": "g", "name": "honey"}, {"quantity": "30", "unit": "g", "name": "Dijon mustard"},
+        {"quantity": "50", "unit": "g", "name": "vegetable oil"}, {"quantity": "1", "unit": "tbsp", "name": "olive oil"}],
+        "steps": ["Put 50g of honey, 50g of Dijon mustard and 30g of vegetable oil into a blender.", "Add 15 ml olive oil."]}))  # fmt: skip
+    assert r["checks"] == ["Dijon mustard: 30 g in the ingredients, 50 g in the method", "vegetable oil: 50 g in the ingredients, 30 g in the method"]
+    assert r["servings"] == 2  # from "2", as the model gave no number
+    body = to_kitchenowl(r, None, None)
+    assert body["yields"] == 2 and not body["description"].startswith("*2*")  # a bare number says no more than the yield
+    r = R.convert_recipe(R.from_answer({"title": "Scones", "servings_text": "Makes 12 scones", "ingredients": [], "steps": []}))
+    assert to_kitchenowl(r, None, None)["description"].startswith("*Makes 12 scones*") and r["servings"] == 12
+
+
+@pytest.mark.skipif(not os.environ.get("WA_TEST_DATABASE_URL"), reason="WA_TEST_DATABASE_URL not set")
+def test_a_failed_send_is_finished_not_repeated(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi import FastAPI, HTTPException
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.auth import require_token
+    from app.modules.recipes import api as RA
+    from app.modules.shopping import shopping as S
+
+    posts: list[str] = []
+
+    async def post(path: str, body: Any, transport: Any = None) -> Any:
+        posts.append(path)
+        if len(posts) == 1:
+            raise HTTPException(502, "KitchenOwl answered HTTP 500")
+        return {"id": 77}
+
+    async def get(path: str, transport: Any = None) -> Any:
+        return [{"id": 70, "name": "Other"}, {"id": 77, "name": "Victoria sponge"}]
+
+    async def ko_settings(request: Any) -> dict[str, Any]:
+        return {"household_id": 3}
+
+    monkeypatch.setattr(S, "kitchenowl_post", post)
+    monkeypatch.setattr(S, "kitchenowl_get", get)
+    monkeypatch.setattr(S, "load_settings", ko_settings)
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        app = FastAPI()
+        app.state.engine = engine
+        app.include_router(RA.router)
+        app.dependency_overrides[require_token] = lambda: None
+        try:
+            r = R.convert_recipe(R.from_answer(READ))
+            async with engine.begin() as conn:
+                did = (await conn.execute(text("INSERT INTO recipe_draft (state, recipe) VALUES ('draft', CAST(:r AS jsonb)) RETURNING id"),
+                                          {"r": json.dumps(r)})).scalar()  # fmt: skip
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+                assert (await c.post(f"/v1/recipes/{did}/send")).status_code == 502
+                assert (await c.post(f"/v1/recipes/{did}/send")).json() == {"sent": True, "kitchenowl_id": 77, "updated": True}
+            assert posts == ["/api/household/3/recipe", "/api/recipe/77"]
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
+
+
+def test_an_amount_in_grams_read_as_an_estimate_is_the_amount() -> None:
+    r = R.convert_recipe(R.from_answer({"title": "S", "ingredients": [{"quantity": "", "unit": "g", "name": "cider vinegar", "grams_estimate": 50}], "steps": []}))
+    i = r["ingredients"][0]
+    assert i["quantity"] == "50" and i["amount"] == "50 g" and not i["estimated"]

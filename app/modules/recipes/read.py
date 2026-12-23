@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
 
 from sqlalchemy import text
@@ -22,7 +23,8 @@ SYSTEM = (
     "You read recipes scanned from cookbooks, magazines and handwritten cards for a UK household. Write the recipe out "
     "exactly as it is on the page: do not convert, translate or invent anything. For each ingredient give the amount "
     "as written (quantity, e.g. '1½' or '2-3'), its unit as written ('cups', 'oz', 'tbsp'; empty for a count such as "
-    "'2 eggs'), the ingredient's plain name without the amount ('plain flour', 'eggs'), any note ('softened', 'finely "
+    "'2 eggs'; for '50g honey' quantity '50' and unit 'g'), the ingredient's plain name without the amount ('plain flour', "
+    "'eggs'), any note ('softened', 'finely "
     "chopped'), whether it is optional, and its group heading if the recipe has them ('For the sauce'). In grams_estimate "
     "give your best estimate of its weight in grams only when the unit is a volume or count of something whose weight "
     "you know (a cup of flour, a medium onion); otherwise leave it out. Steps are the method, one per item, in order. "
@@ -74,6 +76,10 @@ def from_answer(a: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(i, dict) or not _s(i.get("name")):
             continue
         est = i.get("grams_estimate")
+        q, u = _s(i.get("quantity"), 30), _s(i.get("unit"), 30)
+        if not q and isinstance(est, int | float) and K.unit_of(u) in K.WEIGHT:  # "50g" read into the estimate, not the amount
+            q, est = f"{est:g}", None
+        i = {**i, "quantity": q, "unit": u}
         ings.append({"group": _s(i.get("group"), 80), "quantity": _s(i.get("quantity"), 30), "unit": _s(i.get("unit"), 30),
                      "name": _s(i.get("name"), 120), "note": _s(i.get("note"), 200), "optional": bool(i.get("optional")),
                      "grams_estimate": float(est) if isinstance(est, int | float) and 0 < est < 100_000 else None})  # fmt: skip
@@ -101,6 +107,10 @@ def convert_recipe(r: dict[str, Any], measures: str = "uk", fan: bool = False) -
     names = [i["name"] for i in ings]
     out["method"] = [K.with_pills(K.oven(s, fan=fan, says_fan=bool(r.get("says_fan"))), names) for s in r.get("steps") or []]
     out["measures"], out["fan"] = measures, fan
+    out["checks"] = K.checks(ings, r.get("steps") or [], measures)
+    if not out.get("servings") and out.get("servings_text"):  # "Serves 4-6", "2": the first number
+        m = re.search(r"\d+", out["servings_text"])
+        out["servings"] = int(m.group()) if m and 0 < int(m.group()) < 1000 else out.get("servings")
     return out
 
 
