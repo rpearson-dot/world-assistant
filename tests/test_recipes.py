@@ -263,8 +263,12 @@ def test_a_recipe_scanned_at_the_panel_skips_the_post(db: str, monkeypatch: pyte
     async def answer(*a: Any, **k: Any) -> dict[str, Any]:
         return READ
 
+    async def texts(engine: Any, mid: int, handwritten: bool) -> str:  # the page's print (Tesseract is not everywhere tests run)
+        return "VICTORIA SPONGE  8oz caster sugar  4 eggs  Heat the oven to 350F and bake for 25 minutes"
+
     monkeypatch.setattr(P, "_tell", tell)
     monkeypatch.setattr(llm, "answer", answer)
+    monkeypatch.setattr(R, "page_texts", texts)
     monkeypatch.setattr(scans, "folder", lambda: tmp_path)
     inc = tmp_path / "incoming"
     inc.mkdir()
