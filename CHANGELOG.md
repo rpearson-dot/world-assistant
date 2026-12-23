@@ -8,6 +8,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Added
 - **High-resolution scanning:** choose a resolution on the Scans page, from those the printer says its scanner offers (WS-Scan's ScannerConfiguration), and a second name, "World Assistant (high resolution)", appears on the printer's panel. Its pages are archived at that resolution; reading uses a 300 dpi greyscale copy, as for every scan, so one scan does both.
+- **Recipes from scans** (new module, under Home and life): **This is a recipe** on a scanned page (tick **Handwritten** for a card in someone's hand) has it read by the model chosen on the Inbox page into a draft on the new Recipes page, beside the scan. Every amount becomes grams, liquids too, by the book's measures (UK by default; US or metric per book), with nothing below 10 g rounded beyond 0.1 g; things counted stay counts; a weight the table does not know is marked to check. Oven temperatures become °C, with an option to take 20 °C off for a fan oven where the recipe gives none. The book (title, author, publisher, year, ISBN, measures) and pages are kept, read from the page where it shows them, and everything can be changed before **Send to KitchenOwl** makes it a private KitchenOwl recipe that scales by its servings, with ingredients linked in the method. Sending again updates it.
+- The inbox's models answer other modules' questions in their own shape (`llm.answer`), under the same consent rule for hosted models.
 
 ### Changed
 - A scanned document's PDF holds each page as the scanner sent it (the JPEG placed as it is): no second compression, and little memory even at 1200 dpi.

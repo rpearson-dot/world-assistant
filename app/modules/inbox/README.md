@@ -10,7 +10,7 @@ Needs the shared mailbox's app password (Gmail: 2-Step Verification, then an app
 | Reads | the shared mailbox (IMAP, read-only), with emails forwarded by the people allowed to; their attachments and the links on trusted sites; a model, if one is chosen (yours, the bundled Ollama, or an API) |
 | Gives | events as calendar invitations, things to do on Home and life, items on the shopping list; notifications: an email received, things to review, the week ahead |
 | Keys | `inbox_app_password`, `inbox_ical_url`, `inbox_llm_api_key` |
-| Uses when there | [shopping](../shopping/), [archive](../archive/), [scans](../scans/) |
+| Uses when there | [shopping](../shopping/), [archive](../archive/), [scans](../scans/), [recipes](../recipes/) |
 | Endpoints | `/v1/inbox`, `/inbox` |
 | Scheduled jobs | `inbox_collect`, `inbox_read`, `inbox_daily`, `inbox_look` |
 | Assistant tools | `inbox_coming_up`, `inbox_to_review` |

@@ -9,7 +9,7 @@ and for the web app in a browser on your tailnet, no token is needed ([security]
 pages themselves hold no data: each one calls these endpoints.
 
 
-**Areas:** [access](#access) · [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [break-glass](#break-glass) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [buzz](#buzz) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [devices](#devices) · [discovery](#discovery) · [ecodan](#ecodan) · [elevate](#elevate) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [epaper](#epaper) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [gazette](#gazette) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [house](#house) · [household](#household) · [inbox](#inbox) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [me](#me) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [people](#people) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [records](#records) · [roads](#roads) · [rooms](#rooms) · [scans](#scans) · [schools](#schools) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [subject](#subject) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
+**Areas:** [access](#access) · [airstage](#airstage) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bikes](#bikes) · [break-glass](#break-glass) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [buzz](#buzz) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [devices](#devices) · [discovery](#discovery) · [ecodan](#ecodan) · [elevate](#elevate) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [epaper](#epaper) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [gazette](#gazette) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [house](#house) · [household](#household) · [inbox](#inbox) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [me](#me) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [people](#people) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [recipes](#recipes) · [records](#records) · [roads](#roads) · [rooms](#rooms) · [scans](#scans) · [schools](#schools) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [subject](#subject) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
 
 
 ## access
@@ -743,6 +743,21 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/power/history` | Every power cut recorded at a saved place (home by default) in the last `days`: how long it lasted, how many homes, and whether power came back later than first promised. Kept for good (ukpn_fault_history). |
 | GET | `/v1/power/supply` | What supplies a place: whether it is on UK Power Networks' network, the grid supply point, primary and secondary substation feeding it, and power cuts there now. |
 | GET | `/v1/power/works` | UK Power Networks' street works near a place: under way (open) and planned (proposed). |
+
+## recipes
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/v1/recipes` | Overview |
+| POST | `/v1/recipes/books` | Add Book |
+| PUT | `/v1/recipes/books/{bid}` | Change a book; its drafts are converted again (a book's measures change their grams). |
+| POST | `/v1/recipes/from-message/{mid}` | This scanned document is a recipe: queued to be read (a page can take minutes on a CPU). |
+| PUT | `/v1/recipes/settings` | Put Settings |
+| DELETE | `/v1/recipes/{did}` | Forget |
+| GET | `/v1/recipes/{did}` | One |
+| PUT | `/v1/recipes/{did}` | Change a draft while it is a draft (or after sending, to send it again): converted again on saving. |
+| POST | `/v1/recipes/{did}/again` | Read the scan again (your changes to the recipe are replaced; the book and pages are kept). |
+| POST | `/v1/recipes/{did}/send` | Make the draft a KitchenOwl recipe (private to your household), or update the one it made before. |
 
 ## records
 
