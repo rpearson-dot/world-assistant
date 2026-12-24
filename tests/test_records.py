@@ -552,7 +552,7 @@ CAPS = ('<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xml
         "</wscn:GetScannerElementsResponse></soap:Body></soap:Envelope>")  # fmt: skip
 
 
-def test_high_resolution_is_a_second_name_on_the_panel_at_a_resolution_the_printer_offers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_archive_is_a_name_on_the_panel_at_a_resolution_the_printer_offers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import threading
 
     from fastapi import FastAPI
@@ -563,7 +563,7 @@ def test_high_resolution_is_a_second_name_on_the_panel_at_a_resolution_the_print
 
     # the panel's names: the high-resolution twin only when it is offered
     body = scanner.subscribe_body("http://192.168.1.5:6390/wsd-scan", "World Assistant", ["glass"], high=True)
-    assert "<wscn:ClientContext>glass:high</wscn:ClientContext>" in body and "World Assistant (high resolution)" in body
+    assert "<wscn:ClientContext>glass:archive</wscn:ClientContext>" in body and "World Assistant (archive)" in body
     assert ":high" not in scanner.subscribe_body("http://x", "World Assistant", ["glass"])
     t = scanner.ticket("glass", 1200, "World Assistant", high=True)
     assert "<wscn:Width>1200</wscn:Width>" in t and "<wscn:ContentType>Mixed</wscn:ContentType>" in t and "<wscn:CompressionQualityFactor>85" in t
@@ -586,7 +586,7 @@ def test_high_resolution_is_a_second_name_on_the_panel_at_a_resolution_the_print
     assert c.put("/v1/scans/settings", json={"high_dpi": 2400}).status_code == 422  # beyond 1200
     r = c.put("/v1/scans/settings", json={"high_dpi": 900})
     assert r.status_code == 422 and "100, 300, 600, 1200" in r.json()["detail"]  # not one the printer offers
-    assert c.put("/v1/scans/settings", json={"high_dpi": 300}).status_code == 422  # no higher than an ordinary scan
+    assert c.put("/v1/scans/settings", json={"high_dpi": 200}).status_code == 422  # less than an ordinary scan
     r = c.put("/v1/scans/settings", json={"high_dpi": 1200}).json()["scanner"]
     assert r["high_dpi"] == 1200 and r["resolutions"] == {"glass": [100, 300, 600, 1200]}
     # offering it changes the panel: off the old subscription, so the next one carries both names
@@ -597,13 +597,13 @@ def test_high_resolution_is_a_second_name_on_the_panel_at_a_resolution_the_print
     c.put("/v1/scans/settings", json={"high_dpi": 600})
     assert lis._wait(threading.Event(), 0.1) is False and lis.high_dpi == 600
     # a scan from the high-resolution name asks for that resolution; one from a name never offered is ignored
-    lis.tokens = {"glass": "t1", "glass:high": "t2"}
+    lis.tokens = {"glass": "t1", "glass:archive": "t2"}
     sent: list[str] = []
     monkeypatch.setattr(lis, "post", lambda action, body, header="": (sent.append(body), ("", b"<x/>"))[1])
-    lis.scan("glass:high", "scan-1")
+    lis.scan("glass:archive", "scan-1")
     assert "<wscn:Width>600</wscn:Width>" in sent[0] and "<wscn:DestinationToken>t2</wscn:DestinationToken>" in sent[0]
     lis.high_dpi = 0
-    assert lis.scan("glass:high", "scan-2") == [] and len(sent) == 1
+    assert lis.scan("glass:archive", "scan-2") == [] and len(sent) == 1
 
 
 def test_a_pdf_keeps_each_page_as_scanned() -> None:
@@ -640,7 +640,7 @@ def test_recipe_is_a_name_on_the_panel_whose_pages_are_kept_apart(tmp_path: Path
     from app.modules.scans import api as scans_api
 
     body = scanner.subscribe_body("http://x", "World Assistant", ["glass"], high=True, recipe=True)
-    assert "<wscn:ClientContext>glass:recipe</wscn:ClientContext>" in body and "World Assistant (recipe)" in body and "glass:high" in body
+    assert "<wscn:ClientContext>glass:recipe</wscn:ClientContext>" in body and "World Assistant (recipe)" in body and "glass:archive" in body
     assert ":recipe" not in scanner.subscribe_body("http://x", "World Assistant", ["glass"])
     asked: list[str] = []
 

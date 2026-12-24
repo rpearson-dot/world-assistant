@@ -89,7 +89,8 @@ def from_answer(a: dict[str, Any]) -> dict[str, Any]:
             "ingredients": ings, "steps": [_s(s, 2000) for s in (a.get("steps") or [])[:60] if _s(s)],
             "notes": _s(a.get("notes"), 2000), "says_fan": bool(a.get("says_fan")),
             "tags": [_s(t, 40) for t in (a.get("tags") or [])[:10] if _s(t)],
-            "seen": {"book_title": _s(a.get("book_title"), 200), "author": _s(a.get("author"), 200), "page": _s(a.get("page"), 40)}}  # fmt: skip
+            "seen": {"book_title": _s(a.get("book_title"), 200), "author": _s(a.get("author"), 200), "page": _s(a.get("page"), 40)},
+            "source_url": _s(a.get("source_url"), 500)}  # fmt: skip
 
 
 def convert_recipe(r: dict[str, Any], measures: str = "uk", fan: bool = False) -> dict[str, Any]:
@@ -114,18 +115,28 @@ def convert_recipe(r: dict[str, Any], measures: str = "uk", fan: bool = False) -
     return out
 
 
-async def page_texts(engine: Any, mid: int, handwritten: bool) -> str:
-    """The scan's text: Tesseract's as read for the inbox, or for handwriting each page read by the vision model."""
+def attachments(parts: list[dict[str, Any]]) -> list[int]:
+    """The message's own attachments among its parts (pages read from its links come after them)."""
+    return [n for n, p in enumerate(parts) if not p.get("url") and p.get("kind") != "ics" and "logo" not in (p.get("note") or "")
+            and (p.get("kind") in ("pdf", "image", "docx") or any(p.get("texts") or []))]
+
+
+async def page_texts(engine: Any, mid: int, handwritten: bool, part: int | None = None) -> str:
+    """The recipe's text: Tesseract's as read for the inbox (or for handwriting each page read by the vision model), of
+    one attachment (`part`) or all of a scan's; an email's own words when it has no attachment."""
     from app.modules.inbox import llm
     from app.modules.inbox import pipeline as P
 
     async with engine.connect() as conn:
-        m = (await conn.execute(text("SELECT raw, parts FROM inbox_message WHERE id = :i"), {"i": mid})).mappings().first()
+        m = (await conn.execute(text("SELECT raw, parts, body_text, mailbox FROM inbox_message WHERE id = :i"), {"i": mid})).mappings().first()
     if m is None:
         raise LookupError("the scanned document is no longer there")
     parts = m["parts"] or []
+    mine = [part] if part is not None else attachments(parts)
+    if not mine and m["mailbox"] != "scan":  # an email whose words are the recipe
+        return m["body_text"] or ""
     if not handwritten:
-        return "\n\n".join(t for p in parts for t in (p.get("texts") or []) if t)
+        return "\n\n".join(t for n in mine if n < len(parts) for t in (parts[n].get("texts") or []) if t)
     if not m["raw"]:
         raise ValueError("the scan's pages are no longer kept, so the handwriting cannot be read again")
     st = await P.settings(engine)
@@ -133,12 +144,38 @@ async def page_texts(engine: Any, mid: int, handwritten: bool) -> str:
     if v["kind"] == "none":
         raise ValueError("handwriting needs a model that reads pictures: choose one on the Inbox page (Reading pictures)")
     out = []
-    for n, p in enumerate(parts):
-        for page in range(1, int(p.get("pages") or 1) + 1):
+    for n in mine:
+        for page in range(1, int(parts[n].get("pages") or 1) + 1):
             png = P.page_image(bytes(m["raw"]), n, page, dpi=200, max_side=2200)
             if png:
                 out.append(await llm.transcribe(v, P.key_value(llm.KEY), png))
     return "\n\n".join(t for t in out if t)
+
+
+async def from_web(url: str, reader: Any = None) -> tuple[dict[str, Any] | None, str]:
+    """A recipe page: its recipe as the site marks it up for search engines (schema.org Recipe), read without the model,
+    or else its words for the model. robots.txt is obeyed, public addresses only (the inbox's link reader)."""
+    from app.modules.inbox import docs, links
+
+    own = reader is None
+    reader = reader or links.Reader()
+    try:
+        ctype, body, final = await reader.get(url)
+    except links.FetchError as exc:
+        raise ValueError(f"the recipe page could not be read: {exc}") from exc
+    finally:
+        if own:
+            await reader.aclose()
+    if "pdf" in ctype:
+        d = docs.read("recipe.pdf", "application/pdf", body, None)
+        return None, "\n\n".join(d.pages)
+    html = body.decode("utf-8", "replace")
+    found = K.schema_recipe(html)
+    if found:
+        return {**found, "source_url": final}, ""
+    from app.modules.inbox.unwrap import html_text
+
+    return None, html_text(html)[0]
 
 
 async def read_one(engine: Any, draft_id: int) -> dict[str, Any]:
@@ -148,23 +185,28 @@ async def read_one(engine: Any, draft_id: int) -> dict[str, Any]:
 
     async with engine.begin() as conn:
         d = (await conn.execute(text("UPDATE recipe_draft SET state = 'reading', error = NULL, updated_at = now() "
-                                     "WHERE id = :i AND state = 'queued' RETURNING id, message_id, handwritten, book_id"),
+                                     "WHERE id = :i AND state = 'queued' RETURNING id, message_id, handwritten, book_id, part, url"),
                                 {"i": draft_id})).mappings().first()  # fmt: skip
     if d is None:
         return {"read": False}
     try:
-        if d["message_id"] is None:
-            raise LookupError("the scanned document is no longer there")
-        words = await page_texts(engine, d["message_id"], d["handwritten"])
-        if not d["handwritten"] and len("".join(words.split())) < LITTLE:  # hardly any print: a handwritten card, most likely
-            try:
-                words = await page_texts(engine, d["message_id"], True) or words
-            except (ValueError, llm.LLMError):
-                pass  # no model that reads pictures (or it failed): the print there is, if any
-        if not words.strip():
-            raise ValueError("no text could be read from the scan" + ("" if d["handwritten"] else ": if it is handwritten, tick Handwritten"))
-        st = await P.settings(engine)
-        a = await llm.answer(st["ai"], P.key_value(llm.KEY), SYSTEM, "<recipe>\n" + words[:30_000] + "\n</recipe>", SCHEMA, "recipe")
+        a: dict[str, Any] | None = None
+        if d["url"]:  # a recipe page: as the site marks it up, or its words for the model
+            a, words = await from_web(d["url"])
+        else:
+            if d["message_id"] is None:
+                raise LookupError("the scanned document is no longer there")
+            words = await page_texts(engine, d["message_id"], d["handwritten"], d["part"])
+            if not d["handwritten"] and len("".join(words.split())) < LITTLE:  # hardly any print: a handwritten card, most likely
+                try:
+                    words = await page_texts(engine, d["message_id"], True, d["part"]) or words
+                except (ValueError, llm.LLMError):
+                    pass  # no model that reads pictures (or it failed): the print there is, if any
+        if a is None:
+            if not words.strip():
+                raise ValueError("no text could be read" + ("" if d["handwritten"] else ": if it is handwritten, tick Handwritten and read it again"))
+            st = await P.settings(engine)
+            a = await llm.answer(st["ai"], P.key_value(llm.KEY), SYSTEM, "<recipe>\n" + words[:30_000] + "\n</recipe>", SCHEMA, "recipe")
         r = from_answer(a)
         book_id = d["book_id"] or await _book_for(engine, r["seen"])
         measures, fan = await _measures(engine, book_id), (await settings(engine))["fan"]
@@ -212,12 +254,48 @@ async def settings(engine: Any) -> dict[str, Any]:
 LITTLE = 60  # characters of print below which a page is read as handwriting (when a model that reads pictures is chosen)
 
 
-async def read_waiting(engine: Any, most: int = 2) -> dict[str, Any]:
-    """The worker's turn: scans sent to "World Assistant (recipe)" made drafts, then queued recipes read, oldest first
-    (a few at a time: a page can take minutes on a CPU)."""
+MOST_LINKS = 3  # recipe pages taken from one email
+
+
+async def drafts_for(engine: Any, mid: int, handwritten: bool = False, book_id: int | None = None, pages: str = "") -> list[int]:
+    """The drafts for one message handed to recipes: a scan is one recipe (all its pages); an email one recipe per
+    attachment, or, with none, one per recipe page it links to when it is little more than links, else its words."""
+    async with engine.connect() as conn:
+        m = (await conn.execute(text("SELECT mailbox, parts, links, body_text FROM inbox_message WHERE id = :i"), {"i": mid})).mappings().first()
+    if m is None:
+        return []
+    rows: list[dict[str, Any]] = []
+    own = attachments(m["parts"] or [])
+    if m["mailbox"] == "scan" or not own:
+        urls = [f.get("real") or f["url"] for f in m["links"] or [] if isinstance(f, dict) and f.get("url") and f.get("host")
+                and (f.get("how") == "read" or (f.get("how") == "listed" and f.get("why") != "not a web address"))]  # not one that may act
+        words = re.sub(r"https?://\S+", "", m["body_text"] or "")
+        if m["mailbox"] != "scan" and urls and len("".join(words.split())) < 300:
+            rows = [{"part": None, "url": u} for u in list(dict.fromkeys(urls))[:MOST_LINKS]]
+        else:
+            rows = [{"part": None, "url": None}]
+    else:
+        rows = [{"part": n, "url": None} for n in own]
+    out = []
     async with engine.begin() as conn:
-        await conn.execute(text("INSERT INTO recipe_draft (message_id) SELECT m.id FROM inbox_message m WHERE m.handed_to = 'recipes' "
-                                "AND NOT EXISTS (SELECT 1 FROM recipe_draft d WHERE d.message_id = m.id) ORDER BY m.id"))  # fmt: skip
+        for r in rows:
+            out.append(int((await conn.execute(text("INSERT INTO recipe_draft (message_id, handwritten, book_id, pages, part, url) "
+                                                    "VALUES (:m, :h, :b, NULLIF(:p, ''), :n, :u) RETURNING id"),
+                                               {"m": mid, "h": handwritten, "b": book_id, "p": pages, "n": r["part"], "u": r["url"]})).scalar()))  # fmt: skip
+    return out
+
+
+async def read_waiting(engine: Any, most: int = 2) -> dict[str, Any]:
+    """The worker's turn: messages handed to recipes (scanned to "World Assistant (recipe)", emailed as a recipe) made
+    drafts, then queued recipes read, oldest first (a few at a time: a page can take minutes on a CPU)."""
+    async with engine.connect() as conn:
+        new = (await conn.execute(text("SELECT m.id FROM inbox_message m WHERE m.handed_to = 'recipes' "
+                                       "AND NOT EXISTS (SELECT 1 FROM recipe_draft d WHERE d.message_id = m.id) ORDER BY m.id"))).scalars().all()  # fmt: skip
+    for mid in new:
+        await drafts_for(engine, mid)
+    async with engine.begin() as conn:  # no longer a recipe (changed to post or to archive), and never read: gone
+        await conn.execute(text("DELETE FROM recipe_draft d WHERE d.state IN ('queued', 'failed') AND d.message_id IS NOT NULL "
+                                "AND NOT EXISTS (SELECT 1 FROM inbox_message m WHERE m.id = d.message_id AND m.handed_to = 'recipes')"))  # fmt: skip
     async with engine.connect() as conn:
         ids = (await conn.execute(text("SELECT id FROM recipe_draft WHERE state = 'queued' ORDER BY id LIMIT :n"), {"n": most})).scalars().all()
     done = [await read_one(engine, i) for i in ids]

@@ -122,7 +122,7 @@ def find(xml: bytes, path: str) -> str | None:
     return el.text.strip() if el is not None and el.text else None
 
 
-HIGH = ":high"  # a destination's context ends with this when it scans at the high resolution
+HIGH = ":archive"  # a destination's context ends with this when it is to archive: scanned at the high resolution
 RECIPE = ":recipe"  # ... and this when what it scans is a recipe (straight to the Recipes page, not read as post)
 
 
@@ -137,7 +137,7 @@ def destinations(sources: list[str], high: bool, recipe: bool = False) -> list[s
 
 
 def display_name(name: str, ctx: str) -> str:
-    extra = " (high resolution)" if ctx.endswith(HIGH) else " (recipe)" if ctx.endswith(RECIPE) else ""
+    extra = " (archive)" if ctx.endswith(HIGH) else " (recipe)" if ctx.endswith(RECIPE) else ""
     return (name + SOURCES[source_of(ctx)][1] + extra)[:40]
 
 
@@ -391,13 +391,13 @@ class Listener:
             img = image_of(ctype, resp)
             if img is None:  # no more pages (the printer answers with a fault)
                 break
-            saved.append(self.keep(img, f"{stamp}-{n:03d}" + ("-recipe" if recipe else "")))
+            saved.append(self.keep(img, f"{stamp}-{n:03d}" + ("-recipe" if recipe else "-archive" if high else "")))
             if SOURCES[source][2] == 1:
                 break
         if saved:
             self.state.update(last_scan=_now(), scans=int(self.state.get("scans") or 0) + len(saved), error=None)
             self.save_state()
-            log.info("scanned %d page%s%s%s", len(saved), "" if len(saved) == 1 else "s", f" at {dpi} dpi" if high else "",
+            log.info("scanned %d page%s%s%s", len(saved), "" if len(saved) == 1 else "s", f" at {dpi} dpi, to archive" if high else "",
                      " (a recipe)" if recipe else "")  # fmt: skip
         return saved
 

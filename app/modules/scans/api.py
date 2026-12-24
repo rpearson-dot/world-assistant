@@ -3,7 +3,7 @@ printer and what was found in each, and changing a document's pages (docs/record
 
     GET    /v1/scans                       the scanner, and the scanned documents with their suggestions
     PUT    /v1/scans/printer               the printer's address (the listener moves to it within seconds)
-    PUT    /v1/scans/settings              high-resolution scanning offered on the panel, and at what resolution
+    PUT    /v1/scans/settings              the extra names on the panel: (archive) at a resolution, (recipe)
     POST   /v1/scans/finish                put the pages scanned so far together now, without waiting
     POST   /v1/scans/{id}/pages            a document's pages in another order, turned, or taken out
     POST   /v1/scans/{id}/split            a document as two, from a page on
@@ -85,22 +85,22 @@ async def set_printer(request: Request, body: PrinterIn) -> dict[str, Any]:
 
 
 class SettingsIn(BaseModel):
-    high_dpi: int | None = Field(None, ge=0, le=1200, description="the resolution of the panel's high-resolution choice (0: not offered)")
+    high_dpi: int | None = Field(None, ge=0, le=1200, description='"World Assistant (archive)" on the panel, scanning at this resolution (0: not offered)')
     recipe: bool | None = Field(None, description='"World Assistant (recipe)" on the panel: its scans go straight to the Recipes page')
 
 
 @router.put("/settings")
 async def settings(request: Request, body: SettingsIn) -> dict[str, Any]:
-    """High-resolution scanning: a second name on the printer's panel, "World Assistant (high resolution)", scanning at
-    one of the resolutions the printer offers. Its pages are archived at that resolution; reading them uses a 300 dpi
-    greyscale copy, as for any scan. And "World Assistant (recipe)": what is scanned to it is not read as post, but goes
+    """"World Assistant (archive)" on the printer's panel, scanning at one of the resolutions the printer offers: what is
+    scanned to it is only filed (no events or things to do) and kept for good, at that resolution (read from a 300 dpi
+    greyscale copy, as any scan is). And "World Assistant (recipe)": what is scanned to it is not read as post, but goes
     straight to the Recipes page. Leave either out to keep it as it is."""
     st = scans.status()
     offered = sorted({d for ds in (st.get("resolutions") or {}).values() for d in ds})
     if body.high_dpi and offered and body.high_dpi not in offered:
         raise HTTPException(422, f"the printer offers {', '.join(map(str, offered))} dpi")
-    if body.high_dpi and body.high_dpi <= 300:
-        raise HTTPException(422, "choose more than 300 dpi: ordinary scans are already 300")
+    if body.high_dpi and body.high_dpi < 300:
+        raise HTTPException(422, "choose 300 dpi or more")
     try:
         scans.choose(high_dpi=body.high_dpi, recipe=body.recipe)
     except OSError as exc:

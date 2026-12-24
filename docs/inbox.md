@@ -13,6 +13,23 @@ Post scanned at the printer is read the same way. See [records.md](records.md) f
 
 Nothing is added until someone accepts it, unless a kind of sender is set to act by itself (below).
 
+## Post, a recipe, or to archive
+
+Each email, pasted email and scan is one of three things, which decides what happens to it:
+
+| | What happens | Reviewed on |
+|---|---|---|
+| **Post** (the default) | Read for events, things to do and orders, and filing suggested | Inbox or Scans |
+| **A recipe** | Handed to the Recipes page, never read as post ([recipes.md](recipes.md)) | Recipes |
+| **To archive** (a certificate, a warranty) | Only filed: no events or things to do, and its File card keeps it for good | The File card |
+
+Say which by email with a word of yours: the subject starting **Recipe:** or **Archive:** (**Keep:** and
+**Certificate:** mean archive too), or the word alone on the first line of your note, or the shared address with
+**+recipe** or **+archive** after its name (`home+archive@gmail.com`; Gmail delivers it to the same mailbox). A word in
+what you forward never counts, so a newsletter titled "Recipe for success" stays post. On the printer, scan to
+**World Assistant (recipe)** or **(archive)** ([records.md](records.md)). When pasting, choose **This is**. Change it
+afterwards with **What is this?** on the item: post and archive are read again for it.
+
 ## Who can send to it
 
 Only people allowed to. On the **People** page, each person's email addresses are listed: the one from their Pocket ID

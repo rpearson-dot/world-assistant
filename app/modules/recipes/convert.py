@@ -212,3 +212,88 @@ def checks(ingredients: list[dict], steps: list[str], measures: str = "uk") -> l
                 if line not in out:
                     out.append(line)
     return out
+
+
+_QTY = r"(?P<q>(?:\d+(?:[.,]\d+)?(?:\s*/\s*\d+)?|[½⅓⅔¼¾⅛⅜⅝⅞⅕⅙])(?:\s*(?:\d+\s*/\s*\d+|[½⅓⅔¼¾⅛⅜⅝⅞⅕⅙]))?(?:\s*(?:-|–|to)\s*\d+(?:[.,]\d+)?)?)"
+_UNIT = "|".join(sorted((re.escape(u) for u in UNITS if len(u) > 1 or u in ("g", "l")), key=len, reverse=True))
+_LINE = re.compile(rf"^\s*{_QTY}?\s*(?:(?P<u>{_UNIT})\b\.?)?\s*(?:of\s+)?(?P<rest>.+?)\s*$", re.IGNORECASE)
+
+
+def parse_line(line: str) -> dict[str, Any]:
+    """An ingredient as a recipe site writes it ("200g plain flour, sifted", "2 tbsp olive oil", "1 large onion") as
+    quantity, unit, name and note."""
+    s = re.sub(r"\s+", " ", line or "").strip()
+    optional = bool(re.search(r"\(?\boptional\b\)?", s, re.IGNORECASE))
+    s = re.sub(r"\s*\(?\boptional\b\)?", "", s, flags=re.IGNORECASE).strip(" ,")
+    m = _LINE.match(s)
+    if not m:
+        return {"quantity": "", "unit": "", "name": s[:120], "note": "", "optional": optional}
+    q, u, rest = (m.group("q") or "").strip(), (m.group("u") or "").strip(), m.group("rest")
+    if u and not q:  # "pinch of salt" reads as a unit with no number: one of it
+        q = "1"
+    if not q:
+        u = ""
+        rest = s
+    name, _, note = rest.partition(",")
+    paren = re.search(r"\(([^)]*)\)", name)
+    if paren:
+        note = ", ".join(x for x in (paren.group(1).strip(), note.strip()) if x)
+        name = (name[: paren.start()] + name[paren.end():]).strip()
+    return {"quantity": q, "unit": u, "name": name.strip()[:120], "note": note.strip()[:200], "optional": optional}
+
+
+def _minutes(v: Any) -> int | None:
+    m = re.fullmatch(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:\d+S)?", str(v or "").strip(), re.IGNORECASE)
+    if not m or not any(m.groups()):
+        return None
+    d, h, mi = (int(x or 0) for x in m.groups())
+    return d * 1440 + h * 60 + mi
+
+
+def _steps(v: Any) -> list[str]:
+    out: list[str] = []
+    for x in v if isinstance(v, list) else [v]:
+        if isinstance(x, str):
+            out += [t.strip() for t in re.split(r"\n+", x) if t.strip()]
+        elif isinstance(x, dict) and x.get("@type") == "HowToSection":
+            out += _steps(x.get("itemListElement") or [])
+        elif isinstance(x, dict):
+            t = str(x.get("text") or x.get("name") or "").strip()
+            if t:
+                out.append(t)
+    return out
+
+
+def schema_recipe(html: str) -> dict[str, Any] | None:
+    """The schema.org Recipe a page carries in its JSON-LD (most recipe sites do), in the shape the model answers in, or
+    None."""
+    import html as h
+    import json
+
+    for block in re.findall(r"<script[^>]+application/ld\+json[^>]*>(.*?)</script>", html, re.IGNORECASE | re.DOTALL):
+        try:
+            data = json.loads(block.strip())
+        except ValueError:
+            continue
+        stack = data if isinstance(data, list) else [data]
+        while stack:
+            d = stack.pop(0)
+            if not isinstance(d, dict):
+                continue
+            t = d.get("@type")
+            if t == "Recipe" or (isinstance(t, list) and "Recipe" in t):
+                y = d.get("recipeYield")
+                y = y[0] if isinstance(y, list) and y else y
+                serves = re.search(r"\d+", str(y or ""))
+                author = d.get("author")
+                author = (author[0] if isinstance(author, list) and author else author) or {}
+                tags = [x.strip() for x in str(d.get("keywords") or "").split(",") if x.strip()][:6]
+                return {"title": h.unescape(str(d.get("name") or "")).strip(), "intro": h.unescape(str(d.get("description") or "")).strip()[:1500],
+                        "servings": int(serves.group()) if serves else None, "servings_text": str(y or "")[:80],
+                        "prep_minutes": _minutes(d.get("prepTime")), "cook_minutes": _minutes(d.get("cookTime")),
+                        "total_minutes": _minutes(d.get("totalTime")),
+                        "ingredients": [parse_line(h.unescape(str(x))) for x in d.get("recipeIngredient") or [] if str(x).strip()],
+                        "steps": [h.unescape(x) for x in _steps(d.get("recipeInstructions"))],
+                        "author": str(author.get("name") or "") if isinstance(author, dict) else str(author), "tags": tags}  # fmt: skip
+            stack += d.get("@graph") or []
+    return None

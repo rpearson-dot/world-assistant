@@ -5,6 +5,7 @@
     GET    /v1/inbox/messages/{id}/attachments/{n} one of its attachments (while the email is kept)
     POST   /v1/inbox/messages/{id}/label          its sender's kind (school, activities, shopping, other), kept as a rule
     POST   /v1/inbox/paste                        an email pasted on the page (or an .eml file), read like a forwarded one
+    POST   /v1/inbox/messages/{id}/kind           what it is: post, a recipe or something to archive
     POST   /v1/inbox/messages/{id}/process        read it (again): its undecided proposals are replaced (also /again)
     POST   /v1/inbox/messages/{id}/add            accept everything still suggested from it
     POST   /v1/inbox/messages/{id}/look           its hard-to-read pages to the vision model (again), then read again
@@ -32,7 +33,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -96,7 +97,7 @@ async def view(engine: Any, scanned: bool, limit: int = 40) -> dict[str, Any]:
     async with engine.connect() as conn:
         msgs = [dict(r) for r in (await conn.execute(text(
             "SELECT id, collected_at, received_at, from_addr, subject, person_id::text AS person_id, status, why, orig_from, orig_name, "
-            "orig_date, orig_subject, note, category, model, error, extracted, read_at, raw IS NOT NULL AS kept, "
+            "orig_date, orig_subject, note, category, model, error, extracted, read_at, raw IS NOT NULL AS kept, kind, "
             "jsonb_array_length(parts) AS n_parts, mailbox = 'pasted' AS pasted, mailbox = 'scan' AS scanned, "
             "(SELECT jsonb_agg(jsonb_build_object('n', t.i - 1, 'name', t.p->>'name', 'kind', t.p->>'kind', 'quality', t.p->'quality')) "
             " FROM jsonb_array_elements(parts) WITH ORDINALITY AS t(p, i) WHERE jsonb_array_length(coalesce(t.p->'quality', '[]'::jsonb)) > 0) AS quality "
@@ -306,6 +307,7 @@ class PasteIn(BaseModel):
     text: str = Field("", max_length=P.MAX_PASTE, description="the email as copied from a mail app, or its whole source")
     eml: str | None = Field(None, max_length=P.MAX_PASTE * 2, description="an .eml file, base64")
     files: list[FileIn] = Field(default_factory=list, max_length=P.MAX_FILES, description="files dropped: a letter's PDF, a photo")
+    kind: Literal["post", "recipe", "archive"] | None = Field(None, description="what it is; none: as a word in it says, else post")
 
 
 @router.post("/paste", status_code=201)
@@ -324,7 +326,7 @@ async def paste(request: Request, body: PasteIn) -> dict[str, Any]:
     except (binascii.Error, ValueError) as exc:
         raise HTTPException(422, "that file could not be read") from exc
     try:
-        return await P.paste(request.app.state.engine, await _who(request), body.text, raw, files=files)
+        return await P.paste(request.app.state.engine, await _who(request), body.text, raw, files=files, kind=body.kind)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -347,6 +349,20 @@ async def remove(request: Request, mid: int) -> dict[str, Any]:
     """Forget an email and its undecided suggestions (what was accepted from it stays)."""
     try:
         return await P.remove(request.app.state.engine, mid)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+class KindIn(BaseModel):
+    kind: Literal["post", "recipe", "archive"]
+
+
+@router.post("/messages/{mid}/kind")
+async def set_kind(request: Request, mid: int, body: KindIn) -> dict[str, Any]:
+    """What is this: post (read for events, things to do and filing), a recipe (to the Recipes page) or something to
+    archive (only filed, kept for good). Post and archive are read again for it."""
+    try:
+        return await P.set_kind(request.app.state.engine, mid, body.kind, await _who(request))
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
 

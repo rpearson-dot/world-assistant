@@ -35,6 +35,7 @@ def db(inbox_db: str) -> Any:  # noqa: F811
         conn.execute(text("DELETE FROM app_setting WHERE key LIKE 'recipes.%'"))
         with Operations.context(MigrationContext.configure(conn)):
             importlib.import_module("migrations.versions.0108_recipes").upgrade()
+            importlib.import_module("migrations.versions.0111_recipe_parts").upgrade()
     yield inbox_db
     with sync.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS recipe_draft, recipe_book CASCADE"))
@@ -263,7 +264,7 @@ def test_a_recipe_scanned_at_the_panel_skips_the_post(db: str, monkeypatch: pyte
     async def answer(*a: Any, **k: Any) -> dict[str, Any]:
         return READ
 
-    async def texts(engine: Any, mid: int, handwritten: bool) -> str:  # the page's print (Tesseract is not everywhere tests run)
+    async def texts(engine: Any, mid: int, handwritten: bool, part: int | None = None) -> str:  # the page's print (Tesseract is not everywhere tests run)
         return "VICTORIA SPONGE  8oz caster sugar  4 eggs  Heat the oven to 350F and bake for 25 minutes"
 
     monkeypatch.setattr(P, "_tell", tell)
@@ -372,3 +373,94 @@ def test_an_amount_in_grams_read_as_an_estimate_is_the_amount() -> None:
     r = R.convert_recipe(R.from_answer({"title": "S", "ingredients": [{"quantity": "", "unit": "g", "name": "cider vinegar", "grams_estimate": 50}], "steps": []}))
     i = r["ingredients"][0]
     assert i["quantity"] == "50" and i["amount"] == "50 g" and not i["estimated"]
+
+
+def test_a_recipe_sites_own_markup_is_read_without_the_model() -> None:
+    page = ('<html><script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage"}, '
+            '{"@type": "Recipe", "name": "Scones &amp; jam", "recipeYield": ["8", "8 scones"], "prepTime": "PT15M", "cookTime": "PT12M", '
+            '"author": {"@type": "Person", "name": "A Baker"}, "recipeIngredient": ["225g self-raising flour", "1 egg, beaten", '
+            '"½ tsp salt", "Pinch of sugar (optional)"], "recipeInstructions": [{"@type": "HowToStep", "text": "Heat the oven to 220C."}, '
+            '{"@type": "HowToSection", "itemListElement": [{"@type": "HowToStep", "text": "Mix."}]}]}]}</script></html>')  # fmt: skip
+    r = K.schema_recipe(page)
+    assert r is not None and r["title"] == "Scones & jam" and r["servings"] == 8 and (r["prep_minutes"], r["cook_minutes"]) == (15, 12)
+    assert r["steps"] == ["Heat the oven to 220C.", "Mix."] and r["author"] == "A Baker"
+    assert r["ingredients"][0] == {"quantity": "225", "unit": "g", "name": "self-raising flour", "note": "", "optional": False}
+    assert r["ingredients"][1]["name"] == "egg" and r["ingredients"][1]["note"] == "beaten"
+    assert r["ingredients"][3] == {"quantity": "1", "unit": "Pinch", "name": "sugar", "note": "", "optional": True}
+    assert K.schema_recipe("<html><p>No recipe here</p></html>") is None
+    assert K.parse_line("1 tsp fast-action dried yeast (7g)") == {"quantity": "1", "unit": "tsp", "name": "fast-action dried yeast", "note": "7g", "optional": False}
+    assert K.parse_line("salt and pepper")["quantity"] == ""
+
+
+@pytest.mark.skipif(not os.environ.get("WA_TEST_DATABASE_URL"), reason="WA_TEST_DATABASE_URL not set")
+def test_an_emailed_recipe_is_one_draft_per_attachment_or_link(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from email.message import EmailMessage
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.inbox import links
+    from app.modules.inbox import pipeline as P
+    from tests.test_records import _jpeg
+
+    async def tell(*a: Any, **k: Any) -> None:
+        return None
+
+    async def answer(*a: Any, **k: Any) -> dict[str, Any]:
+        return READ
+
+    class Site:  # a recipe page with its schema.org markup
+        def __init__(self, *a: Any, **k: Any) -> None:
+            pass
+
+        async def get(self, url: str) -> tuple[str, bytes, str]:
+            body = '<script type="application/ld+json">{"@type": "Recipe", "name": "Scones", "recipeYield": "8", "recipeIngredient": ["225g self-raising flour"], "recipeInstructions": "Bake."}</script>'
+            return "text/html", body.encode(), url
+
+        async def aclose(self) -> None:
+            pass
+
+    monkeypatch.setattr(P, "_tell", tell)
+    monkeypatch.setattr(llm_mod(), "answer", answer)
+    monkeypatch.setattr(links, "Reader", Site)
+    import shutil as _sh
+
+    real_which = _sh.which
+    monkeypatch.setattr(_sh, "which", lambda n, *a, **k: None if n == "tesseract" else real_which(n, *a, **k))  # as in CI
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(_people)
+            await P.save_settings(engine, {**P.DEFAULTS})
+            m = EmailMessage()
+            m["From"], m["To"], m["Subject"] = "Person A <a@example.test>", "family@example.test", "Recipe: two from the book"
+            m.set_content("Two recipes")
+            for n in (1, 2):
+                m.add_attachment(_jpeg(f"Recipe {n}"), maintype="image", subtype="jpeg", filename=f"r{n}.jpg")
+            got = await P.paste(engine, PA, raw=bytes(m))
+            assert got["status"] == "read"  # handed on: never read as post
+            await R.read_waiting(engine, most=0)
+            async with engine.connect() as conn:
+                parts = (await conn.execute(text("SELECT part FROM recipe_draft WHERE message_id = :m ORDER BY part"), {"m": got["id"]})).scalars().all()
+                kind = (await conn.execute(text("SELECT kind FROM inbox_message WHERE id = :m"), {"m": got["id"]})).scalar()
+            assert parts == [0, 1] and kind == "recipe"
+            linked = await P.paste(engine, PA, "Look at this one https://www.example.com/scones", kind="recipe")
+            await R.read_waiting(engine, most=0)
+            async with engine.connect() as conn:
+                d = (await conn.execute(text("SELECT id, url FROM recipe_draft WHERE message_id = :m"), {"m": linked["id"]})).mappings().one()
+            assert d["url"] == "https://www.example.com/scones"
+            assert (await R.read_one(engine, d["id"]))["read"]
+            async with engine.connect() as conn:
+                r = (await conn.execute(text("SELECT recipe FROM recipe_draft WHERE id = :i"), {"i": d["id"]})).scalar()
+            assert r["title"] == "Scones" and r["source_url"] == "https://www.example.com/scones" and r["ingredients"][0]["amount"] == "225 g"
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
+
+
+def llm_mod() -> Any:
+    from app.modules.inbox import llm
+
+    return llm

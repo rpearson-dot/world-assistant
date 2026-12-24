@@ -323,7 +323,7 @@ def db() -> Any:
         conn.execute(text("CREATE TABLE person (id uuid primary key, name text, role text, login text, created_at timestamptz default now(), disabled_at timestamptz)"))
         conn.execute(text("CREATE TABLE person_oidc (person_id uuid primary key references person(id) on delete cascade, issuer text, subject text, email text)"))
         with Operations.context(MigrationContext.configure(conn)):
-            for name in ("0101_person_email", "0102_inbox", "0103_records", "0104_inbox_rating", "0109_inbox_handed"):
+            for name in ("0101_person_email", "0102_inbox", "0103_records", "0104_inbox_rating", "0109_inbox_handed", "0110_kinds"):
                 importlib.import_module(f"migrations.versions.{name}").upgrade()
     yield URL
     with sync.begin() as conn:
@@ -835,3 +835,54 @@ def test_a_decision_makes_reminders_only_for_what_was_agreed(db: str, monkeypatc
 async def _decision_id(engine: Any, mid: int) -> int:
     async with engine.connect() as conn:
         return int((await conn.execute(text("SELECT id FROM inbox_proposal WHERE message_id = :i AND kind = 'decision'"), {"i": mid})).scalar())
+
+
+def test_what_an_email_is_comes_from_a_word_of_the_senders() -> None:
+    from email.message import EmailMessage
+
+    from app.modules.inbox import kinds
+
+    m = EmailMessage()
+    m["To"] = "Family <family@example.test>"
+    assert kinds.of_email(m, "Recipe: Fox sauce", "") == ("recipe", "Fox sauce")
+    assert kinds.of_email(m, "archive: Fwd: boiler certificate", "") == ("archive", "Fwd: boiler certificate")
+    assert kinds.of_email(m, "Keep", "")[0] == "archive" and kinds.of_email(m, "certificate: MOT", "")[0] == "archive"
+    assert kinds.of_email(m, "Fwd: Recipe for success", "")[0] == "post"  # a word in what is forwarded is not yours
+    assert kinds.of_email(m, "Fwd: Bake sale", "recipe\n\nfor the weekend")[0] == "recipe"  # the first line of your note
+    assert kinds.of_email(m, "Fwd: Bake sale", "recipe for the weekend")[0] == "post"
+    m.replace_header("To", "family+archive@example.test")
+    assert kinds.of_email(m, "Fwd: boiler", "")[0] == "archive"
+
+
+def test_something_to_archive_is_only_filed(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.inbox import pipeline as P
+
+    async def tell(*a: Any, **k: Any) -> None:
+        return None
+
+    monkeypatch.setattr(P, "_tell", tell)
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(_people)
+            await P.save_settings(engine, {**P.DEFAULTS})
+            note = "From: Office <office@school.sch.uk>\nSubject: Year 6 trip\n\nYear 6 visit the museum on Friday 9 January, 9am-3pm.\nPlease return the consent form by 6 January."
+            post = await P.paste(engine, PA, note)
+            kept = await P.paste(engine, PA, note, kind="archive")
+            async with engine.connect() as conn:
+                count = lambda mid: conn.execute(text("SELECT count(*) FROM inbox_proposal WHERE message_id = :i AND kind <> 'file'"), {"i": mid})
+                assert (await count(post["id"])).scalar() > 0
+                assert (await count(kept["id"])).scalar() == 0  # no events or things to do from something kept
+                assert (await conn.execute(text("SELECT kind FROM inbox_message WHERE id = :i"), {"i": kept["id"]})).scalar() == "archive"
+            # changed back to post: read again, and its events found
+            assert (await P.set_kind(engine, kept["id"], "post"))["kind"] == "post"
+            async with engine.connect() as conn:
+                assert (await count(kept["id"])).scalar() > 0
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
