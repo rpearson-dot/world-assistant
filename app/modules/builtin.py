@@ -1443,6 +1443,19 @@ BUILTIN: tuple[Module, ...] = (
         sdk=15,
     ),
     Module(
+        "menus",
+        "Menus",
+        "A meal of courses for a number of guests, made of your KitchenOwl recipes (any of them a side at a smaller "
+        "portion): a menu card and a cooking schedule to print, worked back from when the first course is served, with "
+        "preparation done ahead and time to eat each course; and its dishes on KitchenOwl's planner and shopping list",
+        category="home",
+        note="Needs KitchenOwl set up on the Shopping page.",
+        routers=("app.modules.menus.api:router", "app.modules.menus.api:page_router"),
+        prefixes=("/v1/menus", "/menus"),
+        needs=("shopping",),
+        sdk=15,
+    ),
+    Module(
         "recipes",
         "Recipes from scans",
         "A recipe scanned from a book or a handwritten card read into a KitchenOwl recipe: every amount in grams (liquids "

@@ -305,6 +305,12 @@ FLOWS: dict[str, dict[str, Any]] = {
         "gives": ("letters for the shared inbox to read: events, things to do and filing suggested on the Scans tab",
                   "notifications: post scanned, and post waiting more than a week to be filed"),
     },
+    "menus": {
+        "role": "processor",
+        "reads": ("KitchenOwl: your recipes",),
+        "gives": ("menus of courses for a number of guests, a menu card and a cooking schedule to print",),
+        "controls": ("KitchenOwl: the meal planner and shopping list, when you put a menu there",),
+    },
     "recipes": {
         "role": "processor",
         "reads": ("scanned pages you mark as a recipe", "a model, the one chosen on the Inbox page"),
