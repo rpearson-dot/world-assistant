@@ -79,7 +79,7 @@ def scan_settings() -> dict[str, Any]:
 
 
 def choose(high_dpi: int | None = None, recipe: bool | None = None) -> None:
-    """The extra names on the printer's panel: high-resolution scanning at `high_dpi` (0: not offered), and
+    """The extra names on the printer's panel: "World Assistant (archive)", scanning at `high_dpi` (0: not offered), and
     "World Assistant (recipe)". The listener follows within seconds."""
     f = folder()
     if f is None:
@@ -95,7 +95,7 @@ def choose(high_dpi: int | None = None, recipe: bool | None = None) -> None:
 
 
 def choose_high_dpi(dpi: int) -> None:
-    """Offer high-resolution scanning on the printer's panel at `dpi` (0: stop offering it); the listener follows."""
+    """Offer "World Assistant (archive)" on the printer's panel, scanning at `dpi` (0: stop offering it)."""
     choose(high_dpi=dpi)
 
 
@@ -133,9 +133,11 @@ async def take(engine: Any, force: bool = False, now: datetime | None = None, re
     now = now or datetime.now(UTC)
     gap = timedelta(minutes=GAP_MINUTES)
     done = []
-    recipe = [p for p in files if p.stem.endswith("-recipe")]  # scanned to "World Assistant (recipe)": never one letter with post
-    groups = [(g, False) for g in batches([p for p in files if p not in recipe], gap)] + [(g, True) for g in batches(recipe, gap)]
-    for group, is_recipe in groups:
+    def kind_of(p: Path) -> str:  # the name scanned to: "World Assistant (recipe)" or "(archive)"; never one letter with another kind
+        return next((k for k in ("recipe", "archive") if p.stem.endswith("-" + k)), "post")
+
+    groups = [(g, k) for k in ("post", "recipe", "archive") for g in batches([p for p in files if kind_of(p) == k], gap)]
+    for group, kind in groups:
         if not force and now.timestamp() - group[-1].stat().st_mtime <= gap.total_seconds():
             continue  # more pages may come
         when = datetime.fromtimestamp(group[0].stat().st_mtime, UTC)
@@ -152,7 +154,7 @@ async def take(engine: Any, force: bool = False, now: datetime | None = None, re
             continue
         try:
             mid = await letter(engine, [p.read_bytes() for p in mine if p.stat().st_size <= MAX_PAGE_BYTES], when, reader=reader,
-                               recipe=is_recipe)  # fmt: skip
+                               kind=kind)  # fmt: skip
         except Exception:
             for p in mine:  # put back, to be tried again next minute
                 p.rename(group[0].parent / p.name)
@@ -174,9 +176,10 @@ def message_of(pages: list[bytes], when: datetime) -> EmailMessage:
     return m
 
 
-async def letter(engine: Any, pages: list[bytes], when: datetime, reader: Any = None, recipe: bool = False) -> int:
+async def letter(engine: Any, pages: list[bytes], when: datetime, reader: Any = None, kind: str = "post") -> int:
     """One scanned letter into the inbox (read straight away with no model, otherwise queued for it). A recipe is handed
-    straight on to the Recipes page instead: its text is read from the pages, but not by the model as post."""
+    straight on to the Recipes page instead (its text is read from the pages, but not by the model as post); something
+    to archive is only filed, and kept for good."""
     from app.modules.inbox import pipeline as P
 
     st = await P.settings(engine)
@@ -185,13 +188,11 @@ async def letter(engine: Any, pages: list[bytes], when: datetime, reader: Any = 
     async with engine.connect() as conn:
         uid = int((await conn.execute(text("SELECT coalesce(max(uid), 0) + 1 FROM inbox_message WHERE mailbox = :m"), {"m": MAILBOX})).scalar())
     mid, _ = await P._ingest(engine, st, MAILBOX, 0, uid, when, msg, raw, "", str(msg["Subject"]), None, "scanned at the printer",
-                             reader, receipt=False)  # fmt: skip
+                             reader, receipt=False, kind=kind)  # fmt: skip
     n = f"{len(pages)} page{'s' if len(pages) != 1 else ''}"
-    if recipe:
-        await P.hand_on(engine, mid, "recipes", skip_reading=True)
-        await P._tell(engine, f"inbox:scan:{mid}", "Recipe scanned", f"{n} scanned: it will be on the Recipes page in a few minutes.", None)
-        return mid
-    await P._tell(engine, f"inbox:scan:{mid}", "Post scanned", f"{n} scanned: reading it now.", None)
+    title, then = {"recipe": ("Recipe scanned", "it will be on the Recipes page in a few minutes"),
+                   "archive": ("Scanned to archive", "reading it now, to file and keep")}.get(kind, ("Post scanned", "reading it now"))  # fmt: skip
+    await P._tell(engine, f"inbox:scan:{mid}", title, f"{n} scanned: {then}.", None)
     return mid
 
 

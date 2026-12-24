@@ -59,11 +59,9 @@ async def from_message(request: Request, mid: int, body: FromScan) -> dict[str, 
                                   {"m": mid})).mappings().first()  # fmt: skip
         if had:  # marked already: the same draft (Read the scan again on the Recipes page reads it afresh)
             return {"id": had["id"], "state": had["state"]}
-        did = (await conn.execute(text("INSERT INTO recipe_draft (message_id, handwritten, book_id, pages) "
-                                       "VALUES (:m, :h, :b, NULLIF(:p, '')) RETURNING id"),
-                                  {"m": mid, "h": body.handwritten, "b": body.book_id, "p": body.pages.strip()})).scalar()  # fmt: skip
+    ids = await R.drafts_for(engine, mid, body.handwritten, body.book_id, body.pages.strip())
     await _hand(engine, mid, "recipes")
-    return {"id": did, "state": "queued"}
+    return {"id": ids[0] if ids else None, "ids": ids, "state": "queued"}
 
 
 async def _hand(engine: Any, mid: int | None, to: str | None) -> None:
@@ -217,7 +215,7 @@ async def forget(request: Request, did: int) -> dict[str, Any]:
     return {"deleted": did}
 
 
-def to_kitchenowl(r: dict[str, Any], book: dict[str, Any] | None, pages: str | None, pills: bool = True) -> dict[str, Any]:
+def to_kitchenowl(r: dict[str, Any], book: dict[str, Any] | None, pages: str | None, pills: bool = True, url: str | None = None) -> dict[str, Any]:
     """A KitchenOwl recipe: ingredients with their gram amounts (which KitchenOwl scales), the method as a numbered list
     with ingredients linked, and where it came from."""
     source = ""
@@ -225,6 +223,8 @@ def to_kitchenowl(r: dict[str, Any], book: dict[str, Any] | None, pages: str | N
         source = book["title"] + (f", {book['author']}" if book.get("author") else "") + (f", p. {pages}" if pages else "")
     elif pages:
         source = f"p. {pages}"
+    elif url or r.get("source_url"):  # a recipe page: KitchenOwl links its source
+        source = str(r.get("source_url") or url)
     method = r.get("method") if pills else r.get("steps")
     if not pills:
         from app.modules.recipes import convert as K
@@ -278,7 +278,7 @@ async def send(request: Request, did: int) -> dict[str, Any]:
     if not st.get("household_id"):
         raise HTTPException(409, "choose your KitchenOwl household on the Shopping page first")
     book = next((b for b in await _books(engine) if b["id"] == d["book_id"]), None)
-    body = to_kitchenowl(d["recipe"] or {}, book, d["pages"], (await R.settings(engine))["pills"])
+    body = to_kitchenowl(d["recipe"] or {}, book, d["pages"], (await R.settings(engine))["pills"], d.get("url"))
     if not body["items"]:
         raise HTTPException(422, "the recipe has no ingredients yet")
     if d["kitchenowl_id"]:

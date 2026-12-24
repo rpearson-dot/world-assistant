@@ -12,14 +12,25 @@ The quickest way: tick **Offer "World Assistant (recipe)" on the printer** on th
 that name on the printer's panel (Scan, then Computer (WSD)). They go straight to the Recipes page: never read as post,
 no File card. A page with hardly any print (a handwritten card) is read by the picture-reading model, if one is chosen.
 
-Or scan to World Assistant as post and mark it afterwards:
+By email: send or forward it to the shared address with **Recipe:** at the start of the subject ("Recipe: Fox sauce"),
+or **recipe** alone on the first line of your note, or to the address with **+recipe** after its name
+(`home+recipe@...`). Only your own words count, never the subject of what you forward. What becomes a recipe:
 
-Scan the page on the printer as usual (World Assistant, or World Assistant (high resolution)). On the **Scans** page,
-crop it first if the page holds more than the recipe (**Pages**, then **Crop**), then choose **This is a recipe** on it (or **It's a recipe** on
-its File suggestion). The scan then belongs to the Recipes page: it leaves Scanned documents, its post suggestions are
-set aside, and its pages are kept while the draft is there. **Forget** puts it back on the Scans page. Tick **Handwritten** first for a card in someone's hand: each page is then read by the
-vision model, as Tesseract reads handwriting badly. A page takes a minute or several on a CPU; the draft appears on the
-**Recipes** page (Home and life) when it is read.
+- each attached PDF or photo: one recipe each;
+- with nothing attached, a recipe web page the email links to (up to three): read from the recipe the site marks up for
+  search engines, without the model, when it does (most recipe sites), with robots.txt obeyed; its address is the
+  recipe's source in KitchenOwl;
+- otherwise the email's own words.
+
+On the Inbox page, paste or drop it with **This is: a recipe**.
+
+Or scan or email it as post and change it afterwards: on the **Scans** or **Inbox** page, set **What is this?** to
+**A recipe** (crop it first if the page holds more than the recipe: **Pages**, then **Crop**), or choose **It's a
+recipe** on its File suggestion. It then belongs to the Recipes page: it leaves the list, its post suggestions are set
+aside, and its pages are kept while a draft is there. **Forget** puts it back. A page with hardly any print is read as
+handwriting by the picture-reading model, if one is chosen; or tick **Handwritten** on the draft and **Read the scan
+again**. A page takes a minute or several on a CPU; the draft appears on the **Recipes** page (Home and life) when it is
+read.
 
 ## 2. Check the draft
 

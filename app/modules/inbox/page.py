@@ -67,7 +67,9 @@ files are read together, with any text pasted. Include the From, Sent and Subjec
 who sent it and when.</p>
 <textarea id="paste" rows="6" style="width:100%" placeholder="Paste the email here, or drop emails and files on this box" aria-label="Paste an email"></textarea>
 <div id="pfiles" class="small"></div>
-<div class="row"><button id="pgo" class="primary" type="button">Process</button>
+<div class="row"><label class="small">This is <select id="pkind"><option value="">post (or as a word in it says)</option>
+<option value="recipe">a recipe</option><option value="archive">to archive</option></select></label>
+<button id="pgo" class="primary" type="button">Process</button>
 <label class="small">or choose files <input id="peml" type="file" multiple accept=".eml,message/rfc822,.pdf,.docx,.xlsx,.ics,.txt,image/*"></label>
 <span id="pmsg" class="dim"></span></div></div>
 
@@ -350,9 +352,16 @@ function mailView(m) {
   if (D.archive.configured && WA.has('archive') && m.kept && !m.record && !m.proposals.some(p => p.kind === 'file' && p.state === 'proposed'))
     row.append(button('File', async () => { try { await api('POST', '/v1/records/from-message/' + m.id); load(); } catch (e) { msg.textContent = e.message; } }));
   if (RECIPE[m.id]) row.append(Object.assign(el('a', null, 'Recipe: ' + (RECIPE[m.id].title || 'being read')), { href: '/recipes?id=' + RECIPE[m.id].id }));
-  else if (WA.has('recipes') && m.scanned && m.kept) { const hw = el('input'); hw.type = 'checkbox'; const hl = el('label', 'dim'); hl.append(hw, ' Handwritten');
-    row.append(button('This is a recipe', async () => { try { const r = await api('POST', '/v1/recipes/from-message/' + m.id, { handwritten: hw.checked });
-      location.href = '/recipes?id=' + r.id; } catch (e) { msg.textContent = e.message; } }), hl); }
+  else if (m.kept) {  // what is this: post, a recipe or something to archive; changing it reads it again for that
+    const what = el('select'); what.setAttribute('aria-label', 'What is this?');
+    [['post', 'Post'], ['recipe', 'A recipe'], ['archive', 'To archive']].filter(([k]) => k !== 'recipe' || WA.has('recipes'))
+      .forEach(([k, t]) => { const o = el('option', null, t); o.value = k; if ((m.kind || 'post') === k) o.selected = true; what.append(o); });
+    what.onchange = async () => { try {
+      if (what.value === 'recipe') { const r = await api('POST', '/v1/recipes/from-message/' + m.id, {}); location.href = '/recipes' + (r.id ? '?id=' + r.id : ''); return; }
+      await api('POST', '/v1/inbox/messages/' + m.id + '/kind', { kind: what.value });
+      msg.textContent = what.value === 'archive' ? 'Reading it again, to file and keep.' : 'Reading it again, as post.'; load();
+    } catch (e) { msg.textContent = e.message; } };
+    row.append(el('span', 'dim', 'What is this?'), what); }
   if (m.kept) row.append(button('Process',async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/process'); load(); } catch (e) { msg.textContent = e.message; } }));
   const waiting = m.proposals.filter(p => p.state === 'proposed' && p.kind !== 'decision').length;
   if (waiting) row.append(button('Add all ' + waiting, async () => {
@@ -433,18 +442,18 @@ function paintScanner(s) {
       const r = await api('PUT', '/v1/scans/printer', { address: addr.value }); said.textContent = 'Saved: World Assistant moves to ' + ((r.scanner && r.scanner.chosen) || addr.value.trim()) + ' within a few seconds.'; setTimeout(load, 8000);
     } catch (e) { said.textContent = e.message; } }), said);
   b.append(pr, el('div', 'dim small', 'Give the printer a fixed address on your router, and switch on WSD in its Web Config.'));
-  // high resolution: a second name on the panel, at one of the resolutions the printer says it offers
-  const offered = [...new Set(Object.values(s.resolutions || {}).flat())].filter(d => d > 300 && d <= 1200).sort((x, y) => x - y);
+  // to archive: a name on the panel, scanning at one of the resolutions the printer says it offers
+  const offered = [...new Set(Object.values(s.resolutions || {}).flat())].filter(d => d >= 300 && d <= 1200).sort((x, y) => x - y);
   const hr = el('div', 'row'), sel = el('select'), hsaid = el('span', 'dim small');
-  [[0, 'not offered']].concat(offered.map(d => [d, d + ' dpi'])).forEach(([v, t]) => { const o = el('option', null, t); o.value = v; if ((s.high_dpi || 0) === v) o.selected = true; sel.append(o); });
+  [[0, 'not offered']].concat((offered.length ? offered : [300]).map(d => [d, d + ' dpi'])).forEach(([v, t]) => { const o = el('option', null, t); o.value = v; if ((s.high_dpi || 0) === v) o.selected = true; sel.append(o); });
   if (s.high_dpi && !offered.includes(s.high_dpi)) { const o = el('option', null, s.high_dpi + ' dpi'); o.value = s.high_dpi; o.selected = true; sel.append(o); }
-  sel.setAttribute('aria-label', 'High-resolution scanning');
+  sel.setAttribute('aria-label', 'Scanning to archive');
   sel.onchange = async () => { try { await api('PUT', '/v1/scans/settings', { high_dpi: Number(sel.value) });
-    hsaid.textContent = Number(sel.value) ? 'Saved: "' + (s.name || 'World Assistant') + ' (high resolution)" appears on the printer\u2019s panel within a few seconds.' : 'Saved: no longer offered on the panel.'; setTimeout(load, 8000);
+    hsaid.textContent = Number(sel.value) ? 'Saved: "' + (s.name || 'World Assistant') + ' (archive)" appears on the printer\u2019s panel within a few seconds.' : 'Saved: no longer offered on the panel.'; setTimeout(load, 8000);
   } catch (e) { hsaid.textContent = e.message; } };
-  hr.append(el('span', null, 'High resolution'), sel, hsaid);
-  b.append(hr, el('div', 'dim small', offered.length ? 'For photos, certificates and keepsakes: archived at that resolution, and read from a 300 dpi greyscale copy, as every scan is.'
-    : 'The resolutions the printer offers show here once World Assistant is on its panel.'));
+  hr.append(el('span', null, '"' + (s.name || 'World Assistant') + ' (archive)" on the printer, scanning at'), sel, hsaid);
+  b.append(hr, el('div', 'dim small', 'For certificates, warranties and keepsakes: only filed (no events or things to do from it) and kept for good, at that resolution.'
+    + (offered.length ? '' : ' The printer\u2019s higher resolutions show here once World Assistant is on its panel.')));
   if (WA.has('recipes')) { const rr = el('label', 'row'), rc = el('input'), rsaid = el('span', 'dim small'); rc.type = 'checkbox'; rc.checked = !!s.recipe;
     rc.onchange = async () => { try { await api('PUT', '/v1/scans/settings', { recipe: rc.checked });
       rsaid.textContent = rc.checked ? 'Saved: "' + (s.name || 'World Assistant') + ' (recipe)" appears on the printer\u2019s panel within a few seconds.' : 'Saved: no longer offered on the panel.'; setTimeout(load, 8000);
@@ -679,6 +688,7 @@ zone.addEventListener('drop', e => {
   if (dt.files && dt.files.length) addFiles(dt.files);
   else { const t = dt.getData('text/plain'); if (t) $('paste').value = ($('paste').value ? $('paste').value + '\n\n' : '') + t; }
 });
+if (!WA.has('recipes')) $('pkind').querySelector('[value=recipe]').remove();
 $('peml').onchange = () => { addFiles($('peml').files); $('peml').value = ''; };
 $('pgo').onclick = async () => {
   const t = $('paste').value, emails = dropped.filter(isEmail), others = dropped.filter(f => !isEmail(f));
@@ -687,8 +697,9 @@ $('pgo').onclick = async () => {
   $('pmsg').textContent = 'Reading…';
   let read = 0, queued = 0; const errs = [];
   const one = async body => { try { const r = await api('POST', '/v1/inbox/paste', body); r.status === 'queued' ? queued++ : read++; } catch (e) { errs.push(e.message); } };
-  for (const f of emails) await one({ text: '', eml: await b64(f) });
-  if (others.length || t.trim()) await one({ text: t, files: await Promise.all(others.map(async f => ({ name: f.name, type: f.type || 'application/octet-stream', data: await b64(f) }))) });
+  const kind = $('pkind').value || null;
+  for (const f of emails) await one({ text: '', eml: await b64(f), kind });
+  if (others.length || t.trim()) await one({ kind, text: t, files: await Promise.all(others.map(async f => ({ name: f.name, type: f.type || 'application/octet-stream', data: await b64(f) }))) });
   if (!errs.length) { $('paste').value = ''; dropped = []; showFiles(); }
   $('pmsg').textContent = (read ? read + ' read: see what it suggests below. ' : '') + (queued ? queued + ' waiting for the model. ' : '') + (errs.length ? 'Not taken: ' + errs.join('; ') : '');
   load();

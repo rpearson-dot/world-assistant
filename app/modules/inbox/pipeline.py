@@ -28,7 +28,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import text
 
 from app.config import get_settings
-from app.modules.inbox import admit, docs, extract, invite, links, llm, mailbox, sort, unwrap
+from app.modules.inbox import admit, docs, extract, invite, kinds, links, llm, mailbox, sort, unwrap
 
 log = logging.getLogger("wa.inbox")
 SETTINGS_KEY = "inbox.settings"
@@ -154,9 +154,13 @@ async def _take(engine: Any, st: dict[str, Any], uv: int, uid: int, raw: bytes, 
 
 async def _ingest(engine: Any, st: dict[str, Any], mailbox: str, uv: int, uid: int, received: datetime | None, msg: Any,
                   raw: bytes, frm: str, subject: str, person_id: str | None, why: str, reader: Any,
-                  receipt: bool) -> tuple[int, str]:  # fmt: skip
-    """An admitted (or pasted) email: unwrapped, sorted, its attachments and trusted links read, stored, then read."""
+                  receipt: bool, kind: str | None = None) -> tuple[int, str]:  # fmt: skip
+    """An admitted (or pasted) email: unwrapped, sorted, its attachments and trusted links read, stored, then read. What
+    it is (post, a recipe, to archive) is said by a word of the sender's (kinds.py) or `kind`; a recipe is handed to the
+    Recipes page, not read as post."""
     u = unwrap.unwrap(msg)
+    said, subject = kinds.of_email(msg, subject, u.note)
+    kind = kind if kind in kinds.KINDS else said
     if u.date is not None and u.date.tzinfo is None:  # a forwarded "Date:" line as the mail app wrote it: the household's time
         u.date = u.date.replace(tzinfo=tz())
     if u.from_addr.endswith("@inbox.invalid"):  # pasted text with no sender in it
@@ -175,11 +179,17 @@ async def _ingest(engine: Any, st: dict[str, Any], mailbox: str, uv: int, uid: i
            "subject": subject, "person_id": person_id, "orig_from": u.from_addr, "orig_name": u.from_name,
            "orig_date": u.date, "orig_subject": u.subject[:300], "note": u.note[:2000], "category": cat,
            "body_text": extract.strip_quoted(u.text)[:100_000],
-           "parts": [_part(p) for p in parts] + pages, "links": found, "raw": raw}  # fmt: skip
+           "parts": [_part(p) for p in parts] + pages, "links": found, "raw": raw, "kind": kind}  # fmt: skip
     mid = await _store(engine, st, uv, uid, received, row, mailbox=mailbox)
+    if kind == "recipe":
+        await hand_on(engine, mid, "recipes", skip_reading=True)
     if receipt:
-        await _tell(engine, f"inbox:got:{mid}", "Got it", f"Got it: '{u.subject or subject}'"
-                    + (f" (from {u.from_name or u.from_addr})" if u.forwarded else "") + ". Reading it now.", person_id)
+        then = {"recipe": "It will be on the Recipes page in a few minutes.",
+                "archive": "Reading it now, to file and keep."}.get(kind, "Reading it now.")  # fmt: skip
+        await _tell(engine, f"inbox:got:{mid}", "Got it", f"Got it{'' if kind == 'post' else ', ' + kinds.LABEL[kind]}: '{u.subject or subject}'"
+                    + (f" (from {u.from_name or u.from_addr})" if u.forwarded else "") + ". " + then, person_id)
+    if kind == "recipe":
+        return mid, "read"
     if row["status"] == "reading":
         await read_one(engine, mid)
     return mid, row["status"]
@@ -237,7 +247,7 @@ def pasted_message(text_: str, raw: bytes | None = None, files: list[tuple[str, 
 
 
 async def paste(engine: Any, person_id: str | None, text_: str = "", raw: bytes | None = None, reader: Any = None,
-                files: list[tuple[str, str, bytes]] | None = None) -> dict[str, Any]:
+                files: list[tuple[str, str, bytes]] | None = None, kind: str | None = None) -> dict[str, Any]:
     """An email pasted (or an .eml dropped) on the Inbox page by a signed-in person: read like a forwarded one. The
     person pasting it vouches for it, so there is no signature to check."""
     st = await settings(engine)
@@ -253,7 +263,8 @@ async def paste(engine: Any, person_id: str | None, text_: str = "", raw: bytes 
         uid = int((await conn.execute(text("SELECT coalesce(max(uid), 0) + 1 FROM inbox_message WHERE mailbox = :m"),
                                       {"m": PASTED})).scalar())  # fmt: skip
     mid, status = await _ingest(engine, st, PASTED, 0, uid, datetime.now(UTC), msg, raw_b, frm,
-                                str(msg.get("Subject") or "")[:300], person_id, "pasted on the Inbox page", reader, receipt=False)  # fmt: skip
+                                str(msg.get("Subject") or "")[:300], person_id, "pasted on the Inbox page", reader, receipt=False,
+                                kind=kind)  # fmt: skip
     return {"id": mid, "status": status}
 
 
@@ -485,9 +496,10 @@ async def propose(engine: Any, st: dict[str, Any], m: dict[str, Any], merged: di
             "WHERE p.kind = 'event' AND p.state = 'accepted' AND p.created_at > now() - interval '180 days' "
             "AND coalesce(e.category, '') = coalesce(:c, '')"), {"c": m["category"]})).mappings()]  # fmt: skip
     new_ids: list[tuple[int, str]] = []
+    archive = m.get("kind") == "archive"  # only filed, and kept for good: no events, things to do or orders from it
     async with engine.begin() as conn:
-        for kind, items in (("event", merged["events"]), ("action", merged["actions"]), ("order", merged["orders"]),
-                            ("decision", merged.get("decisions") or [])):  # fmt: skip
+        for kind, items in () if archive else (("event", merged["events"]), ("action", merged["actions"]), ("order", merged["orders"]),
+                                               ("decision", merged.get("decisions") or [])):  # fmt: skip
             for it in items[:20]:
                 if kind == "decision":  # what was decided before about something like it ("you said yes in December")
                     prior = max(earlier, key=lambda e: similar(e["data"].get("question", ""), it["question"]), default=None)
@@ -509,7 +521,7 @@ async def propose(engine: Any, st: dict[str, Any], m: dict[str, Any], merged: di
                      "r": replaces})).scalar()  # fmt: skip
                 counts[kind] += 1
                 new_ids.append((int(pid), kind))
-        f = await _file_proposal(conn, st, m, merged, alltext, only_suggested=True)
+        f = await _file_proposal(conn, st, m, merged, alltext, only_suggested=not archive, keep=archive)
         if f:
             counts["file"] += 1
     if auto:
@@ -523,7 +535,7 @@ async def propose(engine: Any, st: dict[str, Any], m: dict[str, Any], merged: di
 
 
 async def _file_proposal(conn: Any, st: dict[str, Any], m: dict[str, Any], merged: dict[str, Any], alltext: str,
-                         only_suggested: bool) -> int | None:  # fmt: skip
+                         only_suggested: bool, keep: bool = False) -> int | None:  # fmt: skip
     """The "File" suggestion for a message, when the archive is set up (and, unless asked for, only for what is worth
     keeping). None if there is one already."""
     from app.modules.archive import paperless, records
@@ -534,6 +546,8 @@ async def _file_proposal(conn: Any, st: dict[str, Any], m: dict[str, Any], merge
     f = records.proposal_for(m, merged, datetime.now(tz()).date(), bool(st.get("self_employed")), force=not only_suggested)
     if f is None or (only_suggested and not f["suggested"]):
         return None
+    if keep:  # sent to archive: kept for good, with no review date
+        f = {**f, "keep": True, "review_on": None, "suggested": True}
     had = (await conn.execute(text("SELECT 1 FROM inbox_proposal WHERE message_id = :m AND kind = 'file' AND state IN ('proposed', 'accepted')"),
                               {"m": m["id"]})).first()  # fmt: skip
     if had:
@@ -663,7 +677,8 @@ async def hand_on(engine: Any, mid: int, to: str | None, who: str | None = None,
         if not to:
             await conn.execute(text("UPDATE inbox_message SET status = 'queued', read_at = NULL WHERE id = :i AND handed_to IS NOT NULL "
                                     "AND status = 'read' AND extracted IS NULL AND raw IS NOT NULL"), {"i": mid})  # fmt: skip
-        r = await conn.execute(text("UPDATE inbox_message SET handed_to = :t WHERE id = :i AND status NOT IN ('quarantined', 'removed')"),
+        r = await conn.execute(text("UPDATE inbox_message SET handed_to = :t, kind = CASE WHEN :t = 'recipes' THEN 'recipe' "
+                                    "WHEN kind = 'recipe' THEN 'post' ELSE kind END WHERE id = :i AND status NOT IN ('quarantined', 'removed')"),
                                {"t": to, "i": mid})  # fmt: skip
         if not r.rowcount:
             raise LookupError("no such document")
@@ -963,6 +978,32 @@ async def retry(engine: Any, mid: int, text_model: str = "", vision_model: str =
                             "i": mid})  # fmt: skip
         await conn.execute(text("DELETE FROM inbox_proposal WHERE message_id = :i AND state = 'proposed'"), {"i": mid})
     return {"queued": True, "looking": bool(vision_model), "attempts": len(attempts)}
+
+
+async def set_kind(engine: Any, mid: int, kind: str, who: str | None = None) -> dict[str, Any]:
+    """"What is this?" answered again: a recipe is handed to the Recipes page (its suggestions set aside); post or
+    something to archive is read again for that (its undecided suggestions replaced), coming back from the Recipes page
+    if it was there."""
+    if kind not in kinds.KINDS:
+        raise ValueError("post, recipe or archive")
+    async with engine.begin() as conn:
+        m = (await conn.execute(text("SELECT kind, handed_to FROM inbox_message WHERE id = :i AND status NOT IN ('quarantined', 'removed')"),
+                                {"i": mid})).mappings().first()  # fmt: skip
+        if m is None:
+            raise LookupError("no such email or document")
+        await conn.execute(text("UPDATE inbox_message SET kind = :k WHERE id = :i"), {"k": kind, "i": mid})
+    if kind == "recipe":
+        await hand_on(engine, mid, "recipes", who)
+        return {"kind": kind, "handed_to": "recipes"}
+    if m["handed_to"]:
+        await hand_on(engine, mid, None, who)
+    try:
+        await retry(engine, mid)
+    except ValueError:  # being read now: it reads as the new kind
+        pass
+    if (await settings(engine))["ai"]["kind"] == "none":
+        await read_one(engine, mid)
+    return {"kind": kind, "handed_to": None}
 
 
 def hard_pages(parts: list[dict[str, Any]]) -> list[tuple[int, dict[str, Any]]]:
