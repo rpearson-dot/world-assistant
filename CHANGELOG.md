@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.151.0] - 2026-12-24
+
 ### Added
 - **Post, a recipe or to archive, by email too.** Say what an email is with a word of yours: the subject starting **Recipe:** or **Archive:** (Keep: and Certificate: mean archive), the word alone on the first line of your note, or the shared address with **+recipe** or **+archive**. A word in what you forward never counts.
   - **A recipe** goes to the Recipes page, never read as post: one recipe per attached PDF or photo; with none attached, the recipe pages it links to (up to three), read from the site's own recipe markup without the model when it has it, with the page as the recipe's source in KitchenOwl; else the email's words.
