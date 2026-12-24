@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.152.0] - 2026-12-24
+
+### Added
+- **Menus** (new module, under Home and life): a meal of courses for a number of guests, made of your KitchenOwl recipes and shown as KitchenOwl shows them. Courses appear as you add dishes to them (name them, give each an eating time, reorder them); any dish can be a side at a smaller portion (½ unless you change it), and servings are worked out for the guests.
+  - **Cooking schedule** to print or save as PDF, worked back from when the first course is served: preparation done ahead (the day before or that morning) unless a dish cannot be, each dish ready as its course is served, and time to eat each course. It warns when preparation falls while a course is being eaten, when two things are prepared at once, and when the oven is wanted at two temperatures at once. With each dish's ingredients for the guests.
+  - **Menu card** to print or share.
+  - **Put on KitchenOwl**: every dish on KitchenOwl's planner for the day, at the servings it needs, and its ingredients on the shopping list, scaled.
+
 ## [0.151.0] - 2026-12-24
 
 ### Added

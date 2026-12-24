@@ -172,6 +172,7 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
     ("shopping", "/shopping", "Shopping", "shopping", False),
     ("wishlist", "/wishlist", "Wishlist", "wishlist", False),
     ("recipes", "/recipes", "Recipes", "shopping", False),
+    ("menus", "/menus", "Menus", "shopping", False),
     ("graph", "/graph", "Graph", "graph", False),
     ("ha", "/ha", "Home Assistant", "ha", False),
     ("logs", "/logs", "Logs", "logs", False),
@@ -185,7 +186,7 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
 GROUPS = (  # (id, label, icon, page ids)
     ("outside", "Outside", "map", ("here", "map", "events", "environment", "places")),
     ("inside", "Inside", "ha", ("home", "rooms", "energy", "networking")),
-    ("life", "Home and life", "life", ("household", "inbox", "scans", "shopping", "recipes", "wishlist")),
+    ("life", "Home and life", "life", ("household", "inbox", "scans", "shopping", "recipes", "menus", "wishlist")),
     ("transport", "Transport", "bus", ("bus", "trains", "fuel", "vehicles", "bikes")),
     ("graph", "Graph", "graph", ("graph",)),
     ("settings", "Settings", "settings", ("settings", "ha", "people", "notifications", "logs")),
