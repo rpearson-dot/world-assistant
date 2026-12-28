@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.153.0] - 2026-12-28
+
+### Added
+- **Compare tariffs on an energy bill** in the inbox (emailed, pasted or scanned; on the Inbox or Scans page and its File card): Tariff Compare reads the bill's comparison QR codes and tariff boxes and ranks its tariffs for that house's region and use against what it pays now. The bill may be another house's: nothing from it touches this house's comparison, its tariffs are saved nowhere, and the answer is kept apart, without its postcode or meter numbers. The assistant's **bill_tariffs** answers from the bills compared. Needs Tariff Compare 0.2.0.
+
+### Fixed
+- The bus tests no longer fail over Christmas: their sample day is never a bank holiday.
+
 ## [0.152.0] - 2026-12-24
 
 ### Added

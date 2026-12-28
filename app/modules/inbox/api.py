@@ -99,6 +99,7 @@ async def view(engine: Any, scanned: bool, limit: int = 40) -> dict[str, Any]:
             "SELECT id, collected_at, received_at, from_addr, subject, person_id::text AS person_id, status, why, orig_from, orig_name, "
             "orig_date, orig_subject, note, category, model, error, extracted, read_at, raw IS NOT NULL AS kept, kind, "
             "jsonb_array_length(parts) AS n_parts, mailbox = 'pasted' AS pasted, mailbox = 'scan' AS scanned, "
+            "(coalesce(body_text, '') || parts::text) ~* '(comparing tariffs|about your tariff|tariff comparison rate)' AS energy_bill, "
             "(SELECT jsonb_agg(jsonb_build_object('n', t.i - 1, 'name', t.p->>'name', 'kind', t.p->>'kind', 'quality', t.p->'quality')) "
             " FROM jsonb_array_elements(parts) WITH ORDINALITY AS t(p, i) WHERE jsonb_array_length(coalesce(t.p->'quality', '[]'::jsonb)) > 0) AS quality "
             "FROM inbox_message "

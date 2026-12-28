@@ -86,7 +86,27 @@ async def tariff_verdict(request: Request, args: dict[str, Any]) -> dict[str, An
     return {"text": text + " " + v["note"], "data": v}
 
 
+async def bill_tariffs(request: Request, args: dict[str, Any]) -> dict[str, Any]:
+    from app.modules.tariffs import bill
+
+    got = await bill.latest(request.app.state.engine)
+    if not got:
+        return {"text": "No energy bill has been compared yet: press Compare tariffs on a bill on the Inbox or Scans page.", "data": None}
+    return {"text": " ".join(bill.said(o) for o in got[:3]), "data": got[:3]}
+
+
 TOOLS: list[Tool] = [
+    Tool(
+        "bill_tariffs",
+        "The cheapest gas and electricity tariffs for the house an energy bill is for (any house, not only this one), "
+        "from the bills compared on the Inbox or Scans page, against what it pays now.",
+        {"type": "object", "properties": _props()},
+        bill_tariffs,
+        title="Tariffs for a bill",
+        summary="The cheapest tariffs for the house on the latest energy bill compared.",
+        phrases=("what would that bill cost elsewhere", "is there a cheaper tariff for the other house"),
+        kind="query",
+    ),
     Tool(
         "tariff_verdict",
         "Whether the recommended electricity tariff really saves money once the car, hot water and battery are "

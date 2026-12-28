@@ -22,11 +22,14 @@ from app.modules.bus.sources.bus.poller import Lookup, in_window, poll_one, proc
 from app.modules.bus.sources.bus.trips import new_state
 
 TZ = ZoneInfo("Europe/London")
-# A recent weekday (not today), computed so these fixtures always stay inside the database's retention window however
-# long after the test was written it runs; 07:00 local handles the BST/GMT change on its own.
+# A recent working day (not today), computed so these fixtures always stay inside the database's retention window however
+# long after the test was written it runs; 07:00 local handles the BST/GMT change on its own. Tuesday to Thursday and not
+# Christmas to New Year: never a bank holiday in England (those fall on Mondays, Fridays and over Christmas), on which the
+# poller does not run.
 _today = datetime.now(TZ).date()
 DAY = next(
-    _today - timedelta(days=i) for i in range(3, 12) if (_today - timedelta(days=i)).weekday() < 5
+    d for d in (_today - timedelta(days=i) for i in range(3, 30))
+    if 1 <= d.weekday() <= 3 and not ((d.month == 12 and d.day >= 24) or (d.month == 1 and d.day <= 3))
 )
 T0 = datetime(DAY.year, DAY.month, DAY.day, 7, 0, tzinfo=TZ).timestamp()  # 07:00 local
 

@@ -9,14 +9,15 @@ Worked out only when you press Work it out again on Energy → Tariffs. Needs th
 | Role | Processor: works from other data |
 | Reads | Octopus Energy's public tariffs |
 | Keys | `tariffcompare_url`, `tariffcompare_token` (optional) |
-| Uses when there | [octopus](../octopus/), [energyflow](../energyflow/) |
+| Uses when there | [octopus](../octopus/), [energyflow](../energyflow/), [inbox](../inbox/) |
 | Endpoints | `/v1/tariffs`, `/tariffs` |
-| Assistant tools | `best_tariff`, `tariff_verdict` |
+| Assistant tools | `best_tariff`, `tariff_verdict`, `bill_tariffs` |
 | Plugs into | `assistant.tools` |
 
 ## Files
 
 - `api.py`: Tariff comparison (/v1/tariffs, the Energy → Tariffs tab): your real half-hourly consumption, from the Octopus module's meter readings, priced at each...
+- `bill.py`: An energy bill in the inbox (emailed, pasted or scanned) compared in Tariff Compare: its own house's use and tariffs, which need not be this house's.
 - `catalogue.py`: Octopus Energy's current tariffs for your region, from its public products API (no key): each product open to new customers (not business, not prepay, not...
 - `page.py`: The tariffs page (/tariffs, a tab of Energy): the best tariff to move to, every tariff ranked on your own use at today's rates (as used, and with your...
 - `price.py`: Pricing your real consumption at each tariff's rates today. Pure.

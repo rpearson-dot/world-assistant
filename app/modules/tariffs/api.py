@@ -173,6 +173,28 @@ async def get_result(request: Request) -> dict[str, Any]:
         return {"result": await _get(conn, RESULT), "settings": await settings(conn)}
 
 
+@router.post("/bill/{mid}")
+async def compare_bill(request: Request, mid: int) -> dict[str, Any]:
+    """Compare tariffs for an energy bill in the inbox, in Tariff Compare: the bill's own house, its use and its tariffs
+    (compared against, never saved: it may be another house's, and this house's comparison is not touched)."""
+    from app.modules.tariffs import bill
+
+    try:
+        return await bill.compare(request.app.state.engine, mid)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except bill.BillError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.get("/bills")
+async def bills(request: Request) -> dict[str, Any]:
+    """The energy bills compared (newest first)."""
+    from app.modules.tariffs import bill
+
+    return {"bills": await bill.latest(request.app.state.engine)}
+
+
 @router.get("/verdict")
 async def verdict(
     request: Request,
