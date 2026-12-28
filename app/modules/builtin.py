@@ -1414,7 +1414,7 @@ BUILTIN: tuple[Module, ...] = (
         ),
         tools=("inbox_coming_up", "inbox_to_review"),
         provides={"assistant.tools": "app.modules.inbox.tools:TOOLS", "household.due": "app.modules.inbox.pipeline:household_due"},
-        uses=("shopping", "archive", "scans", "recipes", "tariffs"),
+        uses=("shopping", "archive", "scans", "recipes", "tariffs", "properties"),
         services=("docker-compose.ollama.yml",),
         acts=(("Accepts events and things to do from chosen kinds of sender, and sends their invitations", "Inbox page: Acting by itself", "off"),),
         people="aware",
@@ -1453,6 +1453,24 @@ BUILTIN: tuple[Module, ...] = (
         routers=("app.modules.menus.api:router", "app.modules.menus.api:page_router"),
         prefixes=("/v1/menus", "/menus"),
         needs=("shopping",),
+        sdk=15,
+    ),
+    Module(
+        "properties",
+        "Properties",
+        "The houses whose post and energy World Assistant looks after, this one and any other: each with its address, "
+        "postcode and meter numbers, the emailed and scanned documents that are its (tied by its postcode or meter "
+        "numbers, never by anyone's name, or by hand), and its bills compared in Tariff Compare apart from this house's",
+        category="home",
+        note="Add one from one of its bills (Add a property from this bill on the Inbox or Scans page) or by hand.",
+        jobs=("properties_match",),
+        routers=("app.modules.properties.api:router", "app.modules.properties.api:page_router"),
+        prefixes=("/v1/properties", "/properties"),
+        worker=(Job("app.modules.properties.api:properties_match", {"minute": set(range(2, 60, 5)), "timeout": 120}),),
+        tools=("property_documents",),
+        provides={"assistant.tools": "app.modules.properties.tools:TOOLS"},
+        needs=("inbox",),
+        uses=("tariffs",),
         sdk=15,
     ),
     Module(
