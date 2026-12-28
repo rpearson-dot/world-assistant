@@ -53,7 +53,22 @@ This is a comparison, not advice: check a tariff's terms before you switch.
 It is worked out only when you press "Work it out again". Nothing runs on a schedule, and nothing is sent to
 your phone.
 
+## An energy bill, any house's
+
+A gas or electricity bill that arrives in the inbox (emailed, pasted or scanned) shows **Compare tariffs** on the
+Inbox or Scans page, and on its File card. It needs Tariff Compare (its address and token on this module). The bill's
+PDF goes to Tariff Compare with the words the inbox read from it (a scan's PDF holds pictures), and Tariff Compare
+reads its comparison QR codes (yearly use, region, supplier) and its "About your tariff" boxes (what that house pays).
+It ranks the tariffs it keeps for that region against what the bill's house pays now, and the cheapest few show under
+the bill.
+
+The bill may be another house's, so nothing from it changes this house's comparison: its tariffs are compared against
+but saved nowhere, and the answer is kept apart (the newest 20, without the bill's postcode or meter numbers). The
+assistant's `bill_tariffs` answers from those.
+
 ## API
+
+- `POST /v1/tariffs/bill/{message id}`: compare an inbox bill in Tariff Compare; `GET /v1/tariffs/bills`: those compared.
 
 | | |
 |---|---|

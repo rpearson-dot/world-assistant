@@ -263,6 +263,8 @@ function fileView(p, m) {
     try { await api('POST', '/v1/inbox/proposals/' + p.id + '/accept', { data, people: [...ppl.querySelectorAll('input:checked')].map(c => c.value) });
       out.textContent = 'Filing it in the archive now.'; setTimeout(load, 1500); } catch (e) { out.textContent = e.message; } }, 'primary'),
     button("Don't file", async () => { try { await api('POST', '/v1/inbox/proposals/' + p.id + '/ignore'); load(); } catch (e) { out.textContent = e.message; } }));
+  const bm = (D.messages || []).find(x => x.id === p.message_id);
+  if (bm && bm.energy_bill && WA.has('tariffs')) { const bo = el('div', 'small'); acts.append(button('Compare tariffs', () => compareBill(p.message_id, bo))); box.append(bo); }
   if (WA.has('recipes') && d.source === 'post') acts.append(button("It's a recipe", async () => { try { const r = await api('POST', '/v1/recipes/from-message/' + p.message_id, {});
     location.href = '/recipes?id=' + r.id; } catch (e) { out.textContent = e.message; } }));
   acts.append(out); box.append(acts); return box;
@@ -362,6 +364,8 @@ function mailView(m) {
       msg.textContent = what.value === 'archive' ? 'Reading it again, to file and keep.' : 'Reading it again, as post.'; load();
     } catch (e) { msg.textContent = e.message; } };
     row.append(el('span', 'dim', 'What is this?'), what); }
+  if (m.energy_bill && WA.has('tariffs')) { const out = el('div', 'small'); row.after(out);
+    row.append(button('Compare tariffs', () => compareBill(m.id, out))); }
   if (m.kept) row.append(button('Process',async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/process'); load(); } catch (e) { msg.textContent = e.message; } }));
   const waiting = m.proposals.filter(p => p.state === 'proposed' && p.kind !== 'decision').length;
   if (waiting) row.append(button('Add all ' + waiting, async () => {
@@ -650,6 +654,15 @@ async function save() {
 }
 
 let RECIPE = {};
+async function compareBill(mid, out) {  // the bill's own house compared in Tariff Compare: its use, its tariffs and region
+  out.replaceChildren(el('span', 'dim', 'Comparing in Tariff Compare...'));
+  try { const r = await api('POST', '/v1/tariffs/bill/' + mid);
+    const gbp = n => '£' + Math.round(n).toLocaleString('en-GB');
+    out.replaceChildren(el('div', null, (r.supplier || 'This bill') + (r.region ? ', region ' + r.region : '') + (r.now_pounds != null ? ': about ' + gbp(r.now_pounds) + ' a year now.' : '.')));
+    const ul = el('ul'); for (const b of r.best) ul.append(el('li', null, [b.electricity, b.gas].filter(Boolean).join(' with ') + ': ' + gbp(b.pounds)
+      + (b.saving != null ? (b.saving > 0 ? ', saves ' + gbp(b.saving) : b.saving < 0 ? ', ' + gbp(-b.saving) + ' more' : '') : '')));
+    out.append(ul); for (const w of r.warnings.concat(r.assumptions)) out.append(el('div', 'dim', w));
+  } catch (e) { out.replaceChildren(el('span', 'err', e.message)); } }
 async function load() {
   if (MODE === 'archive') return paintRecords();
   if (MODE === 'scans' && !WA.has('scans')) { msg.textContent = 'The Scanned post module is off: turn it on under Modules.'; return; }
