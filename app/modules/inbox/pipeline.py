@@ -44,6 +44,7 @@ DEFAULTS: dict[str, Any] = {
            # Reading pictures: pages Tesseract read badly, or that are mostly pictures, are looked at by a vision model
            "vision": {"kind": "none", "url": "", "model": "", "hosted": False, "hosted_ok": False, "pages": 4}},
     "self_employed": False,
+    "apple_invites": "note",  # an Apple Calendar invitation from one of the household: noted (it is in their calendar), or offered as an event
 }  # fmt: skip
 MAX_TRIES = 3
 READ_BUDGET_S = 240
@@ -268,6 +269,33 @@ async def paste(engine: Any, person_id: str | None, text_: str = "", raw: bytes 
     return {"id": mid, "status": status}
 
 
+async def approve(engine: Any, mid: int, person_id: str | None, raw: bytes | None = None, reader: Any = None) -> dict[str, Any]:
+    """Read an email that was set aside, because someone in the household vouches for it (as if they had pasted it): it
+    is fetched from the mailbox again (`raw` is for tests) and counts as theirs. No receipt is sent."""
+    st = await settings(engine)
+    async with engine.connect() as conn:
+        q = (await conn.execute(text("SELECT id, mailbox, uidvalidity, uid, received_at, why FROM inbox_message "
+                                     "WHERE id = :i AND status = 'quarantined'"), {"i": mid})).mappings().first()  # fmt: skip
+    if q is None:
+        raise LookupError("no such email set aside")
+    if raw is None:
+        pw = key_value(MAILBOX_KEY)
+        if not st["address"] or not pw:
+            raise ValueError("set the shared address and its app password on the Inbox page")
+        try:
+            raw = await mailbox.fetch_one({**st, "folder": q["mailbox"]}, pw, int(q["uidvalidity"]), int(q["uid"]))
+        except mailbox.MailError as exc:
+            raise ValueError(str(exc)) from exc
+    msg = message_from_bytes(raw, policy=default_policy)
+    frm, _ = unwrap.address(str(msg.get("From") or ""))
+    async with engine.begin() as conn:  # the set-aside row makes way for the email itself (same mailbox, UID)
+        await conn.execute(text("DELETE FROM inbox_message WHERE id = :i AND status = 'quarantined'"), {"i": mid})
+    new, status = await _ingest(engine, st, q["mailbox"], int(q["uidvalidity"]), int(q["uid"]), q["received_at"], msg, raw, frm,
+                                str(msg.get("Subject") or "")[:300], person_id, "read by hand, vouched for on the Inbox page", reader,
+                                receipt=False)  # fmt: skip
+    return {"id": new, "status": status}
+
+
 async def remove(engine: Any, mid: int) -> dict[str, Any]:
     """Forget an email and its undecided suggestions. Anything already accepted from it stays (the event in people's
     calendars, the job on Home and life): the email's row is kept, emptied, so those still point somewhere."""
@@ -482,6 +510,11 @@ def similar(a: str, b: str) -> float:
     return len(x & y) / len(x | y) if x and y else 0.0
 
 
+def noted_invite(m: dict[str, Any], st: dict[str, Any]) -> bool:
+    """An Apple Calendar invitation from one of the household, and the Inbox page says to note them, not offer events."""
+    return (m.get("why") or "").startswith(admit.APPLE_INVITE) and st.get("apple_invites", "note") != "offer"
+
+
 async def propose(engine: Any, st: dict[str, Any], m: dict[str, Any], merged: dict[str, Any]) -> dict[str, int]:
     """Proposals for one email; senders switched to act by themselves have their events and things to do accepted."""
     alltext = (m["body_text"] or "") + " " + (m["orig_subject"] or "")
@@ -497,6 +530,8 @@ async def propose(engine: Any, st: dict[str, Any], m: dict[str, Any], merged: di
             "AND coalesce(e.category, '') = coalesce(:c, '')"), {"c": m["category"]})).mappings()]  # fmt: skip
     new_ids: list[tuple[int, str]] = []
     archive = m.get("kind") == "archive"  # only filed, and kept for good: no events, things to do or orders from it
+    if noted_invite(m, st):
+        merged = {**merged, "events": []}  # already in the household's calendars: noted, not offered
     async with engine.begin() as conn:
         for kind, items in () if archive else (("event", merged["events"]), ("action", merged["actions"]), ("order", merged["orders"]),
                                                ("decision", merged.get("decisions") or [])):  # fmt: skip

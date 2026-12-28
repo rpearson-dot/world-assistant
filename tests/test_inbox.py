@@ -129,6 +129,66 @@ def test_only_permitted_people_with_a_passing_signature_are_read() -> None:
     assert admit.check(other, "a@example.test", who)[0] is None  # signed, but by someone else's domain
 
 
+def _fwd(ar: str, sender: str = "Shop <orders@shop.example>") -> EmailMessage:
+    m = _outer("Your order is on its way", subject="Your order", sender=sender)
+    del m["Authentication-Results"]
+    m["Authentication-Results"] = ar
+    return m
+
+
+def test_mail_forwarded_automatically_by_one_of_the_household_is_read() -> None:
+    from app.people import Person
+
+    pa = Person("pa", "Person A", "user")
+    who = {"a.person@icloud.com": pa, "b.person@gmail.com": Person("pb", "Person B", "user")}
+    icloud = ("mx.google.com; dkim=pass header.i=@shop.example header.s=s1; arc=pass (i=1 spf=pass dkim=pass dkdomain=shop.example "
+              "dmarc=pass fromdomain=shop.example); spf=pass (google.com: domain of a.person@icloud.com designates 192.0.2.1 as "
+              "permitted sender) smtp.mailfrom=a.person@icloud.com; dmarc=pass (p=NONE) header.from=shop.example")  # fmt: skip
+    person, why = admit.check(_fwd(icloud), "orders@shop.example", who)
+    assert person is pa and "forwarded automatically by a.person@icloud.com" in why
+    gmail = ("mx.google.com; dkim=pass header.i=@shop.example; spf=pass (google.com: domain of b.person+caf_=family=example.test@gmail.com "
+             "designates 192.0.2.2 as permitted sender) smtp.mailfrom=\"b.person+caf_=family=example.test@gmail.com\"")  # fmt: skip
+    assert admit.check(_fwd(gmail), "orders@shop.example", who)[0].id == "pb"
+    sealed = "mx.google.com; dkim=fail header.i=@shop.example; arc=pass (i=1 dkim=pass dkdomain=shop.example); spf=pass smtp.mailfrom=a.person@icloud.com"
+    assert admit.check(_fwd(sealed), "orders@shop.example", who)[0] is pa  # the forwarder's seal vouches for the original
+    forged = "mx.google.com; dkim=fail header.i=@shop.example; arc=none; spf=pass smtp.mailfrom=a.person@icloud.com; dmarc=fail header.from=shop.example"
+    assert "did not check out" in admit.check(_fwd(forged), "orders@shop.example", who)[1]
+    not_spf = "mx.google.com; dkim=pass header.i=@shop.example; spf=softfail smtp.mailfrom=a.person@icloud.com"
+    assert admit.check(_fwd(not_spf), "orders@shop.example", who)[0] is None
+    own_domain = {"a@example.test": pa}  # anyone can send as a small domain's address unless SPF is strict: providers only
+    assert admit.check(_fwd("mx.google.com; dkim=pass header.i=@shop.example; spf=pass smtp.mailfrom=a@example.test"),
+                       "orders@shop.example", own_domain)[0] is None  # fmt: skip
+    quoted = "mx.google.com; arc=pass (i=1 spf=pass smtp.mailfrom=a.person@icloud.com dkim=pass dkdomain=shop.example); spf=none"
+    assert admit.check(_fwd(quoted), "orders@shop.example", who)[0] is None  # a result inside the ARC comment is not the mailbox's own
+
+
+def _invite(organiser: str, ar: str) -> EmailMessage:
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"] = "Person A <noreply@email.apple.com>", "family@example.test", "Person A invited you to Swimming"
+    m["Authentication-Results"] = ar
+    m.set_content("Person A invited you to Swimming")
+    m.add_attachment(("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:Swimming\r\nORGANIZER;CN=Person A:mailto:\r\n "
+                      f"{organiser}\r\nATTENDEE;CN=Family:mailto:family@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n").encode(),
+                     maintype="text", subtype="calendar", filename="invite.ics")  # fmt: skip
+    return m
+
+
+def test_an_apple_invitation_from_one_of_the_household_is_read_and_noted_unless_offered() -> None:
+    from app.modules.inbox import pipeline as P
+    from app.people import Person
+
+    who = {"a.person@icloud.com": Person("pa", "Person A", "user")}
+    signed = "mx.google.com; dkim=pass header.i=@email.apple.com; spf=pass smtp.mailfrom=noreply@email.apple.com; dmarc=pass header.from=email.apple.com"
+    person, why = admit.check(_invite("a.person@icloud.com", signed), "noreply@email.apple.com", who)
+    assert person.id == "pa" and why.startswith(admit.APPLE_INVITE)
+    assert admit.check(_invite("stranger@icloud.com", signed), "noreply@email.apple.com", who)[0] is None
+    unsigned = "mx.google.com; dkim=fail header.i=@email.apple.com; dmarc=fail header.from=email.apple.com"
+    assert admit.check(_invite("a.person@icloud.com", unsigned), "noreply@email.apple.com", who)[0] is None
+    assert P.noted_invite({"why": why + "; unsorted"}, {"apple_invites": "note"})
+    assert not P.noted_invite({"why": why}, {"apple_invites": "offer"})
+    assert not P.noted_invite({"why": "DKIM passed"}, {})
+
+
 # --- sorting and links ------------------------------------------------------------------------------------------------
 
 
@@ -423,6 +483,16 @@ def test_an_email_from_a_permitted_person_becomes_proposals_and_others_are_set_a
                 props = [dict(x) for x in (await conn.execute(text("SELECT * FROM inbox_proposal ORDER BY id"))).mappings()]
                 state = (await conn.execute(text("SELECT value FROM app_setting WHERE key = 'inbox.state'"))).scalar()
             assert q[0] is None and q[1] is None and "not from an address allowed" in q[2]  # never read, never kept
+            async with engine.connect() as conn:
+                qid = (await conn.execute(text("SELECT id FROM inbox_message WHERE status = 'quarantined'"))).scalar()
+            n_told = len(told)
+            got = await P.approve(engine, qid, PA, raw=stranger)  # read by hand: vouched for, no receipt to anyone
+            async with engine.connect() as conn:
+                r2 = (await conn.execute(text("SELECT uid, person_id, why, status FROM inbox_message WHERE id = :i"), {"i": got["id"]})).one()
+            assert r2[0] == 2 and str(r2[1]) == PA and r2[2].startswith("read by hand") and r2[3] != "quarantined"
+            assert not any(k.startswith("inbox:got:") for k, _, _ in told[n_told:])
+            with pytest.raises(LookupError):
+                await P.approve(engine, qid, PA, raw=stranger)
             assert (m["orig_from"], m["category"], m["model"]) == ("office@school.sch.uk", "school", "rules")
             assert state["last"]["INBOX"] == [7, 2]
             kinds = [(p["kind"], p["data"].get("date") or p["data"].get("due")) for p in props]

@@ -4,6 +4,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.155.0] - 2026-12-28
+
+### Added
+- **Inbox: mail forwarded by the household is read.** An email a permitted person's iCloud rule or Gmail filter forwards automatically is admitted as from them, when Gmail's check shows their own address sent it on and the original's signature (or the forwarder's ARC seal) passed. Forged originals, softfails and forwarding from small domains stay set aside.
+- **Inbox: Read it** on an email set aside: it is fetched from the mailbox again and read, as if whoever pressed it had pasted it (no receipt sent).
+- **Inbox: Apple Calendar invitations** to the shared address, signed by Apple and organised by one of the household, are read and noted; a switch on the Inbox page offers them as events instead.
+
+### Changed
+- The Inbox page's Sender rules card says what sender rules are for.
+
+### Fixed
+- Inbox admission read only each result's own clause of the Authentication-Results header, so a result quoted inside an ARC comment is not taken for the mailbox's own.
+
 ## [0.154.0] - 2026-12-28
 
 ### Added

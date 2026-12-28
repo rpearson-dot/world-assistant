@@ -345,6 +345,17 @@ async def add_all(request: Request, mid: int) -> dict[str, Any]:
     return out
 
 
+@router.post("/messages/{mid}/approve")
+async def approve(request: Request, mid: int) -> dict[str, Any]:
+    """Read an email that was set aside: whoever asks vouches for it, as if they had pasted it, and it counts as theirs."""
+    try:
+        return await P.approve(request.app.state.engine, mid, await _who(request))
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @router.delete("/messages/{mid}")
 async def remove(request: Request, mid: int) -> dict[str, Any]:
     """Forget an email and its undecided suggestions (what was accepted from it stays)."""
@@ -580,6 +591,7 @@ class SettingsIn(BaseModel):
     digest: bool = True
     ai: AIIn = AIIn()
     self_employed: bool = Field(False, description="someone in the household is self-employed or a landlord: tax records kept five years")
+    apple_invites: Literal["note", "offer"] = Field("note", description="Apple Calendar invitations from the household: noted, or offered as events")
 
 
 @router.get("/settings")
