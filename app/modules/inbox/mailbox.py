@@ -81,6 +81,42 @@ def _fetch(host: str, user: str, password: str, folder: str, last: tuple[int, in
             pass
 
 
+def _fetch_one(host: str, user: str, password: str, folder: str, uv: int, uid: int) -> bytes:
+    """One email again, by its UID, if the folder's UIDVALIDITY is still `uv` (else the UID may now be another email)."""
+    try:
+        m = imaplib.IMAP4_SSL(host, 993, ssl_context=_tls(), timeout=60)
+    except (OSError, imaplib.IMAP4.error) as exc:
+        raise MailError(f"could not connect to {host} ({type(exc).__name__})") from exc
+    try:
+        try:
+            m.login(user, password)
+        except imaplib.IMAP4.error as exc:
+            raise MailError("the mailbox refused the address or app password") from exc
+        typ, _ = m.select(f'"{folder}"', readonly=True)
+        if typ != "OK":
+            raise MailError(f"there is no folder {folder!r}")
+        if int((m.untagged_responses.get("UIDVALIDITY") or [b"0"])[0]) != uv:
+            raise MailError("the mailbox has been renumbered since: forward it again")
+        typ, sz = m.uid("FETCH", str(uid), "(RFC822.SIZE)")
+        head = sz[0] if typ == "OK" and sz and isinstance(sz[0], bytes) else b""
+        if b"RFC822.SIZE" in head and int(head.split(b"RFC822.SIZE")[1].strip(b" )").split()[0]) > MAX_SIZE:
+            raise MailError("it is too large to read")
+        typ, data = m.uid("FETCH", str(uid), "(BODY.PEEK[])")
+        raw = next((p[1] for p in data if isinstance(p, tuple) and len(p) > 1), b"") if typ == "OK" else b""
+        if not raw:
+            raise MailError("it is no longer in the mailbox")
+        return bytes(raw)
+    finally:
+        try:
+            m.logout()
+        except Exception:  # noqa: BLE001, S110 - closing a connection that may already be gone
+            pass
+
+
+async def fetch_one(cfg: dict[str, Any], password: str, uv: int, uid: int) -> bytes:
+    return await asyncio.to_thread(_fetch_one, cfg["imap_host"], cfg["address"], password, cfg.get("folder") or "INBOX", uv, uid)
+
+
 async def fetch(cfg: dict[str, Any], password: str, last: tuple[int, int] | None) -> dict[str, Any]:
     return await asyncio.to_thread(_fetch, cfg["imap_host"], cfg["address"], password, cfg.get("folder") or "INBOX", last)
 

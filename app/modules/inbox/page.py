@@ -184,6 +184,7 @@ unsubscribe, sign in) is never opened: it is shown for you to tap.</p>
 <div id="auto" class="checks"></div>
 <p class="checks"><label><input id="asst" type="checkbox"> Let the assistant read what the inbox added (not the emails)</label>
 <label><input id="dig" type="checkbox" checked> Send each person their week ahead on Sundays</label></p>
+<p class="checks"><label><input id="appinv" type="checkbox"> Offer Apple Calendar invitations from the household as events (otherwise they are noted: they are already in your calendars)</label></p>
 <div class="row"><button id="save" class="primary" type="button">Save</button><span id="smsg" class="dim"></span></div>
 <h3>Sender rules</h3><div id="rules" class="small"></div>
 </details>
@@ -627,7 +628,7 @@ function paintModel(m) {
 }
 function paintSettings(st) {
   $('addr').value = st.address; $('folder').value = st.folder; $('imap').value = st.imap_host; $('smtp').value = st.smtp_host; $('keep').value = st.retention_days;
-  $('on').checked = st.enabled; $('self').checked = st.invite_self; $('asst').checked = st.assistant; $('dig').checked = st.digest;
+  $('on').checked = st.enabled; $('self').checked = st.invite_self; $('asst').checked = st.assistant; $('dig').checked = st.digest; $('appinv').checked = st.apple_invites === 'offer';
   $('pw').placeholder = D.keys.app_password ? '(saved: leave blank to keep)' : 'not set'; $('feed').placeholder = D.keys.calendar_feed ? '(saved: leave blank to keep)' : 'not set';
   $('key').placeholder = D.keys.model_key ? '(saved: leave blank to keep)' : 'not set';
   $('kind').replaceChildren(...Object.entries(D.models).map(([k, v]) => Object.assign(el('option', null, v), { value: k })));
@@ -651,7 +652,7 @@ async function save() {
   const body = { enabled: $('on').checked, address: $('addr').value.trim(), imap_host: $('imap').value.trim(), smtp_host: $('smtp').value.trim(), folder: $('folder').value.trim() || 'INBOX',
     retention_days: Number($('keep').value) || 30, link_sites: $('sites').value.split(',').map(s => s.trim()).filter(Boolean), aliases, invite_self: $('self').checked,
     default_invitees: [...$('dinv').querySelectorAll('input:checked')].map(c => c.value), auto: Object.fromEntries([...$('auto').querySelectorAll('input')].map(c => [c.value, c.checked])),
-    assistant: $('asst').checked, digest: $('dig').checked, self_employed: !!st0.self_employed,
+    assistant: $('asst').checked, digest: $('dig').checked, self_employed: !!st0.self_employed, apple_invites: $('appinv').checked ? 'offer' : 'note',
     ai: { kind: $('kind').value, url: $('url').value.trim(), model: $('model').value.trim(), threads: Number($('threads').value) || 6, hosted: $('hosted').checked, hosted_ok: $('hostedok').checked,
       vision: { kind: $('vkind').value, url: $('vurl').value.trim(), model: $('vmodel').value.trim(), pages: Number($('vpages').value) || 4, hosted: $('vhosted').checked, hosted_ok: $('vhostedok').checked } } };
   try {
@@ -687,6 +688,8 @@ async function load() {
   if (MODE === 'scans') { paintScanner(D.scanner || {}); return; }
   $('qcard').hidden = !D.quarantined.length;
   $('quar').replaceChildren(...D.quarantined.map(q => { const d = el('div', null, when(q.collected_at) + ' · ' + (q.from_addr || '?') + ' · ' + (q.subject || '') + ' · ' + q.why + ' ');
+    d.append(button('Read it', async () => { if (!confirm('Read this email? You vouch for it, as if you had pasted it.')) return; msg.textContent = 'Reading…';
+      try { await api('POST', '/v1/inbox/messages/' + q.id + '/approve'); msg.textContent = 'Read: it is in the list below.'; load(); } catch (e) { msg.textContent = e.message; } }), ' ');
     d.append(button('Remove', async () => { try { await api('DELETE', '/v1/inbox/messages/' + q.id); load(); } catch (e) { msg.textContent = e.message; } })); return d; }));
   paintSettings(D.settings); paintModel(D.model); paintModels();
   try { const c = await api('GET', '/v1/inbox/calendar?days=30'); const box = $('cal'); box.replaceChildren();
@@ -694,7 +697,7 @@ async function load() {
     c.added.forEach(i => box.append(el('div', null, day(i.when) + (i.time ? ' ' + i.time : '') + ' · ' + i.what + (i.kind === 'action' ? ' (to do)' : '') + (i.where ? ' · ' + i.where : ''))));
     if (c.shared.length) { box.append(el('h4', null, 'The shared calendar')); c.shared.forEach(i => box.append(el('div', 'dim', (i.all_day ? day(i.when) : when(i.when)) + ' · ' + i.what + (i.repeats ? ' (repeats)' : '')))); }
     if (c.shared_note) box.append(el('p', 'err', c.shared_note)); } catch (e) {}
-  try { const r = await api('GET', '/v1/inbox/rules'); $('rules').replaceChildren(...(r.rules.length ? r.rules.map(x => { const d = el('div'); d.append(x.match + ' → ' + D.categories[x.category] + ' ', button('Remove', async () => { await api('DELETE', '/v1/inbox/rules/' + x.id); load(); })); return d; }) : [el('p', 'dim', 'None yet: choose a kind of sender on an email to make one. ' + r.known + ' school, club and shop services are known already.')])); } catch (e) {}
+  try { const r = await api('GET', '/v1/inbox/rules'); $('rules').replaceChildren(...(r.rules.length ? r.rules.map(x => { const d = el('div'); d.append(x.match + ' → ' + D.categories[x.category] + ' ', button('Remove', async () => { await api('DELETE', '/v1/inbox/rules/' + x.id); load(); })); return d; }) : [el('p', 'dim', 'Emails are sorted by who sent them. ' + r.known + ' school, club and shop services (ParentPay, for one) are recognised already; set Kind of sender on an email from anyone else and it is remembered here.')])); } catch (e) {}
 }
 let dropped = [];
 const isEmail = f => /\.eml$/i.test(f.name) || f.type === 'message/rfc822';

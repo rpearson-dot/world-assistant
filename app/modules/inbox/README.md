@@ -18,7 +18,7 @@ Needs the shared mailbox's app password (Gmail: 2-Step Verification, then an app
 
 ## Files
 
-- `admit.py`: Which emails are read: only those from a person allowed to email Home and life, proved to come from their address.
+- `admit.py`: Which emails are read: only those from a person allowed to email Home and life, proved to come from their address, or proved to have been forwarded, or sent...
 - `api.py`: /v1/inbox: the shared inbox for Home and life.
 - `dates.py`: Dates and times in a UK household's emails, read without a model: "Friday 9 January", "9th Jan 2027", "09/01/27", "tomorrow", "next Tuesday", "3.30pm",...
 - `docs.py`: Attachments as text: PDFs (with OCR for scanned pages), Word and Excel files, photos of letters, and calendar files.

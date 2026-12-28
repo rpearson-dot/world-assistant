@@ -41,6 +41,18 @@ topmost `Authentication-Results` header, written by `mx.google.com`: DKIM or DMA
 else is **set aside unread**: its sender, subject and date are shown on the Inbox page for 30 days, and admins get one
 notification a day if any arrived. Allowing someone later applies to their next email.
 
+Two more kinds of email from the household are read:
+
+- **Forwarded automatically** by an iCloud Mail rule or a Gmail filter: Gmail's check shows the forwarder's own address
+  (at iCloud, Gmail, Outlook, Yahoo or Proton) sent it on, and the original's signature passed too (or the forwarder's
+  ARC seal did). It counts as from the forwarder. A forwarding rule on your own domain isn't enough: set aside.
+- **Apple Calendar invitations** that add the shared address as a guest, signed by Apple, whose organiser is one of
+  the household. They are **noted**, not offered as events, since the event is already in that person's calendar; tick
+  **Offer Apple Calendar invitations from the household as events** to be offered them.
+
+**Read it** on an email set aside fetches it from the mailbox again and reads it: you vouch for it, as if you had
+pasted it, and it counts as yours. Nothing is sent to its sender.
+
 An address two people share (one has it in Pocket ID, another added it) belongs to neither until it is fixed; the People
 page shows the clash. If Pocket ID lets people edit their own details, turn that off, so nobody can put someone else's
 address on their account.

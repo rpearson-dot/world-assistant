@@ -487,6 +487,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/inbox/messages/{mid}` | Message |
 | POST | `/v1/inbox/messages/{mid}/add` | Accept everything still suggested from one email, as suggested (events invited, jobs added, shopping listed). |
 | POST | `/v1/inbox/messages/{mid}/again` | Read an email (again): its undecided suggestions are replaced; what it found before is kept to compare. |
+| POST | `/v1/inbox/messages/{mid}/approve` | Read an email that was set aside: whoever asks vouches for it, as if they had pasted it, and it counts as theirs. |
 | GET | `/v1/inbox/messages/{mid}/attachments/{n}` | Attachment |
 | GET | `/v1/inbox/messages/{mid}/attachments/{n}/pages/{page}` | A page of an attachment as a picture, to see where it was hard to read. |
 | POST | `/v1/inbox/messages/{mid}/kind` | What is this: post (read for events, things to do and filing), a recipe (to the Recipes page) or something to archive (only filed, kept for good). Post and archive are read again for it. |
