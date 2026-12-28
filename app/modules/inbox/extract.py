@@ -228,19 +228,42 @@ def valid_time(v: Any) -> str | None:
     return f"{int(m.group(1)):02d}:{m.group(2)}" if m else None
 
 
+# Not things to do: a bare "call/email us" line (a sender's contact details), a bill's
+# "would you like to switch tariff?" (Compare tariffs answers that), and choices that are only yes or no
+CONTACT_ONLY = re.compile(r"^(call|phone|ring|text|email|e-mail|contact|write to|visit)\b[^a-z]*(\b(us|or|on|minicom|textphone|at)\b[^a-z]*"
+                          r"|[\w.+-]+@[\w.-]+|(https?://)?[\w-]+(\.[\w-]+)+\S*)*$", re.IGNORECASE)  # fmt: skip
+SWITCH_TARIFF = re.compile(r"\bswitch\b.*\b(tariff|supplier)s?\b", re.IGNORECASE)
+YES_NO = re.compile(r"^\s*(yes|no|maybe|not sure|yes please|no thanks?)\W*$", re.IGNORECASE)
+PAY = re.compile(r"^(review and )?pay\b", re.IGNORECASE)
+
+
+def _one_payment(actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A bill's "pay the bill", "pay the gas charges", "pay the electricity charges": one, the one due last (dates
+    the model filled in are earlier)."""
+    pays = [a for a in actions if PAY.match(str(a.get("what") or "").strip())]
+    if len(pays) < 2:
+        return actions
+    keep = max(pays, key=lambda a: (a.get("due") or "", -len(str(a.get("what") or ""))))
+    return [a for a in actions if a is keep or a not in pays]
+
+
 def tidy(found: dict[str, Any]) -> dict[str, Any]:
-    """Dates and times the model wrote, made valid or dropped (an event with no valid date is dropped)."""
+    """Dates and times the model wrote, made valid or dropped (an event with no valid date is dropped); things to do and
+    choices that are not (CONTACT_ONLY, SWITCH_TARIFF, YES_NO) dropped; a choice's link kept only if it is a web address."""
     ev = []
     for e in found.get("events", []):
         d = valid_date(e.get("date"))
         if d:
             ev.append({**e, "date": d, "end_date": valid_date(e.get("end_date")), "start_time": valid_time(e.get("start_time")),
                        "end_time": valid_time(e.get("end_time"))})  # fmt: skip
-    ac = [{**a, "due": valid_date(a.get("due"))} for a in found.get("actions", [])]
+    ac = _one_payment([{**a, "due": valid_date(a.get("due"))} for a in found.get("actions", [])
+                       if not CONTACT_ONLY.match(str(a.get("what") or "").strip())])  # fmt: skip
     od = [{**o, "delivery": valid_date(o.get("delivery"))} for o in found.get("orders", [])]
     de = [{**d, "deadline": valid_date(d.get("deadline")),
-           "options": [{**o, "when": valid_date(o.get("when")) or _month(o.get("when"))} for o in d.get("options") or []]}
-          for d in found.get("decisions", [])]  # fmt: skip
+           "link": d.get("link") if re.match(r"https?://[\w-]+\.", str(d.get("link") or "")) else None,
+           "options": [{**o, "when": valid_date(o.get("when")) or _month(o.get("when"))} for o in d.get("options") or []
+                       if not YES_NO.match(str(o.get("choice") or ""))]}
+          for d in found.get("decisions", []) if not SWITCH_TARIFF.search(str(d.get("question") or ""))]  # fmt: skip
     return {**found, "events": ev, "actions": ac, "orders": od, "decisions": de}
 
 

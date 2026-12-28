@@ -105,6 +105,19 @@ def test_a_message_that_is_not_a_forward_is_its_own_original() -> None:
     assert (u.from_addr, u.forwarded, u.text) == ("a@example.test", False, "Just a note: buy milk")
 
 
+def test_a_bill_gives_one_payment_and_no_contact_lines_yes_no_choices_or_tariff_switching() -> None:
+    got = extract.tidy({"actions": [{"what": "Pay energy bill", "due": "2027-01-02"}, {"what": "Review and pay electricity charges", "due": "2026-12-28"},
+                              {"what": "Review and pay gas charges", "due": "2026-12-28"}, {"what": "Call 0808 000 0000 or minicom 0800 000 0001"},
+                              {"what": "Email hello@supplier.example"}, {"what": "Call the school about the trip"}],
+                  "decisions": [{"question": "Would you like to switch your tariff or supplier?", "options": [{"choice": "Fixed Jan28"}]},
+                                {"question": "Would you like to get a helping hand?", "options": [{"choice": "Yes"}, {"choice": "No"}], "link": "the form"},
+                                {"question": "Join the register", "link": "https://supplier.example/psr", "options": [{"choice": "Join"}]}]})  # fmt: skip
+    assert [a["what"] for a in got["actions"]] == ["Pay energy bill", "Call the school about the trip"]
+    assert [d["question"] for d in got["decisions"]] == ["Would you like to get a helping hand?", "Join the register"]
+    assert got["decisions"][0]["options"] == [] and got["decisions"][0]["link"] is None
+    assert got["decisions"][1]["link"] == "https://supplier.example/psr"
+
+
 # --- admitting --------------------------------------------------------------------------------------------------------
 
 

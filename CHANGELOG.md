@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Fixed
 - **Compare tariffs** on an email showed nothing: its result (or why it failed) is now shown under the email, and the last comparison is shown again after a reload.
+- A bill read by the inbox suggested too much: several "pay" to-dos now become one (the one due last); a bare "call us" or "email us" line, "would you like to switch tariff?" (use Compare tariffs), Yes/No as things to agree to, and form links that are not web addresses are dropped.
 
 ## [0.155.0] - 2026-12-28
 
