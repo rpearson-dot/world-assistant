@@ -364,6 +364,14 @@ function mailView(m) {
       msg.textContent = what.value === 'archive' ? 'Reading it again, to file and keep.' : 'Reading it again, as post.'; load();
     } catch (e) { msg.textContent = e.message; } };
     row.append(el('span', 'dim', 'What is this?'), what); }
+  if (WA.has('properties') && PROP.all.length) {  // whose post this is: tied by its postcode or meter numbers, or by hand here
+    const ps = el('select'); ps.setAttribute('aria-label', 'Property'); ps.append(new Option('no property', ''));
+    for (const p of PROP.all) ps.append(new Option(p.name + (p.home ? ' (this house)' : ''), String(p.id)));
+    const mine = PROP.of[String(m.id)]; ps.value = mine ? String(mine.id) : '';
+    ps.onchange = async () => { try { await api('PUT', '/v1/properties/docs/' + m.id, { property_id: ps.value ? Number(ps.value) : null }); } catch (e) { msg.textContent = e.message; } };
+    row.append(el('span', 'dim', 'For:'), ps); }
+  if (m.energy_bill && WA.has('properties') && !PROP.of[String(m.id)]) row.append(button('Add a property from this bill', async () => {
+    try { const r = await api('POST', '/v1/properties/from-message/' + m.id); location.href = '/properties?id=' + r.id; } catch (e) { msg.textContent = e.message; } }));
   if (m.energy_bill && WA.has('tariffs')) { const out = el('div', 'small'); row.after(out);
     row.append(button('Compare tariffs', () => compareBill(m.id, out))); }
   if (m.kept) row.append(button('Process',async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/process'); load(); } catch (e) { msg.textContent = e.message; } }));
@@ -653,7 +661,7 @@ async function save() {
   } catch (e) { $('smsg').textContent = e.message; }
 }
 
-let RECIPE = {};
+let RECIPE = {}, PROP = { of: {}, all: [] };
 async function compareBill(mid, out) {  // the bill's own house compared in Tariff Compare: its use, its tariffs and region
   out.replaceChildren(el('span', 'dim', 'Comparing in Tariff Compare...'));
   try { const r = await api('POST', '/v1/tariffs/bill/' + mid);
@@ -667,6 +675,8 @@ async function load() {
   if (MODE === 'archive') return paintRecords();
   if (MODE === 'scans' && !WA.has('scans')) { msg.textContent = 'The Scanned post module is off: turn it on under Modules.'; return; }
   try { D = await api('GET', MODE === 'scans' ? '/v1/scans' : '/v1/inbox'); msg.textContent = ''; } catch (e) { msg.textContent = e.message; return; }
+  PROP = { of: {}, all: [] }; if (WA.has('properties') && D.messages.length) try {
+    PROP.of = (await api('GET', '/v1/properties/of?ids=' + D.messages.map(x => x.id).join(','))).of; PROP.all = (await api('GET', '/v1/properties')).properties; } catch (e) {}
   RECIPE = {}; if (MODE === 'scans' && WA.has('recipes')) try { for (const d of (await api('GET', '/v1/recipes')).drafts) if (d.message_id && d.state !== 'failed' && !RECIPE[d.message_id]) RECIPE[d.message_id] = d; } catch (e) {}
   const waiting = []; D.messages.forEach(m => m.proposals.filter(p => p.state === 'proposed').forEach(p => waiting.push([p, m])));
   $('nwait').textContent = waiting.length ? '(' + waiting.length + ')' : '';

@@ -4,6 +4,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.154.0] - 2026-12-28
+
+### Added
+- **Properties** (new module, under Home and life): the houses World Assistant looks after, this one and any other, each with its address, postcode, meter numbers and region (from the MPAN). **Add a property from this bill** on an energy bill reads them off it.
+  - Every emailed, pasted and scanned document is tied to its property by a meter number or the postcode in its words, never by anyone's name; **For:** on each item on the Inbox and Scans pages shows it and ties it by hand.
+  - The Properties page lists each property's documents and its bills compared (Compare tariffs, apart from this house's comparison). The assistant's **property_documents** gives each property's latest post.
+
 ## [0.153.0] - 2026-12-28
 
 ### Added
