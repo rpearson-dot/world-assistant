@@ -1384,7 +1384,7 @@ BUILTIN: tuple[Module, ...] = (
         ),
         tools=("household_due", "household_done", "household_add"),
         provides={"assistant.tools": "app.modules.household.tools:TOOLS"},
-        uses=("vehiclechecks", "shopping"),
+        uses=("vehiclechecks", "shopping", "inbox", "buslog"),
         people="aware",
         sdk=14,
     ),

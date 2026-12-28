@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.156.0] - 2026-12-28
+
+### Added
+- **This week's menu** (Home and life) shows, for each day, whether it is a school day (lunches to plan), a school holiday, INSET day or bank holiday, and the events in the calendar (accepted from the inbox, and the shared calendar), to plan meals around.
+- `GET /v1/buslog/school-days`: each day a school day or not, and why, from the school calendar.
+
 ## [0.155.1] - 2026-12-28
 
 ### Fixed
