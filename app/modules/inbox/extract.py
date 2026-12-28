@@ -228,10 +228,18 @@ def valid_time(v: Any) -> str | None:
     return f"{int(m.group(1)):02d}:{m.group(2)}" if m else None
 
 
-# Not things to do: a bare "call/email us" line (a sender's contact details), a bill's
+# Not things to do: a bare "call/email us" line (contact_only: a sender's contact details), a bill's
 # "would you like to switch tariff?" (Compare tariffs answers that), and choices that are only yes or no
-CONTACT_ONLY = re.compile(r"^(call|phone|ring|text|email|e-mail|contact|write to|visit)\b[^a-z]*(\b(us|or|on|minicom|textphone|at)\b[^a-z]*"
-                          r"|[\w.+-]+@[\w.-]+|(https?://)?[\w-]+(\.[\w-]+)+\S*)*$", re.IGNORECASE)  # fmt: skip
+_CONTACT_VERB = re.compile(r"(call|phone|ring|text|email|e-mail|contact|visit)", re.IGNORECASE)
+_CONTACT_WORD = re.compile(r"(us|or|on|at|to|minicom|textphone|free|[0-9()+\-]+|[^\s@]+@[^\s@]+|(https?://)?[a-z0-9-]+\.[^\s]+)", re.IGNORECASE)
+
+
+def contact_only(what: str) -> bool:
+    """'Call 0800 000 0000 or minicom ...', 'Email hello@supplier.example': a sender's contact details, not a thing to do."""
+    words = what.replace(",", " ").split()
+    return len(words) > 1 and bool(_CONTACT_VERB.fullmatch(words[0])) and all(_CONTACT_WORD.fullmatch(w.rstrip(".;:")) for w in words[1:])
+
+
 SWITCH_TARIFF = re.compile(r"\bswitch\b.*\b(tariff|supplier)s?\b", re.IGNORECASE)
 YES_NO = re.compile(r"^\s*(yes|no|maybe|not sure|yes please|no thanks?)\W*$", re.IGNORECASE)
 PAY = re.compile(r"^(review and )?pay\b", re.IGNORECASE)
@@ -249,7 +257,7 @@ def _one_payment(actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def tidy(found: dict[str, Any]) -> dict[str, Any]:
     """Dates and times the model wrote, made valid or dropped (an event with no valid date is dropped); things to do and
-    choices that are not (CONTACT_ONLY, SWITCH_TARIFF, YES_NO) dropped; a choice's link kept only if it is a web address."""
+    choices that are not (contact_only, SWITCH_TARIFF, YES_NO) dropped; a choice's link kept only if it is a web address."""
     ev = []
     for e in found.get("events", []):
         d = valid_date(e.get("date"))
@@ -257,10 +265,10 @@ def tidy(found: dict[str, Any]) -> dict[str, Any]:
             ev.append({**e, "date": d, "end_date": valid_date(e.get("end_date")), "start_time": valid_time(e.get("start_time")),
                        "end_time": valid_time(e.get("end_time"))})  # fmt: skip
     ac = _one_payment([{**a, "due": valid_date(a.get("due"))} for a in found.get("actions", [])
-                       if not CONTACT_ONLY.match(str(a.get("what") or "").strip())])  # fmt: skip
+                       if not contact_only(str(a.get("what") or ""))])  # fmt: skip
     od = [{**o, "delivery": valid_date(o.get("delivery"))} for o in found.get("orders", [])]
     de = [{**d, "deadline": valid_date(d.get("deadline")),
-           "link": d.get("link") if re.match(r"https?://[\w-]+\.", str(d.get("link") or "")) else None,
+           "link": d.get("link") if re.match(r"https?://[a-z0-9-]+\.", str(d.get("link") or ""), re.IGNORECASE) else None,
            "options": [{**o, "when": valid_date(o.get("when")) or _month(o.get("when"))} for o in d.get("options") or []
                        if not YES_NO.match(str(o.get("choice") or ""))]}
           for d in found.get("decisions", []) if not SWITCH_TARIFF.search(str(d.get("question") or ""))]  # fmt: skip
