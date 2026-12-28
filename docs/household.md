@@ -62,7 +62,10 @@ KitchenOwl already plans meals: in its **Planner**, choose recipes and give each
 offered on the shopping list. So the menu is planned there, and Home and life:
 
 - shows **This week's menu** from KitchenOwl's planner, day by day, with the days that have nothing planned and a link
-  straight to the planner (needs the Shopping module set up, with KitchenOwl's household chosen);
+  straight to the planner (needs the Shopping module set up, with KitchenOwl's household chosen). Each day also says
+  whether it is a school day (lunches to plan), a school holiday or INSET day (from the Bus route log's school
+  calendar), or a bank holiday, and lists what is in the calendar (events accepted from the inbox, and the shared
+  calendar);
 - offers **Plan the menu (KitchenOwl)** in the starter library: every Sunday by default; tick another weekday too (say
   Wednesday) to plan twice a week;
 - lets that job **tick itself off**: once every day from the day after it is due until the next planning day has a

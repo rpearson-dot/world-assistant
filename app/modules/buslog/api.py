@@ -136,6 +136,21 @@ async def get_calendar(request: Request) -> dict[str, Any]:
     return drop_past(cal, _today())
 
 
+@router.get("/school-days")
+async def school_days(request: Request, start: str | None = None, days: int = Query(7, ge=1, le=31)) -> dict[str, Any]:
+    """Each day from `start` (today by default): a school day or not, and why ("Spring term", "INSET day", "Christmas
+    holidays", "weekend", "bank holiday"). For planning lunches, too."""
+    first = _day(start)
+    async with request.app.state.engine.connect() as conn:
+        cal = await store.read_setting(conn, store.CALENDAR_KEY) or DEFAULT_CALENDAR
+    out = []
+    for i in range(days):
+        d = first + timedelta(days=i)
+        ok, why = school_day(d, cal, bankholidays.is_bank_holiday(d))
+        out.append({"date": d.isoformat(), "school": ok, "why": why, "bank_holiday": bankholidays.name_of(d)})
+    return {"school": cal.get("school"), "days": out}
+
+
 @router.put("/calendar")
 async def put_calendar(request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """The school's terms, holidays and INSET days: {school, terms: [{name, from, to}], breaks: [...], inset: [dates], notes}."""

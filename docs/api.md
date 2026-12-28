@@ -180,6 +180,7 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/buslog/record-now` | Record from the next minute for a while, whatever the day and time (the worker starts within a minute). |
 | GET | `/v1/buslog/route` | The route as recorded on a day (or the newest before it): each direction's stops in order, and its line. |
 | POST | `/v1/buslog/schedule-now` | Take today's route and timetable from TfL now (as the recorder does before the window), kept like any other request. Takes a few seconds. |
+| GET | `/v1/buslog/school-days` | Each day from `start` (today by default): a school day or not, and why ("Spring term", "INSET day", "Christmas holidays", "weekend", "bank holiday"). For planning lunches, too. |
 | GET | `/v1/buslog/schoolrun` | The morning's buses from the first stop towards Kingston: timetabled and actual departure, the school's stop (timetabled, expected, actual or probable), what happened (reached it, from the other side, turned and where, left the route and what it missed), each stop's times, and the moments to mark on the playback. |
 | GET | `/v1/buslog/schoolrun/reliability` | Each recorded day's figures (buses recorded, how many made it to the school, in time, turned, skipped, not seen) and the totals, newest first. |
 | GET | `/v1/buslog/schoolrun/settings` | The stops the school run looks at (by NaPTAN id) and when the school must be reached by. |
