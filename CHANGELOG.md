@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.155.1] - 2026-12-28
+
+### Fixed
+- **Compare tariffs** on an email showed nothing: its result (or why it failed) is now shown under the email, and the last comparison is shown again after a reload.
+
 ## [0.155.0] - 2026-12-28
 
 ### Added
