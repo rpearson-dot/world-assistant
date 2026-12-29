@@ -35,7 +35,10 @@ class Person:
 
 
 def forget() -> None:
+    from app import view
+
     _cache.clear()
+    view.forget()
 
 
 async def identify(request: Any) -> Person | None:

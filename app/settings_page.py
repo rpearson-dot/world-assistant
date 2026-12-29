@@ -23,6 +23,8 @@ PAGE = """<!doctype html>
 <title>Settings</title>
 <style>
 /*BASE_CSS*/
+  .syslinks { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0 16px; }
+  .syslinks a { display: block; padding: 10px 0; text-decoration: none; color: var(--ink); } .syslinks span { display: block; color: var(--dim); font-size: 13px; }
   .seg { display: flex; gap: 4px; background: var(--chip); border-radius: 12px; padding: 4px; margin-bottom: 14px; overflow-x: auto; }
   .seg button { flex: 1 0 auto; border: 0; background: none; border-radius: 9px; padding: 7px 12px; font-weight: 600; color: var(--dim); }
   .seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px var(--shadow); }
@@ -76,11 +78,22 @@ PAGE = """<!doctype html>
 <section id="wizard" class="card wiz" hidden></section>
 
 <div class="seg" role="tablist">
-  <button data-tab="setup" class="on" role="tab">Setup</button><button data-tab="modules" role="tab">Modules</button>
-  <button data-tab="updates" role="tab">Updates</button><button data-tab="backups" role="tab">Backups</button><button data-tab="system" role="tab">System</button><button data-tab="look" role="tab">Look</button>
+  <button data-tab="modules" class="on" role="tab">Modules</button><button data-tab="system" role="tab">System</button><button data-tab="setup" role="tab">Setup</button>
 </div>
 
-<section data-pane="setup">
+<section data-pane="system" hidden>
+  <div class="card syslinks">
+    <a href="/people"><b>People and access</b><span>Who uses it, roles and sign-in</span></a>
+    <a href="/ha"><b>Home Assistant</b><span>What is sent, and its dashboards</span></a>
+    <a href="/notifications"><b>Notifications</b><span>What is sent to phones</span></a>
+    <a href="/places"><b>Places</b><span>Home and the other places you watch</span></a>
+    <a href="#updates"><b>Updates</b><span>Update now, or every night</span></a>
+    <a href="#backups"><b>Backups</b><span>Back up, restore, off-site copies</span></a>
+    <a href="#look"><b>Look</b><span>Colours, for this device or all</span></a>
+  </div>
+</section>
+
+<section data-pane="setup" hidden>
   <div class="card"><div class="sum"><span class="big" id="sumn">-</span>
     <div><b>working</b><div class="dim" id="sumtext">Loading...</div></div>
     <div class="meter"><span id="sumbar" style="width:0"></span></div>
@@ -90,7 +103,7 @@ PAGE = """<!doctype html>
 
 <!--MODULES_PANE-->
 
-<section data-pane="updates" hidden>
+<section data-pane="system" id="p-updates" hidden>
   <div class="card"><h2>Update now</h2>
     <p class="dim">Installs the newest signed release straight away, the same way as the nightly update: a backup first,
     then the new version starts beside the running one, is checked, tried on a share of requests, and takes over,
@@ -117,7 +130,7 @@ PAGE = """<!doctype html>
     <ol id="upsteps" class="steps"></ol></div>
 </section>
 
-<section data-pane="backups" hidden>
+<section data-pane="system" id="p-backups" hidden>
   <div class="card"><h2>Backups</h2>
     <p class="dim">Your places, trips, vehicles, boards and bus history. Fuel prices and road events refill by themselves
     and are not included. Download a copy and keep it somewhere other than this server.</p>
@@ -135,7 +148,7 @@ PAGE = """<!doctype html>
     <div id="offsite" class="dim">Not set up: run scripts/setup.sh and answer yes to "Off-site backup".</div></div>
 </section>
 
-<section data-pane="look" hidden>
+<section data-pane="system" id="p-look" hidden>
   <div class="card"><h2>Look</h2>
     <p class="dim">The colours and style of every page. A device follows the server's default until you choose here for it;
     each phone or computer then keeps its own.</p>
@@ -165,7 +178,7 @@ PAGE = """<!doctype html>
       <label>Only these paths <input id="cpaths" placeholder="optional, e.g. /v1/ocpp, /v1/energy"></label>
       <button id="cadd" type="button" class="primary">Make a token</button></div>
     <p id="cmsg" class="dim"></p><pre id="ctok" hidden></pre></div>
-  <details class="card"><summary>Audit log: changes made and tokens refused</summary><table id="alog" class="small"></table></details>
+  <p class="dim small"><a href="/logs?module=changes&amp;level=info">Changes made and tokens refused</a> are in Logs.</p>
   <details class="card"><summary>Raw status</summary><pre id="out">Loading...</pre></details>
 </section>
 
@@ -434,10 +447,13 @@ $('wizgo').onclick = () => wizard(0);
 
 /*MODULES_JS*/
 // --- tabs, backups, updates, system ------------------------------------------------------------------
+const PARTS = ['updates', 'backups', 'look'];  // parts of System that a link can go straight to
 function tab(name) {
-  document.querySelectorAll('.seg button[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
-  document.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== name);
+  const show = PARTS.includes(name) ? 'system' : name;
+  document.querySelectorAll('.seg button[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === show));
+  document.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== show);
   try { history.replaceState(null, '', '#' + name); } catch (e) {}
+  if (show !== name) { const p = $('p-' + name); if (p) p.scrollIntoView(); }
 }
 document.querySelectorAll('.seg button[data-tab]').forEach(b => b.onclick = () => tab(b.dataset.tab));
 const AU_WORDS = { updated: 'Updated', unchanged: 'Already up to date', refused: 'Not applied',
@@ -651,13 +667,6 @@ $('cadd').onclick = async () => {
     $('ctok').textContent = r.token; $('ctok').hidden = false; $('cname').value = ''; clientsLoad();
   } catch (e) { $('cmsg').textContent = e.message; }
 };
-async function auditLoad() {
-  const d = await api('/v1/audit?days=30&limit=200'), t = $('alog'); t.replaceChildren();
-  const hd = el('tr'); ['When', 'Who', 'What', ''].forEach(x => hd.append(el('th', null, x))); t.append(hd);
-  for (const e of d.entries) { const tr = el('tr'); cell(tr, new Date(e.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
-    cell(tr, e.client + (e.peer ? ' (' + e.peer + ')' : '')); cell(tr, e.method + ' ' + e.path); const s = cell(tr, e.status); if (e.status >= 400) s.className = 'bad'; t.append(tr); }
-  if (!d.entries.length) { const tr = el('tr'); cell(tr, 'Nothing in the last 30 days.'); t.append(tr); }
-}
 
 
 async function load() {
@@ -665,12 +674,12 @@ async function load() {
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   try { await refreshKeys(); } catch (e) { $('msg').textContent = 'Could not load: ' + e.message; return; }
   xload(); bkLoad(); auLoad(); upPoll(); sysLoad().catch(e => $('sys').textContent = e.message);
-  healthLoad().catch(e => $('hlist').textContent = e.message); clientsLoad().catch(e => $('cmsg').textContent = e.message); auditLoad().catch(() => {});
+  healthLoad().catch(e => $('hlist').textContent = e.message); clientsLoad().catch(e => $('cmsg').textContent = e.message);
   let done = false; try { done = localStorage.getItem('wa_wizard') === 'done'; } catch (e) {}
   if (!done && setup.you.find(x => x.id === 'home').state !== 'ready') wizard(0);
 }
 $('go').onclick = load;
-const TABS = ['setup', 'modules', 'updates', 'backups', 'system', 'look'];
+const TABS = ['modules', 'system', 'setup', ...PARTS];
 // links and bookmarks from before the tabs were reorganised
 const OLD_TABS = { keys: 'modules', outside: 'modules', backup: 'updates', mqtt: 'modules' };
 // Notifications and People are pages of their own now (MQTT is in the Modules list, under Core)

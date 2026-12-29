@@ -174,7 +174,7 @@ class ErrorCount:
                 _say(scope, code)
                 took = time.monotonic() - began
                 streaming = any(k == b"content-type" and v.startswith(b"text/event-stream") for k, v in message.get("headers", []))
-                if took >= SLOW_REQUEST_S and not streaming:  # so a slow page shows up on Logs > Problems with its time
+                if took >= SLOW_REQUEST_S and not streaming:  # so a slow page shows up on Logs with its time
                     logging.getLogger(_api_logger(scope)).warning(
                         "slow request: %s %s took %.1fs (answered %s)", scope.get("method"), scope.get("path"), took, code)
             await send(message)
@@ -187,6 +187,9 @@ class ErrorCount:
             raise
 
 
+from app.view import Viewer
+
+app.add_middleware(Viewer)  # whose menu a page is served with (app/view.py)
 app.add_middleware(ErrorCount)
 
 from app.clients import Audit

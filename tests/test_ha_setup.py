@@ -68,4 +68,4 @@ def test_only_the_shipped_files_can_be_fetched(client: TestClient) -> None:
 
 def test_the_page_loads(client: TestClient) -> None:
     r = client.get("/ha")
-    assert r.status_code == 200 and "<!--NAV-->" not in r.text and 'href="/ha"' in r.text
+    assert r.status_code == 200 and "<!--NAV-->" not in r.text and 'aria-current="page" data-p="settings"' in r.text

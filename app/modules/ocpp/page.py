@@ -88,7 +88,7 @@ details.box > summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
       <button id="save" type="button">Save</button></div>
     <div class="row"><label>Maximum charging current <input id="maxa" type="number" min="1" max="100" style="width:6em" placeholder="blank: no limit"> A</label>
       <button id="setcur" type="button">Set</button><button id="clrcur" type="button">Clear</button></div>
-    <p class="dim" id="curmsg">Sent to the charger as an OCPP charging profile and kept. Not every charger honours it — the <a href="/logs/charger">charger's log</a> shows what it did.</p>
+    <p class="dim" id="curmsg">Sent to the charger as an OCPP charging profile and kept. Not every charger honours it — the <a href="/logs?module=ocpp&amp;level=raw">charger's log</a> shows what it did.</p>
     <p class="dim">The address for a charger: <b id="addr2"></b><b class="cpid">charge point ID</b> (the charger's own
     name for itself, set next to the address in its settings)</p>
     <p id="smsg" class="dim"></p>
@@ -98,7 +98,7 @@ details.box > summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
     <button id="hard" type="button">Restart (hard)</button><button id="trig" type="button">Ask for its status</button></div>
   <table id="config"></table>
   <p class="dim">The raw feeds have moved to <a href="/logs">Logs</a>: the charger's own syslog under
-  <a href="/logs/charger">Charger</a>, and every OCPP frame under <a href="/logs/ocpp">OCPP messages</a>.</p>
+  <a href="/logs?module=ocpp&amp;level=raw">Charger</a>, and every OCPP frame under <a href="/logs?module=ocpp&amp;level=raw">OCPP messages</a>.</p>
 </details></div>
 </section>
 

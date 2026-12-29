@@ -89,7 +89,7 @@ the image's default command (do not override it with a bare `uvicorn …`), and 
   reason.)
 
 If control ever stops working after a server or dependency change, check these two first: point the charger at World
-Assistant and watch **Logs → Charger** — a command answered with Accepted/Rejected means the charger is receiving us;
+Assistant and watch **Logs** (From: Car charger, with raw messages) — a command answered with Accepted/Rejected means the charger is receiving us;
 "no answer" every time means it is not, and compression is the first suspect.
 
 ## Two backends: built-in or ocpp2mqtt
@@ -120,7 +120,7 @@ To use ocpp2mqtt:
    container's `WA_OCPP2MQTT_BASE` (default `wa/ocpp`); the container publishes under `<base>/<id>/state/...` and
    listens for commands on `<base>/<id>/cmd`.
 
-The command's answer comes back asynchronously over MQTT (shown in Logs → Charger as a command result), so the page
+The command's answer comes back asynchronously over MQTT (shown in Logs, from the car charger as a command result), so the page
 reports that a command was sent rather than waiting for the charger's reply. World Assistant's side of the bridge (the
 subscription to the state topics) runs in the `wa-listeners` container, away from the web pages
 ([architecture](architecture.md)); the built-in server above stays in the api.

@@ -128,7 +128,7 @@ def test_the_look_tab_lists_the_themes(tmp_path: Path) -> None:
     from app.main import app
 
     r = TestClient(app).get("/settings")
-    assert r.status_code == 200 and 'data-tab="look"' in r.text
+    assert r.status_code == 200 and 'href="#look"' in r.text and 'id="p-look"' in r.text
     for t in T.THEMES.values():
         assert json.dumps(t["name"]) in r.text
     for script in re.findall(r"<script>(.*?)</script\s*>", r.text, re.DOTALL | re.IGNORECASE):
@@ -191,10 +191,14 @@ def test_the_servers_default_goes_into_every_page_until_a_device_chooses(
     assert look.KEY == saved["k"]
 
 
-def test_the_phone_menu_is_a_burger_at_the_top_listing_every_page_and_no_bottom_bar() -> None:
+def test_the_phone_menu_is_a_few_tabs_with_nothing_hidden_behind_another_button() -> None:
+    """An earlier bottom bar hid most pages behind "More". This one has a tab for every group, and each opens its row of pages."""
     from app import pagestyle as PS
 
-    assert 'class="burger"' in PS.NAV and PS.NAV.index('class="burger"') < PS.NAV.index('class="brand"')
-    sheet = PS.NAV.split('id="sheet"', 1)[1]
-    assert all(f'href="{p[1]}"' in sheet for p in PS.PAGES)  # every page, not only the ones that were behind More
-    assert "bottom: 0; z-index: 40" not in PS.BASE_CSS and "calc(84px" not in PS.BASE_CSS
+    tabs = PS.NAV.split('<nav class="tabs"', 1)[1].split("</nav>", 1)[0]
+    assert tabs.count("data-g=") == len(PS.GROUPS) <= 5  # what a phone has room for
+    assert 'class="burger"' not in PS.NAV and "More" not in tabs
+    for _g, _l, _i, pids in PS.GROUPS:
+        for pid in pids:
+            path = next(p[1] for p in PS.PAGES if p[0] == pid)
+            assert f'href="{path}"' in PS.NAV or pid in PS.UNDER_MODULES, pid

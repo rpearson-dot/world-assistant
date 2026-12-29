@@ -39,7 +39,7 @@ MODULES_CSS = """
   .mchoices { display: grid; gap: 2px; margin-top: 4px; } .mchoices div { font-size: 13px; } .mchoices b { display: inline-block; min-width: 9em; }
 """
 
-MODULES_HTML = """<section data-pane="modules" hidden>
+MODULES_HTML = """<section data-pane="modules">
   <div class="card mtop"><p class="dim" id="mintro"></p>
     <button id="messentials" type="button">Essentials only</button><button id="meverything" type="button">Everything on</button></div>
   <div id="mgroups"></div>
@@ -168,10 +168,10 @@ function mMqttPanel() {
   api('/v1/settings/mqtt').then(show).catch(e => say(e.message, 'err'));
   return box;
 }
-// where the logs go, in the Logging row of the core list (set on Logs → Sending)
+// where the logs go, in the Logging row of the core list (set on Logs → Send the logs to a syslog server)
 function mLogPanel() {
   const box = el('div', 'mqf'), now = el('p', 'dim', 'Reading...');
-  const a = el('a', null, 'Change where they go (Logs → Sending)'); a.href = '/logs/forwarding';
+  const a = el('a', null, 'Change where they go (Logs, Send to a server)'); a.href = '/logs/forwarding';
   box.append(now, a);
   const WHERE = { off: 'Not sent anywhere: each process keeps its own log, and problems are on the Logs page.', bundled: 'Sent to the provided server (wa-logs), kept in daily files.' };
   api('/v1/logs/forwarding').then(d => {
@@ -239,7 +239,7 @@ function mModRow(m) {
   if (m.problem) {
     const when = new Date(m.problem.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     const p = el('p', m.problem.level === 'WARNING' ? 'dim' : 'err', 'Last ' + m.problem.level.toLowerCase() + ' (' + when + '): ' + m.problem.message + ' ');
-    const a = el('a', 'Open the log'); a.href = '/logs/problems?module=' + encodeURIComponent(m.id); p.append(a);
+    const a = el('a', 'Open the log'); a.href = '/logs?module=' + encodeURIComponent(m.id); p.append(a);
     body.append(p);
   }
   for (const a of m.actions || []) {

@@ -1785,8 +1785,9 @@ BUILTIN: tuple[Module, ...] = (
         category="service",
         core=True,
         listed=False,
-        routers=("app.people.me_routes:router", "app.people.oidc_routes:router", "app.people.page:page_router", "app.people.oidc_routes:page_router"),
-        prefixes=("/v1/me", "/v1/elevate", "/people"),
+        routers=("app.people.me_routes:router", "app.people.oidc_routes:router", "app.people.page:page_router", "app.people.oidc_routes:page_router",
+                 "app.menu_page:router", "app.menu_page:page_router"),
+        prefixes=("/v1/me", "/v1/elevate", "/people", "/menu"),
     ),
     Module(
         "notifications",
@@ -1810,22 +1811,16 @@ BUILTIN: tuple[Module, ...] = (
     Module(
         "logs",
         "Logging",
-        "One place for the raw diagnostic feeds — the problems modules report, the charger's own syslog, the OCPP protocol "
-        "frames and the network event stream. Always available, so a module's logs can be read even after it has "
+        "Every log in one list, filtered by where it came from and how serious it is: what modules report, changes made, the "
+        "charger's own lines and messages, and network events. Always available, so a module's logs can be read even after it has "
         "been switched off over a fault.",
         category="service",
         core=True,
         listed=False,
         uses=("ocpp", "network"),
+        people="aware",  # says who made a change
         routers=("app.modules.logs.api:router", "app.modules.logs.page:page_router"),
         prefixes=("/v1/logs", "/logs"),
-        tabs=(
-            ("logs", "logs-problems", "/logs/problems", "Problems"),
-            ("logs", "logs-charger", "/logs/charger", "Charger"),
-            ("logs", "logs-ocpp", "/logs/ocpp", "OCPP messages"),
-            ("logs", "logs-network", "/logs/network", "Network"),
-            ("logs", "logs-forwarding", "/logs/forwarding", "Sending"),
-        ),
     ),
 )
 

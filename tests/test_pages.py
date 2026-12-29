@@ -30,8 +30,8 @@ def test_every_page_is_themed_and_has_nav(path: str) -> None:
         '<nav class="subtabs"'
     )  # a section's own tabs (Shopping, Environment) mark theirs too
     assert (
-        1 <= r.text.count('class="here"') - sub <= 4
-    )  # the group's button, its row of pages, and the page in the menu sheet on phones
+        1 <= r.text.count('class="here"') - sub <= 2
+    )  # the tab, and the page in its row
     assert 'rel="manifest"' in r.text and "viewport-fit=cover" in r.text
     assert "http://" not in r.text and "https://" not in r.text  # no external resources
 
@@ -103,10 +103,13 @@ def test_every_menu_page_is_in_one_group_and_the_current_groups_row_opens() -> N
 
     ids = [pid for _g, _l, _i, pids in P.GROUPS for pid in pids]
     assert sorted(ids) == sorted(p[0] for p in P.PAGES) and len(ids) == len(set(ids))
-    assert [g[1] for g in P.GROUPS] == ["Outside", "Inside", "Home and life", "Transport", "Graph", "Settings"]
-    assert P.GROUP_OF["logs"] == "settings" and P.GROUP_OF["shopping"] == "life" and P.GROUP_OF["inbox"] == "life"
+    assert [g[1] for g in P.GROUPS] == ["Home", "Tasks", "Food", "Out", "Admin"]
+    assert P.GROUP_OF["logs"] == "admin" and P.GROUP_OF["shopping"] == "food" and P.GROUP_OF["inbox"] == "tasks"
     html = client.get("/logs").text
-    assert 'data-g="settings" aria-label="Settings">' in html  # open
-    assert 'data-g="transport" aria-label="Transport" hidden>' in html  # the others stay shut
-    assert 'data-g="life" aria-label="Home and life">' in client.get("/outdoors").text  # a part of Shopping opens its group
-    assert 'data-g="life" aria-label="Home and life">' in client.get("/archive").text  # and a part of Scans
+    assert 'data-g="admin" aria-label="Admin">' in html  # open
+    assert 'data-g="out" aria-label="Out" hidden>' in html  # the others stay shut
+    assert 'data-g="food" aria-label="Food">' in client.get("/outdoors").text  # a part of Shopping opens its group
+    assert 'data-g="tasks" aria-label="Tasks">' in client.get("/archive").text  # and a part of Scans
+    admin_row = html.split('aria-label="Admin">')[1].split("</nav>")[0]
+    assert admin_row.count("<a ") == 2  # Modules and Logs: the rest is reached from Modules
+    assert 'class="here" aria-current="page" data-p="settings"' in client.get("/people").text

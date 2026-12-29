@@ -1,4 +1,4 @@
-"""/climate moved: heating and cooling are on the Rooms page now (Inside → Rooms), so this sends old links there."""
+"""/climate moved: heating and cooling are on the Rooms page now (Home → Rooms), so this sends old links there."""
 
 from __future__ import annotations
 
