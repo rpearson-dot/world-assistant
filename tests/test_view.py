@@ -83,6 +83,10 @@ async def _of(monkeypatch: pytest.MonkeyPatch, person: Person | None, can_tell: 
     async def note(engine: Any) -> None:
         return None
 
+    async def some(engine: Any, p: Any) -> bool:
+        return True
+
+    monkeypatch.setattr(view, "_any_apps", some)
     monkeypatch.setattr(view, "_can_tell", tell)
     monkeypatch.setattr(view, "_note_admin", note)
     monkeypatch.setattr(view, "saved_extras", extras)

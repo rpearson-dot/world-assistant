@@ -17,6 +17,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from app.auth import require_token
+from app.config import get_settings
 from app.jobs import QUIET, tracked
 from app.modules.archive import paperless, records
 from app.modules.inbox import pipeline as P
@@ -95,3 +96,9 @@ async def save(request: Request, body: RecordSettingsIn) -> dict[str, Any]:
 async def archive_file(ctx: dict[str, Any]) -> Any:
     """Every two minutes: records accepted for filing, put in the archive with their details."""
     return await tracked(ctx["engine"], "inbox_file", lambda: records.file_waiting(ctx["engine"]), record_every=QUIET)
+
+
+async def apps(engine: Any) -> list[dict[str, Any]]:
+    """The apps point: Paperless, where the documents are."""
+    url = get_settings().paperless_public_url
+    return [{"id": "paperless", "name": "Paperless", "about": "The document archive", "url": url, "who": "admins"}] if url else []

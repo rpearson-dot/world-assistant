@@ -1,12 +1,21 @@
 # The menu, and who sees what
 
-Everyone has four tabs: **Home** (rooms, energy), **Tasks**, **Food** (shopping, menus, recipes) and **Out** (here, buses,
+Everyone has four tabs: **Home** (rooms, energy, [apps](#apps)), **Tasks**, **Food** (shopping, menus, recipes) and **Out** (here, buses,
 trains, the map, weather, events). An administrator has one more, **Admin**:
 
 - **Modules:** every module with its switch, keys and status; **System** beside it has people, Home Assistant, notifications,
   places, updates, backups and the look; **Setup** has the checklist and the wizard.
 - **Logs:** every log in one list. Choose how serious, where from, how far back, and words to find. It starts with warnings and
   errors; "with raw messages" adds the charger's protocol messages and network events.
+
+## Apps
+**Home, Apps** has a tile for each web app that runs beside World Assistant. Pocket ID, ntfy, Home Assistant, KitchenOwl,
+Paperless, Tariff Compare and Pi-hole appear by themselves once World Assistant knows their address.
+
+- **To add one** (an administrator): **Add an app**, paste its address, check the name, choose who sees it (everyone,
+  administrators, or some people). **Edit** changes, hides or removes one.
+- An address that works only at home says so. Change it to the app's Tailscale address to use it away.
+- A tile is a link: it signs nobody in and passes nothing on, and leaving someone off does not close the app to them.
 
 ## Your own menu
 Your name at the top right opens **Your menu** (`/menu`): add the pages you use (Inbox, Scans, Properties, Wishlist, Fuel,

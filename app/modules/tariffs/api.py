@@ -317,3 +317,9 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     async with request.app.state.engine.begin() as conn:
         await _put(conn, SETTINGS, st)
     return st
+
+
+async def apps(engine: Any) -> list[dict[str, Any]]:
+    """The apps point: Tariff Compare, at the address World Assistant reads it from."""
+    url = get_settings().tariffcompare_url
+    return [{"id": "tariffcompare", "name": "Tariff Compare", "about": "Energy tariffs and bills", "url": url, "who": "admins"}] if url else []

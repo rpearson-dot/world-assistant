@@ -36,6 +36,7 @@ class View:
     # known: a person in People. unknown: could be told apart at the Tailscale address, but not here. unmatched: a Tailscale
     # login that is nobody in People. open: nobody can be told apart on this install.
     why: str = "open"
+    apps: bool = True  # whether there is anything on the Apps page for them (app/apps.py); an administrator can always add one
 
 
 def key(person_id: str) -> str:
@@ -95,6 +96,17 @@ async def save_extras(engine: Any, person_id: str, pages: list[str]) -> None:
     _extras.pop(person_id, None)
 
 
+async def _any_apps(engine: Any, person: Any) -> bool:
+    """Apps for them? A fault here leaves the page out of the menu and nothing more."""
+    from app import apps
+
+    try:
+        return await apps.any_for(engine, person)
+    except Exception as exc:  # noqa: BLE001
+        log.info("menu: could not tell whether there are apps to show: %s", exc)
+        return False
+
+
 async def of(request: Any) -> View:
     """Whose menu to show. Never raises: with a doubt or a fault, the whole menu, as before."""
     from app.localnet import from_tailnet
@@ -108,7 +120,8 @@ async def of(request: Any) -> View:
         if p is None:
             if not await _can_tell(engine):
                 return View()
-            return View(admin=False, extras=frozenset(), why="unmatched" if from_tailnet(request) else "unknown")
+            return View(admin=False, extras=frozenset(), why="unmatched" if from_tailnet(request) else "unknown",
+                        apps=await _any_apps(engine, None))
         if p.is_admin:
             await _note_admin(engine)
         hit = _extras.get(p.id)
@@ -119,7 +132,7 @@ async def of(request: Any) -> View:
                 got = frozenset()
             hit = (time.monotonic(), got)  # type: ignore[assignment]
             _extras[p.id] = hit  # type: ignore[assignment]
-        return View(admin=p.is_admin, name=p.name, extras=hit[1], why="known")  # type: ignore[index]
+        return View(admin=p.is_admin, name=p.name, extras=hit[1], why="known", apps=p.is_admin or await _any_apps(engine, p))  # type: ignore[index]
     except Exception as exc:  # noqa: BLE001 - the menu must never be why a page fails
         log.warning("menu: could not tell whose menu to show: %s", exc)
         return View()

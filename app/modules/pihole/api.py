@@ -393,3 +393,10 @@ async def network_lists(ctx: dict[str, Any]) -> Any:
         return {"lists": got}
 
     return await tracked(engine, "network_lists", work)
+
+
+async def apps(engine: Any) -> list[dict[str, Any]]:
+    """The apps point: Pi-hole's own pages."""
+    async with engine.connect() as conn:
+        url = (await store.settings(conn))["pihole_url"]
+    return [{"id": "pihole", "name": "Pi-hole", "about": "Ad and tracker blocking", "url": url.rstrip("/") + "/admin", "who": "admins"}] if url else []

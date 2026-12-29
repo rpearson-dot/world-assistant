@@ -115,6 +115,7 @@ BASE_CSS = (
 # Every page, in the order the navigation shows them. "main" ones are on the phone's bottom tab bar; the rest
 # are behind More. Icons are simple 24px line drawings, drawn here (no icon font, nothing from outside).
 ICONS = {
+    "apps": '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
     "bus": '<rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 21v-3M16 21v-3"/><circle cx="8" cy="14.5" r="1"/><circle cx="16" cy="14.5" r="1"/>',
     "train": '<rect x="5" y="3" width="14" height="14" rx="4"/><path d="M5 10h14M8 21l2-4M16 21l-2-4"/><circle cx="9" cy="13.5" r="1"/><circle cx="15" cy="13.5" r="1"/>',
     "map": '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',
@@ -155,6 +156,7 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
     ("places", "/places", "Places", "places", False),
     ("vehicles", "/vehicles", "Vehicles", "vehicles", False),
     ("home", "/home", "Home", "ha", False),
+    ("apps", "/apps", "Apps", "apps", False),
     ("household", "/household", "Tasks", "household", False),
     ("inbox", "/inbox", "Inbox", "inbox", False),
     ("scans", "/scans", "Scans", "scan", False),
@@ -178,7 +180,7 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
 # The menu: a tab each, and the pages of the tab you are in as a row below. Everyone has the first four; Admin is only for an
 # administrator (app/view.py).
 GROUPS = (  # (id, label, icon, page ids)
-    ("home", "Home", "ha", ("home", "rooms", "energy")),
+    ("home", "Home", "ha", ("home", "rooms", "energy", "apps")),
     ("tasks", "Tasks", "household", ("household", "inbox", "scans", "properties")),
     ("food", "Food", "shopping", ("shopping", "menus", "recipes", "wishlist")),
     ("out", "Out", "places", ("here", "bus", "trains", "map", "environment", "events", "fuel", "vehicles", "bikes", "graph")),
@@ -329,6 +331,8 @@ def for_view(shown: frozenset[str], view: View, front: frozenset[str] = frozense
     out = set(shown)
     if not view.admin:
         out -= set(next(g[3] for g in GROUPS if g[0] == "admin"))
+    if not view.apps:
+        out.discard("apps")
     if view.extras is not None:
         out -= set(EXTRAS) - view.extras - front
     return frozenset(out)

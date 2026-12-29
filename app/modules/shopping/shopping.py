@@ -926,3 +926,9 @@ async def logout(retailer: str) -> dict[str, Any]:
     _retailer(retailer)
     _slots_cache.pop(retailer, None)
     return await service("POST", "/logout", {"provider": retailer})  # type: ignore[no-any-return]
+
+
+async def apps(engine: Any) -> list[dict[str, Any]]:
+    """The apps point: the family's KitchenOwl."""
+    url = get_settings().kitchenowl_public_url
+    return [{"id": "kitchenowl", "name": "KitchenOwl", "about": "Shopping lists and recipes", "url": url, "who": "everyone"}] if url else []
