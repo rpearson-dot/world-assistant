@@ -4,6 +4,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.158.0] - 2026-12-29
+
+### Added
+- **Big events and parking** (new module, no key). The big venues within 25 km of home (stadiums, arenas, racecourses) come from OpenStreetMap, checked weekly. Fixtures come from the calendars clubs, leagues and venues publish, added on the new Big events page and read every 6 hours. TfL's special-event road warnings are included. A fixture at a big venue near you says when to expect busy roads and trains; tick "Your team" to hear about a club's games home and away.
+- **Here: Big events nearby and Parking.** Parking lists the car parks within 600 m from OpenStreetMap: spaces, fee, how to pay (RingGo and its location code where mapped), longest stay, customers only.
+- Assistant tools `big_events` and `parking_near`.
+
 ## [0.157.0] - 2026-12-29
 
 ### Added

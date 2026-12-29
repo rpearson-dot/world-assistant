@@ -80,6 +80,8 @@ ANSWERS: dict[str, Any] = {
     },
     "/v1/schools/near": {"text": "No open schools within 1.5 km.", "blank": True, "sections": []},
     "/v1/gazette/near": {"text": "No Gazette notices within a mile in the last 90 days.", "blank": True, "sections": []},
+    "/v1/bigevents/near": {"text": "No big events within 20 km in the next 3 days.", "blank": True},
+    "/v1/bigevents/parking": {"text": "Station Car Park, 200 m, pay", "blank": False},
     "/v1/enrich/place": {
         "text": "Conservation area: Epsom Town Centre.",
         "blank": False,

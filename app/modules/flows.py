@@ -335,6 +335,11 @@ FLOWS: dict[str, dict[str, Any]] = {
                   "Explore Education Statistics (school results and pupils)"),
         "gives": ("schools near a place, and one school's results and pupils, on Here, Tell me about and the assistant",),
     },
+    "bigevents": {
+        "role": "source",
+        "reads": ("OpenStreetMap (Overpass): big venues around home and car parks near a point",
+                  "the club, league and venue fixture calendars you add", "TfL roads: special-event warnings"),
+    },
     "gazette": {
         "role": "source",
         "reads": ("The Gazette: company and place notices (Open Government Licence; never notices about people)",),
