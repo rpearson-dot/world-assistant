@@ -27,6 +27,7 @@ log says to update World Assistant. Additions raise the version; nothing is take
 | 12 | 0.104.0 | `app.logship` (`load`, `save`, `clean`, `send_test`): where the logs are sent, a syslog server of your own or the bundled one |
 | 14 | 0.109.0 | The `household.due` point (a module offers dates something must be done by, for Home and life) and the `household.checks` point (a way a job ticks itself off, such as the menu being planned in KitchenOwl); `app.people.everyone` (the household's people: id, name, role) and `app.notify.send(person=...)` (to that person's own topic) |
 | 16 | 0.160.0 | The `mqtt.needed` point: a module says when it cannot work without the MQTT broker, and Setup then counts the broker as required |
+| 17 | 0.161.0 | More groups for `category` (`GROUPS` in `app/modules/model.py`: the wizard, Setup and Modules all use the one set). Reading a declared module's tables is allowed, with the rule on its off switch below; `tests/test_module_tables.py` checks the declaration |
 | 13 | 0.108.0 | The `subject.sections` point: a module adds what it knows about a "Tell me about" subject (a company by its Companies House number, or a place by its position) as sections, shown as findings with their items under them |
 
 ## What a module does with data
@@ -125,7 +126,10 @@ A module may call another module's API (from its code or its page) only when it 
 cannot work without, `uses` for one it copes without. `tests/test_module_cross_calls.py` holds every module to it. Every
 page is told which modules are on: `window.WA_ON` (the ids) and `WA.has("enrich")`, true when that module is on (or when
 it cannot be told). A control that needs a module you only `use` hides when it is off, rather than failing when pressed.
-Reading another module's tables directly is not allowed; ask through an extension point.
+Prefer an extension point to reading another module's tables. Reading them is allowed only when that module is declared in
+`needs` or `uses` (`tests/test_module_tables.py`), never writing them, and with the off switch respected: reference data
+(postcodes, areas, stops) stays true while its module is off, but anything only its module keeps current (warnings,
+closures, prices) must be left out while it is off (`app.modules.gate.enabled`).
 
 ## More of what a module declares
 

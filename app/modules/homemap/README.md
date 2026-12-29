@@ -7,7 +7,7 @@ Your trips, vehicles and the places Home Assistant watches in the knowledge grap
 | Role | Output: gets things to you |
 | Reads | Places, trips and vehicles; Road corridors and events; Fuel, charging, stations and stops; Floods, power cuts and works; Local events and areas |
 | Gives | the knowledge graph: World Assistant's home map |
-| Uses when there | [graph](../graph/), [nh](../nh/), [fuel](../fuel/), [tflstations](../tflstations/), [bus](../bus/), [ukpn](../ukpn/), [gridserve](../gridserve/), [floods](../floods/), [events](../events/), [boundary](../boundary/), [naptan](../naptan/), [vehicles](../vehicles/) |
+| Uses when there | [graph](../graph/), [nh](../nh/), [fuel](../fuel/), [tflstations](../tflstations/), [bus](../bus/), [ukpn](../ukpn/), [gridserve](../gridserve/), [floods](../floods/), [events](../events/), [boundary](../boundary/), [naptan](../naptan/), [vehicles](../vehicles/), [tflroads](../tflroads/) |
 | Plugs into | `graph.rows`, `graph.tables` |
 
 ## Files

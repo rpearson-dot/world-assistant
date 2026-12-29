@@ -142,7 +142,7 @@ BUILTIN: tuple[Module, ...] = (
         "fuel",
         "Fuel Finder (GOV.UK)",
         "Prices at every UK fuel station, cheapest near you or on the way",
-        category="transport",
+        category="car",
         keys=("fuel_finder_client_id", "fuel_finder_client_secret"),
         jobs=("fuel_prices", "fuel_stations"),
         switch="fuel_poll_enabled",
@@ -183,7 +183,7 @@ BUILTIN: tuple[Module, ...] = (
             "assistant.tools": "app.modules.tfl.tools:TOOLS",
             "key.test": "app.modules.tfl.keytest:test_key",
         },
-        uses=("nr", "tflstations"),
+        uses=("nr", "tflstations", "naptan"),
     ),
     Module(
         "nr",
@@ -251,7 +251,7 @@ BUILTIN: tuple[Module, ...] = (
             "assistant.tools": "app.modules.events.tools:TOOLS",
             "events.search": "app.modules.events.events:search",
         },
-        uses=("enrich",),
+        uses=("enrich", "codepoint"),
     ),
     Module(
         "bigevents",
@@ -343,7 +343,7 @@ BUILTIN: tuple[Module, ...] = (
         "floods",
         "Environment Agency",
         "Flood alerts and warnings in England, on the map and on your routes",
-        category="data",
+        category="place",
         jobs=("flood",),
         switch="flood_poll_enabled",
         coverage=("england",),
@@ -472,7 +472,7 @@ BUILTIN: tuple[Module, ...] = (
         "GRIDSERVE EV chargers",
         "GRIDSERVE's chargers near your places and along your trips: how many "
         "work and are free now, by connector, and the price",
-        category="transport",
+        category="car",
         keys=("gridserve_api_key",),
         jobs=("gridserve",),
         switch="gridserve_poll_enabled",
@@ -486,7 +486,7 @@ BUILTIN: tuple[Module, ...] = (
             "assistant.tools": "app.modules.gridserve.tools:TOOLS",
             "map.ev": "app.modules.gridserve.map_layer:ev_features",
         },
-        uses=("conditions",),
+        uses=("conditions", "vehicles"),
     ),
     Module(
         "busdisruptions",
@@ -527,7 +527,7 @@ BUILTIN: tuple[Module, ...] = (
         "naptan",
         "Bus stops and stations (NaPTAN)",
         "Every stop and station in Great Britain",
-        category="place",
+        category="transport",
         jobs=("naptan", "railcodes"),
         switch="naptan_poll_enabled",
         note="About 100 MB, loaded on first start.",
@@ -550,6 +550,7 @@ BUILTIN: tuple[Module, ...] = (
             "rail.stations_near": "app.modules.naptan.railcodes:near",
             "naptan.station_types": "app.modules.naptan.sources.naptan.normalise:STATION_TYPES",
         },
+        uses=("boundary",),
     ),
     Module(
         "boundary",
@@ -629,7 +630,7 @@ BUILTIN: tuple[Module, ...] = (
         provides={
             "assistant.tools": "app.modules.bus.tools:TOOLS",
         },
-        uses=("bods", "tfl"),
+        uses=("bods", "tfl", "naptan"),
     ),
     Module(
         "buslog",
@@ -675,13 +676,14 @@ BUILTIN: tuple[Module, ...] = (
         ),
         tools=("bus_log",),
         provides={"assistant.tools": "app.modules.buslog.tools:TOOLS"},
+        uses=("naptan",),
     ),
     Module(
         "ocpp",
         "Car charger (OCPP)",
         "World Assistant as your charger's OCPP server: start and stop, every restart, "
         "drop and fault recorded, and the charger in Home Assistant",
-        category="energy",
+        category="car",
         jobs=("ocpp_watch",),
         tabs=(("energy", "charger", "/charger", "Charger"),),
         uses=("ovms", "vehicles"),
@@ -721,7 +723,7 @@ BUILTIN: tuple[Module, ...] = (
         "Car (OVMS)",
         "Your car's own module (OVMS): on the Vehicles page each car shows every metric it "
         "reports — battery, charging, cabin, tyres, position and more — with charge, climate and lock controls over MQTT",
-        category="energy",
+        category="car",
         jobs=("ovms_watch",),
         sdk=2,
         note="Reads the broker set in Settings → Home Assistant, where the OVMS module publishes (Server V3). "
@@ -751,7 +753,7 @@ BUILTIN: tuple[Module, ...] = (
         "Air conditioning (Fujitsu Airstage)",
         "Fujitsu Airstage air conditioners on your home network: "
         "temperatures, on and off, mode, target and fan, from the page, the assistant and Home Assistant",
-        category="home",
+        category="climate",
         jobs=("airstage_poll",),
         sdk=8,
         note="Talks to each unit directly on your network (its address and device id), never through Fujitsu's cloud",
@@ -787,7 +789,7 @@ BUILTIN: tuple[Module, ...] = (
         "Home Assistant's floors and rooms, copied in, with quiet hours and a target temperature per room, "
         "the radiator valves in them (battery alerts, and control when you switch it on), and a plan of each floor "
         "coloured by heating or household jobs",
-        category="home",
+        category="climate",
         sdk=8,
         note="Home Assistant stays the source of truth for the rooms; needs its address and token on the Home Assistant page",
         routers=("app.modules.rooms.plan:router", "app.modules.rooms.api:router", "app.modules.rooms.page:page_router",
@@ -817,7 +819,7 @@ BUILTIN: tuple[Module, ...] = (
         "Your Nest's room temperature, humidity, target and whether it is calling for "
         "heat, read through Google's Smart Device Management API and kept; and its mode, heat target and Eco, which you can "
         "change here and from Home Assistant",
-        category="home",
+        category="climate",
         keys=("nest_project_id", "nest_client_id", "nest_client_secret", "nest_refresh_token"),
         jobs=("nest_sync",),
         sdk=8,
@@ -850,7 +852,7 @@ BUILTIN: tuple[Module, ...] = (
         "Your Mitsubishi Ecodan read through MELCloud: hot-water tank temperature "
         "and target, the boost, flow/return and outdoor temperatures, the heating zone, power and daily energy — "
         "and hot water on spare solar and in cheap windows (shadow only until you switch it on)",
-        category="home",
+        category="climate",
         keys=("melcloud_email", "melcloud_password"),
         jobs=("ecodan_sync", "ecodan_control", "ecodan_sensor_health"),
         sdk=8,
@@ -880,6 +882,7 @@ BUILTIN: tuple[Module, ...] = (
             "device.describe": "app.modules.ecodan.devices:describe",
             "ecodan.energy_hours": "app.modules.ecodan.energy:hours",
         },
+        uses=("planner",),
     ),
     Module(
         "weather",
@@ -980,14 +983,14 @@ BUILTIN: tuple[Module, ...] = (
             "assistant.tools": "app.modules.energyflow.tools:TOOLS",
             "energy.hours": "app.modules.energyflow.api:hours_by_target",
         },
-        uses=("planner",),
+        uses=("planner", "ocpp", "ecodan"),
     ),
     Module(
         "network",
         "Network devices",
         "Every device on your network and what it does, from the UniFi gateway log and "
         "Pi-hole (whichever you use): the page and the record they share",
-        category="home",
+        category="network",
         listed=False,
         jobs=("network_housekeep",),
         occasional=("network_housekeep",),
@@ -1012,7 +1015,7 @@ BUILTIN: tuple[Module, ...] = (
         "Devices joining and leaving the network and the gateway's firewall decisions, from "
         "the UniFi gateway's own log (syslog): the Ubiquiti page ranks what each device reaches and suggests firewall blocks "
         "for chatty devices (advisory — World Assistant never changes your firewall)",
-        category="home",
+        category="network",
         needs=("network",),
         sdk=3,
         tabs=(("networking", "unifi", "/unifi", "Ubiquiti"),),
@@ -1029,7 +1032,7 @@ BUILTIN: tuple[Module, ...] = (
         "Pi-hole",
         "Every DNS lookup each device makes, your Pi-hole groups, and suggested blocks for what gets past "
         "your Pi-hole lists that does not serve you (added only when you press Add to Pi-hole, with Undo)",
-        category="home",
+        category="network",
         needs=("network",),
         keys=("pihole_app_password",),
         sdk=3,
@@ -1062,7 +1065,7 @@ BUILTIN: tuple[Module, ...] = (
         "Discovery",
         "What each device on your network probably is (its adapter's maker, its name, what it "
         "looks up) and the module that would suit it",
-        category="home",
+        category="network",
         needs=("network",),
         occasional=("discovery_oui",),
         jobs=("discovery_oui",),
@@ -1083,6 +1086,7 @@ BUILTIN: tuple[Module, ...] = (
             "assistant.tools": "app.modules.discovery.tools:TOOLS",
             "device.describe": "app.modules.discovery.devices:describe",
         },
+        uses=("ocpp", "ovms"),
     ),
     Module(
         "planner",
@@ -1125,7 +1129,7 @@ BUILTIN: tuple[Module, ...] = (
             "listen": "app.modules.planner.ha:startup",
             "unlisten": "app.modules.planner.ha:shutdown",
         },
-        uses=("octopus", "weather", "ocpp", "ovms", "solar", "vehicles", "ecodan"),
+        uses=("octopus", "weather", "ocpp", "ovms", "solar", "vehicles", "ecodan", "energyflow"),
     ),
     Module(
         "tariffs",
@@ -1166,7 +1170,7 @@ BUILTIN: tuple[Module, ...] = (
         "vehicles",
         "Vehicles and trip cost",
         "What a trip costs in fuel or electricity for a saved vehicle",
-        category="energy",
+        category="car",
         listed=False,
         routers=(
             "app.modules.vehicles.vehicles:router",
@@ -1182,7 +1186,7 @@ BUILTIN: tuple[Module, ...] = (
         "Tax and MOT",
         "Each vehicle's tax and MOT status and due dates, its MOT history with "
         "advisories, and outstanding safety recalls (DVLA and DVSA), with reminders",
-        category="energy",
+        category="car",
         keys=("dvla_api_key", "dvsa_mot_api_key"),
         any_key=True,
         more_keys=(
@@ -1215,7 +1219,7 @@ BUILTIN: tuple[Module, ...] = (
         "shopping",
         "Shopping",
         "The family's KitchenOwl list, priced at Sainsbury's and Ocado",
-        category="home",
+        category="meals",
         keys=("kitchenowl_token",),
         link="https://github.com/TomBursch/kitchenowl",
         note="Needs docker-compose.kitchenowl.yml, and docker-compose.supermarket.yml for prices (docs/shopping.md)",
@@ -1245,7 +1249,7 @@ BUILTIN: tuple[Module, ...] = (
         "bankholidays",
         "Bank holidays",
         "GOV.UK's bank holidays: weekday-only bus trackers rest on them",
-        category="data",
+        category="service",
         core=True,
         listed=False,
         link="https://www.gov.uk/bank-holidays",
@@ -1282,20 +1286,19 @@ BUILTIN: tuple[Module, ...] = (
         prefixes=("/v1/crime",),
         tools=("crime",),
         provides={"assistant.tools": "app.modules.crime.tools:TOOLS"},
-        uses=("codepoint",),
+        uses=("codepoint", "boundary"),
     ),
     Module(
         "homemap",
         "Home map in the graph",
         "Your trips, vehicles and the places Home Assistant watches in the knowledge graph, with the road corridors and their "
         "events, fuel and charging, stations and stops, floods, power cuts and works, local events and the areas around them",
-        category="place",
+        category="who",
         provides={
             "graph.rows": "app.modules.homemap.rows:rows",
             "graph.tables": "app.modules.homemap.rows:tables",
         },
-        uses=("graph", "nh", "fuel", "tflstations", "bus", "ukpn", "gridserve", "floods", "events", "boundary", "naptan",
-              "vehicles"),
+        uses=("graph", "nh", "fuel", "tflstations", "bus", "ukpn", "gridserve", "floods", "events", "boundary", "naptan", "vehicles", "tflroads"),
         sdk=4,
     ),
     Module(
@@ -1303,7 +1306,7 @@ BUILTIN: tuple[Module, ...] = (
         "Social chatter",
         "Whether Bluesky is unusually busy with talk of an incident in an area (police, fire, road closed...), and roughly how "
         "people sound about it: a rough, unverified flag on Here, kept as counts only",
-        category="place",
+        category="who",
         keys=("bluesky_handle", "bluesky_app_password"),
         feeds=("gdelt",),
         jobs=("buzz_poll",),
@@ -1335,7 +1338,7 @@ BUILTIN: tuple[Module, ...] = (
         "website whether it is the official one, its registration, email and hosting and the sites tied to it; each finding with how far "
         "to trust it, and a summary report to print or copy. A pasted email can be checked for whether it really came from who it says. Public figures only from Wikipedia and Wikidata (and, for Members of "
         "Parliament, UK Parliament); no private individuals",
-        category="place",
+        category="who",
         link="https://www.wikidata.org/",
         note="Needs no key of its own. Companies and charities need the Companies House and Charity Commission keys (Who is behind a place). "
         "Films and TV need a free TMDB key (non-commercial; data credited to TMDB); books (Open Library) and music (MusicBrainz) need none. "
@@ -1354,7 +1357,7 @@ BUILTIN: tuple[Module, ...] = (
         "Who is behind a place",
         "Who owns and runs the businesses and land around a place, from Companies House, HM Land Registry, the Charity "
         "Commission, planning.data.gov.uk and the press, and what has changed lately: on Here, in the graph and in the Events page",
-        category="place",
+        category="who",
         keys=("companies_house_api_key", "land_registry_api_key", "charity_commission_api_key", "guardian_api_key"),
         any_key=True,
         feeds=("gdelt",),
@@ -1391,7 +1394,7 @@ BUILTIN: tuple[Module, ...] = (
             "graph.contribute": "app.modules.enrich.graphpart:contribute",
             "here.parts": "app.modules.enrich.herepart:PARTS",
         },
-        uses=("food", "codepoint"),
+        uses=("food", "codepoint", "events"),
         sdk=4,
     ),
     Module(
@@ -1400,7 +1403,7 @@ BUILTIN: tuple[Module, ...] = (
         "The household's recurring jobs in one place: daily, weekly, monthly and yearly, from vacuuming and the bed "
         "linen to the tax return and a car's MOT, each assigned to someone, reminded on their own phone, and ticked off "
         "with who did it",
-        category="home",
+        category="household",
         jobs=("household_remind",),
         note="People are the ones on the People page (add children or others there, without a login). Reminders go "
         "through Notifications (Household jobs), each to the assigned person's own topic.",
@@ -1426,7 +1429,7 @@ BUILTIN: tuple[Module, ...] = (
         "Home and life. Accepted events go to each person's own calendar as invitations; things to do are reminded like "
         "any household job. Only people allowed to (People page) can send to it; anyone else's email is set aside unread. "
         "Scanned post and the archive are modules of their own",
-        category="home",
+        category="household",
         keys=("inbox_app_password",),
         link="https://myaccount.google.com/apppasswords",
         more_keys=("inbox_ical_url", "inbox_llm_api_key"),
@@ -1456,7 +1459,7 @@ BUILTIN: tuple[Module, ...] = (
         "World Assistant on your printer's own panel (Scan, then Computer (WSD)): post you scan is read like an email, with "
         "events, things to do and where to file it suggested on the Scans tab. Pages scanned close together are one "
         "letter, and can be turned, reordered, split or joined",
-        category="home",
+        category="household",
         extra_ready=("scans_dir",),
         note="Needs docker-compose.scanner.yml (setup offers it: the printer's address, and this server's) and a printer "
         "that scans to Computer (WSD). Give the printer a fixed address on your router (docs/records.md).",
@@ -1478,7 +1481,7 @@ BUILTIN: tuple[Module, ...] = (
         "A meal of courses for a number of guests, made of your KitchenOwl recipes (any of them a side at a smaller "
         "portion): a menu card and a cooking schedule to print, worked back from when the first course is served, with "
         "preparation done ahead and time to eat each course; and its dishes on KitchenOwl's planner and shopping list",
-        category="home",
+        category="meals",
         note="Needs KitchenOwl set up on the Shopping page.",
         routers=("app.modules.menus.api:router", "app.modules.menus.api:page_router"),
         prefixes=("/v1/menus", "/menus"),
@@ -1491,7 +1494,7 @@ BUILTIN: tuple[Module, ...] = (
         "The houses whose post and energy World Assistant looks after, this one and any other: each with its address, "
         "postcode and meter numbers, the emailed and scanned documents that are its (tied by its postcode or meter "
         "numbers, never by anyone's name, or by hand), and its bills compared in Tariff Compare apart from this house's",
-        category="home",
+        category="household",
         note="Add one from one of its bills (Add a property from this bill on the Inbox or Scans page) or by hand.",
         jobs=("properties_match",),
         routers=("app.modules.properties.api:router", "app.modules.properties.api:page_router"),
@@ -1509,7 +1512,7 @@ BUILTIN: tuple[Module, ...] = (
         "A recipe scanned from a book or a handwritten card read into a KitchenOwl recipe: every amount in grams (liquids "
         "too, by the book's UK, US or metric measures) so it scales, oven temperatures in °C, kept as a draft with its book "
         "and pages to check beside the scan before you send it",
-        category="home",
+        category="meals",
         note="Mark a scan with This is a recipe on the Scans page. Needs a model chosen on the Inbox page (one that reads "
         "pictures for handwriting) and KitchenOwl set up on the Shopping page.",
         jobs=("recipes_read",),
@@ -1525,7 +1528,7 @@ BUILTIN: tuple[Module, ...] = (
         "Archive",
         "Letters and emails you file, kept in Paperless-ngx (searchable, on your tailnet) with who sent them, who they are "
         "for and a review date by UK guidance; the Archive tab lists what is due for review: keep, keep longer, hold or destroy",
-        category="home",
+        category="household",
         extra_ready=("paperless_url",),
         link="https://docs.paperless-ngx.com",
         note="Needs docker-compose.paperless.yml (setup offers it: its own Tailscale device and where the documents live). "
@@ -1552,7 +1555,7 @@ BUILTIN: tuple[Module, ...] = (
         "scene, and its own sensors (indoors, its outdoor sensor, its battery) come back to World Assistant and Home "
         "Assistant. Speaks TRMNL's own-server protocol; a SwitchBot Weather Station can use it once open firmware for it "
         "is published",
-        category="home",
+        category="household",
         note="On the home network a screen needs no token. Pick the panels and see the picture on the E-paper page.",
         routers=("app.modules.epaper.api:router", "app.modules.epaper.api:device_router", "app.modules.epaper.page:page_router"),
         prefixes=("/v1/epaper", "/epaper", "/api/display", "/api/setup"),
@@ -1588,13 +1591,14 @@ BUILTIN: tuple[Module, ...] = (
             "subject.sections": "app.modules.schools.api:subject_sections",
         },
         sdk=14,
+        uses=("codepoint",),
     ),
     Module(
         "gazette",
         "The Gazette",
         "Notices from the UK's official public record: planning, road traffic orders, environment, water and energy "
         "around your places, and companies' insolvency and register notices (never notices about private individuals)",
-        category="place",
+        category="who",
         jobs=("gazette_sync",),
         link="https://www.thegazette.co.uk/data",
         note="No key. Open Government Licence v3.0, which does not cover personal data, so notices about people "
@@ -1622,7 +1626,7 @@ BUILTIN: tuple[Module, ...] = (
         "Food standards",
         "Food hygiene ratings near a place, and the FSA's allergy alerts and product recalls "
         "checked against your shopping list and usual products",
-        category="home",
+        category="place",
         jobs=("food_alerts_check",),
         link="https://ratings.food.gov.uk/",
         note="No key. Alerts are matched against the KitchenOwl list and usual products when shopping is set up.",
@@ -1643,7 +1647,7 @@ BUILTIN: tuple[Module, ...] = (
         "Wishlist",
         "A KitchenOwl list of things to look out for in Aldi's Specialbuys and the Middle of Lidl, and their prices "
         "at other shops",
-        category="home",
+        category="meals",
         keys=("kitchenowl_token",),
         needs=("shopping",),
         jobs=("wishlist_check", "wishlist_prices", "shop_lists"),
@@ -1678,7 +1682,7 @@ BUILTIN: tuple[Module, ...] = (
         "Bike garage",
         "Every bike's parts and how worn they are, from your rides: what is due, tyre pressures, "
         "batteries, spares and running cost",
-        category="home",
+        category="bikes",
         jobs=("bikes_check", "garmin_sync"),
         note="Add yourself as a rider on the Bikes page, then your bikes. Rides come from Garmin Connect: save "
         "your Garmin Personal API key on the Bikes page (or import its activities CSV). Due parts go onto the "
@@ -1707,7 +1711,7 @@ BUILTIN: tuple[Module, ...] = (
         "outdoors",
         "Outdoors",
         "A KitchenOwl list of outdoor gear, priced every day at GO Outdoors and Decathlon, with price drops",
-        category="home",
+        category="meals",
         keys=("kitchenowl_token",),
         needs=("shopping",),
         jobs=("outdoors_check",),
@@ -1732,7 +1736,7 @@ BUILTIN: tuple[Module, ...] = (
         "graph",
         "Knowledge graph (Neo4j)",
         "The Graph page: how your places, trips, roads and stations connect",
-        category="service",
+        category="who",
         listed=False,
         switch="graph_enabled",
         services=("docker-compose.graph.yml",),
@@ -1759,7 +1763,7 @@ BUILTIN: tuple[Module, ...] = (
         "routing",
         "Routing (Valhalla)",
         "Real road routes for trips, so road events, fuel and conditions follow them",
-        category="service",
+        category="transport",
         listed=False,
         services=("docker-compose.routing.yml",),
     ),
@@ -1812,7 +1816,7 @@ BUILTIN: tuple[Module, ...] = (
         category="service",
         core=True,
         listed=False,
-        uses=("ocpp",),
+        uses=("ocpp", "network"),
         routers=("app.modules.logs.api:router", "app.modules.logs.page:page_router"),
         prefixes=("/v1/logs", "/logs"),
         tabs=(

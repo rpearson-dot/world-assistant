@@ -12,7 +12,7 @@ How to use it: [docs/ev.md](../../../docs/ev.md).
 | Reads | GRIDSERVE chargers and their status |
 | Gives | Home Assistant: EV chargers |
 | Keys | `gridserve_api_key` |
-| Uses when there | [conditions](../conditions/) |
+| Uses when there | [conditions](../conditions/), [vehicles](../vehicles/) |
 | Endpoints | `/v1/ev` |
 | Scheduled jobs | `gridserve_sync` |
 | Assistant tools | `ev_chargers` |

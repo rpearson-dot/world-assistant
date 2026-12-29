@@ -6,7 +6,7 @@ One place for the raw diagnostic feeds — the problems modules report, the char
 |---|---|
 | Role | Output: gets things to you |
 | Gives | a syslog server, when chosen: every World Assistant process's log (the bundled wa-logs or yours) |
-| Uses when there | [ocpp](../ocpp/) |
+| Uses when there | [ocpp](../ocpp/), [network](../network/) |
 | Endpoints | `/v1/logs`, `/logs` |
 
 ## Files

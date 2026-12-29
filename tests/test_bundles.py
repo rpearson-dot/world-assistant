@@ -12,16 +12,18 @@ from app.modules import gate, registry, selection
 
 
 def test_every_module_you_can_switch_is_in_exactly_one_bundle() -> None:
-    listed = [m for b in bundles.BUNDLES for m in b.modules]
-    assert sorted(listed) == sorted(m.id for m in registry.modules() if not m.core and m.source == "builtin")
+    mods = list(registry.modules())
+    listed = [m for b in bundles.view(mods) for m in b["modules"]]
+    assert sorted(listed) == sorted(m.id for m in mods if not m.core)
+    assert len(bundles.view(mods)) == 10  # a handful to choose from, not a list to read
 
 
 def test_a_bundle_shows_only_what_this_install_can_switch_on() -> None:
     allowed = P.allowed_modules("bike-assistant")
     assert allowed is not None
-    got = bundles.view(set(allowed - P.CORE))
-    assert [b["id"] for b in got] == ["around", "travel", "bikes"]
-    assert set(got[1]["modules"]) <= allowed  # type: ignore[arg-type]
+    got = bundles.view([m for m in registry.modules() if m.id in allowed])
+    assert [b["id"] for b in got] == ["place", "transport", "bikes"]
+    assert {m for b in got for m in b["modules"]} <= allowed
 
 
 @pytest.mark.parametrize("product", ["", *(p.id for p in P.PRODUCTS)])

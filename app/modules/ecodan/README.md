@@ -11,6 +11,7 @@ MELCloud throttles hard, so it is read every 10 minutes
 | Gives | Home Assistant: tank temperature and target, flow/return and outdoor temperatures, and a hot-water-boost sensor; notifications: a low battery or an offline sensor among those toward the whole-house temperature |
 | **Controls** | the heat pump's hot-water boost, on spare solar and in cheap windows (shadow only until switched on) |
 | Keys | `melcloud_email`, `melcloud_password` |
+| Uses when there | [planner](../planner/) |
 | Endpoints | `/v1/ecodan`, `/ecodan` |
 | Scheduled jobs | `ecodan_sync`, `ecodan_control`, `ecodan_sensor_health` |
 | Assistant tools | `ecodan_status` |

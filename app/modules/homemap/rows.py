@@ -11,13 +11,15 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app import db
 from app.config import get_settings
-from app.db import rows_if_present, union_if_present
+from app.modules import gate
 from app.modules.gridserve.sources.gridserve.normalise import summary
 
 log = logging.getLogger(__name__)
@@ -271,6 +273,22 @@ TABLES = (
 )  # fmt: skip
 
 
+# Whose tables they are. The reference data (areas, stops, saved vehicles) stays true while its module is off; everything else
+# is only kept up to date by its module, so with that switched off it is left out rather than shown as if it were current.
+OWNER = {
+    "bus_stop": "bus", "bus_tracker": "bus", "ev_evse": "gridserve", "ev_site": "gridserve", "event_venue": "events",
+    "flood_area": "floods", "flood_warning": "floods", "fuel_station": "fuel", "local_event": "events", "nh_event": "nh",
+    "nh_event_corridor": "nh", "tfl_road_disruption": "tflroads", "tfl_station": "tflstations",
+    "tfl_station_alert": "tflstations", "tfl_station_part": "tflstations", "ukpn_fault": "ukpn",
+    "ukpn_place_area": "ukpn", "ukpn_works": "ukpn",
+}  # fmt: skip
+
+
+def wanted(sql: str, on: set[str]) -> bool:
+    """Whether every module whose tables a query reads is switched on. Pure."""
+    return all(OWNER.get(t, "") in on | {""} for t in re.findall(r"\b(?:FROM|JOIN)\s+([a-z_]+)", sql))
+
+
 def tables() -> tuple[str, ...]:
     return TABLES
 
@@ -280,6 +298,14 @@ async def rows(engine: AsyncEngine, ctx: dict[str, Any]) -> dict[str, Any]:
     near_km, along_km = float(ctx.get("near_km") or 1.0), float(ctx.get("along_km") or 1.0)
     area_kinds = list(ctx.get("area_kinds") or ["region", "county", "district"])
     out: dict[str, Any] = {}
+    on = await gate.enabled(engine)
+
+    async def rows_if_present(conn: Any, sql: str, params: dict[str, Any] | None = None) -> list[Any]:
+        return await db.rows_if_present(conn, sql, params) if wanted(sql, on) else []
+
+    async def union_if_present(conn: Any, sql: str, params: dict[str, Any] | None = None) -> list[Any]:
+        return [r for part in sql.split("\nUNION ALL\n") for r in await rows_if_present(conn, part, params)]
+
     async with engine.connect() as conn:
         for name, sql in QUERIES.items():
             out[name] = [dict(r._mapping) for r in await rows_if_present(conn, sql)]

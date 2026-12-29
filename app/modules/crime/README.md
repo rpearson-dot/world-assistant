@@ -10,7 +10,7 @@ How to use it: [docs/data-sources.md](../../../docs/data-sources.md).
 |---|---|
 | Role | Source: fetches from outside |
 | Reads | data.police.uk; Nomis (populations) |
-| Uses when there | [codepoint](../codepoint/) |
+| Uses when there | [codepoint](../codepoint/), [boundary](../boundary/) |
 | Endpoints | `/v1/crime` |
 | Assistant tools | `crime` |
 | Plugs into | `assistant.tools` |

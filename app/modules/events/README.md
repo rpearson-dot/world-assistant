@@ -12,7 +12,7 @@ How to use it: [docs/data-sources.md](../../../docs/data-sources.md).
 | Reads | Skiddle; Ticketmaster; Data Thistle |
 | Gives | Home Assistant: events near home |
 | Keys | `skiddle_api_key`, `ticketmaster_api_key`, `datathistle_token`, `datathistle_refresh_token` |
-| Uses when there | [enrich](../enrich/) |
+| Uses when there | [enrich](../enrich/), [codepoint](../codepoint/) |
 | Endpoints | `/v1/events`, `/events` |
 | Scheduled jobs | `events_sync`, `datathistle_renew` |
 | Assistant tools | `events_near` |

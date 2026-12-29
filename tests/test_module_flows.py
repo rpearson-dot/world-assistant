@@ -52,10 +52,10 @@ def test_every_module_is_listed_under_one_of_the_curated_headings() -> None:
     from app.modules import registry
     from app.modules.model import CATEGORIES
 
-    assert list(CATEGORIES)[:4] == ["transport", "place", "energy", "home"]
-    for m in registry.modules():
-        assert m.category in CATEGORIES, (m.id, m.category)
-    # Climate control and Networking are presented as sections of the home, so their modules live there.
-    home = {m.id for m in registry.modules() if m.category == "home"}
-    assert {"network", "unifi", "pihole", "discovery"} <= home
-    assert {"nest", "ecodan", "airstage"} <= home
+    assert list(CATEGORIES)[:4] == ["place", "climate", "energy", "car"]
+    group = {m.id: m.category for m in registry.modules()}
+    assert set(group.values()) <= set(CATEGORIES)
+    assert {group[m] for m in ("network", "unifi", "pihole", "discovery")} == {"network"}
+    assert {group[m] for m in ("nest", "ecodan", "airstage", "rooms")} == {"climate"}
+    # the catch-all groups are for outside modules: a built-in belongs somewhere more useful
+    assert not [m.id for m in registry.modules() if m.source == "builtin" and m.category in ("home", "data")]

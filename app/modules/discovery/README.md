@@ -10,6 +10,7 @@ Reads what the UniFi gateway log and Pi-hole have seen and the IEEE register of 
 | Reads | the IEEE register of MAC address prefixes (weekly) |
 | Gives | what each device probably is, and the module that would suit it |
 | Needs | [network](../network/) |
+| Uses when there | [ocpp](../ocpp/), [ovms](../ovms/) |
 | Endpoints | `/v1/discovery`, `/discovery` |
 | Scheduled jobs | `discovery_oui` |
 | Assistant tools | `what_is_on_the_network` |

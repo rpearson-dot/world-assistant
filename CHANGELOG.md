@@ -4,6 +4,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.161.0] - 2026-12-29
+
+### Changed
+- **One set of ten groups for modules**, the same in the setup wizard, Setup and the Modules page: Around you, Heating and cooling, Energy and solar, Car and charging, Travel, Shopping and meals, Household and post, Your network, Who is behind it, and Bikes. "In the home" had held 21 modules.
+- 15 modules now declare every other module whose data they read, shown on the Modules page under what each depends on. A new test holds every module to it (module SDK 17).
+
+### Fixed
+- The map, the knowledge graph's home map and flood notifications leave out a module that is switched off. Before, they went on using the last flood warnings, road events, power cuts or fuel prices it had saved.
+
 ## [0.160.0] - 2026-12-29
 
 ### Added

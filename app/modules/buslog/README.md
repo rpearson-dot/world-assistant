@@ -12,6 +12,7 @@ How to use it: [docs/bus-log.md](../../../docs/bus-log.md).
 | Reads | TfL arrivals; Bus Open Data Service positions |
 | Gives | the school run and its reliability over time; notifications: when BODS starts saying how full buses are |
 | Keys | `bods_api_key`, `tfl_app_key` |
+| Uses when there | [naptan](../naptan/) |
 | Endpoints | `/v1/buslog`, `/buslog` |
 | Scheduled jobs | `buslog_minute`, `buslog_housekeep`, `buslog_capacity_check` |
 | Assistant tools | `bus_log` |

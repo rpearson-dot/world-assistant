@@ -10,6 +10,7 @@ How to use it: [docs/naptan.md](../../../docs/naptan.md).
 |---|---|
 | Role | Source: fetches from outside |
 | Reads | NaPTAN: every stop and station (a download) |
+| Uses when there | [boundary](../boundary/) |
 | Endpoints | `/v1/stops` |
 | Scheduled jobs | `naptan_sync`, `railcodes_sync` |
 | Assistant tools | `stops_near` |
