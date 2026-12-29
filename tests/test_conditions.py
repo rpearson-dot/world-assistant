@@ -329,6 +329,35 @@ def test_a_clear_route_says_so(schema: None, monkeypatch: pytest.MonkeyPatch) ->
         asyncio.run(engine.dispose())
 
 
+@needs_db
+def test_a_source_switched_off_is_left_out_not_shown_from_before(schema: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Switched off, its poll stops: what it last saved must not be shown as if it were current."""
+    from app.modules import gate
+
+    on = {"conditions", "nh", "tflroads", "floods", "ukpn"}
+    c._answers.clear()
+    c._routes.clear()
+
+    async def enabled(engine: Any) -> set[str]:
+        return set(on)
+
+    monkeypatch.setenv("API_TOKEN", "tok")
+    monkeypatch.setattr(gate, "enabled", enabled)
+    engine = create_async_engine(URL)  # type: ignore[arg-type]
+    try:
+        asyncio.run(load(engine, tfl=[], nh=[], flood=True))
+        app.state.engine = engine
+        cl = TestClient(app)
+        before = cl.get("/v1/trips/t/conditions", headers=AUTH).json()
+        assert before["now"]["by_source"]["flood"] == 1
+        on.discard("floods")  # and the answer kept for a few minutes does not hide the change
+        after = cl.get("/v1/trips/t/conditions", headers=AUTH).json()
+        assert after["now"]["by_source"]["flood"] == 0
+        assert any("switched off: flood warnings" in n for n in after["caveats"])
+    finally:
+        asyncio.run(engine.dispose())
+
+
 def test_home_assistant_gets_a_status_and_a_planned_count_for_each_routed_trip() -> None:
     from app import ha_publish
 

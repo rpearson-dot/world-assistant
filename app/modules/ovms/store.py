@@ -127,3 +127,8 @@ async def housekeep(conn: Any) -> dict[str, int]:
         )
     ).rowcount
     return {"history_deleted": a, "notices_deleted": b}
+
+
+async def mqtt_needed(engine: Any) -> str:
+    """The mqtt.needed point: the car's module is reached only over the broker."""
+    return "your car (OVMS)"

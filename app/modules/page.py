@@ -260,7 +260,7 @@ function modRender(d) {
   const groups = $('mgroups'); groups.replaceChildren();
   const cats = d.categories || AREAS;
   for (const cat of Object.keys(cats)) {
-    const mods = d.modules.filter(m => m.category === cat && !m.core && m.listed !== false); if (!mods.length) continue;
+    const mods = d.modules.filter(m => m.category === cat && !m.core && m.available !== false); if (!mods.length) continue;
     const card = el('div', 'card'); card.append(el('h2', null, cats[cat]));
     for (const m of mods) card.append(mModRow(m));
     groups.append(card);
@@ -280,7 +280,7 @@ async function modFlip(id, on, cb) {
   try { modRender(await api('/v1/modules/' + id + (on ? '/enable' : '/disable'), { method: 'POST' })); }
   catch (e) { $('msg').textContent = e.message; cb.checked = !on; }
 }
-$('messentials').onclick = async () => { try { modRender(await api('/v1/modules', { method: 'PUT', body: JSON.stringify({ mode: 'only', on: [] }) })); } catch (e) { $('msg').textContent = e.message; } };
+$('messentials').onclick = async () => { try { modRender(await api('/v1/modules', { method: 'PUT', body: JSON.stringify({ mode: 'only', on: (mLast && mLast.start) || [] }) })); } catch (e) { $('msg').textContent = e.message; } };
 $('meverything').onclick = async () => { try { modRender(await api('/v1/modules', { method: 'DELETE' })); } catch (e) { $('msg').textContent = e.message; } };
 setInterval(() => { const a = document.activeElement; if (tok.value && !document.hidden && !(a && a.tagName === 'INPUT' && a.value)) modLoad(); }, 60000);
 """

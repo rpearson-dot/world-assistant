@@ -7,6 +7,7 @@ job, and what the worker last managed to publish to Home Assistant.
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime
 from typing import Any
 
@@ -22,6 +23,7 @@ from app.modules import registry
 from app.modules.model import Module
 from app.mqtt_config import MqttConf, from_env, load
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/setup", tags=["status"], dependencies=[Depends(require_token)])
 
 from app.setup_states import (
@@ -99,16 +101,47 @@ def judge(src: Source, s: Settings, runs: dict[str, dict[str, Any]]) -> dict[str
     return out
 
 
+async def broker_needed(engine: Any, on: set[str]) -> list[str]:
+    """What needs the MQTT broker here: Home Assistant when you say it is used, and any switched-on module that says so."""
+    from app import house
+
+    out = []
+    try:
+        if await house.get(engine, "home_assistant"):
+            out.append("Home Assistant")
+    except Exception:
+        log.warning("setup: could not read the house settings", exc_info=True)
+    for mid, ask in registry.provided("mqtt.needed"):
+        if mid not in on:
+            continue
+        try:
+            why = await ask(engine)
+        except Exception:
+            log.warning("setup: %s could not say whether it needs the broker", mid, exc_info=True)
+            continue
+        if why:
+            out.append(str(why))
+    return out
+
+
 def home_assistant(
-    s: Settings, last: dict[str, Any] | None, conf: MqttConf | None = None
+    s: Settings,
+    last: dict[str, Any] | None,
+    conf: MqttConf | None = None,
+    needed: list[str] | None = None,
 ) -> dict[str, Any]:
     conf = conf or from_env(s)
     out: dict[str, Any] = {"id": "ha", "name": "MQTT and Home Assistant", "link": "/settings#modules",
-                           "unlocks": "Sensors and ready-made dashboards in Home Assistant",
+                           "unlocks": "Sensors and ready-made dashboards in Home Assistant; the car (OVMS) and an ocpp2mqtt charger work over it",
+                           "needed_for": needed or [],
                            "broker": f"{conf.host}:{conf.port}" if conf.host else "", "tls": conf.tls}  # fmt: skip
     if not conf.active or not s.ha_publish:
-        out["state"] = OFF
-        out["note"] = "No broker set: add it on the Modules tab, under Core, MQTT."
+        out["state"] = MISSING if needed and not conf.active else OFF
+        out["note"] = (
+            f"No broker set. Needed for {' and '.join(needed)}: add it on the Modules tab, under Core, MQTT."
+            if needed
+            else "No broker set. Only needed for Home Assistant, a car's OVMS module or an ocpp2mqtt charger."
+        )
     elif not last:
         out["state"] = WAITING
         out["note"] = f"Publishing to {conf.host}:{conf.port}" + (
@@ -178,6 +211,7 @@ async def checklist(request: Request) -> dict[str, Any]:
 
     mods = list(registry.modules())
     on = selection.enabled_ids(mods, await selection.load(request.app.state.engine, fresh=True))
+    needed = await broker_needed(request.app.state.engine, on)
 
     def row(x: Source) -> dict[str, Any]:
         r = judge(x, s, runs)
@@ -193,23 +227,24 @@ async def checklist(request: Request) -> dict[str, Any]:
             r["state"] = OFF
         return r
 
-    keyed = [row(x) for x in sources() if x.keys]
-    free = [row(x) for x in sources() if not x.keys]
+    here = [x for x in sources() if registry.in_this_install(x.id)]
+    keyed = [row(x) for x in here if x.keys]
+    free = [row(x) for x in here if not x.keys]
     you = [
         {"id": "home", "name": "Your home", "unlocks": "The default place for fuel, events, pollen and the map",
          "state": READY if home else MISSING, "link": "/places",
          "note": "" if home else "Add a place called home on the Places page."},
-        home_assistant(s, last, (await load(request.app.state.engine))[0]),
+        home_assistant(s, last, (await load(request.app.state.engine))[0], needed),
         await notifications(request.app.state.engine, s),
         await routing(s),
         *[await check(s) for _, check in registry.provided("setup.check")],
     ]  # fmt: skip
     from app.modules.model import CATEGORIES
 
-    # What a working install needs: your home and the MQTT broker (and any module that says it is required). The
-    # rest is optional, so Setup and the command-line walk can stop once these are ready.
+    # What a working install needs: your home, the MQTT broker when something here uses it, and any module that says it
+    # is required. The rest is optional, so Setup and the command-line walk can stop once these are ready.
     for x in you:
-        x["required"] = x["id"] in ("home", "ha")
+        x["required"] = x["id"] == "home" or (x["id"] == "ha" and bool(needed))
     must = [x for x in [*you, *keyed, *free] if x.get("required") and x.get("enabled", True)]
     return {
         "required_ready": all(x["state"] in (READY, LIMITED) for x in must),

@@ -712,6 +712,7 @@ BUILTIN: tuple[Module, ...] = (
             "startup": "app.modules.ocpp.lifecycle:startup",
             "shutdown": "app.modules.ocpp.lifecycle:shutdown",
             "listen": "app.modules.ocpp.lifecycle:listen",
+            "mqtt.needed": "app.modules.ocpp.store:mqtt_needed",
             "unlisten": "app.modules.ocpp.lifecycle:unlisten",
         },
     ),
@@ -741,6 +742,7 @@ BUILTIN: tuple[Module, ...] = (
         provides={
             "assistant.tools": "app.modules.ovms.tools:TOOLS",
             "listen": "app.modules.ovms.listener:startup",
+            "mqtt.needed": "app.modules.ovms.store:mqtt_needed",
             "unlisten": "app.modules.ovms.listener:shutdown",
         },
     ),
@@ -1158,7 +1160,7 @@ BUILTIN: tuple[Module, ...] = (
         prefixes=("/v1/conditions", "re:/v1/trips/[^/]+/conditions"),
         tools=("road_conditions",),
         provides={"assistant.tools": "app.modules.conditions.tools:TOOLS"},
-        uses=("tflroads",),
+        uses=("tflroads", "nh", "floods", "ukpn"),
     ),
     Module(
         "vehicles",
@@ -1767,7 +1769,6 @@ BUILTIN: tuple[Module, ...] = (
         "The broker World Assistant sends its sensors to, for Home Assistant, and that the car and the air conditioners use",
         category="service",
         core=True,
-        required=True,
         sdk=7,
         listed=False,
         routers=("app.mqtt_config:router", "app.mqtt_page:page_router"),

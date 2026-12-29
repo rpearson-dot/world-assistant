@@ -32,6 +32,8 @@ class HouseSetting:
 
 
 HOUSE: tuple[HouseSetting, ...] = (
+    HouseSetting("home_assistant", "Home Assistant is used here", "bool", False,
+                 "World Assistant sends it sensors through an MQTT broker, so Setup asks for one."),
     HouseSetting("electric_only", "All-electric house", "bool", False,
                  "There is no gas supply or boiler, so no gas or boiler suggestions are made."),
     HouseSetting("currency", "Currency", "choice", "GBP", "Prices are shown in this currency.", choices=("GBP", "EUR", "USD")),
@@ -110,3 +112,19 @@ async def set_house(request: Request, key: str, body: ValueIn) -> dict[str, Any]
         return {"key": key, "value": await put(request.app.state.engine, key, body.value)}
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+async def adopt_home_assistant(engine: Any) -> None:
+    """An install already publishing to a broker when this question arrived uses Home Assistant: answer it once, so nobody is
+    asked what is already known. Changing the answer afterwards is kept."""
+    from app.config import get_settings
+    from app.mqtt_config import load
+
+    try:
+        if "home_assistant" in await answered(engine):
+            return
+        conf, _ = await load(engine)
+        if conf.active and get_settings().ha_publish:
+            await put(engine, "home_assistant", True)
+    except Exception:  # noqa: BLE001 - no tables yet, database down: ask another time
+        return

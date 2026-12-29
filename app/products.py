@@ -27,6 +27,7 @@ class Product:
     about: str
     home: str  # its front door
     modules: frozenset[str]
+    start: frozenset[str] = frozenset()  # on from the first start of a new install (with SHARED_START)
 
 
 # Always on: the platform every product stands on (people and sign-in, keys, settings and modules, notifications, logs).
@@ -38,6 +39,9 @@ SHARED = frozenset({
     "routing", "here", "schools", "bigevents",
 })  # fmt: skip
 
+# On from the first start of a new install, whichever products it runs: no key, no device, useful from a home place alone.
+SHARED_START = frozenset({"weather", "floods", "here"})
+
 PRODUCTS: tuple[Product, ...] = (
     Product(
         "world-assistant", "World Assistant", "The information that supports Home Assistant: energy, the car, heating, "
@@ -48,15 +52,17 @@ PRODUCTS: tuple[Product, ...] = (
             "energyflow", "network", "unifi", "pihole", "discovery", "planner", "tariffs", "octopus", "vehicles",
             "vehiclechecks", "shopping", "household", "inbox", "scans", "archive", "epaper", "wishlist", "recipes", "menus", "properties", "outdoors", "homemap",
         }),
+        frozenset({"household"}),
     ),
     Product(
         "world-graph", "World Graph", "Who is behind a company, website or place, from public registers, and the graph of "
         "how it all connects.", "/graph",
         frozenset({"graph", "subject", "enrich", "buzz", "gazette"}),
+        frozenset({"graph", "subject", "enrich"}),
     ),
     Product(
         "bike-assistant", "Bike Assistant", "Your bikes' parts, how worn they are from your rides, and what is due.",
-        "/bikes", frozenset({"bikes"}),
+        "/bikes", frozenset({"bikes"}), frozenset({"bikes"}),
     ),
 )
 BY_ID = {p.id: p for p in PRODUCTS}
@@ -85,3 +91,8 @@ def allowed_modules(value: str | None = None) -> frozenset[str] | None:
     if len(chosen) == len(PRODUCTS):
         return None
     return CORE | SHARED | frozenset().union(*(p.modules for p in chosen))
+
+
+def start_modules(value: str | None = None) -> frozenset[str]:
+    """What a new install has on beside the core, for the products it runs: enough to be useful with only a home place."""
+    return SHARED_START | frozenset().union(*(p.start for p in installed(value)))

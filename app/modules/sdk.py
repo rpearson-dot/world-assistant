@@ -25,7 +25,8 @@ from __future__ import annotations
 # 13: the subject.sections extension point (a module adds what it knows to "Tell me about").
 # 14: the household.due and household.checks points; app.people.everyone (the household's people); app.notify.send(person=...).
 # 15: app.people.mail_senders and addresses_of (who may email Home and life, and where to send a person an invitation).
-SDK_VERSION = 15
+# 16: the mqtt.needed point (a module says when it cannot work without the MQTT broker).
+SDK_VERSION = 16
 
 # The core's published interface, by module. Anything not listed is the core's own business and may change.
 CORE: dict[str, str] = {
@@ -91,6 +92,7 @@ POINTS: dict[str, str] = {
     "assistant.tools": "a list of Tool: the module's assistant tools (MCP and Siri)",
     "key.test": "async (settings) -> (ok, message): a live check that the module's key works",
     "setup.check": "async (settings) -> dict: a line on the Setup page's 'Your setup' list",
+    "mqtt.needed": "async (engine) -> str: what the module needs the MQTT broker for, in a few words (\"your car (OVMS)\"), or \"\" when it works without one as it is set up now; Setup then counts the broker as required",
     "shutdown": "async () -> None: close the module's own connections when the api or worker stops",
     "startup": "async (app) -> None: start the module's long-lived work in the api (a charger's connection), once it is up",
     "listen": "async (app) -> None: start a long-lived connection (MQTT subscriptions and the like) in the listeners process; take a Redis lease so only one copy listens",

@@ -2,7 +2,8 @@
 
 No saved choice (an install from before modules existed, or a user who never chose) means every module is on,
 so an upgrade changes nothing. A new install (no choice and no saved places when the api first starts) starts from
-the essentials instead: only the always-on core, and the setup wizard asks which areas to add (first_start). Two shapes once chosen:
+the essentials instead: the always-on core and a few modules that need no key (app/products.py start_modules), and the
+setup wizard asks what to add (first_start). Two shapes once chosen:
 
     {"mode": "all",  "off": ["fuel"]}      everything except these
     {"mode": "only", "on":  ["fuel", "bus"]}   only these (and what they need), plus the always-on core
@@ -119,8 +120,10 @@ async def reset(engine: Any) -> None:
 
 
 async def first_start(engine: Any) -> bool:
-    """On a new install, start from the essentials: save "only the core" when nobody has chosen and nothing has been
-    set up (no saved places). An existing install is left exactly as it is. True when it saved the choice."""
+    """On a new install, start from the essentials: save the core and its products' starting modules when nobody has chosen
+    and nothing has been set up (no saved places). An existing install is left exactly as it is. True when it saved the choice."""
+    from app.products import start_modules
+
     try:
         async with engine.begin() as conn:
             if (
@@ -130,7 +133,7 @@ async def first_start(engine: Any) -> bool:
             if (await conn.execute(text("SELECT 1 FROM place LIMIT 1"))).first():
                 return False
             await conn.execute(text("INSERT INTO app_setting (key, value) VALUES (:k, CAST(:v AS jsonb)) ON CONFLICT (key) DO NOTHING"),
-                               {"k": KEY, "v": json.dumps({"mode": "only", "on": [], "new_install": True})})  # fmt: skip
+                               {"k": KEY, "v": json.dumps({"mode": "only", "on": sorted(start_modules()), "new_install": True})})  # fmt: skip
     except Exception:  # noqa: BLE001 - no tables yet, database down: decide another time
         return False
     clear_cache()

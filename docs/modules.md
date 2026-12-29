@@ -9,9 +9,10 @@ off. Why it is built this way: [ADR 0009](adr/0009-modular-core.md).
 
 Open **Settings > Modules** (`/settings#modules`; `/modules` goes there). Each module is a folded row with a slider; open it for what it is for, what it needs and its keys. Keys have Save, Forget, Test and a slider each, and 3rd party modules are listed below the built-in ones.
 
-- **A new install starts from the essentials** (only the always-on core), and the setup wizard's second step asks
-  which areas to add. An install from before modules existed has nothing chosen, so everything stays on. Press
-  **Start with the essentials only** to turn the lot off, then switch on what you want. **Turn everything on** goes
+- **A new install starts from the essentials**: the always-on core, plus Weather, Floods, Here and each product's own page
+  (Home and life; the graph, Tell me about and Who is behind a place; the bike garage). Only Who is behind a place wants a key. The setup wizard then asks
+  what to add, in a few bundles you can open and pick from. Saving it changes only what you tick or untick. An install from before modules existed has nothing chosen, so everything stays on. Press
+  **Start with the essentials only** to go back to that set, then switch on what you want. **Turn everything on** goes
   back.
 - A switch takes effect within seconds, with no restart. A switched-off module's pages answer "switched off", its
   scheduled jobs do nothing and its assistant tools disappear. Its data stays, so switching it back on loses nothing.
@@ -22,6 +23,12 @@ Open **Settings > Modules** (`/settings#modules`; `/modules` goes there). Each m
 
 The same from the API (token needed): `GET /v1/modules`, `PUT /v1/modules {"mode": "only", "on": ["bus"]}`,
 `POST /v1/modules/{id}/enable`, `POST /v1/modules/{id}/disable`, `POST /v1/modules/{id}/test`, `DELETE /v1/modules`.
+
+## What a working install needs
+
+Your home place, and the MQTT broker when something here uses it: Home Assistant (a question in Setup), a car's OVMS
+module, or a charger on ocpp2mqtt. Setup names what needs it. A charger on the built-in server connects directly and
+needs no broker. Everything else is optional.
 
 ## The core rows
 

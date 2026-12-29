@@ -26,6 +26,7 @@ log says to update World Assistant. Additions raise the version; nothing is take
 | 11 | 0.103.0 | The `listen` and `unlisten` points: long-lived connections run in their own process (`wa-listeners`), not in the api. `startup` is now for work that must be in the api |
 | 12 | 0.104.0 | `app.logship` (`load`, `save`, `clean`, `send_test`): where the logs are sent, a syslog server of your own or the bundled one |
 | 14 | 0.109.0 | The `household.due` point (a module offers dates something must be done by, for Home and life) and the `household.checks` point (a way a job ticks itself off, such as the menu being planned in KitchenOwl); `app.people.everyone` (the household's people: id, name, role) and `app.notify.send(person=...)` (to that person's own topic) |
+| 16 | 0.160.0 | The `mqtt.needed` point: a module says when it cannot work without the MQTT broker, and Setup then counts the broker as required |
 | 13 | 0.108.0 | The `subject.sections` point: a module adds what it knows about a "Tell me about" subject (a company by its Companies House number, or a place by its position) as sections, shown as findings with their items under them |
 
 ## What a module does with data
@@ -102,6 +103,7 @@ A module plugs in with `provides={"<point>": "app.modules.<id>.<file>:<name>"}`.
 | `assistant.tools` | a list of `Tool`: its assistant tools (MCP and Siri) |
 | `key.test` | `async (settings) -> (ok, message)`: a live check that its key works |
 | `setup.check` | `async (settings) -> dict`: a line on the Setup page's "Your setup" list |
+| `mqtt.needed` | `async (engine) -> str`: what the module needs the MQTT broker for, or `""` when it works without one as set up now |
 | `startup` | `async (app) -> None`: start work that must run in the api once it is up (a server the device connects to on the api's port). Two api processes run during an update, so take a Redis lease if only one may run it. A listener goes at `listen` instead |
 | `listen` | `async (app) -> None`: start a long-lived connection (an MQTT subscription and the like) in the `wa-listeners` process (`app.state.engine`, `app.state.redis`). Take a Redis lease so only one copy listens: the api starts the same listeners when that process is not running. State another process needs (whether it is connected) goes in Redis, and a settings change reaches it through `app.changes` |
 | `unlisten` | `async () -> None`: stop what `listen` started |
@@ -150,6 +152,7 @@ app/modules/<id>/
 
 ## New installs
 
-A new install starts from the essentials: only the always-on core. The setup wizard's second step asks which
-areas to add, and Settings → Modules switches any module on or off later. An install that was already in use
+A new install starts from the essentials: the always-on core and the products' starting modules
+(`app/products.py`, `start_modules`). The setup wizard asks what to add in bundles (`app/bundles.py`: every module is in
+exactly one), and Settings → Modules switches any module on or off later. An install that was already in use
 keeps every module it had on.

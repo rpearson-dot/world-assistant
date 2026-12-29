@@ -24,6 +24,7 @@ from sqlalchemy import text
 
 from app import changes
 from app.auth import require_token
+from app.modules import gate
 from app.modules.tflroads.sources.tflroads.normalise import rank
 from app.ttlcache import TTLCache
 
@@ -34,6 +35,7 @@ BUFFER_M = 75.0  # how close a TfL disruption must be to count as on the route
 DEFAULT_TRIP_S = 3600  # when the route has no duration yet
 FLOODS_VALID_FOR = timedelta(hours=12)  # flood warnings describe the next hours, not next week
 SOURCES = ("nh", "tfl", "flood", "ukpn")
+SOURCE_MODULES = (("nh", "National Highways"), ("tflroads", "TfL roads"), ("floods", "flood warnings"), ("ukpn", "UK Power Networks' street works"))
 
 # --- the rules (pure) -----------------------------------------------------------------------------
 
@@ -230,21 +232,27 @@ async def gather(
     horizon: datetime,
     buffer_m: float,
     floods: bool,
+    on: set[str] | None = None,
 ) -> list[dict[str, Any]]:
+    """What is on the route. `on`: the modules switched on; one that is off stops being polled, so what it last saved is
+    left out rather than shown as if it were current. None reads them all."""
+    has = lambda m: on is None or m in on
     p = {"corridor": corridor, "frm": frm, "horizon": horizon}
     items: list[dict[str, Any]] = []
     async with engine.connect() as conn:
-        items += [nh_item(r) for r in (await conn.execute(text(NH_SQL), p)).all()]
+        if has("nh"):
+            items += [nh_item(r) for r in (await conn.execute(text(NH_SQL), p)).all()]
         wkt = await route_wkt(conn, corridor)
         if not wkt:  # no line to measure from: nothing can be near it
             return items
         q = {**p, "wkt": wkt, "buffer": buffer_m}
-        items += [tfl_item(r) for r in (await conn.execute(text(TFL_SQL), q)).all() if counts(r)]
-        if floods:
+        if has("tflroads"):
+            items += [tfl_item(r) for r in (await conn.execute(text(TFL_SQL), q)).all() if counts(r)]
+        if floods and has("floods"):
             items += [
                 flood_item(r) for r in (await conn.execute(text(FLOOD_SQL), {"wkt": wkt})).all()
             ]
-        if (
+        if has("ukpn") and (
             await conn.execute(text("SELECT to_regclass('ukpn_works')"))
         ).scalar():  # UK Power Networks' street works
             items += [ukpn_item(r) for r in (await conn.execute(text(UKPN_SQL), q)).all()]
@@ -266,7 +274,8 @@ async def trip_conditions(
     if ver != _seen["version"]:  # news, or a trip's route rebuilt: route lines are read again too
         _routes.clear()
         _seen["version"] = ver
-    key = (trip_id, days, buffer_m, ver)
+    on = await gate.enabled(getattr(request.app.state, "engine", None))
+    key = (trip_id, days, buffer_m, ver, tuple(m in on for m, _ in SOURCE_MODULES))  # switching one off shows at once
     hit = _answers.get(key)
     if hit is not None:
         return hit  # type: ignore[no-any-return]
@@ -300,14 +309,18 @@ async def _trip_conditions(
     until = start + timedelta(seconds=trip.duration_s or DEFAULT_TRIP_S)
     horizon = start + timedelta(days=days)
     floods_apply = start <= clock + FLOODS_VALID_FOR
-    items = await gather(engine, trip.corridor_id, start, until, horizon, buffer_m, floods_apply)
+    on = await gate.enabled(engine)
+    items = await gather(engine, trip.corridor_id, start, until, horizon, buffer_m, floods_apply, on)
     now_items, later = split(items, until)
 
     from zoneinfo import ZoneInfo
 
     tz = ZoneInfo(get_settings().local_tz)
     caveats = ["Reports only: there is no live traffic, and direction of travel is not considered."]
-    if not floods_apply:
+    off = [name for mid, name in SOURCE_MODULES if mid not in on]
+    if off:
+        caveats.append("Not included, because switched off: " + ", ".join(off) + ".")
+    if not floods_apply and "floods" in on:
         caveats.append("Flood warnings are not shown for a departure this far ahead.")
     if start > clock + timedelta(hours=1):
         caveats.append(
