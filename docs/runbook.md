@@ -31,7 +31,7 @@ minutes; if a check has failed it stops at once.
 
 CI skips its slow checks when a change cannot affect them (`scripts/ci-changes.sh`): the staged update
 (`rollout`) runs only for migrations, the deploy and update scripts, the compose files, the image and its locked
-dependencies and the start-up code; the PostgreSQL and OpenBao upgrades and the supermarket service only for their
+dependencies and the start-up code; the PostgreSQL and OpenBao upgrades, the updater and off-site backup images and the supermarket service only for their
 own files. Everything runs every night on `main`, so nothing goes unchecked for more than a day.
 
 1. Find the digest in the GitHub release notes and verify the signature

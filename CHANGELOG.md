@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.159.1] - 2026-12-29
+
+### Changed
+- The updater's Docker command line is version 29 (from 28), the off-site backup image is on Alpine 3.25 (from 3.23), and the example outside module on Python 3.15 (from 3.13).
+- CI builds and uses the updater and off-site backup images, which it only linted before: the updater drives current and older Docker servers, and a backup repository made by the previous image is carried on, checked and restored by the new one, to a folder and to an SMB share.
+
 ## [0.159.0] - 2026-12-29
 
 ### Security
