@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.158.2] - 2026-12-29
+
+### Security
+- Supermarket service: `hono` 4.13.16 → 4.13.28.
+- CI: CodeQL actions 4.39.6 → 4.39.7.
+
 ## [0.158.1] - 2026-12-29
 
 ### Changed
