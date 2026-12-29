@@ -5,6 +5,8 @@ exactly when you need them, having turned a module off over a fault. Reading onl
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -12,9 +14,127 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app.auth import require_token
+from app.db import rows_if_present
 from app.modules.ocpp import syslog
+from app.people import everyone
 
 router = APIRouter(prefix="/v1/logs", tags=["logs"], dependencies=[Depends(require_token)])
+
+
+# --- one list ------------------------------------------------------------------------------------------------------------
+# Every log as one kind of line: (id, at, level, module, text, detail, repeats). `rank` breaks ties between sources, so paging
+# neither skips nor repeats a line. The protocol-level feeds (frames, DNS lookups) are thousands a day: only
+# "raw" shows them. The charger's tables are indexed by charger, so they are read a charger at a time.
+
+
+@dataclass(frozen=True)
+class Feed:
+    rank: int
+    module: str  # "" = the line says
+    sql: str  # with {when} (time and page), {find} and {n}
+    text: str  # what "find" looks in
+
+
+_FEEDS = (
+    Feed(0, "", "SELECT id, at, CASE WHEN level IN ('ERROR', 'CRITICAL') THEN 'error' WHEN level = 'WARNING' THEN 'warning' ELSE 'info' END AS level, module, message AS text, "
+         "exc AS detail, repeats, process, NULL AS who FROM app_log WHERE {when} {find} {level} {module} ORDER BY at DESC, id DESC LIMIT :n",
+         "message"),
+    Feed(1, "changes", "SELECT id, at, CASE WHEN status IN (401, 403) THEN 'warning' ELSE 'info' END AS level, 'changes' AS module, method || ' ' || path || ' (' || status || ')' "
+         "AS text, NULL AS detail, 1 AS repeats, client AS process, person_id::text AS who FROM audit_log WHERE {when} {find} {level} ORDER BY at DESC, id DESC LIMIT :n",
+         "method || ' ' || path || ' ' || client"),
+    Feed(2, "ocpp", "SELECT x.* FROM ocpp_charger c CROSS JOIN LATERAL (SELECT id, at, CASE WHEN severity <= 3 THEN 'error' WHEN severity = 4 THEN 'warning' ELSE 'info' END AS level, "
+         "'ocpp' AS module, message AS text, CASE WHEN raw <> message THEN raw END AS detail, 1 AS repeats, NULL AS process, NULL AS who FROM ocpp_log "
+         "WHERE charger = c.id AND {when} {find} {level} ORDER BY at DESC, id DESC LIMIT :n) x ORDER BY x.at DESC, x.id DESC LIMIT :n", "message"),
+    Feed(3, "ocpp", "SELECT x.* FROM ocpp_charger c CROSS JOIN LATERAL (SELECT id, at, CASE WHEN kind = 4 THEN 'warning' ELSE 'info' END AS level, 'ocpp' AS module, "
+         "(CASE WHEN direction = 'in' THEN 'from' ELSE 'to' END) || ' the charger: ' || coalesce(action, CASE kind WHEN 3 THEN 'result' WHEN 4 THEN 'error' ELSE 'call' END) AS text, "
+         "raw AS detail, 1 AS repeats, NULL AS process, NULL AS who FROM ocpp_message WHERE charger = c.id AND {when} {find} {level} "
+         "ORDER BY at DESC, id DESC LIMIT :n) x ORDER BY x.at DESC, x.id DESC LIMIT :n", "raw"),
+    Feed(4, "network", "SELECT x.id, x.at, 'info' AS level, 'network' AS module, concat_ws(' ', x.kind, x.action, coalesce(d.alias, d.name, x.ip, x.mac), "
+         "CASE WHEN x.dest IS NOT NULL THEN '→ ' || x.dest || coalesce(':' || x.port, '') END, x.proto) AS text, NULL AS detail, 1 AS repeats, NULL AS process, NULL AS who "
+         "FROM (SELECT * FROM net_event WHERE {when} {find} ORDER BY at DESC, id DESC LIMIT :n) x LEFT JOIN net_device d ON d.mac = x.mac ORDER BY x.at DESC, x.id DESC",
+         "concat_ws(' ', kind, action, ip, mac, dest, proto)"),
+)  # fmt: skip
+_WHERE_LEVEL = {  # the same rules as `level` above, as a filter the database can use
+    0: {"error": "level IN ('ERROR', 'CRITICAL')", "warning": "level IN ('WARNING', 'ERROR', 'CRITICAL')"},
+    1: {"error": "false", "warning": "status IN (401, 403)"},
+    2: {"error": "severity <= 3", "warning": "severity <= 4"},
+    3: {"error": "false", "warning": "kind = 4", "info": "kind = 4"},
+    4: {"error": "false", "warning": "false", "info": "false"},
+}
+NAMES = {"changes": "Changes made", "ocpp": "Car charger", "network": "Network"}
+
+
+def _name(module: str) -> str:
+    from app.modules import registry
+
+    m = registry.get(module)
+    return NAMES.get(module) or (m.name if m else module)
+
+
+def _cursor(raw: str) -> tuple[datetime, int, int]:
+    try:
+        at, rank, i = raw.split("|")
+        when = datetime.fromisoformat(at)
+        if when.tzinfo is None:
+            raise ValueError("no zone")
+        return when, int(rank), int(i)
+    except ValueError as exc:
+        raise HTTPException(422, "before: use the `next` of the page you have") from exc
+
+
+@router.get("")
+async def all_logs(
+    request: Request,
+    level: str = Query("warning", pattern="^(error|warning|info|raw)$", description="error; warning (and worse); info: everything that happened; raw: with protocol frames and network events"),
+    module: str | None = Query(None, max_length=60, description="only this module; `changes` for changes made through the API"),
+    q: str | None = Query(None, max_length=80, description="only lines with these words"),
+    hours: int = Query(72, ge=1, le=720),
+    limit: int = Query(200, ge=1, le=500),
+    before: str | None = Query(None, max_length=80, description="the `next` of the page before"),
+) -> dict[str, Any]:
+    """Every log in one list, newest first: what modules report, changes made and tokens refused, the charger's own lines and
+    messages, and network events. Readable for a module that is switched off, which is often when it is needed."""
+    at = _cursor(before) if before else None
+    args: dict[str, Any] = {"h": hours, "n": limit}
+    if module:
+        args["m"] = module
+    if q and q.strip():
+        args["q"] = "%" + q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    rows: list[tuple[int, Any]] = []
+    async with request.app.state.engine.connect() as conn:
+        for f in _FEEDS:
+            keep = _WHERE_LEVEL[f.rank].get(level)
+            if keep == "false" or (module and f.module not in ("", module)):
+                continue
+            when, a = "at > now() - make_interval(hours => :h)", dict(args)
+            if at:
+                a.update(cat=at[0], cid=at[2])
+                when += (" AND at <= :cat" if f.rank > at[1] else " AND (at < :cat OR (at = :cat AND id < :cid))" if f.rank == at[1] else " AND at < :cat")  # fmt: skip
+            sql = f.sql.format(when=when, find=f"AND ({f.text}) ILIKE :q" if "q" in args else "", level=f"AND {keep}" if keep else "", module="AND module = :m" if module else "")
+            used = {k: v for k, v in a.items() if f":{k}" in sql}
+            rows += [(f.rank, r) for r in await rows_if_present(conn, sql, used)]
+    rows.sort(key=lambda x: (x[0], -x[1].id))
+    rows.sort(key=lambda x: x[1].at, reverse=True)  # a stable sort: lines of the same moment keep the order above
+    page = rows[:limit]
+    who = {p.id: p.name for p in await everyone(request.app.state.engine)} if any(r.who for _, r in page) else {}
+    lines = [{"at": r.at, "level": r.level, "module": r.module, "name": _name(r.module), "detail": r.detail, "repeats": r.repeats,
+              "text": f"{who.get(r.who) or r.process}: {r.text}" if rank == 1 else r.text} for rank, r in page]  # fmt: skip
+    last = page[-1] if len(rows) >= limit and page else None
+    return {"lines": lines, "next": f"{last[1].at.isoformat()}|{last[0]}|{last[1].id}" if last else None}
+
+
+@router.get("/from")
+async def logs_from(request: Request, hours: int = Query(72, ge=1, le=720)) -> dict[str, Any]:
+    """Where lines came from lately, with how many warnings and errors: the list to filter by. Most trouble first."""
+    async with request.app.state.engine.connect() as conn:
+        got = {r.module: r for r in await rows_if_present(conn,
+            "SELECT module, count(*) FILTER (WHERE level = 'WARNING') AS warnings, count(*) FILTER (WHERE level IN ('ERROR', 'CRITICAL')) AS errors "
+            "FROM app_log WHERE at > now() - make_interval(hours => :h) GROUP BY module", {"h": hours})}  # fmt: skip
+    out = [{"id": m, "name": _name(m), "errors": got[m].errors if m in got else 0, "warnings": got[m].warnings if m in got else 0} for m in {*got, *NAMES}]
+    return {"from": sorted(out, key=lambda x: (-int(x["errors"]), -int(x["warnings"]), str(x["name"]).lower()))}
+
+
+# --- each feed on its own ---------------------------------------------------------------------------------------------------
 
 
 @router.get("/chargers")

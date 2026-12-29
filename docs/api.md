@@ -538,6 +538,7 @@ pages themselves hold no data: each one calls these endpoints.
 
 | Method | Path | What it does |
 |---|---|---|
+| GET | `/v1/logs` | Every log in one list, newest first: what modules report, changes made and tokens refused, the charger's own lines and messages, and network events. Readable for a module that is switched off, which is often when it is needed. |
 | GET | `/v1/logs/app` | The World Assistant log (app_log), newest first: warnings and errors from every module and the API, and when the api and worker started and stopped. `all` adds the process events. |
 | GET | `/v1/logs/app/modules` | How many warnings and errors each module has logged lately (for the filter on the Problems page). |
 | GET | `/v1/logs/charger/{cid}` | The charger's own syslog (ocpp_log), newest first. Paged by `before` (the oldest id you already have). |
@@ -545,6 +546,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/logs/forwarding` | Where the logs are sent, and how sending is going in this process (lines sent, dropped and failed). |
 | PUT | `/v1/logs/forwarding` | Save where the logs go. Every World Assistant process follows within a minute. |
 | POST | `/v1/logs/forwarding/test` | Send one test line with these settings (saved or not) and say whether it went. |
+| GET | `/v1/logs/from` | Where lines came from lately, with how many warnings and errors: the list to filter by. Most trouble first. |
 | GET | `/v1/logs/network` | The network event stream (net_event) — DNS, firewall, clients joining and leaving, DHCP — newest first. |
 | GET | `/v1/logs/ocpp/{cid}` | The OCPP protocol frames either way (ocpp_message), newest first, exactly as they went. |
 
@@ -562,6 +564,8 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/me/access` | My Access |
 | POST | `/v1/me/backup-codes` | New Codes |
 | DELETE | `/v1/me/credentials/{cid}` | Remove Mine |
+| GET | `/v1/me/menu` | The optional pages and whether each is in your menu. |
+| PUT | `/v1/me/menu` | Choose the optional pages in your menu. |
 | DELETE | `/v1/me/oidc` | Unlink |
 | GET | `/v1/me/oidc` | The trial's state and your own link to it. |
 | POST | `/v1/me/oidc/link` | Start linking (or re-testing) your account there: the address to open. Nothing is granted by it. |
@@ -646,7 +650,7 @@ pages themselves hold no data: each one calls these endpoints.
 | PUT | `/v1/ocpp/mode` | The master switch: off (the charger refuses to charge), on (charges whenever the car is plugged in) or auto (Home Assistant's charging plan decides). Kept, and applied to every connected charger now. |
 | PUT | `/v1/ocpp/settings` | Which chargers may connect (by id; none listed: any on the home network), how often to ask for meter readings while charging, whether to publish the charger to Home Assistant, and whether Home Assistant may control it. |
 | POST | `/v1/ocpp/{cid}/command` | Any of the commands in protocol.COMMANDS: Reset {type: Soft\|Hard}, GetConfiguration {keys}, ChangeConfiguration {key, value}, TriggerMessage {message}, UnlockConnector, ChangeAvailability {type}, ClearCache. |
-| PUT | `/v1/ocpp/{cid}/current` | Set (or clear, with null) a maximum charging current, sent to the charger as an OCPP charging profile and kept. Not every charger honours it, so the result carries the charger's own answer (Accepted / Rejected / NotSupported), and the charger's log (Logs → Charger) shows what it then did. |
+| PUT | `/v1/ocpp/{cid}/current` | Set (or clear, with null) a maximum charging current, sent to the charger as an OCPP charging profile and kept. Not every charger honours it, so the result carries the charger's own answer (Accepted / Rejected / NotSupported), and the charger's log (Logs, from the car charger) shows what it then did. |
 | GET | `/v1/ocpp/{cid}/events` | Events |
 | GET | `/v1/ocpp/{cid}/messages` | The newest messages either way, exactly as they went. |
 | GET | `/v1/ocpp/{cid}/sessions` | Sessions |

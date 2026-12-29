@@ -268,7 +268,7 @@ class CurrentIn(BaseModel):
 async def put_current(request: Request, cid: str, body: CurrentIn) -> dict[str, Any]:
     """Set (or clear, with null) a maximum charging current, sent to the charger as an OCPP charging profile and kept.
     Not every charger honours it, so the result carries the charger's own answer (Accepted / Rejected / NotSupported),
-    and the charger's log (Logs → Charger) shows what it then did."""
+    and the charger's log (Logs, from the car charger) shows what it then did."""
     async with request.app.state.engine.begin() as conn:
         st = await store.settings(conn)
         await store.save_settings(conn, {**st, "max_current_a": body.amps})

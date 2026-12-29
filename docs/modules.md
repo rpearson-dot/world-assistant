@@ -34,7 +34,7 @@ needs no broker. Everything else is optional.
 
 The Modules page ends with **Core (always on)**: the parts every module relies on, shown as rows like the others but
 never switched off. Among them **Secrets (keys)** (where keys are kept, below) and **Logging** (where every process's
-log goes, set on Logs → Sending), beside MQTT, Notifications, People and access, and Bank holidays.
+log goes, set on Logs → Send the logs to a syslog server), beside MQTT, Notifications, People and access, and Bank holidays.
 
 ## Where your keys are kept
 

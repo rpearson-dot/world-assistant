@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import functools
+import html
 import json
 
 from starlette.requests import HTTPConnection
 
 from app import themes
 from app.localnet import PAGE_SNIPPET, page_without_token
+from app.view import View
 
 BASE_CSS = (
     themes.css()
@@ -55,7 +57,7 @@ BASE_CSS = (
   details.setup { margin: 22px 0 0; border-top: 1px solid var(--line); padding-top: 8px; }
   details.setup > summary { font-size: 13px; text-transform: var(--h2-case); letter-spacing: var(--h2-track); color: var(--dim); padding: 6px 0; }
   details.setup[open] > summary { margin-bottom: 10px; }
-  /* app shell: a top bar with every page on wide screens; on phones a burger at the top left opens a menu of every page */
+  /* app shell: the tabs along the top on wide screens, along the bottom on phones; the pages of the current tab in a row */
   .appbar { position: sticky; top: 0; z-index: 2000; display: flex; align-items: center; gap: 12px; margin: -16px -16px 12px;
     padding: calc(8px + env(safe-area-inset-top)) 16px 8px; background: var(--bar); color: var(--bar-ink);
     backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
@@ -66,41 +68,33 @@ BASE_CSS = (
     border-radius: var(--pill); font-size: 14px; font-weight: 600; border: 0; background: none; }
   nav.tabs svg { width: 18px; height: 18px; }
   nav.tabs a:hover { background: var(--bar-here); } nav.tabs a.here { background: var(--bar-here); color: var(--bar-ink); }
-  nav.tabs .more { display: none; }
+  nav.grouprow[hidden] { display: none !important; }
   nav.grouprow { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
   nav.grouprow a { display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: var(--pill); color: var(--dim);
     text-decoration: none; font-size: 14px; font-weight: 600; }
   nav.grouprow svg { width: 16px; height: 16px; }
   nav.grouprow a:hover { background: var(--chip); } nav.grouprow a.here { background: var(--chip); color: var(--ink); }
-  .sheet-head { grid-column: 1 / -1; margin: 8px 6px 0; font-size: 12px; text-transform: var(--h2-case); letter-spacing: var(--h2-track); color: var(--dim); font-weight: 600; }
   nav.subtabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0 12px; }
   nav.subtabs a { padding: 6px 14px; border-radius: var(--pill); color: var(--dim); text-decoration: none; background: var(--card);
     border: 1px solid var(--chip); font-size: 14px; }
   nav.subtabs a.here { background: var(--chip); color: var(--ink); font-weight: 600; }
-  .burger { display: none; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: var(--radius-sm);
-    background: none; color: var(--bar-ink); box-shadow: none; }
-  .burger svg { width: 26px; height: 26px; }
-  .burger:active, .burger[aria-expanded="true"] { background: var(--bar-here); }
-  /* the menu: a dropdown under the top bar, above any map, listing every page */
-  .sheet { position: fixed; inset: calc(56px + env(safe-area-inset-top)) 0 0 0; z-index: 2100; background: var(--overlay); }
-  .sheet-grid { position: absolute; left: 0; right: 0; top: 0; max-height: calc(100dvh - 68px - env(safe-area-inset-top)); overflow-y: auto;
-    background: var(--card); border-bottom: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); padding: 10px 10px 14px;
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; box-shadow: var(--raise); }
-  .sheet-grid a { display: grid; justify-items: center; gap: 4px; padding: 12px 4px; border-radius: var(--radius); color: var(--ink);
-    text-decoration: none; font-size: 13px; font-weight: 600; text-align: center; }
-  .sheet-grid a.here, .sheet-grid a:active { background: var(--chip); }
+  .who { margin-left: auto; color: var(--bar-dim); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; padding: 6px 4px; }
   @media (max-width: 760px) {
     /* a backdrop filter would make the header the box a fixed child is placed in: keep it plain here */
-    .appbar { justify-content: center; position: sticky; z-index: 2000; backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bar-solid); }
-    .burger { display: flex; position: absolute; left: 8px; top: calc(50% + env(safe-area-inset-top) / 2); transform: translateY(-50%); }
+    .appbar { position: sticky; z-index: 2000; backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bar-solid); }
     .brand span { font-size: 16px; }
-    nav.tabs, nav.grouprow { display: none; }
+    nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2000; flex-wrap: nowrap; gap: 0; background: var(--bar-solid);
+      border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
+    nav.tabs a { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px; padding: 6px 2px; font-size: 12px; border-radius: var(--radius-sm); }
+    nav.tabs svg { width: 22px; height: 22px; }
+    body.app { padding-bottom: calc(76px + env(safe-area-inset-bottom)) !important; }
+    nav.grouprow, nav.subtabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+    nav.grouprow a, nav.subtabs a { white-space: nowrap; flex: none; padding-top: 9px; padding-bottom: 9px; }
     h1 { font-size: 20px; }
     .card { padding: 14px; }
     input, select, button, textarea { font-size: 16px; }  /* no zoom-on-focus on iPhone */
     th, td { padding: 6px 4px; }
   }
-  @media (min-width: 761px) { .sheet { display: none !important; } }
   .muted { color: var(--dim); } .late { color: var(--bad); font-weight: 600; }
   h3 { font-size: 14px; margin: 14px 0 4px; color: var(--dim); }
   .card h2 .push { float: right; } .scroll { overflow-x: auto; }
@@ -146,8 +140,6 @@ ICONS = {
     "scan": '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M3 12h18"/>',
     "life": '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M12 18s-3-1.8-3-4a1.7 1.7 0 0 1 3-1 1.7 1.7 0 0 1 3 1c0 2.2-3 4-3 4z"/>',
     "bell": '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2z"/><path d="M10 21h4"/>',
-    "burger": '<path d="M4 6h16M4 12h16M4 18h16"/>',
-    "more": '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
     "logs": '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
 }  # fmt: skip
 
@@ -179,19 +171,25 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
     ("logs", "/logs", "Logs", "logs", False),
     ("people", "/people", "People", "settings", False),
     ("notifications", "/notifications", "Notifications", "bell", False),
-    ("settings", "/settings", "Settings", "settings", False),
+    ("settings", "/settings", "Modules", "settings", False),
 )
 
 
-# The menu: six groups along the top; the pages of the group you are in open in a row below. Pages in no group get no row.
+# The menu: a tab each, and the pages of the tab you are in as a row below. Everyone has the first four; Admin is only for an
+# administrator (app/view.py).
 GROUPS = (  # (id, label, icon, page ids)
-    ("outside", "Outside", "map", ("here", "map", "events", "environment", "places")),
-    ("inside", "Inside", "ha", ("home", "rooms", "energy", "networking")),
-    ("life", "Home and life", "life", ("household", "inbox", "scans", "properties", "shopping", "recipes", "menus", "wishlist")),
-    ("transport", "Transport", "bus", ("bus", "trains", "fuel", "vehicles", "bikes")),
-    ("graph", "Graph", "graph", ("graph",)),
-    ("settings", "Settings", "settings", ("settings", "ha", "people", "notifications", "logs")),
+    ("home", "Home", "ha", ("home", "rooms", "energy")),
+    ("tasks", "Tasks", "household", ("household", "inbox", "scans", "properties")),
+    ("food", "Food", "shopping", ("shopping", "menus", "recipes", "wishlist")),
+    ("out", "Out", "places", ("here", "bus", "trains", "map", "environment", "events", "fuel", "vehicles", "bikes", "graph")),
+    ("admin", "Admin", "settings", ("settings", "logs", "ha", "people", "notifications", "places", "networking")),
 )
+# Admin pages reached from Modules (its System tab, or the module's own row) rather than from the menu: Modules stays lit.
+UNDER_MODULES = ("ha", "people", "notifications", "places", "networking")
+# Pages a person may add to their own menu (/menu): not everyone uses them.
+EXTRAS = ("inbox", "scans", "properties", "wishlist", "fuel", "vehicles", "bikes", "graph")
+# Tabs within a page that are for working out why, not for every day: only an administrator is shown them.
+ADMIN_TABS = frozenset({"buslog", "solar", "sunsynk", "energyflow", "planner", "tariffs", "roomplan", "env-overflows"})
 GROUP_OF = {pid: g[0] for g in GROUPS for pid in g[3]}
 
 
@@ -209,7 +207,7 @@ SECTIONS = {"shopping": (("shopping", "/shopping", "List"), ("outdoors", "/outdo
 PART_OF = {"nest": "rooms", "ecodan": "rooms", "aircon": "rooms", "epaper": "home"}
 # The tabs a module declares (Module.tabs) join their section; a section that had none starts with its menu page,
 # whose label becomes the first tab ("Tracker" for the buses).
-_FIRST = {"bus": "Tracker", "logs": "Overview"}
+_FIRST = {"bus": "Tracker"}
 
 
 def _module_tabs() -> None:
@@ -249,7 +247,7 @@ def _switched_on(pid: str) -> bool:
 # What a page shows when another page embeds it (?embed=1): no menu and no title, and it tells the page around it how tall
 # it is, so the Climate page can show several pages as sections.
 EMBED = (
-    "<style>.appbar,.sheet,nav.subtabs,main>h1{display:none!important}body.app{padding-top:0!important}"
+    "<style>.appbar,nav.subtabs,main>h1{display:none!important}body.app{padding-top:0!important}"
     "main{padding-top:0!important;margin-top:0!important}</style>"
     "<script>(function(){function h(){try{parent.postMessage({wa_h:document.documentElement.offsetHeight,"
     "p:location.pathname},location.origin)}catch(e){}}"
@@ -258,11 +256,11 @@ EMBED = (
 )
 
 
-def _subnav(here: str) -> str:
+def _subnav(here: str, admin: bool = True) -> str:
     sec = SECTION_OF.get(here)
     cur = PART_OF.get(here, here)
     parts = [
-        p for p in SECTIONS.get(sec or "", ()) if p[0] == sec or p[0] == cur or _switched_on(p[0])
+        p for p in SECTIONS.get(sec or "", ()) if p[0] == sec or p[0] == cur or (_switched_on(p[0]) and (admin or p[0] not in ADMIN_TABS))
     ]
     if len(parts) < 2:
         return ""  # nothing else in the section is on: no tabs
@@ -325,36 +323,42 @@ def shown_pages(on: frozenset[str] | None, products: tuple[str, ...]) -> frozens
     return frozenset(out)
 
 
-def _groups(shown: frozenset[str]) -> tuple[str, str, str]:
-    """The top row of groups, the row of pages under each (shown for the current group only), and the phone's menu.
-    A group with none of its pages shown is left out; its button opens its first page that is."""
-    top, rows, sheet = [], [], []
+def for_view(shown: frozenset[str], view: View, front: frozenset[str] = frozenset()) -> frozenset[str]:
+    """The pages of `shown` in this person's menu: no Admin unless they are one, and only the optional pages they added.
+    `front`: the front door of a product installed on its own, which is never optional."""
+    out = set(shown)
+    if not view.admin:
+        out -= set(next(g[3] for g in GROUPS if g[0] == "admin"))
+    if view.extras is not None:
+        out -= set(EXTRAS) - view.extras - front
+    return frozenset(out)
+
+
+def _groups(shown: frozenset[str]) -> tuple[str, str]:
+    """The tabs, and the row of pages under each (shown for the current tab only). A tab with none of its pages shown is left
+    out; it opens its first page that is."""
+    top, rows = [], []
     for gid, label, icon, pids in GROUPS:
         pids = tuple(p for p in pids if p in shown)
         if not pids:
             continue
         first = _page(pids[0])
         top.append(f'<a href="{first[1]}" data-g="{gid}">{_icon(icon)}<span>{label}</span></a>')
-        if len(pids) > 1:
-            rows.append(f'<nav class="grouprow" data-g="{gid}" aria-label="{label}" hidden>' + "".join(_link(_page(p)) for p in pids) + "</nav>")
-        sheet.append(f'<p class="sheet-head">{label}</p>' + "".join(_link(_page(p)) for p in pids))
-    return "".join(top), "".join(rows), "".join(sheet)
+        row = [p for p in pids if p not in UNDER_MODULES]
+        if len(row) > 1:
+            rows.append(f'<nav class="grouprow" data-g="{gid}" aria-label="{label}" hidden>' + "".join(_link(_page(p)) for p in row) + "</nav>")
+    return "".join(top), "".join(rows)
 
 
 def build_nav(shown: frozenset[str], brand: str = "World Assistant") -> str:
-    top, rows, sheet = _groups(shown)
+    top, rows = _groups(shown)
     return (
-        '<header class="appbar"><button type="button" class="burger" aria-label="Menu" aria-expanded="false" aria-controls="sheet">'
-        + _icon("burger")
-        + f'</button><a class="brand" href="/" aria-label="{brand}">'
+        f'<header class="appbar"><a class="brand" href="/" aria-label="{brand}">'
         f'<img src="/static/app/icon-192.png" alt="" width="28" height="28"><span>{brand}</span></a>'
-        '<nav class="tabs" aria-label="Sections">' + top + "</nav></header>"
+        '<nav class="tabs" aria-label="Sections">' + top + "</nav><!--WHO--></header>"
         + rows
-        + '<div id="sheet" class="sheet" hidden><div class="sheet-grid">' + sheet + "</div></div>"
-        "<script>(()=>{const b=document.querySelector('.burger'),s=document.getElementById('sheet');"
-        "const c=()=>{s.hidden=true;b.setAttribute('aria-expanded','false')};"
-        "b.onclick=()=>{const o=s.hidden;s.hidden=!o;b.setAttribute('aria-expanded',o)};"
-        "s.onclick=e=>{if(e.target===s)c()};document.addEventListener('keydown',e=>{if(e.key==='Escape')c()});"
+        + "<script>(()=>{"
+        "document.querySelectorAll('nav.grouprow:not([hidden]) .here').forEach(a=>{const r=a.parentElement;r.scrollLeft=a.offsetLeft-r.clientWidth/2+a.clientWidth/2});"
         "if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('/sw.js').catch(()=>{});})()</script>"
     )
 
@@ -363,24 +367,49 @@ NAV = build_nav(frozenset(p[0] for p in PAGES))
 _NAV_CACHE: dict[tuple[frozenset[str], str], str] = {}
 
 
-def current_nav() -> str:
-    """The menu for this install: the pages of the modules and products that are on, under the product's name when it
-    runs only one."""
+def installed_pages() -> tuple[frozenset[str], frozenset[str], str]:
+    """(the pages whose modules and products are on, the front door of a product installed on its own, the name in the bar)."""
+    front: frozenset[str] = frozenset()
     try:
         from app.products import installed
 
-        prods = tuple(p.id for p in installed())
-        brand = installed()[0].name if len(prods) == 1 else "World Assistant"
+        got = installed()
+        prods = tuple(p.id for p in got)
+        brand = got[0].name if len(got) == 1 else "World Assistant"
+        if "world-assistant" not in prods:
+            front = frozenset(pid for pid, path, *_ in PAGES if path in {p.home for p in got})
     except Exception:  # noqa: BLE001
         prods, brand = (), "World Assistant"
     on = modules_on()
-    shown = shown_pages(frozenset(on) if on is not None else None, prods)
+    return shown_pages(frozenset(on) if on is not None else None, prods), front, brand
+
+
+def current_nav(view: View | None = None) -> str:
+    """The menu for this install and this person: the pages of the modules and products that are on, under the product's name
+    when it runs only one."""
+    pages, front, brand = installed_pages()
+    shown = for_view(pages, view or View(), front)
     key = (shown, brand)
     if key not in _NAV_CACHE:
-        if len(_NAV_CACHE) > 32:
+        if len(_NAV_CACHE) > 64:
             _NAV_CACHE.clear()
         _NAV_CACHE[key] = build_nav(shown, brand)
     return _NAV_CACHE[key]
+
+
+def who_link(view: View, path: str = "/") -> str:
+    """The corner of the bar: your name (to your own menu), or how to get your own view when it cannot be told who you are."""
+    if view.why == "known":
+        return f'<a class="who" href="/menu">{html.escape(view.name)}</a>'
+    if view.why == "unmatched":
+        return '<a class="who" href="/people" title="Your Tailscale login is not in People">Not recognised</a>'
+    if view.why == "unknown":
+        from app.notify_jobs import page_link
+
+        there = page_link(path)
+        if there:
+            return f'<a class="who" href="{html.escape(there, quote=True)}" title="Opens the Tailscale address, which knows who you are">Open your view</a>'
+    return ""
 
 
 SETUP_JS = (
@@ -415,29 +444,33 @@ def modules_on() -> list[str] | None:
         return None
 
 
-def on_script() -> str:
+def on_script(admin: bool = True) -> str:
     """window.WA_ON (the modules switched on) and WA.has(id): true when the module is on, or when it cannot be told."""
     on = modules_on()
     return ("<script>window.WA_ON=" + json.dumps(on) + ";window.WA=window.WA||{};"
-            "WA.has=function(m){return !window.WA_ON||window.WA_ON.indexOf(m)>=0};</script>")  # fmt: skip
+            "WA.has=function(m){return !window.WA_ON||window.WA_ON.indexOf(m)>=0};"
+            "WA.admin=" + ("true" if admin else "false") + ";</script>")  # fmt: skip
 
 
 def themed(page: str, here: str, request: HTTPConnection | None = None) -> str:
     """Fill the style, head and nav placeholders of a page. From the local network, the token box goes away."""
     sec = SECTION_OF.get(here, here)
-    top = sec
-    nav = current_nav().replace(f'data-p="{top}"', f'class="here" aria-current="page" data-p="{top}"')
+    top = "settings" if sec in UNDER_MODULES else sec
+    view: View = getattr(getattr(request, "state", None), "wa_view", None) or View()
+    nav = current_nav(view).replace(f'data-p="{top}"', f'class="here" aria-current="page" data-p="{top}"')
     group = GROUP_OF.get(top)
-    if group:  # the group's own button is lit, and its row of pages opens below
+    if group:  # its tab is lit, and its row of pages opens below
         label = next(g[1] for g in GROUPS if g[0] == group)
         nav = nav.replace(f'data-g="{group}"><svg', f'class="here" aria-current="true" data-g="{group}"><svg', 1)
         nav = nav.replace(f'data-g="{group}" aria-label="{label}" hidden>', f'data-g="{group}" aria-label="{label}">', 1)
-    nav += _subnav(here)
+    if view.why != "open" and request is not None:
+        nav = nav.replace("<!--WHO-->", who_link(view, request.url.path), 1)
+    nav += _subnav(here, view.admin)
     if request is not None and page_without_token(request):
         nav += PAGE_SNIPPET
     if request is not None and request.query_params.get("embed") == "1":
         nav = EMBED
-    page = page.replace("</head>", HEAD + on_script() + "</head>", 1).replace("<body>", '<body class="app">', 1)
+    page = page.replace("</head>", HEAD + on_script(view.admin) + "</head>", 1).replace("<body>", '<body class="app">', 1)
     page = page.replace(
         'content="width=device-width, initial-scale=1"',
         'content="width=device-width, initial-scale=1, viewport-fit=cover"',

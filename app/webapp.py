@@ -81,7 +81,7 @@ async def service_worker() -> Response:
 
 @router.get("/")
 async def start(request: Request) -> RedirectResponse:
-    """Open on the map once there is a home; before that, on Settings, where the setup wizard starts. An install that
+    """Open on Home once there is a home place; before that, on Settings, where the setup wizard starts. An install that
     does not run World Assistant itself (WA_PRODUCTS) opens on its first product's front door."""
     from app.products import installed
 
@@ -105,4 +105,4 @@ async def start(request: Request) -> RedirectResponse:
             ).scalar_one()
     except Exception:  # noqa: BLE001 - no database yet: Settings explains what is wrong
         home = 0
-    return RedirectResponse("/map" if home else "/settings", status_code=307)
+    return RedirectResponse("/home" if home else "/settings", status_code=307)

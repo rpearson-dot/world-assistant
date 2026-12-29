@@ -4,7 +4,7 @@ Everything the household has to keep doing, in one place: daily, weekly, monthly
 washing the bed linen to the tax return, plus dates World Assistant already knows (a car's MOT and tax). Each job can
 be assigned, reminds the person it is for on their own phone, and is ticked off with a record of who did it and when.
 
-Inside → **Home and life** (`/household`). Switch it on in Settings → Modules (Home).
+The **Tasks** tab (`/household`). Switch it on in Admin → Modules (Household and post).
 
 ## Jobs
 

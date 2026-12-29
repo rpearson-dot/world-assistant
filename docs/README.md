@@ -31,7 +31,7 @@ New here? Read the [project README](../README.md) first: what World Assistant is
 | Fuel, charging and vehicles | [EV chargers](ev.md) |
 | Home | [Energy](energy.md), [tariffs](tariffs.md), [solar](solar.md), [charging planner](planner.md), [heating, inverter and energy flow](heating-and-energy.md), [power cuts](power.md), [network](network.md), [devices found](discovery.md), [e-paper screen](epaper.md) |
 | Environment | [Air, water, tides and overflows](environment.md), [flood warnings](floods.md) |
-| Home and life | [Household jobs and reminders](household.md), [people](people.md), [shared inbox](inbox.md), [scanned post and the archive](records.md), [schools](schools.md) |
+| Home and life | [Household jobs and reminders](household.md), [people](people.md), [the menu and who sees what](menu.md), [shared inbox](inbox.md), [scanned post and the archive](records.md), [schools](schools.md) |
 | Shopping | [Shopping list](shopping.md), [recipes from scans](recipes.md), [menus](menus.md), [properties](properties.md), [wishlist](wishlist.md), [outdoors](outdoors.md) |
 | Bikes | [Bike garage](bikes.md) |
 | What is on | [Big events and parking](big-events.md) |

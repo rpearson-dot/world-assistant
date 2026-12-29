@@ -41,6 +41,17 @@ async def by_login(conn: Any, login: str) -> dict[str, Any] | None:
     return _row(r) if r else None
 
 
+async def an_admin_has_a_login(conn: Any) -> bool:
+    """Whether some administrator can be told by their Tailscale login (app/view.py)."""
+    return bool(
+        (
+            await conn.execute(
+                text("SELECT EXISTS (SELECT 1 FROM person WHERE role = 'admin' AND disabled_at IS NULL AND coalesce(login, '') <> '')")
+            )
+        ).scalar()
+    )
+
+
 async def active_admins(conn: Any) -> int:
     return int(
         (

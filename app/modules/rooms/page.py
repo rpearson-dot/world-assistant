@@ -1,4 +1,4 @@
-"""The Rooms page (/rooms, Inside → Rooms): heating and cooling and the rooms together. At the top the whole house (the thermostat,
+"""The Rooms page (/rooms, Home → Rooms): heating and cooling and the rooms together. At the top the whole house (the thermostat,
 the heat pump, the air conditioning), then Home Assistant's floors and rooms with each room's Automation switch, quiet
 hours, target, air conditioners and radiator valves. Holds no data and never builds HTML from it."""
 

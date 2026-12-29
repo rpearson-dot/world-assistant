@@ -69,8 +69,8 @@ async function load() {
     box.append(card('/rooms', 'Rooms', rr.length ? rr.length + ' rooms' : 'Set up',
       rr.length ? (quiet ? quiet + ' with quiet hours' : 'No quiet hours set') : 'Rooms from Home Assistant, with quiet hours', rr.length > 0));
   } catch (e) { box.append(card('/rooms', 'Rooms', '–', 'Rooms from Home Assistant, with quiet hours')); }
-  // Networking
-  try {
+  // Networking: a page for whoever runs the house
+  if (window.WA && WA.admin) try {
     const net = await get('/v1/network/devices'), devs = net.devices || [];
     const fw = devs.reduce((s, d) => s + (Number(d.firewall_blocks) || 0), 0);
     box.append(card('/networking', 'Networking', devs.length ? devs.length + ' devices' : 'Set up',
@@ -79,7 +79,7 @@ async function load() {
 }
 $('go').onclick = () => load().catch(e => msg.textContent = e.message);
 load().catch(e => msg.textContent = e.message);
-get('/v1/epaper/settings').then(d => { if (!d.off) $('eplink').hidden = false; }).catch(() => {});
+get('/v1/epaper/settings').then(d => { if (!d.off && window.WA && WA.admin) $('eplink').hidden = false; }).catch(() => {});
 </script></main></body></html>"""
 
 

@@ -4,6 +4,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.162.0] - 2026-12-29
+
+### Changed
+- **A much smaller menu.** Four tabs for everyone: Home, Tasks, Food and Out. An administrator has one more, Admin, with Modules and Logs. On a phone the tabs are along the bottom, with nothing behind a "More" button. There were 28 links in six groups, the same for everyone.
+- **The menu follows who you are**, by your Tailscale login and your role in People, with nothing to sign in to. Where nobody can be told apart (the server's own address), it shows the four tabs and a link to the same page at the Tailscale address. An install without Tailscale, or with no administrator's login in People, shows everything, as before. This changes what is shown, not what is allowed: every page still opens at its address. See docs/menu.md.
+- **Your menu** (`/menu`, your name at the top right): add Inbox, Scans, Properties, Wishlist, Fuel, Vehicles, Bikes or Graph, and choose the look of that device. An administrator starts with all of them, everyone else with none.
+- **One list of logs** in place of six pages: what modules report, changes made and tokens refused, the charger's lines and messages, and network events. Filter by how serious, where from, how far back and words. Old links go to it with their filter. `GET /v1/logs` and `/v1/logs/from`.
+- Settings has three tabs instead of six: Modules, System (people, Home Assistant, notifications, places, updates, backups, look) and Setup.
+- `/` opens Home instead of the map.
+
 ## [0.161.0] - 2026-12-29
 
 ### Changed
