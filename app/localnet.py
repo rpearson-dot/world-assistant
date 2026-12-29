@@ -188,10 +188,14 @@ def page_without_token(conn: HTTPConnection) -> bool:
     return is_local(conn) or from_tailnet(conn)
 
 
-# Put on every page served to a local browser: the pages already send whatever is in their token box, so a
-# placeholder is stored (only when there is no real token) and the box is hidden; the API lets it through.
-PAGE_SNIPPET = (
-    "<script>try{if(!sessionStorage.getItem('wa_token'))sessionStorage.setItem('wa_token','local')}catch(e){}"
-    "</script><style>#t{display:none}#auth{display:none}"
+# The pages were written with a box for the API token. Nobody is shown it any more: a page asks as whoever Tailscale says you
+# are, or as the home network (which may only look; app/auth.py). The one place to type a token is /signin.
+HIDE_TOKEN_BOX = (
+    "<style>#t{display:none}#auth{display:none}"
     ".bar:has(>#t):not(:has(>:not(#t):not(#go):not(button.primary))){display:none}.bar:has(>#t)>#go{display:none}</style>"
+)
+# On a page served to a browser that needs no token: the pages send whatever is kept for them, so a placeholder is kept (only
+# when there is no real token), and the API lets it through.
+PAGE_SNIPPET = (
+    "<script>try{if(!sessionStorage.getItem('wa_token'))sessionStorage.setItem('wa_token','local')}catch(e){}</script>"
 )

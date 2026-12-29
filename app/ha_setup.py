@@ -218,8 +218,11 @@ async def put_publish(body: PublishIn, request: Request) -> dict[str, bool]:
 
 
 @router.get("/token")
-async def token() -> dict[str, str]:
-    """The API token, for Home Assistant's secrets.yaml. Only for someone who could already use the API."""
+async def token(request: Request) -> dict[str, str]:
+    """The API token, for Home Assistant's secrets.yaml. Only for someone who may already change everything: it would give
+    whoever may only look the rest."""
+    if getattr(request.state, "client_access", "") != "full":
+        raise HTTPException(403, "only someone who may make changes can see the token")
     return {"token": get_settings().api_token}
 
 

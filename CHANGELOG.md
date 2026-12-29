@@ -4,6 +4,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.163.0] - 2026-12-29
+
+### Changed
+- **No page shows a box for the API token any more**, whoever opens it and from wherever. World Assistant knows you by your Tailscale login. If Tailscale is down, `/signin` takes the main token for one tab.
+- **Read only for whoever it cannot recognise.** Once an administrator in People has opened World Assistant at the Tailscale address, a device it cannot tell (the server's own address on the home network, or a Tailscale login that is nobody in People) may look and change nothing, and cannot open the main token, a backup or a shop's sign-in page. The API refuses the change; the page says "Read only: sign in". Until then, and on an install without Tailscale, nothing changes. Home Assistant, the updater, Shortcuts and scripts send a token, which works as before; a wall screen still sends its readings and buttons. See docs/menu.md.
+- A token sent from the home network is now honoured for what it is, with its own access, instead of counting as "home network".
+
 ## [0.162.0] - 2026-12-29
 
 ### Changed

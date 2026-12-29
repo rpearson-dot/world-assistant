@@ -443,7 +443,7 @@ pages themselves hold no data: each one calls these endpoints.
 | PUT | `/v1/ha/smb` | Put Smb |
 | POST | `/v1/ha/smb/copy` | Copy this version's files into Home Assistant's config folder. |
 | POST | `/v1/ha/smb/test` | Connect to the share with these details (or the saved password) and look at what is there. |
-| GET | `/v1/ha/token` | The API token, for Home Assistant's secrets.yaml. Only for someone who could already use the API. |
+| GET | `/v1/ha/token` | The API token, for Home Assistant's secrets.yaml. Only for someone who may already change everything: it would give whoever may only look the rest. |
 | POST | `/v1/ha/zones/copy` | Write that package into Home Assistant's packages folder over the saved Samba share. |
 | POST | `/v1/ha/zones/import` | Make World Assistant places of these Home Assistant zones (from the last "Find my setup"). |
 | GET | `/v1/ha/zones/package` | World Assistant's places that are not Home Assistant zones, as a package of zones (from the last "Find my setup"; all places if it has not run). |
@@ -571,6 +571,7 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/me/oidc/link` | Start linking (or re-testing) your account there: the address to open. Nothing is granted by it. |
 | POST | `/v1/me/passkey/begin` | Passkey Begin |
 | POST | `/v1/me/passkey/finish` | Passkey Finish |
+| GET | `/v1/me/rights` | Who this request is taken to be from, whether it may change things, and whether a token said so. |
 | POST | `/v1/me/totp/begin` | Totp Begin |
 | POST | `/v1/me/totp/confirm` | Totp Confirm |
 

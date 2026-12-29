@@ -7,7 +7,9 @@ token, no secret is ever in the repository or the image, and what runs is exactl
 
 - From **outside the home network**, `/v1/*` requires `Authorization: Bearer <token>`; the token is compared in
   constant time. If no token is configured the API refuses everything (503) rather than running open.
-- From the **home network**, the pages and the API need no token (`WA_LOCAL_NO_TOKEN=false` turns that off).
+- From the **home network**, the pages and the API need no token (`WA_LOCAL_NO_TOKEN=false` turns that off). Once an
+  administrator has been recognised by their Tailscale login, that is **read only**: a change needs the login or a token
+  ([who may only look](menu.md)).
   A request counts as local only when all of these hold ([app/localnet.py](../app/localnet.py)):
   - it came straight from a private, loopback, link-local or Tailscale (100.64.0.0/10) address, with no
     `Forwarded`, `X-Forwarded-*` or `X-Real-IP` header. Anything through a reverse proxy is treated as the
@@ -32,8 +34,7 @@ token, no secret is ever in the repository or the image, and what runs is exactl
 - **The Graph page's Cypher** is read-only three ways: writing or outward-reaching clauses (CREATE, MERGE, SET,
   DELETE, LOAD CSV, CALL ...) are refused before sending, the Neo4j session is opened in read mode, and each
   query has a time limit and a cap on results.
-- The pages are static shells that hold no data. From the home network they hide the token box; elsewhere they
-  ask for the token and keep it in the browser's `sessionStorage` for the session.
+- The pages are static shells that hold no data. None shows a box for the token; `/signin` is the one place to type it.
 - The Home Assistant page (`/ha`) can show the API token so it can go into Home Assistant's `secrets.yaml`.
   Anyone who can use the API can already see it there; with local access on, that means anyone on your home
   network. Turn `WA_LOCAL_NO_TOKEN` off if people you do not trust share that network.

@@ -103,7 +103,7 @@ schedule must be one arq accepts.
 
 - A page is a static shell that **holds no data**: its script calls your `/v1` endpoints. Serve it from a router
   with `include_in_schema=False` and pass it through `pagestyle.themed(PAGE, "<id>", request)`, which adds the
-  menu, the theme and the token box.
+  menu, the theme and hides the token box.
 - **Use theme tokens, never colours** (`var(--accent)`, `var(--good)`), so every theme works in light and dark.
   `tests/test_themes.py` enforces it ([themes](themes.md)).
 - A tab in the menu goes in `PAGES` in `app/pagestyle.py`; a sub-tab under an existing page goes in `SECTIONS`.

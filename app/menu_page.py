@@ -55,6 +55,18 @@ async def set_my_menu(body: MenuIn, request: Request) -> dict[str, Any]:
     return await my_menu(request)
 
 
+rights_router = APIRouter(prefix="/v1/me/rights", tags=["people"], dependencies=[Depends(require_token)])
+
+
+@rights_router.get("")
+async def my_rights(request: Request) -> dict[str, Any]:
+    """Who this request is taken to be from, whether it may change things, and whether a token said so."""
+    p = await identify(request)
+    client = getattr(request.state, "client", "")
+    return {"person": p.name if p else None, "as": client, "may_change": getattr(request.state, "client_access", "") == "full",
+            "token": client not in ("home network", "web app (tailnet)")}  # fmt: skip
+
+
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -99,6 +111,40 @@ for (const [id, name] of Object.entries(MODES)) { const o = el('option', name); 
 $('theme').value = r.dataset.theme; $('mode').value = r.dataset.mode;
 $('theme').onchange = () => window.waTheme($('theme').value, null); $('mode').onchange = () => window.waTheme(null, $('mode').value);
 </script></main></body></html>"""
+
+
+SIGNIN = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in with a token</title>
+<style>
+/*BASE_CSS*/
+</style></head><body><main>
+<!--NAV-->
+<h1>Sign in with a token</h1>
+<div class="card"><p>You should not normally need this: open World Assistant on its Tailscale address and it knows who you are.
+It is for when Tailscale is down.</p>
+<form id="f" class="row"><label>Main token <input id="token" type="password" autocomplete="off" size="30"></label>
+<button class="primary" type="submit">Sign in on this tab</button> <button id="out" type="button">Sign out</button></form>
+<p id="msg" aria-live="polite"></p>
+<p class="dim small">It is kept until you close the tab. The token is in <code>api_token.txt</code> in the secrets folder on the server.</p></div>
+<script>
+const $ = id => document.getElementById(id);
+$('f').onsubmit = async e => {
+  e.preventDefault(); const t = $('token').value.trim(); if (!t) { $('msg').textContent = 'Type the token first.'; return; }
+  try {
+    const r = await fetch('/v1/me/rights', { headers: { Authorization: 'Bearer ' + t } }), d = r.ok ? await r.json() : {};
+    if (!d.token) { $('msg').textContent = 'That is not a token World Assistant knows.'; return; }
+    sessionStorage.setItem('wa_token', t); location.href = '/settings';
+  } catch (x) { $('msg').textContent = 'It did not work: ' + x.message; }
+};
+$('out').onclick = () => { try { sessionStorage.removeItem('wa_token'); } catch (e) {} $('msg').textContent = 'Signed out on this tab.'; };
+</script></main></body></html>"""
+
+
+@page_router.get("/signin", response_class=HTMLResponse, include_in_schema=False)
+async def signin_page(request: Request) -> str:
+    return pagestyle.themed(SIGNIN, "menu", request)
 
 
 @page_router.get("/menu", response_class=HTMLResponse, include_in_schema=False)
