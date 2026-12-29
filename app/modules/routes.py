@@ -189,7 +189,7 @@ async def list_modules(request: Request) -> dict[str, Any]:
     return {"chosen": sel.chosen, "mode": sel.mode, "new_install": sel.new_install,
             "modules": [describe(m, s, runs, on, why, problems) for m in mods], "secrets": secrets_view(),
             "categories": CATEGORIES, "start": sorted(start_modules()),
-            "bundles": bundles.view({m.id for m in mods if not m.core and registry.in_this_install(m.id)})}  # fmt: skip
+            "bundles": bundles.view([m for m in mods if registry.in_this_install(m.id)])}  # fmt: skip
 
 
 class ChoiceIn(BaseModel):

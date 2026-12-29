@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app import clock, notify
 from app.geoquery import POINT
+from app.modules import gate
 from app.notify_jobs import page_link as _page
 
 log = logging.getLogger(__name__)
@@ -51,7 +52,8 @@ async def environment_check(
         ).all()
     out = {"floods": 0, "air": 0, "pollen": 0}
     # floods: live warnings whose area covers a place (or is within a km), most serious first
-    for pid, name, lat, lon in places:
+    floods_on = await gate.is_enabled("floods", engine)  # switched off, what it last saved is old news
+    for pid, name, lat, lon in places if floods_on else []:
         try:
             async with engine.connect() as c:
                 rows = (await c.execute(text(

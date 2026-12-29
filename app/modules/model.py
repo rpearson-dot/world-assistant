@@ -30,14 +30,24 @@ class Job:
 
 # Where a module is listed (Setup, Modules, the first-start wizard): a curated list, in this order. A new heading is
 # added here on purpose; a module (built in or from outside) must use one of these.
-CATEGORIES: dict[str, str] = {
-    "transport": "Getting around",
-    "place": "Places and what is near them",
-    "energy": "Energy and vehicles",
-    "home": "In the home",
-    "service": "Services",
-    "data": "Other data",
+# The one set of groups, in order: the wizard's bundles, Setup and Modules all use it, so a module is found under the same
+# words everywhere. (name, what is in it)
+GROUPS: dict[str, tuple[str, str]] = {
+    "place": ("Around you", "Weather, floods, air, pollen, crime, schools and what is on near a place"),
+    "climate": ("Heating and cooling", "Rooms, the thermostat, a heat pump, air conditioning"),
+    "energy": ("Energy and solar", "Prices, your supplier, solar, a battery, and when to use power"),
+    "car": ("Car and charging", "Your cars, their tax and MOT, fuel prices, a charger at home"),
+    "transport": ("Travel", "Roads, trains and buses, and what is wrong on your trips"),
+    "meals": ("Shopping and meals", "The shopping list, menus, recipes and the wishlist"),
+    "household": ("Household and post", "Recurring jobs, the shared inbox, scanned post and the archive"),
+    "network": ("Your network", "The devices on your network and what they do"),
+    "who": ("Who is behind it", "Who runs a company, website or place, and how it all connects"),
+    "bikes": ("Bikes", "Your bikes' parts, their wear and what is due"),
+    "home": ("In the home", "Other things in the home"),  # built-ins moved to the groups above in SDK 17; outside modules may use it
+    "service": ("Services", "What the rest runs on"),
+    "data": ("Other data", "Data that fits nowhere else"),
 }
+CATEGORIES: dict[str, str] = {k: name for k, (name, _) in GROUPS.items()}
 
 
 @dataclass(frozen=True)

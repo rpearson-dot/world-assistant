@@ -329,7 +329,7 @@ function renderAll() { renderSetup(); if (!$('wizard').hidden) wizard(wizStep); 
 // --- the wizard -------------------------------------------------------------------------------------
 let wizStep = 0;
 const STEPS = 6;
-const AREAS = { transport: 'Getting around', place: 'Places and what is near them', energy: 'Energy and vehicles', home: 'In the home', network: 'Your network', service: 'Services', data: 'Other data' };
+const AREAS = {};  // the groups come from the api (app/modules/model.py GROUPS)
 let wizPick = null;  // saves the ticks of the "what for" step; true when something changed
 // The bundles (app/bundles.py) as tick boxes, each opening to its modules. Returns a function that saves the choice. Only
 // what is shown here can change: a module that is on and not shown stays on.

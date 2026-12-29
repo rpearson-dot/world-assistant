@@ -7,7 +7,7 @@ How to use it: [docs/bus.md](../../../docs/bus.md).
 | | |
 |---|---|
 | Role | Processor: works from other data |
-| Uses when there | [bods](../bods/), [tfl](../tfl/) |
+| Uses when there | [bods](../bods/), [tfl](../tfl/), [naptan](../naptan/) |
 | Endpoints | `/v1/bus`, `/bus` |
 | Scheduled jobs | `poll_bus` |
 | Assistant tools | `bus`, `bus_setup` |

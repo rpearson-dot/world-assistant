@@ -9,7 +9,7 @@ Free keys: Companies House (who controls a company), the Charity Commission, the
 | Role | Source: fetches from outside |
 | Reads | Companies House (API); Charity Commission (API); planning.data.gov.uk; The Guardian Open Platform; GDELT |
 | Keys | `companies_house_api_key`, `land_registry_api_key`, `charity_commission_api_key`, `guardian_api_key` |
-| Uses when there | [food](../food/), [codepoint](../codepoint/) |
+| Uses when there | [food](../food/), [codepoint](../codepoint/), [events](../events/) |
 | Endpoints | `/v1/enrich` |
 | Scheduled jobs | `enrich_refresh`, `land_registry_sync`, `price_paid_sync` |
 | Assistant tools | `who_is_behind`, `ownership_changes`, `place_profile` |

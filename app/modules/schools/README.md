@@ -9,6 +9,7 @@ No key. Open Government Licence v3.0. Each nation's list is fetched weekly; an E
 | Role | Source: fetches from outside |
 | Reads | Get Information about Schools (the Department for Education's register); Explore Education Statistics (school results and pupils) |
 | Gives | schools near a place, and one school's results and pupils, on Here, Tell me about and the assistant |
+| Uses when there | [codepoint](../codepoint/) |
 | Endpoints | `/v1/schools` |
 | Scheduled jobs | `schools_sync` |
 | Assistant tools | `schools_near`, `school`, `school_exam_boards` |

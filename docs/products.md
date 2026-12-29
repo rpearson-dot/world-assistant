@@ -33,8 +33,8 @@ so adding the product back brings it back.
 - A module may **need** (cannot work without) only the core, the shared modules, or its own product's modules. Another
   product's module it may only **use**: it copes without it, and hides what depends on it (`WA.has("enrich")` on a
   page). `tests/test_products.py` holds every module to this.
-- A module calls another module's API only when it declares it, and never reads another module's tables: it asks through
-  an extension point (docs/module-sdk.md). `tests/test_module_cross_calls.py` checks the calls.
+- A module calls another module's API only when it declares it, and reads another module's tables only when it declares
+  it too, leaving out what is switched off (docs/module-sdk.md, `tests/test_module_tables.py`). `tests/test_module_cross_calls.py` checks the calls.
 - So, for example, the Events page offers "Who is behind the venue" only with World Graph installed, Bike Assistant
   passes watched rides to World Assistant's road-event watching only when World Assistant is there, and the knowledge
   graph shows your home map only when World Assistant's modules are there to add it.

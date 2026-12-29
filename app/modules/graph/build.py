@@ -142,7 +142,10 @@ async def graph_build(ctx: dict[str, Any]) -> dict[str, Any]:
     if not get_settings().graph_enabled:
         return {"ok": False, "message": "the knowledge graph is switched off"}
     try:
-        written = await sources_written(ctx["engine"])
+        from app.modules import gate
+
+        # What is switched on counts as well: a module switched off takes its things out of the graph
+        written = (await sources_written(ctx["engine"]), frozenset(await gate.enabled(ctx["engine"])))
         last = ctx.get("graph_last")
         if last and last[0] == written and time.monotonic() - last[1] < FULL_EVERY_S:
             return {"ok": True, "message": "up to date: nothing it is built from has changed"}

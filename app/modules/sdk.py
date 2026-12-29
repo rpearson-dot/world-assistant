@@ -26,7 +26,8 @@ from __future__ import annotations
 # 14: the household.due and household.checks points; app.people.everyone (the household's people); app.notify.send(person=...).
 # 15: app.people.mail_senders and addresses_of (who may email Home and life, and where to send a person an invitation).
 # 16: the mqtt.needed point (a module says when it cannot work without the MQTT broker).
-SDK_VERSION = 16
+# 17: more groups for Module.category (app/modules/model.py GROUPS), and a module may read a declared module's tables.
+SDK_VERSION = 17
 
 # The core's published interface, by module. Anything not listed is the core's own business and may change.
 CORE: dict[str, str] = {

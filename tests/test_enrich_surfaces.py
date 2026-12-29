@@ -70,7 +70,7 @@ async def test_the_graph_merges_a_contribution_and_drops_what_does_not_join(monk
 # --- how it is declared ------------------------------------------------------------------------------------------------
 def test_the_module_is_declared_with_everything_it_plugs_into() -> None:
     m = registry.get("enrich")
-    assert m and m.sdk == 4 and m.category == "place" and m.any_key
+    assert m and m.sdk == 4 and m.category == "who" and m.any_key
     assert set(m.keys) == {"companies_house_api_key", "land_registry_api_key", "charity_commission_api_key", "guardian_api_key"}
     assert set(m.provides) == {"assistant.tools", "key.test", "graph.contribute", "here.parts"} and m.prefixes == ("/v1/enrich",)
     assert registry.import_string(m.provides["graph.contribute"]) is graphpart.contribute

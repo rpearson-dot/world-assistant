@@ -18,7 +18,7 @@ from sqlalchemy import text
 from app.auth import require_token
 from app.config import get_settings
 from app.geoquery import POINT, distance_km, haversine_km, params, within_sql
-from app.modules import registry
+from app.modules import gate, registry
 from app.places import place_or_default
 
 log = logging.getLogger("wa.map_layers")
@@ -40,6 +40,12 @@ LAYERS: dict[str, str] = {
     "buses": "Live buses",
     "pollen": "Allergy risk lattice",
 }
+# The module that keeps a layer up to date: with it switched off the layer is empty and says so, rather than drawing what was
+# last saved as if it were current.
+LAYER_MODULE = {
+    "road_events": "nh", "signs": "nh", "fuel": "fuel", "ev": "gridserve", "stops": "naptan", "floods": "floods",
+    "buses": "bods", "pollen": "pollen",
+}  # fmt: skip
 STOPS_CAP = 3000  # nearest first; a city centre can hold far more bus stops than a map can use
 POLLEN_LEVELS = ["none", "low", "moderate", "high", "very high"]
 
@@ -289,8 +295,11 @@ async def layers(request: Request) -> dict[str, Any]:
         "pollen": "SELECT count(*) FROM pollen_grid",
     }
     out = []
+    on = await gate.enabled(request.app.state.engine)
     async with request.app.state.engine.connect() as conn:
         for key, name in LAYERS.items():
+            if LAYER_MODULE.get(key) and LAYER_MODULE[key] not in on:
+                continue
             sql = counts[key]
             n = (await conn.execute(text(sql))).scalar_one() if sql else None
             out.append({"id": key, "name": name, "features": n})
@@ -334,8 +343,14 @@ async def geojson(
 
     out: dict[str, Any] = {}
     notes: dict[str, str] = {}
+    on = await gate.enabled(engine)
     async with engine.connect() as conn:
         for key in wanted:
+            owner = LAYER_MODULE.get(key)
+            if owner and owner not in on:
+                notes[key] = f"{LAYERS[key]} are not shown: that module is switched off."
+                out[key] = _collection([], LAYERS[key])
+                continue
             if key == "places":
                 features = await _places(conn, centre, radius_km)
             elif key == "locations":
