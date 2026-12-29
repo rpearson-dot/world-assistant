@@ -29,7 +29,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: .9em; } table.t td,
   <p class="dim">Clubs, leagues and venues publish their fixtures as a calendar to subscribe to: look for "Add to calendar",
   "Sync fixtures" or "Subscribe" on their fixtures page, and copy its webcal:// or https:// address. Tick <b>Your team</b>
   for a club you follow: its games are mentioned wherever they are. Any other fixture is mentioned when it is at a big venue
-  near you. Calendars are read every 6 hours.</p>
+  near you. Calendars are read once a day, early morning (or press Read them now).</p>
   <div class="wrap"><table class="t" id="feeds"></table></div>
   <div class="row"><button id="addfeed" type="button">Add a calendar</button><button id="savefeeds" type="button" class="primary">Save</button>
   <button id="readnow" type="button">Read them now</button></div>

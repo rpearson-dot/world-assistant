@@ -11,7 +11,7 @@ to park.
   counts once.
 - **Fixtures** come from the calendars clubs, leagues and venues publish to subscribe to: look for "Add to calendar",
   "Sync fixtures" or "Subscribe" on their fixtures page and copy its `webcal://` or `https://` address onto the Big
-  events page. Each calendar is read every 6 hours. A fixture is placed at a venue when the calendar's place names it
+  events page. Each calendar is read once a day, early morning. A fixture is placed at a venue when the calendar's place names it
   (any of the venue's names in OpenStreetMap, including old ones). Tick **Your team** for a club you follow: its games
   are mentioned wherever they are, home or away. Other fixtures are mentioned when they are at a big venue near the
   place asked about.

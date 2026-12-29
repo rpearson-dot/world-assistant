@@ -9,7 +9,7 @@
     POST /v1/bigevents/refresh                         read the fixture calendars now
     GET  /v1/bigevents/fixtures?days=14                what the calendars hold
 
-The job (bigevents_sync, hourly) reads each calendar every 6 hours and the venues around home weekly.
+The job (bigevents_sync, daily at 05:23) reads each calendar and, weekly, the venues around home.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ log = logging.getLogger("wa.bigevents")
 router = APIRouter(prefix="/v1/bigevents", tags=["bigevents"], dependencies=[Depends(require_token)])
 FEEDS_KEY, VENUES_AT_KEY = "bigevents.feeds", "bigevents.venues_at"
 VENUE_KM = 25.0  # how far from home the big venues are looked for
-FEED_EVERY = timedelta(hours=6)
+FEED_EVERY = timedelta(hours=20)  # once a day (a little under, so the daily run never skips one)
 VENUES_EVERY = timedelta(days=7)
 PARKING_KEEP_S = 7 * 86400
 BUSY_BEFORE, BUSY_AFTER = timedelta(hours=3), timedelta(hours=2)
@@ -199,7 +199,7 @@ async def sync(engine: Any) -> dict[str, Any]:
 
 
 async def bigevents_sync(ctx: dict[str, Any]) -> Any:
-    """Hourly: each fixture calendar every 6 hours, the venues around home weekly."""
+    """Daily: each fixture calendar, and the venues around home weekly."""
     return await tracked(ctx["engine"], "bigevents_sync", lambda: sync(ctx["engine"]))
 
 

@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.158.1] - 2026-12-29
+
+### Changed
+- Big events: fixture calendars are read once a day (05:23), not every 6 hours.
+
 ## [0.158.0] - 2026-12-29
 
 ### Added

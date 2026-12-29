@@ -153,7 +153,7 @@ async def test_venues_fixtures_and_what_is_said_about_a_point(db: str) -> None:
                                               {"name": "Broken", "url": "https://club.example.test/missing.ics", "follow": False}])  # fmt: skip
     got = await A.read_feeds(engine, force=True, client=client)
     assert got["read"] == 1 and got["fixtures"] == 3 and "Broken" in got["failed"]
-    assert (await A.read_feeds(engine, client=client))["read"] == 0  # read within 6 hours: not again
+    assert (await A.read_feeds(engine, client=client))["read"] == 0  # read today already: not again
 
     d = await A.near_point(engine, HOME[0], HOME[1], days=3, km=20)
     home_game = next(e for e in d["events"] if e["title"] == "Example Club v Other Club")
