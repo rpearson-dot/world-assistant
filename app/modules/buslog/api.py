@@ -20,7 +20,6 @@ from app.auth import require_token
 from app.config import get_settings
 from app.modules.buslog import store
 from app.modules.buslog.schedule import (
-    DEFAULT_CALENDAR,
     check_calendar,
     check_settings,
     drop_past,
@@ -107,6 +106,7 @@ class SettingsIn(BaseModel):
     start: str = Field("07:00", pattern=r"^\d{1,2}:\d{2}$")
     end: str = Field("09:00", pattern=r"^\d{1,2}:\d{2}$")
     every_day: bool = False
+    school_id: int | None = Field(None, description="the school whose days to follow (People page); none: the first")
 
 
 @router.get("/settings")
@@ -130,10 +130,10 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
 
 @router.get("/calendar")
 async def get_calendar(request: Request) -> dict[str, Any]:
-    """The school calendar from today on (what is over is taken out each night)."""
+    """The chosen school's calendar from today on, with its name (the People page keeps schools)."""
     async with request.app.state.engine.connect() as conn:
-        cal = await store.read_setting(conn, store.CALENDAR_KEY) or DEFAULT_CALENDAR
-    return drop_past(cal, _today())
+        _, cal, _ = await store.load(conn)
+    return drop_past(cal, _today()) if cal else {}
 
 
 @router.get("/school-days")
@@ -142,7 +142,7 @@ async def school_days(request: Request, start: str | None = None, days: int = Qu
     holidays", "weekend", "bank holiday"). For planning lunches, too."""
     first = _day(start)
     async with request.app.state.engine.connect() as conn:
-        cal = await store.read_setting(conn, store.CALENDAR_KEY) or DEFAULT_CALENDAR
+        _, cal, _ = await store.load(conn)
     out = []
     for i in range(days):
         d = first + timedelta(days=i)
@@ -153,14 +153,18 @@ async def school_days(request: Request, start: str | None = None, days: int = Qu
 
 @router.put("/calendar")
 async def put_calendar(request: Request, body: dict[str, Any]) -> dict[str, Any]:
-    """The school's terms, holidays and INSET days: {school, terms: [{name, from, to}], breaks: [...], inset: [dates], notes}."""
+    """The chosen school's terms, holidays and INSET days (kept on the People page now; this still saves them there):
+    {school, terms: [{name, from, to}], breaks: [...], inset: [dates], notes}."""
+    from app.people import schools
+
     try:
         cal = drop_past(check_calendar(body), _today())
     except (ValueError, KeyError, TypeError) as exc:
         raise HTTPException(422, f"calendar: {exc}") from exc
     async with request.app.state.engine.begin() as conn:
-        await store.write_setting(conn, store.CALENDAR_KEY, cal)
-    return cal
+        _, was, _ = await store.load(conn)
+        sid = await schools.save(conn, was.get("school_id"), str(body.get("school") or was.get("school") or "School")[:80], cal)
+    return {**cal, "school": str(body.get("school") or was.get("school") or "School")[:80], "school_id": sid}
 
 
 class RecordNow(BaseModel):

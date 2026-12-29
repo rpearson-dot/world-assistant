@@ -10,7 +10,8 @@ from typing import Any
 
 from sqlalchemy import text
 
-from app.modules.buslog.schedule import DEFAULT_CALENDAR, DEFAULT_SETTINGS
+from app.modules.buslog.schedule import DEFAULT_SETTINGS
+from app.people import schools
 
 SETTINGS_KEY, CALENDAR_KEY, UNTIL_KEY = "buslog.settings", "buslog.calendar", "buslog.record_until"
 KEEP_RAW_MONTHS = 13  # a school year, and the month either side
@@ -36,10 +37,17 @@ async def write_setting(conn: Any, key: str, value: Any) -> None:
         "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"k": key, "v": json.dumps(value)})  # fmt: skip
 
 
+async def school_calendar(conn: Any, sid: int | None) -> dict[str, Any]:
+    """The school's calendar with its name and id ({} with no school: every weekday then counts)."""
+    sc = await schools.get(conn, sid) or (await schools.get(conn, None) if sid is not None else None)
+    return {**sc["calendar"], "school": sc["name"], "school_id": sc["id"]} if sc else {}
+
+
 async def load(conn: Any) -> tuple[dict[str, Any], dict[str, Any], float | None]:
-    """The settings, the school calendar and when "record now" ends (epoch seconds), with defaults."""
+    """The settings, the school calendar (the chosen school's, from the People page, with its name as "school") and when
+    "record now" ends (epoch seconds), with defaults."""
     st = {**DEFAULT_SETTINGS, **(await read_setting(conn, SETTINGS_KEY) or {})}
-    cal = await read_setting(conn, CALENDAR_KEY) or DEFAULT_CALENDAR
+    cal = await school_calendar(conn, st.get("school_id"))
     until = await read_setting(conn, UNTIL_KEY)
     return st, cal, float(until) if until else None
 
@@ -200,16 +208,5 @@ async def housekeep(conn: Any) -> dict[str, Any]:
     from zoneinfo import ZoneInfo
 
     from app.config import get_settings
-    from app.modules.buslog.schedule import drop_past
-
-    cal = await read_setting(conn, CALENDAR_KEY)
-    gone = 0
-    if cal:
-        kept = drop_past(cal, datetime.now(ZoneInfo(get_settings().local_tz)).date())
-        gone = sum(
-            len(cal.get(k) or []) - len(kept.get(k) or [])
-            for k in ("terms", "breaks", "inset", "notes")
-        )
-        if gone:
-            await write_setting(conn, CALENDAR_KEY, kept)
+    gone = await schools.prune(conn, datetime.now(ZoneInfo(get_settings().local_tz)).date())
     return {"dropped": list(old), "calendar_entries_over": gone}

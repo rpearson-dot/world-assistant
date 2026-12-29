@@ -169,8 +169,8 @@ pages themselves hold no data: each one calls these endpoints.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/v1/buslog/calendar` | The school calendar from today on (what is over is taken out each night). |
-| PUT | `/v1/buslog/calendar` | The school's terms, holidays and INSET days: {school, terms: [{name, from, to}], breaks: [...], inset: [dates], notes}. |
+| GET | `/v1/buslog/calendar` | The chosen school's calendar from today on, with its name (the People page keeps schools). |
+| PUT | `/v1/buslog/calendar` | The chosen school's terms, holidays and INSET days (kept on the People page now; this still saves them there): {school, terms: [{name, from, to}], breaks: [...], inset: [dates], notes}. |
 | GET | `/v1/buslog/export` | A day's recording as one file (gzip JSON): the route, timetable, positions, predictions, status and every request's outcome (not the raw answers). |
 | GET | `/v1/buslog/polls` | Every minute of a day, per source: requests that answered with data, answered empty, or failed. A gap in the record shows here as a failed (or missing) request, never as a bus that did not come. |
 | GET | `/v1/buslog/positions` | Each bus's last BODS position at a moment (default now) within `within_s` before it, and how old it was then. |
@@ -693,15 +693,21 @@ pages themselves hold no data: each one calls these endpoints.
 | DELETE | `/v1/people/break-glass` | Remove |
 | GET | `/v1/people/break-glass` | Whether there is a break-glass account, its username, when it was made and last used. Never the password. |
 | POST | `/v1/people/break-glass` | Make the break-glass account (or replace it: the old username and password stop working). The username and password are in this answer only: World Assistant keeps a hash of the password and cannot show it again. |
+| GET | `/v1/people/days` | For planning (meals, lifts): each day's bank holiday, each school's day (school or not, and why), and who needs a lunch: children with a school day, by how they have lunch. With `diets`: who has a diet or allergies. |
 | GET | `/v1/people/me` | Me |
 | GET | `/v1/people/oidc` | The trial's settings, the return address to give the provider, and who has linked an account. |
 | PUT | `/v1/people/oidc` | Put Oidc Settings |
 | POST | `/v1/people/oidc/check` | Can World Assistant reach the provider, and does it describe itself as expected? |
+| GET | `/v1/people/schools` | The schools and their calendars, from today on. |
+| POST | `/v1/people/schools` | Add School |
+| DELETE | `/v1/people/schools/{sid}` | Remove School |
+| PUT | `/v1/people/schools/{sid}` | Change School |
 | GET | `/v1/people/shadow` | What would have needed elevated rights, from the audit log (nothing is refused yet). |
 | PATCH | `/v1/people/{pid}` | Change Person |
 | DELETE | `/v1/people/{pid}/credentials` | When someone has lost their authenticator and passkey: the other admin clears them, and the person adds new ones. Needs elevated rights (shadow for now). |
 | POST | `/v1/people/{pid}/emails` | An email address of theirs that Pocket ID does not give (or keep the one it gives, should Pocket ID go). |
 | DELETE | `/v1/people/{pid}/emails/{address}` | Forget an address added here (one from Pocket ID goes when they are unlinked or change it there). |
+| PUT | `/v1/people/{pid}/profile` | A person's profile: adult or child is required, the rest is optional. |
 
 ## pihole
 

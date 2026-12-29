@@ -2,7 +2,7 @@
 
 Every bus on one route (the 213) in the school-run window, recorded from TfL and BODS several times a minute, with every failed or empty request kept too.
 
-Positions need a BODS key; TfL's predictions work without a key, faster with one. Records 07:00 to 09:00 on school days (the school calendar is on the page); a test switch records every day
+Positions need a BODS key; TfL's predictions work without a key, faster with one. Records 07:00 to 09:00 on school days (the school and its term dates are on the People page); a test switch records every day
 
 How to use it: [docs/bus-log.md](../../../docs/bus-log.md).
 

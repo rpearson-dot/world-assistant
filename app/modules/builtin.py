@@ -618,7 +618,8 @@ BUILTIN: tuple[Module, ...] = (
         sdk=2,
         link="https://data.bus-data.dft.gov.uk",
         note="Positions need a BODS key; TfL's predictions work without a key, faster with one. Records 07:00 to "
-        "09:00 on school days (the school calendar is on the page); a test switch records every day",
+        "09:00 on school days (the school and its term dates are on the People page); a test switch records every day",
+        people="aware",
         routers=(
             "app.modules.buslog.api:router",
             "app.modules.buslog.schoolrun:router",
@@ -1384,7 +1385,7 @@ BUILTIN: tuple[Module, ...] = (
         ),
         tools=("household_due", "household_done", "household_add"),
         provides={"assistant.tools": "app.modules.household.tools:TOOLS"},
-        uses=("vehiclechecks", "shopping", "inbox", "buslog"),
+        uses=("vehiclechecks", "shopping", "inbox"),
         people="aware",
         sdk=14,
     ),

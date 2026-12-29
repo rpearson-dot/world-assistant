@@ -29,7 +29,10 @@ async def engine() -> AsyncIterator[AsyncEngine]:
     mig = importlib.import_module("migrations.versions.0080_people")
     mig_cred = importlib.import_module("migrations.versions.0085_people_credentials")
     mig_mail = importlib.import_module("migrations.versions.0101_person_email")
+    mig_prof = importlib.import_module("migrations.versions.0114_profiles")
     with sync.begin() as c:
+        c.execute(text("DROP TABLE IF EXISTS person_profile, school"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"))
         c.execute(text("DROP TABLE IF EXISTS person_email, person_challenge, person_elevation, person_backup_code, person_credential; DROP TABLE IF EXISTS person CASCADE; DROP TABLE IF EXISTS audit_log"))
         c.execute(
             text(
@@ -40,11 +43,13 @@ async def engine() -> AsyncIterator[AsyncEngine]:
             mig.upgrade()
             mig_cred.upgrade()
             mig_mail.upgrade()
+            mig_prof.upgrade()
     P.forget()
     eng = create_async_engine(URL, poolclass=NullPool)  # type: ignore[arg-type]
     yield eng
     await eng.dispose()
     with sync.begin() as c:
+        c.execute(text("DROP TABLE IF EXISTS person_profile, school"))
         c.execute(text("DROP TABLE IF EXISTS person_email, person_challenge, person_elevation, person_backup_code, person_credential; DROP TABLE IF EXISTS person CASCADE; DROP TABLE IF EXISTS audit_log"))
     sync.dispose()
 

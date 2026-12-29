@@ -4,6 +4,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.157.0] - 2026-12-29
+
+### Added
+- **People: profiles.** Each person has a short profile: adult or child (the one thing asked), and optionally born, school, lunch (school dinners, packed or at home), diet, allergies and notes.
+- **People: schools**, each with its own term dates, holidays, INSET days and notes (moved from the bus route log). Upgrading makes the bus route log's saved calendar the first school.
+- `GET /v1/people/days`: each day's bank holiday, each school's day, who needs which lunch, and who has a diet or allergies.
+
+### Changed
+- **This week's menu** shows each child's lunch on school days (packed, school dinners or at home), school holidays and INSET days, and a "Cooking for" line with diets and allergies.
+- **Bus route log** follows a school chosen from those on the People page; its own calendar editor is gone. With no school entered, every weekday counts. It no longer starts with a particular school's dates built in.
+
 ## [0.156.0] - 2026-12-28
 
 ### Added
