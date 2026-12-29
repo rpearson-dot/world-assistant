@@ -334,7 +334,9 @@ def test_a_source_switched_off_is_left_out_not_shown_from_before(schema: None, m
     """Switched off, its poll stops: what it last saved must not be shown as if it were current."""
     from app.modules import gate
 
-    on = {"nh", "tflroads", "floods", "ukpn"}
+    on = {"conditions", "nh", "tflroads", "floods", "ukpn"}
+    c._answers.clear()
+    c._routes.clear()
 
     async def enabled(engine: Any) -> set[str]:
         return set(on)

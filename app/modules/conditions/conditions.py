@@ -274,7 +274,7 @@ async def trip_conditions(
     if ver != _seen["version"]:  # news, or a trip's route rebuilt: route lines are read again too
         _routes.clear()
         _seen["version"] = ver
-    on = await gate.enabled(request.app.state.engine)
+    on = await gate.enabled(getattr(request.app.state, "engine", None))
     key = (trip_id, days, buffer_m, ver, tuple(m in on for m, _ in SOURCE_MODULES))  # switching one off shows at once
     hit = _answers.get(key)
     if hit is not None:
