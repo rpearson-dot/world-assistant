@@ -24,6 +24,7 @@ jobs:
       rollout: ${{ steps.f.outputs.rollout }}
       pg_upgrade: ${{ steps.f.outputs.pg_upgrade }}
       openbao: ${{ steps.f.outputs.openbao }}
+      side_images: ${{ steps.f.outputs.side_images }}
       supermarket: ${{ steps.f.outputs.supermarket }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -204,6 +205,19 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+
+  side-images:
+    needs: changes
+    if: needs.changes.outputs.side_images == 'true'
+    # The updater drives this and older Docker servers; the off-site backup backs up and restores (scripts/ci-side-images.sh)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0  # main, for the backup image as it was
+          persist-credentials: false
+      - run: bash scripts/ci-side-images.sh
 
   supermarket:
     needs: changes

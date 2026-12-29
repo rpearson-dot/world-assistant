@@ -41,7 +41,7 @@ def _changes(tmp_path: Path, *files: str, event: str = "pull_request", base: str
 
 def test_an_app_change_skips_the_slow_checks(tmp_path: Path) -> None:
     assert _changes(tmp_path, "app/modules/ocpp/bridge.py", "docs/ocpp.md") == {
-        "rollout": "false", "pg_upgrade": "false", "openbao": "false", "supermarket": "false"}  # fmt: skip
+        "rollout": "false", "pg_upgrade": "false", "openbao": "false", "side_images": "false", "supermarket": "false"}  # fmt: skip
 
 
 def test_a_migration_runs_the_rollout(tmp_path: Path) -> None:
@@ -52,6 +52,12 @@ def test_a_migration_runs_the_rollout(tmp_path: Path) -> None:
 def test_a_compose_change_runs_rollout_and_pg_upgrade(tmp_path: Path) -> None:
     got = _changes(tmp_path, "docker-compose.yml")
     assert got["rollout"] == got["pg_upgrade"] == "true" and got["supermarket"] == "false"
+
+
+def test_the_updater_and_the_offsite_backup_images(tmp_path: Path) -> None:
+    assert _changes(tmp_path, "deploy/offsite/Dockerfile")["side_images"] == "true"
+    got = _changes(tmp_path / "b", "deploy/updater/Dockerfile")
+    assert got["side_images"] == got["rollout"] == "true"
 
 
 def test_the_supermarket_service_and_the_vault(tmp_path: Path) -> None:
