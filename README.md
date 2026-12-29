@@ -145,7 +145,7 @@ bash scripts/setup.sh
 `setup.sh` asks where to keep the data, whether you use Home Assistant, and for each key (what it unlocks and where
 to get it). It then starts everything and prints the address. Run it again any time to change an answer.
 
-Then open `http://<server>:8010`. No token is needed on your home network. **Settings** has a short setup wizard
+Then open `http://<server>:8010`. No token is needed on your home network while you set it up. **Settings** has a short setup wizard
 and a list of what is working. Add your home on **Places** first, since it is the default place everywhere.
 
 **Away from home:** never open the port to the internet. Add the Tailscale container instead (`setup.sh` asks). It

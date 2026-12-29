@@ -9,7 +9,7 @@ import json
 from starlette.requests import HTTPConnection
 
 from app import themes
-from app.localnet import PAGE_SNIPPET, page_without_token
+from app.localnet import HIDE_TOKEN_BOX, PAGE_SNIPPET, page_without_token
 from app.view import View
 
 BASE_CSS = (
@@ -397,18 +397,34 @@ def current_nav(view: View | None = None) -> str:
     return _NAV_CACHE[key]
 
 
+def _path(request: HTTPConnection) -> str:
+    return str(getattr(getattr(request, "url", None), "path", "/"))
+
+
+def _stranger(path: str) -> str:
+    """On a page nobody may read without a token (not the home network, nor Tailscale's own address): where to go instead."""
+    from app.notify_jobs import page_link
+
+    there = page_link(path)
+    go = f'<a href="{html.escape(there, quote=True)}">Open it on Tailscale</a>' if there else "Open it on its Tailscale address"
+    return (
+        '<p id="wa-stranger" class="card" hidden>World Assistant does not recognise this address or device, so it shows nothing here. '
+        + go + ' or <a href="/signin">sign in with a token</a>.</p>'
+        "<script>try{if(!sessionStorage.getItem('wa_token'))document.getElementById('wa-stranger').hidden=false}catch(e){}</script>"
+    )  # fmt: skip
+
+
 def who_link(view: View, path: str = "/") -> str:
     """The corner of the bar: your name (to your own menu), or how to get your own view when it cannot be told who you are."""
     if view.why == "known":
         return f'<a class="who" href="/menu">{html.escape(view.name)}</a>'
     if view.why == "unmatched":
-        return '<a class="who" href="/people" title="Your Tailscale login is not in People">Not recognised</a>'
+        return '<a class="who" href="/people" title="Your Tailscale login is not in People, so you may look but not change">Read only: not recognised</a>'
     if view.why == "unknown":
         from app.notify_jobs import page_link
 
-        there = page_link(path)
-        if there:
-            return f'<a class="who" href="{html.escape(there, quote=True)}" title="Opens the Tailscale address, which knows who you are">Open your view</a>'
+        there = page_link(path) or "/signin"
+        return f'<a class="who" href="{html.escape(there, quote=True)}" title="It cannot tell who you are at this address, so you may look but not change. The Tailscale address knows you.">Read only: sign in</a>'
     return ""
 
 
@@ -464,10 +480,11 @@ def themed(page: str, here: str, request: HTTPConnection | None = None) -> str:
         nav = nav.replace(f'data-g="{group}"><svg', f'class="here" aria-current="true" data-g="{group}"><svg', 1)
         nav = nav.replace(f'data-g="{group}" aria-label="{label}" hidden>', f'data-g="{group}" aria-label="{label}">', 1)
     if view.why != "open" and request is not None:
-        nav = nav.replace("<!--WHO-->", who_link(view, request.url.path), 1)
+        nav = nav.replace("<!--WHO-->", who_link(view, _path(request)), 1)
     nav += _subnav(here, view.admin)
-    if request is not None and page_without_token(request):
-        nav += PAGE_SNIPPET
+    nav += HIDE_TOKEN_BOX
+    if request is not None:
+        nav += PAGE_SNIPPET if page_without_token(request) else _stranger(_path(request))
     if request is not None and request.query_params.get("embed") == "1":
         nav = EMBED
     page = page.replace("</head>", HEAD + on_script(view.admin) + "</head>", 1).replace("<body>", '<body class="app">', 1)

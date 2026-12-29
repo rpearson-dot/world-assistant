@@ -1786,8 +1786,8 @@ BUILTIN: tuple[Module, ...] = (
         core=True,
         listed=False,
         routers=("app.people.me_routes:router", "app.people.oidc_routes:router", "app.people.page:page_router", "app.people.oidc_routes:page_router",
-                 "app.menu_page:router", "app.menu_page:page_router"),
-        prefixes=("/v1/me", "/v1/elevate", "/people", "/menu"),
+                 "app.menu_page:router", "app.menu_page:rights_router", "app.menu_page:page_router"),
+        prefixes=("/v1/me", "/v1/elevate", "/people", "/menu", "/signin"),
     ),
     Module(
         "notifications",

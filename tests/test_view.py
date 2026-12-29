@@ -62,8 +62,8 @@ def test_someone_unknown_is_told_where_their_own_view_is(monkeypatch: pytest.Mon
 
     monkeypatch.setattr(notify_jobs, "page_link", lambda p: "https://wa.example.ts.net" + p)
     html = page(view.View(admin=False, extras=frozenset(), why="unknown"), path="/rooms")
-    assert 'href="https://wa.example.ts.net/rooms"' in html and "Open your view" in html
-    assert "Not recognised" in page(view.View(admin=False, extras=frozenset(), why="unmatched"))
+    assert 'href="https://wa.example.ts.net/rooms"' in html and "Read only: sign in" in html
+    assert "Read only: not recognised" in page(view.View(admin=False, extras=frozenset(), why="unmatched"))
     assert 'class="who"' not in page(None) and "Admin" in tabs(page(None))  # an install that cannot tell anyone: as before
 
 
@@ -80,7 +80,11 @@ async def _of(monkeypatch: pytest.MonkeyPatch, person: Person | None, can_tell: 
     view.forget()
     monkeypatch.setattr("app.people.identify", identify)
     monkeypatch.setattr("app.localnet.from_tailnet", lambda r: tailnet)
+    async def note(engine: Any) -> None:
+        return None
+
     monkeypatch.setattr(view, "_can_tell", tell)
+    monkeypatch.setattr(view, "_note_admin", note)
     monkeypatch.setattr(view, "saved_extras", extras)
     return await view.of(NS(app=NS(state=NS(engine=object()))))
 
@@ -119,3 +123,27 @@ async def test_only_pages_are_looked_up(monkeypatch: pytest.MonkeyPatch) -> None
     for method, path in (("GET", "/home"), ("GET", "/v1/setup"), ("GET", "/static/a.js"), ("POST", "/home")):
         await view.Viewer(inner)({"type": "http", "method": method, "path": path, "headers": [], "query_string": b"", "server": ("h", 80), "scheme": "http"}, None, None)
     assert seen == ["/home"] and got == [USER, None, None, None]
+
+
+def test_no_page_shows_a_token_box() -> None:
+    """The box is in every page's own HTML; the shell hides it whoever is asking. /signin is the one place to type a token."""
+    import re as _re
+    from pathlib import Path
+
+    from fastapi.testclient import TestClient
+
+    from app.localnet import HIDE_TOKEN_BOX
+    from app.main import app
+
+    found = {m for f in Path("app").rglob("*.py") for m in _re.findall(r'page_router\.get\("(/[^"{]*)"', f.read_text())}
+    checked = 0
+    for client in (("192.168.1.20", 5000), ("8.8.8.8", 5000)):  # at home, and from somewhere it does not know
+        c = TestClient(app, client=client, base_url="http://192.168.1.10:8010")
+        for path in sorted(found):
+            r = c.get(path)
+            if r.status_code == 200 and "text/html" in r.headers.get("content-type", "") and 'id="t"' in r.text:
+                assert HIDE_TOKEN_BOX in r.text, path
+                checked += 1
+    assert checked > 80
+    away = TestClient(app, client=("8.8.8.8", 5000), base_url="http://192.168.1.10:8010").get("/home").text
+    assert 'href="/signin"' in away and "wa-stranger" in away

@@ -13,15 +13,27 @@ Your name at the top right opens **Your menu** (`/menu`): add the pages you use 
 Vehicles, Bikes, Graph) and choose how pages look on that device. An administrator starts with all of them, everyone else with
 none.
 
-## How it knows who you are
-By your Tailscale login, matched to a person in [People](people.md), so there is nothing to sign in to. That works only at the
-Tailscale address (`https://<name>.<tailnet>.ts.net`), at home or away. At the server's own address and port nobody can be
-told apart, so everyone gets the four tabs, with **Open your view** at the top right to go to the same page at the Tailscale
-address (shown when `WA_NTFY_PUBLIC_URL` is set, which is where that address comes from).
+## How it knows who you are, and who may only look
+By your Tailscale login, matched to a person in [People](people.md). There is nothing to sign in to and no token to type. That
+works only at the Tailscale address (`https://<name>.<tailnet>.ts.net`), at home or away.
 
-- **"Not recognised"** at the top right means the Tailscale login is nobody in People: open it, and put the login on the right
-  person.
-- **An install without Tailscale**, or with no administrator who has a login in People, shows the whole menu to everyone.
+| Where you open it | What you get |
+|---|---|
+| The Tailscale address, your login in People | Your own menu, and you may make changes |
+| The Tailscale address, a login nobody in People has | The four tabs, **read only** |
+| The server's own address on the home network | The four tabs, **read only**, with a link to the Tailscale address |
+| Anywhere else | Nothing, and where to go instead |
 
-**This is what is shown, not what is allowed.** Every address still answers as before. So if Tailscale is down, open
-`/settings` or `/logs` at the server's own address.
+Read only means every page can be looked at and the assistant can be asked, but nothing can be changed: no ticking off a task,
+no shopping list, no settings. The main token, backup downloads and a
+shop's sign-in page cannot be opened either. The refusal is in the API, not only on the page.
+
+- **It starts once an administrator has been recognised.** Until someone who is an administrator in People has opened World
+  Assistant at the Tailscale address, everything stays open on the home network, so a new install can be set up and a mistyped
+  login cannot shut everyone out. An install without Tailscale stays that way.
+- **Things that call it by themselves** (Home Assistant, the updater, Shortcuts, scripts) send a token and are not affected, at
+  home or away. A script that relied on needing none at home now needs one to make changes: Admin, Modules, System, Clients. A
+  screen on the wall ([e-paper](epaper.md)) can still send its readings and button presses without one.
+- **If Tailscale is down:** open `/signin` at the server's own address and type the main token (`api_token.txt` in the secrets
+  folder). It lasts until the tab is closed.
+- What a known person may do does not depend on their role yet, apart from the menu.

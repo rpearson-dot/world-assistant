@@ -1,11 +1,12 @@
 """Which menu a page is served with: the administrator's or everyone's.
 
 Everyone gets four tabs (Home, Tasks, Food, Out). An administrator gets the same and Admin. Who is asking comes from
-app.people (the Tailscale login). When nobody can be told apart here at all (no Tailscale, or no administrator with a login in
-People), the whole menu is shown, as before: otherwise an install would lose its way in.
+app.people (the Tailscale login). When nobody can be told apart here at all (no Tailscale, or no administrator recognised yet
+by a login in People), the whole menu is shown, as before: otherwise an install would lose its way in.
 
-This is only about what is shown. It refuses nothing: every address still answers as it did, so an administrator can always
-open a page by its address when Tailscale is down. Refusing by role is separate work (docs/people-and-access.md).
+The same question decides who may only look (looks_only, asked by app/auth.py): where people can be told apart, someone who
+cannot be may read and not change. A known person is not refused by role yet; that is separate work. With Tailscale down, an
+administrator signs in for one tab with the main token at /signin (app/menu_page.py).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ log = logging.getLogger("wa.view")
 
 NOT_PAGES = ("/v1/", "/static/", "/healthz", "/readyz", "/mcp", "/sw.js", "/manifest", "/openapi")
 CACHE_S = 30.0
+SEEN = "people.admin_recognised"  # an administrator has opened it at the Tailscale address
 _tell: dict[str, Any] = {"at": -1e9, "value": False}
 _extras: dict[str, tuple[float, frozenset[str]]] = {}
 
@@ -41,12 +43,15 @@ def key(person_id: str) -> str:
 
 
 def forget() -> None:
-    _tell.update(at=-1e9, value=False)
+    _tell.update(at=-1e9, value=False, noted=False)
     _extras.clear()
 
 
 async def _can_tell(engine: Any) -> bool:
-    """Whether this install can tell people apart, and an administrator would be one of them."""
+    """Whether this install can tell people apart: an administrator has a login in People and has been recognised by it at least
+    once (SEEN). Without that proof a mistyped login, or a Tailscale that passes no login on, would shut everyone out."""
+    from sqlalchemy import text
+
     from app.config import get_settings
     from app.people import store
 
@@ -55,8 +60,20 @@ async def _can_tell(engine: Any) -> bool:
         return False
     if time.monotonic() - _tell["at"] > CACHE_S:
         async with engine.connect() as conn:
-            _tell.update(at=time.monotonic(), value=await store.an_admin_has_a_login(conn))
+            seen = (await conn.execute(text("SELECT 1 FROM app_setting WHERE key = :k"), {"k": SEEN})).first() is not None
+            _tell.update(at=time.monotonic(), value=seen and await store.an_admin_has_a_login(conn))
     return bool(_tell["value"])
+
+
+async def _note_admin(engine: Any) -> None:
+    """Remember that an administrator was recognised: from now on, whoever cannot be may only look."""
+    from sqlalchemy import text
+
+    if _tell.get("noted"):
+        return
+    async with engine.begin() as conn:
+        await conn.execute(text("INSERT INTO app_setting (key, value, updated_at) VALUES (:k, 'true'::jsonb, now()) ON CONFLICT (key) DO NOTHING"), {"k": SEEN})
+    _tell.update(noted=True, at=-1e9)
 
 
 async def saved_extras(engine: Any, person_id: str) -> frozenset[str] | None:
@@ -92,6 +109,8 @@ async def of(request: Any) -> View:
             if not await _can_tell(engine):
                 return View()
             return View(admin=False, extras=frozenset(), why="unmatched" if from_tailnet(request) else "unknown")
+        if p.is_admin:
+            await _note_admin(engine)
         hit = _extras.get(p.id)
         if hit is None or time.monotonic() - hit[0] > CACHE_S:
             got = await saved_extras(engine, p.id)
@@ -104,6 +123,20 @@ async def of(request: Any) -> View:
     except Exception as exc:  # noqa: BLE001 - the menu must never be why a page fails
         log.warning("menu: could not tell whose menu to show: %s", exc)
         return View()
+
+
+async def looks_only(request: Any) -> bool:
+    """Whether whoever is asking, without a token, may only look: people can be told apart here, and they cannot be."""
+    from app.people import identify
+
+    engine = getattr(request.app.state, "engine", None)
+    if engine is None or await identify(request) is not None:
+        return False
+    try:
+        return await _can_tell(engine)
+    except Exception as exc:  # noqa: BLE001 - no database: nothing can be changed without it either
+        log.warning("could not tell whether changes need a login: %s", exc)
+        return False
 
 
 class Viewer:
