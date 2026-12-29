@@ -21,7 +21,6 @@ from sqlalchemy import text
 
 from app.modules.buslog import parse
 from app.modules.buslog.schedule import (
-    DEFAULT_CALENDAR,
     DEFAULT_SETTINGS,
     check_calendar,
     check_settings,
@@ -31,7 +30,17 @@ from app.modules.buslog.schedule import (
 
 LON = ZoneInfo("Europe/London")
 URL = os.environ.get("WA_TEST_DATABASE_URL")
-CAL = DEFAULT_CALENDAR
+CAL = {  # a made-up school's year
+    "terms": [{"name": "Autumn term", "from": "2026-09-07", "to": "2026-12-18"},
+              {"name": "Spring term", "from": "2027-01-05", "to": "2027-03-25"},
+              {"name": "Summer term", "from": "2027-04-12", "to": "2027-07-23"}],
+    "breaks": [{"name": "Autumn half term", "from": "2026-10-26", "to": "2026-11-03"},
+               {"name": "Spring half term", "from": "2027-02-15", "to": "2027-02-19"},
+               {"name": "Summer half term", "from": "2027-05-31", "to": "2027-06-04"}],
+    "inset": ["2026-09-03", "2026-09-04", "2026-11-04", "2027-01-04", "2027-07-02"],
+    "notes": [{"date": "2026-09-07", "note": "Years 7 and 12 only"},
+              {"date": "2027-04-12", "note": "School starts at 10:45 (gates open 10:30)"}],
+}  # fmt: skip
 
 
 # --- when -------------------------------------------------------------------------------------------------------
@@ -54,6 +63,11 @@ def test_school_days_follow_the_calendar(day: date, ok: bool, why: str) -> None:
 
 def test_a_bank_holiday_is_not_a_school_day() -> None:
     assert school_day(date(2027, 5, 3), CAL, bank_holiday=True) == (False, "bank holiday")
+
+
+def test_with_no_school_every_weekday_counts() -> None:
+    assert school_day(date(2026, 12, 23), {}) == (True, "weekday (no term dates entered)")
+    assert school_day(date(2026, 12, 26), None) == (False, "weekend")
 
 
 def test_records_in_the_window_on_school_days_and_every_day_while_testing() -> None:
@@ -241,11 +255,15 @@ def db() -> Iterator[str]:
         for t in mig.TABLES:
             conn.execute(text(f"DROP TABLE IF EXISTS {t} CASCADE"))
         conn.execute(text("DROP TABLE IF EXISTS app_setting"))
+        conn.execute(text("DROP TABLE IF EXISTS person_profile"))
+        conn.execute(text("DROP TABLE IF EXISTS household_school"))
         conn.execute(
             text(
                 "CREATE TABLE app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"
             )
         )
+        conn.execute(text("CREATE TABLE household_school (id serial PRIMARY KEY, name text NOT NULL, calendar jsonb NOT NULL DEFAULT '{}'::jsonb, "
+                          "created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())"))  # fmt: skip
         with Operations.context(MigrationContext.configure(conn)):
             mig.upgrade()
     yield URL  # type: ignore[misc]
@@ -253,6 +271,7 @@ def db() -> Iterator[str]:
         for t in mig.TABLES:
             conn.execute(text(f"DROP TABLE IF EXISTS {t} CASCADE"))
         conn.execute(text("DROP TABLE IF EXISTS app_setting"))
+        conn.execute(text("DROP TABLE IF EXISTS household_school"))
     sync.dispose()
 
 
@@ -389,8 +408,10 @@ def test_the_api_shows_the_switches_and_the_record(
     assert c.post("/v1/buslog/record-now", json={"minutes": 30}, headers=h).json()["record_until"]
     assert c.get("/v1/buslog/status", headers=h).json()["recording"] is True
     c.delete("/v1/buslog/record-now", headers=h)
+    assert c.get("/v1/buslog/calendar", headers=h).json() == {}  # no school yet: every weekday counts
+    assert c.put("/v1/buslog/calendar", json={"school": "Example School", **CAL}, headers=h).json()["school"] == "Example School"  # kept on People now
     cal = c.get("/v1/buslog/calendar", headers=h).json()
-    assert cal["school"] == "Coombe Girls School"
+    assert cal["school"] == "Example School" and cal["school_id"]
     future = (
         datetime.now(UTC).date() + timedelta(days=30)
     ).isoformat()  # a future INSET day: past ones are dropped on save

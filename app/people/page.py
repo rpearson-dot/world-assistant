@@ -21,7 +21,9 @@ PAGE = r"""<!doctype html>
   .badge.on { background: var(--good); color: var(--knob); }
   code.k { font-size: 17px; letter-spacing: 1px; word-break: break-all; }
   .codes { columns: 2; max-width: 320px; font-family: ui-monospace, monospace; font-size: 16px; }
-  table.t td, table.t th { padding: 4px 10px; text-align: left; font-size: 14px; }
+  table.t td, table.t th { padding: 4px 10px; text-align: left; font-size: 14px; vertical-align: top; }
+  .need { color: var(--bad); font-size: 13px; }
+  .school { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
 </style></head><body><main>
 <!--NAV-->
 <h1>People and access</h1>
@@ -101,6 +103,19 @@ PAGE = r"""<!doctype html>
   <button id="ppladd" class="primary" type="button">Add person</button></div>
   <p id="pplmsg" class="dim" aria-live="polite"></p></div>
 
+<div class="card" id="prof" hidden><h2>Profiles</h2>
+  <p class="dim">A little about each person, to plan for them: meals (Home and life's menu shows school days, who needs a lunch, and
+  diets), and school runs. Only <b>adult or child</b> is needed; everything else is optional and stays on this server.</p>
+  <table class="t" id="proft"></table>
+  <p id="profmsg" class="dim" aria-live="polite"></p></div>
+
+<div class="card" id="schools" hidden><h2>Schools</h2>
+  <p class="dim">Each school's term dates, holidays and INSET days. A child's profile names their school; the bus route log and the
+  week's menu follow them. Terms are school days; holidays and INSET days inside them are not. What is over is taken out each night.</p>
+  <div id="schoollist"></div>
+  <div class="row"><input id="newschool" placeholder="School name" maxlength="80"><button id="addschool" type="button">Add a school</button></div>
+  <p id="schoolmsg" class="dim" aria-live="polite"></p></div>
+
 <div class="card" id="bg" hidden><h2>Break-glass account</h2>
   <p class="dim">For when every admin is locked out. One generated username and password, kept offline. Its only power is to
   clear someone's sign-in methods, from the home network. Making a new one replaces the old one.</p>
@@ -179,8 +194,77 @@ async function load() {
   if (!(me.credentials || []).length) ul.append(el('li', 'dim', 'None yet.'));
   $('left').textContent = (me.backup_codes_left || 0) + ' backup codes left.';
   paintAdmin();
-  loadPeople(); loadBreakGlass(); loadShadow(); loadOidc();
+  loadPeople(); loadBreakGlass(); loadShadow(); loadOidc(); loadProfiles();
 }
+let SCHOOLS = [];
+function sel(options, value, label) { const s = el('select'); s.setAttribute('aria-label', label);
+  for (const [v, t] of options) { const o = el('option', '', t); o.value = v; s.append(o); } s.value = value ?? ''; return s; }
+function inp(value, label, max, type) { const i = el('input'); i.value = value || ''; i.setAttribute('aria-label', label); i.placeholder = label;
+  if (max) i.maxLength = max; if (type) i.type = type; return i; }
+async function loadProfiles() {
+  if (me.person && me.person.role !== 'admin') { $('prof').hidden = $('schools').hidden = true; return; }
+  try {
+    const [d, sc] = await Promise.all([api('/v1/people'), api('/v1/people/schools')]); SCHOOLS = sc.schools;
+    const t = $('proft'); t.textContent = '';
+    const th = el('tr'); ['Name', 'Adult or child', 'Born', 'School', 'Lunch', 'Diet', 'Allergies', 'Notes', ''].forEach(h => th.append(el('th', '', h))); t.append(th);
+    d.people.filter(p => !p.disabled_at).forEach(p => {
+      const pr = p.profile || {}, tr = el('tr');
+      const kind = sel([['', 'choose…'], ['adult', 'Adult'], ['child', 'Child']], pr.kind, 'Adult or child');
+      const born = inp(pr.born, 'Born', 0, 'date'); born.max = new Date().toISOString().slice(0, 10);
+      const school = sel([['', 'none'], ...SCHOOLS.map(x => [String(x.id), x.name])], pr.school_id != null ? String(pr.school_id) : '', 'School');
+      const lunch = sel([['', '—'], ['school', 'School dinners'], ['packed', 'Packed lunch'], ['home', 'At home']], pr.lunch, 'Lunch');
+      const diet = inp(pr.diet, 'e.g. vegetarian', 120), all = inp(pr.allergies, 'e.g. nuts', 200), notes = inp(pr.notes, 'Notes', 500);
+      [diet, all].forEach(i => i.style.width = '120px'); notes.style.width = '160px';
+      const sync = () => { school.disabled = lunch.disabled = kind.value !== 'child'; }; kind.onchange = sync; sync();
+      const c0 = el('td', '', p.name); if (!pr.kind) c0.append(el('div', 'need', 'adult or child needed'));
+      const sv = el('button', 'primary', 'Save'); sv.type = 'button';
+      sv.onclick = async () => {
+        if (!kind.value) { $('profmsg').textContent = 'Choose adult or child for ' + p.name + '.'; kind.focus(); return; }
+        const child = kind.value === 'child';
+        const body = { kind: kind.value, born: born.value || null, school_id: child && school.value ? Number(school.value) : null,
+          lunch: child && lunch.value ? lunch.value : null, diet: diet.value.trim() || null, allergies: all.value.trim() || null, notes: notes.value.trim() || null };
+        try { await api('/v1/people/' + p.id + '/profile', { method: 'PUT', body: JSON.stringify(body) }); $('profmsg').textContent = 'Saved ' + p.name + '.'; loadProfiles(); }
+        catch (e) { $('profmsg').textContent = e.message; } };
+      const cells = [kind, born, school, lunch, diet, all, notes, sv].map(x => { const td = el('td'); td.append(x); return td; });
+      tr.append(c0, ...cells); t.append(tr);
+    });
+    drawSchools(); $('prof').hidden = $('schools').hidden = false;
+  } catch (e) { $('prof').hidden = $('schools').hidden = true; }
+}
+const KINDS = [['terms', 'Term'], ['breaks', 'Holiday'], ['inset', 'INSET day'], ['notes', 'Note']];
+function calRow(body, kind, name, from, to) {
+  const tr = el('tr'), k = sel(KINDS, kind, 'What'), n = inp(name, 'Name', 120), f = inp(from, 'From', 0, 'date'), t = inp(to, 'To', 0, 'date');
+  const sync = () => { t.disabled = k.value === 'inset' || k.value === 'notes'; if (t.disabled) t.value = ''; }; k.onchange = sync; sync();
+  const x = el('button', '', 'Remove'); x.type = 'button'; x.onclick = () => tr.remove();
+  [k, n, f, t, x].forEach(i => { const td = el('td'); td.append(i); tr.append(td); }); body.append(tr);
+}
+function drawSchools() {
+  const box = $('schoollist'); box.textContent = '';
+  if (!SCHOOLS.length) box.append(el('p', 'dim', 'No schools yet: add one, then its term dates (from the school or council website).'));
+  for (const x of SCHOOLS) {
+    const d = el('div', 'school'), name = inp(x.name, 'School name', 80), tb = el('table', 't'), body = el('tbody'), c = x.calendar || {};
+    const head = el('tr'); ['What', 'Name', 'From', 'To', ''].forEach(h => head.append(el('th', '', h))); tb.append(head, body);
+    [...(c.terms || []).map(r => ['terms', r.name, r.from, r.to]), ...(c.breaks || []).map(r => ['breaks', r.name, r.from, r.to]),
+     ...(c.inset || []).map(v => ['inset', 'INSET day', v, '']), ...(c.notes || []).map(v => ['notes', v.note, v.date, ''])]
+      .sort((a, b) => a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0).forEach(r => calRow(body, ...r));
+    const add = el('button', '', 'Add a row'); add.type = 'button'; add.onclick = () => calRow(body, 'breaks', '', '', '');
+    const save = el('button', 'primary', 'Save the dates'); save.type = 'button';
+    save.onclick = async () => {
+      const cal = { terms: [], breaks: [], inset: [], notes: [] };
+      for (const tr of body.children) { const [k, n, f, t] = [...tr.querySelectorAll('select, input')].map(i => i.value); if (!f) continue;
+        if (k === 'inset') cal.inset.push(f); else if (k === 'notes') cal.notes.push({ date: f, note: n }); else cal[k].push({ name: n, from: f, to: t || f }); }
+      try { await api('/v1/people/schools/' + x.id, { method: 'PUT', body: JSON.stringify({ name: name.value.trim() || x.name, calendar: cal }) });
+        $('schoolmsg').textContent = 'Saved ' + (name.value.trim() || x.name) + '.'; loadProfiles(); } catch (e) { $('schoolmsg').textContent = e.message; } };
+    const rm = el('button', '', 'Remove the school'); rm.type = 'button';
+    rm.onclick = async () => { if (!confirm('Remove ' + x.name + ' and its dates? Children at it will have no school set.')) return;
+      try { await api('/v1/people/schools/' + x.id, { method: 'DELETE' }); loadProfiles(); } catch (e) { $('schoolmsg').textContent = e.message; } };
+    const row = el('div', 'row'); row.append(add, save, rm);
+    d.append(name, tb, row); box.append(d);
+  }
+}
+$('addschool').onclick = async () => { const n = $('newschool').value.trim(); if (!n) return;
+  try { await api('/v1/people/schools', { method: 'POST', body: JSON.stringify({ name: n, calendar: {} }) }); $('newschool').value = ''; loadProfiles(); }
+  catch (e) { $('schoolmsg').textContent = e.message; } };
 async function loadPeople() {
   // admins manage people; a device that is not matched to anyone can too (how the first admin is added), a plain user cannot
   if (me.person && me.person.role !== 'admin') { $('ppl').hidden = true; return; }

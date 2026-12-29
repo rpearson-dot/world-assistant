@@ -122,10 +122,9 @@ tr.more td { background: var(--chip); }
   <div id="strips"></div><p id="errs" class="dim"></p></div>
 
 <div class="card" id="cal"><h2>School days</h2>
-  <p class="dim">Recording follows these on weekdays (and never on bank holidays). Terms are school days; holidays and INSET days inside them are not.</p>
-  <label>School <input id="school" maxlength="80"></label>
-  <table><thead><tr><th>What</th><th>Name</th><th>From</th><th>To</th><th></th></tr></thead><tbody id="calrows"></tbody></table>
-  <div class="row" style="margin-top:8px"><button id="caladd" type="button">Add a row</button><button id="calsave" type="button" class="primary">Save the dates</button></div>
+  <p class="dim">Recording follows the school's days on weekdays (and never on bank holidays). Schools and their term dates are kept
+  on the <a href="/people#schools">People page</a>, with each child's school; with none entered, every weekday counts.</p>
+  <div class="row"><label>Follow <select id="school"></select></label><button id="schoolsave" type="button">Save</button></div>
   <p id="calmsg" class="dim"></p>
 </div>
 
@@ -527,44 +526,25 @@ $('t2').oninput = () => { $('follow').checked = false; drawBuses().catch(e => ms
 $('day').onchange = () => { stopPlay(); $('follow').checked = $('day').value === today(); load(); };
 $('follow').onchange = () => { if ($('follow').checked) stopPlay(); drawBuses().catch(() => {}); };
 $('save').onclick = async () => {
-  try { await api('PUT', '/v1/buslog/settings', { line: $('line').value.trim(), start: $('start').value, end: $('end').value, every_day: $('every').checked });
+  try { await api('PUT', '/v1/buslog/settings', { line: $('line').value.trim(), start: $('start').value, end: $('end').value, every_day: $('every').checked,
+      school_id: $('school').value ? Number($('school').value) : null });
     $('setmsg').textContent = 'Saved.'; routeDay = null; load(); } catch (e) { $('setmsg').textContent = e.message; }
 };
 $('now').onclick = async () => { try { const r = await api('POST', '/v1/buslog/record-now', { minutes: Number($('mins').value) }); $('setmsg').textContent = 'Recording from the next minute until ' + hms(new Date(r.record_until)) + '.'; load(); } catch (e) { $('setmsg').textContent = e.message; } };
 $('stop').onclick = async () => { try { await api('DELETE', '/v1/buslog/record-now'); $('setmsg').textContent = 'Stopped (the window and test switch still apply).'; load(); } catch (e) { $('setmsg').textContent = e.message; } };
 
-const KINDS = [['terms', 'Term'], ['breaks', 'Holiday'], ['inset', 'INSET day'], ['notes', 'Note']];
-let cal = null;
-function calRow(kind, name, from, to) {
-  const tr = el('tr'), sel = el('select');
-  KINDS.forEach(([k, label]) => { const o = el('option', label); o.value = k; sel.append(o); }); sel.value = kind;
-  const n = el('input'); n.value = name || ''; n.maxLength = 120;
-  const f = el('input'); f.type = 'date'; f.value = from || '';
-  const t = el('input'); t.type = 'date'; t.value = to || '';
-  const sync = () => { t.disabled = sel.value === 'inset' || sel.value === 'notes'; if (t.disabled) t.value = ''; }; sel.onchange = sync; sync();
-  const x = el('td', null, 'x'), b = button('Remove', () => tr.remove()); x.append(b);
-  [sel, n, f, t].forEach(i => { const td = el('td'); td.append(i); tr.append(td); }); tr.append(x);
-  $('calrows').append(tr);
-}
 function button(text, fn) { const b = el('button', text); b.type = 'button'; b.onclick = fn; return b; }
 async function loadCal() {
-  cal = await api('GET', '/v1/buslog/calendar');
-  $('school').value = cal.school || ''; $('calrows').replaceChildren();
-  const rows = [...(cal.terms || []).map(t => ['terms', t.name, t.from, t.to]), ...(cal.breaks || []).map(t => ['breaks', t.name, t.from, t.to]),
-    ...(cal.inset || []).map(d => ['inset', 'INSET day', d, '']), ...(cal.notes || []).map(n => ['notes', n.note, n.date, ''])];
-  rows.sort((a, b) => a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0).forEach(r => calRow(...r));
+  const [st, sc] = await Promise.all([api('GET', '/v1/buslog/settings'), api('GET', '/v1/people/schools').catch(() => ({ schools: [] }))]);
+  const sel = $('school'); sel.replaceChildren();
+  const first = el('option', sc.schools.length ? 'the first school (' + sc.schools[0].name + ')' : 'no school yet: every weekday'); first.value = ''; sel.append(first);
+  for (const x of sc.schools) { const o = el('option', x.name); o.value = x.id; sel.append(o); }
+  sel.value = (st.settings || st).school_id ?? '';
 }
-$('caladd').onclick = () => calRow('breaks', '', '', '');
-$('calsave').onclick = async () => {
-  const out = { school: $('school').value.trim(), terms: [], breaks: [], inset: [], notes: [] };
-  for (const tr of $('calrows').children) {
-    const [k, n, f, t] = [...tr.querySelectorAll('select, input')].map(i => i.value);
-    if (!f) continue;
-    if (k === 'inset') out.inset.push(f);
-    else if (k === 'notes') out.notes.push({ date: f, note: n });
-    else out[k].push({ name: n, from: f, to: t || f });
-  }
-  try { await api('PUT', '/v1/buslog/calendar', out); $('calmsg').textContent = 'Saved.'; await loadCal(); load(); } catch (e) { $('calmsg').textContent = e.message; }
+$('schoolsave').onclick = async () => {
+  try { const st = await api('GET', '/v1/buslog/settings'); const cur = st.settings || st;
+    await api('PUT', '/v1/buslog/settings', { ...cur, school_id: $('school').value ? Number($('school').value) : null });
+    $('calmsg').textContent = 'Saved.'; load(); } catch (e) { $('calmsg').textContent = e.message; }
 };
 $('sched').onclick = async () => {
   $('schedmsg').textContent = 'Asking TfL for today’s route and timetable…'; $('sched').disabled = true;

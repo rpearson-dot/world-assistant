@@ -33,6 +33,21 @@ person = await current_person(request)  # a Person(id, name, role), or None when
 
 None means unknown: behave as you did before people existed.
 
+## Profiles and schools
+Each person has a short profile, kept only on your server, to plan for them. **Adult or child** is the one thing
+asked; the rest is optional: born, school (children), lunch (school dinners, packed lunch or at home), diet,
+allergies and notes. Admins edit profiles on the People page (Profiles).
+
+**Schools** (also on the People page) each hold their own term dates, holidays, INSET days and notes; what is over is
+taken out each night. A child's profile names their school. The bus route log follows a school's days
+([bus-log.md](bus-log.md)), and Home and life's week's menu shows each day's school days, who needs which lunch, and
+who has a diet or allergies. Upgrading turns the bus route log's saved calendar, if there was one, into the first
+school.
+
+API: `PUT /v1/people/{id}/profile`; `GET`/`POST /v1/people/schools`, `PUT`/`DELETE /v1/people/schools/{id}`;
+`GET /v1/people/days?days=7` (each day's bank holiday, schools and lunches, and the diets). A module reads them from
+`app.people.schools` and `app.people.profiles` (declaring `people="aware"`).
+
 ## Email addresses, and who may email Home and life
 Each person's addresses are the one from their Pocket ID account (kept when they link or test; Pocket ID supplies the address and grants nothing) and any added on the People page. An address two people have belongs to neither until one is changed. **May email Home and life** lets a person forward mail to the shared inbox ([inbox.md](inbox.md)); it counts only while they are active and have an address. A module asks `app.people.mail_senders(engine)` and `addresses_of(engine, person)`.
 

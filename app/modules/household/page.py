@@ -103,7 +103,8 @@ label.checks { flex-wrap: nowrap; }
 <div class="card" id="menucard" hidden><h2>This week's menu</h2>
 <p class="dim">From KitchenOwl's planner: choose recipes and give each a day there; their ingredients are offered on the
 shopping list. A "Plan the menu" job ticks itself off once each day until the next planning day has a recipe. Each day
-shows whether it is a school day (lunches to plan), a bank holiday, and what is in the calendar.</p>
+shows school days and who needs a lunch, holidays and bank holidays, and what is in the calendar (from People: profiles and schools).</p>
+<p id="menudiets" class="dim"></p>
 <div id="menu" class="menu"></div>
 <p><a id="plannerlink" target="_blank" rel="noopener noreferrer" hidden>Plan in KitchenOwl</a> <span id="menumsg" class="dim"></span></p>
 </div>
@@ -308,18 +309,21 @@ async function loadMenu() {  // KitchenOwl's planner, when the Shopping module i
   if (!WA.has('shopping')) { $('menucard').hidden = true; return; }
   try {
     const [m, sch, cal, bh] = await Promise.all([api('GET', '/v1/shopping/menu?days=7'),
-      WA.has('buslog') ? api('GET', '/v1/buslog/school-days?days=7').catch(() => null) : null,
+      api('GET', '/v1/people/days?days=7').catch(() => null),
       WA.has('inbox') ? api('GET', '/v1/inbox/calendar?days=7').catch(() => null) : null, api('GET', '/v1/bank-holidays').catch(() => null)]);
     const hols = Object.fromEntries(((bh || {}).next || []).map(x => [x.date, x.title]));
     const school = Object.fromEntries(((sch || {}).days || []).map(x => [x.date, x])), names = Object.fromEntries(((D || {}).people || []).map(p => [p.id, p.name]));
     const evs = {}; const on = (d, line) => (evs[d] = evs[d] || []).push(line);
     for (const i of (cal || {}).added || []) if (i.kind === 'event') on(i.when, (i.time ? i.time + ' ' : '') + i.what + ((i.people || []).length ? ' (' + i.people.map(p => names[p] || '?').join(', ') + ')' : ''));
     for (const i of (cal || {}).shared || []) on(String(i.when).slice(0, 10), (i.all_day ? '' : new Date(i.when).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' ') + i.what);
+    const diets = ((sch || {}).diets || []).map(x => x.name + ': ' + [x.diet, x.allergies && 'allergic to ' + x.allergies].filter(Boolean).join(', '));
+    $('menudiets').textContent = diets.length ? 'Cooking for: ' + diets.join('; ') + '.' : '';
     $('menu').replaceChildren(...m.days.map(d => { const c = el('div', 'd' + (d.recipes.length ? '' : ' none')); c.append(el('b', null, day(d.date)));
-      const s = school[d.date];
+      const s = school[d.date], sc = (s && s.schools) || [], wk = new Date(d.date + 'T12:00:00').getDay() % 6 === 0;
       if (hols[d.date] || (s && s.bank_holiday)) c.append(el('div', 'ctx hol', hols[d.date] || s.bank_holiday));
-      else if (s && s.school) c.append(el('div', 'ctx', 'School day: lunches'));
-      else if (s && s.why !== 'weekend') c.append(el('div', 'ctx hol', s.why === 'outside term' ? 'School holidays' : s.why.charAt(0).toUpperCase() + s.why.slice(1)));
+      else if (!wk) for (const x of sc) if (!x.school) c.append(el('div', 'ctx hol', (sc.length > 1 ? x.name + ': ' : '') + (x.why === 'outside term' ? 'school holidays' : x.why)));
+      const L = (s && s.lunches) || {}, lw = { packed: 'Packed lunch', school: 'School dinners', home: 'Lunch at home', 'not said': 'At school' };
+      for (const k of Object.keys(lw)) if (L[k]) c.append(el('div', 'ctx', lw[k] + ': ' + L[k].join(', ')));
       if (d.recipes.length) d.recipes.forEach(r => c.append(el('div', null, r.name))); else c.append(el('span', 'dim', 'nothing planned'));
       for (const e of evs[d.date] || []) c.append(el('div', 'ev', e));
       return c; }));

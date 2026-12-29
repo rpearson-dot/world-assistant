@@ -91,9 +91,9 @@ numberplate and where it is going ("LD72YAH / to Sutton").
 
 ## When it records
 
-- **School days:** weekdays in term, outside half terms, holidays and INSET days, and not a bank holiday. The
-  calendar starts as Coombe Girls School's 2026/27 dates, and is a table on the page ("School days"): terms,
-  holidays, INSET days and notes, each editable, with rows added and removed.
+- **School days:** weekdays in term, outside half terms, holidays and INSET days, and not a bank holiday. Schools and
+  their term dates are kept on the People page ([people.md](people.md)); the page's "School days" card chooses which
+  school to follow (the first, unless another is chosen). With no school entered, every weekday counts.
 - **Every day (a test):** the tick box on the page records the window on every day, weekends and holidays too.
   Use it for a baseline over a weekend, then untick it.
 - **Record now:** records straight away for 15 minutes to 4 hours, whatever the day and time.
