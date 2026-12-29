@@ -69,24 +69,24 @@ def _row(r: Any) -> dict[str, Any]:
 
 
 async def all_schools(conn: Any) -> list[dict[str, Any]]:
-    return [_row(r) for r in await conn.execute(text("SELECT id, name, calendar FROM school ORDER BY name, id"))]
+    return [_row(r) for r in await conn.execute(text("SELECT id, name, calendar FROM household_school ORDER BY name, id"))]
 
 
 async def get(conn: Any, sid: int | None) -> dict[str, Any] | None:
     """A school, or with no id the first one (by name), or None when there is none."""
     if sid is None:
-        r = (await conn.execute(text("SELECT id, name, calendar FROM school ORDER BY name, id LIMIT 1"))).first()
+        r = (await conn.execute(text("SELECT id, name, calendar FROM household_school ORDER BY name, id LIMIT 1"))).first()
     else:
-        r = (await conn.execute(text("SELECT id, name, calendar FROM school WHERE id = :i"), {"i": sid})).first()
+        r = (await conn.execute(text("SELECT id, name, calendar FROM household_school WHERE id = :i"), {"i": sid})).first()
     return _row(r) if r else None
 
 
 async def save(conn: Any, sid: int | None, name: str, cal: dict[str, Any]) -> int:
     v = json.dumps(cal)
     if sid is None:
-        return int((await conn.execute(text("INSERT INTO school (name, calendar) VALUES (:n, CAST(:c AS jsonb)) RETURNING id"),
+        return int((await conn.execute(text("INSERT INTO household_school (name, calendar) VALUES (:n, CAST(:c AS jsonb)) RETURNING id"),
                                        {"n": name, "c": v})).scalar_one())  # fmt: skip
-    r = await conn.execute(text("UPDATE school SET name = :n, calendar = CAST(:c AS jsonb), updated_at = now() WHERE id = :i"),
+    r = await conn.execute(text("UPDATE household_school SET name = :n, calendar = CAST(:c AS jsonb), updated_at = now() WHERE id = :i"),
                            {"n": name, "c": v, "i": sid})  # fmt: skip
     if not r.rowcount:
         raise LookupError("no such school")
@@ -94,7 +94,7 @@ async def save(conn: Any, sid: int | None, name: str, cal: dict[str, Any]) -> in
 
 
 async def remove(conn: Any, sid: int) -> bool:
-    return bool((await conn.execute(text("DELETE FROM school WHERE id = :i"), {"i": sid})).rowcount)
+    return bool((await conn.execute(text("DELETE FROM household_school WHERE id = :i"), {"i": sid})).rowcount)
 
 
 async def prune(conn: Any, today: date) -> int:

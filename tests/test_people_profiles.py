@@ -37,7 +37,7 @@ def db() -> Iterator[str]:
     sync = sa.create_engine(URL)  # type: ignore[arg-type]
 
     def drop(conn: sa.Connection) -> None:
-        for t in ("person_profile", "school", "person", "app_setting"):
+        for t in ("person_profile", "household_school", "person", "app_setting"):
             conn.execute(text(f"DROP TABLE IF EXISTS {t} CASCADE"))
 
     with sync.begin() as conn:

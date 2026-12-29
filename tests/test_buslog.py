@@ -256,13 +256,13 @@ def db() -> Iterator[str]:
             conn.execute(text(f"DROP TABLE IF EXISTS {t} CASCADE"))
         conn.execute(text("DROP TABLE IF EXISTS app_setting"))
         conn.execute(text("DROP TABLE IF EXISTS person_profile"))
-        conn.execute(text("DROP TABLE IF EXISTS school"))
+        conn.execute(text("DROP TABLE IF EXISTS household_school"))
         conn.execute(
             text(
                 "CREATE TABLE app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"
             )
         )
-        conn.execute(text("CREATE TABLE school (id serial PRIMARY KEY, name text NOT NULL, calendar jsonb NOT NULL DEFAULT '{}'::jsonb, "
+        conn.execute(text("CREATE TABLE household_school (id serial PRIMARY KEY, name text NOT NULL, calendar jsonb NOT NULL DEFAULT '{}'::jsonb, "
                           "created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())"))  # fmt: skip
         with Operations.context(MigrationContext.configure(conn)):
             mig.upgrade()
@@ -271,7 +271,7 @@ def db() -> Iterator[str]:
         for t in mig.TABLES:
             conn.execute(text(f"DROP TABLE IF EXISTS {t} CASCADE"))
         conn.execute(text("DROP TABLE IF EXISTS app_setting"))
-        conn.execute(text("DROP TABLE IF EXISTS school"))
+        conn.execute(text("DROP TABLE IF EXISTS household_school"))
     sync.dispose()
 
 

@@ -18,7 +18,7 @@ depends_on = None
 
 def upgrade() -> None:
     op.execute("""
-        CREATE TABLE school (
+        CREATE TABLE household_school (
           id serial PRIMARY KEY, name text NOT NULL, calendar jsonb NOT NULL DEFAULT '{}'::jsonb,
           created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
         )""")
@@ -26,17 +26,17 @@ def upgrade() -> None:
         CREATE TABLE person_profile (
           person_id uuid PRIMARY KEY REFERENCES person (id) ON DELETE CASCADE,
           kind text CHECK (kind IN ('adult', 'child')),
-          born date, school_id int REFERENCES school (id) ON DELETE SET NULL,
+          born date, school_id int REFERENCES household_school (id) ON DELETE SET NULL,
           lunch text CHECK (lunch IN ('school', 'packed', 'home')),
           diet text, allergies text, notes text,
           updated_at timestamptz NOT NULL DEFAULT now()
         )""")
     op.execute("""
-        INSERT INTO school (name, calendar)
+        INSERT INTO household_school (name, calendar)
         SELECT COALESCE(NULLIF(value->>'school', ''), 'School'), value - 'school'
         FROM app_setting WHERE key = 'buslog.calendar' AND jsonb_typeof(value) = 'object'""")
 
 
 def downgrade() -> None:
     op.execute("DROP TABLE IF EXISTS person_profile")
-    op.execute("DROP TABLE IF EXISTS school")
+    op.execute("DROP TABLE IF EXISTS household_school")

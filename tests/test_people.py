@@ -31,7 +31,7 @@ async def engine() -> AsyncIterator[AsyncEngine]:
     mig_mail = importlib.import_module("migrations.versions.0101_person_email")
     mig_prof = importlib.import_module("migrations.versions.0114_profiles")
     with sync.begin() as c:
-        c.execute(text("DROP TABLE IF EXISTS person_profile, school"))
+        c.execute(text("DROP TABLE IF EXISTS person_profile, household_school"))
         c.execute(text("CREATE TABLE IF NOT EXISTS app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"))
         c.execute(text("DROP TABLE IF EXISTS person_email, person_challenge, person_elevation, person_backup_code, person_credential; DROP TABLE IF EXISTS person CASCADE; DROP TABLE IF EXISTS audit_log"))
         c.execute(
@@ -49,7 +49,7 @@ async def engine() -> AsyncIterator[AsyncEngine]:
     yield eng
     await eng.dispose()
     with sync.begin() as c:
-        c.execute(text("DROP TABLE IF EXISTS person_profile, school"))
+        c.execute(text("DROP TABLE IF EXISTS person_profile, household_school"))
         c.execute(text("DROP TABLE IF EXISTS person_email, person_challenge, person_elevation, person_backup_code, person_credential; DROP TABLE IF EXISTS person CASCADE; DROP TABLE IF EXISTS audit_log"))
     sync.dispose()
 
