@@ -1,5 +1,5 @@
-"""The school run: every bus that leaves the first stop (Worcester Park) towards Kingston in the morning, and what
-happened to it on the way to the school's stop (Coombe Girls School). Pure: given the route, the day's timetable, each
+"""The school run: every bus that leaves the first stop in the morning, and what
+happened to it on the way to the school's stop. Pure: given the route, the day's timetable, each
 bus's GPS positions (BODS) and TfL's predictions, so it is tested on its own.
 
 How a bus is followed

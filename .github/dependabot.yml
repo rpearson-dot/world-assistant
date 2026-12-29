@@ -12,6 +12,15 @@ updates:
     directory: /
     schedule: {interval: daily}
     commit-message: {prefix: "build"}
+  # the images built beside the app (updater, off-site backup, test runner), the supermarket service and the example
+  - package-ecosystem: docker
+    directories: [/deploy/offsite, /deploy/tests, /deploy/updater, /services/supermarket, /examples/outside-module]
+    schedule: {interval: weekly}
+    commit-message: {prefix: "build"}
+  - package-ecosystem: npm
+    directory: /services/supermarket
+    schedule: {interval: weekly}
+    commit-message: {prefix: "deps"}
   - package-ecosystem: pip
     directory: /
     schedule: {interval: daily}

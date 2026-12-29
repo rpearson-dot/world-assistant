@@ -249,7 +249,9 @@ requests finish CI:
 4. With `AUTO_RELEASE` on, it instead waits for CI and releases the next patch version through the normal
    gate. A red CI means no release.
 
-Dependabot checks daily for Python libraries, the Dockerfile, compose images and GitHub Actions.
+Dependabot checks daily for the Dockerfile, compose images and GitHub Actions, and weekly for the other images and the
+supermarket service. It cannot read two things, which are raised by hand: the Python lock files (`uv pip compile --upgrade`,
+the exact command is at the top of each) and compose images whose version is in a `${WA_..._TAG:-...}`.
 
 Your server is not changed by any of this. A release is a new signed image; you pick it up with
 `bash scripts/deploy.sh`, which also pulls the latest Redis, Postgres, OpenBao and base images each time.
@@ -284,8 +286,9 @@ The update:
    (the last ten are kept). It is a record to read, never a reason to roll back, since other people's services
    are down sometimes. `WA_LIVE_CHECK=0` turns it off; `bash scripts/live-check.sh` runs it by hand;
 7. removes release images older than the one before (that one stays, to go back to);
-8. at night only: brings Postgres, Redis, the front door, Tailscale and ntfy to their newest images
-   (`scripts/deploy.sh --infra`). Only containers with a newer image restart, briefly, at 04:00.
+8. at night only: pulls the newest build of each other container's image within the version its compose file names
+   (`scripts/deploy.sh --infra`): Tailscale follows `stable`, Caddy its 2.11 line, and ntfy, Valkey and the other pinned ones
+   move when a World Assistant release raises their version. Only containers with a newer image restart, briefly, at 04:00.
 
 It only installs **released** versions, so a release (yours, or `AUTO_RELEASE`) is still what puts a
 change on your server.

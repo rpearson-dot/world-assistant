@@ -36,7 +36,7 @@ BODS = "https://data.bus-data.dft.gov.uk/api/v1/datafeed/"
 BODS_EVERY, TFL_EVERY, STATUS_EVERY = 10, 15, 120
 SPEND_S = 56  # of each minute; the next minute's run starts at :00
 TIMEOUT_S = 9.0
-# Kingston, New Malden, Worcester Park, Sutton, with room: until the route has been read once
+# The default route's area, with room: until the route has been read once
 DEFAULT_BOX = (-0.34, 51.34, -0.16, 51.43)
 _locks: dict[str, asyncio.Lock] = {}
 

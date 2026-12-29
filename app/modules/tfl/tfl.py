@@ -530,7 +530,7 @@ PAGE = """<!doctype html>
   <div class="row"><input id="split" placeholder="1=To London, 2=From London" style="flex:1 1 260px">
   <button id="splitsave" type="button">Apply</button></div></div>
 <div class="card" data-setup><h2>Add a board</h2>
-  <div class="row"><label>Station<input id="q" placeholder="e.g. Stoneleigh, Worcester Park, or a code such as SNL"></label>
+  <div class="row"><label>Station<input id="q" placeholder="e.g. Waterloo, Clapham Junction, or a code such as WAT"></label>
     <button id="find" type="button" style="align-self:end">Find</button>
     <label>Pick<select id="hits"></select></label></div>
   <div class="row"><label>Name<input id="bname" placeholder="e.g. To Waterloo"></label>

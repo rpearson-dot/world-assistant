@@ -60,14 +60,14 @@ fetched each week. They're used only to recognise a domain, never added to Pi-ho
 
 1. **The UniFi gateway** (UniFi Network 9 or later; menu names move between versions):
    - Settings → CyberSecure → Traffic Logging → Activity Logging (Syslog) → **SIEM Server**: this server's address
-     (such as 10.0.2.49) and port **5514**; contents Clients, Devices, Security Detections, Critical, Triggers;
+     (such as 192.168.1.10) and port **5514**; contents Clients, Devices, Security Detections, Critical, Triggers;
      Flow Logging **Blocked Traffic Only** (All Traffic logs every connection in the house);
    - Settings → Control Plane → Integrations → the same, for system events;
    - in the Policy Engine, turn on **Syslog Logging** for the firewall rules you want to see. Start with block rules
      and the default deny, not "allow all", which is very chatty.
 2. **Pi-hole v6:** Settings → Web interface / API → **Configure app password**. Put it on World Assistant's Modules page
    (Pi-hole app password, or straight into Settings on the Network page), and Pi-hole's address (such as
-   `http://10.0.2.49:8080`) in Settings on the Network page.
+   `http://192.168.1.10:8080`) in Settings on the Network page.
    **Test Pi-hole** checks both.
 3. Keep a device's address the same: a DHCP reservation in UniFi helps Pi-hole's per-address view line up.
 
@@ -82,9 +82,10 @@ Events are kept 30 days by default (Settings on the page); each device's daily c
 |---|---|
 | `GET /v1/network/devices` | every device, today's counts, its Pi-hole groups |
 | `GET /v1/network/devices/{mac}` | its timeline and most looked-up domains |
-| `GET /v1/network/devices/{mac}/suggestions` | suggested blocks, with why |
-| `POST /v1/network/devices/{mac}/block` | add ticked domains to Pi-hole (`group_id` for one of your groups) |
-| `POST /v1/network/devices/{mac}/unblock` | undo |
-| `GET /v1/network/groups` | your Pi-hole groups and their devices |
+| `GET /v1/pihole/devices/{mac}/suggestions` | suggested blocks, with why |
+| `POST /v1/pihole/devices/{mac}/block` | add ticked domains to Pi-hole (`group_id` for one of your groups) |
+| `POST /v1/pihole/devices/{mac}/unblock` | undo |
+| `GET /v1/pihole/groups` | your Pi-hole groups and their devices |
 | `GET /v1/network/events` | the newest events, by kind and action |
-| `GET`/`PUT /v1/network/settings`, `POST /v1/network/pihole/test` | settings, and a test of Pi-hole |
+| `GET`/`PUT /v1/network/settings` | how long events are kept, and the new-device notification |
+| `GET`/`PUT /v1/pihole/settings`, `POST /v1/pihole/test` | Pi-hole's address, and a test of it |

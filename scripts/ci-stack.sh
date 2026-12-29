@@ -208,4 +208,33 @@ if ! docker compose exec -T api python -m app.smoke > "$WORK/smoke2.txt" 2>&1; t
   grep -E "^FAIL|checks passed|Error|Traceback" "$WORK/smoke2.txt" | annotate "smoke after restore" 30
   dump_and_fail
 fi
+step "the front door keeps a silent WebSocket open"
+# The car charger's connection (OCPP) can say nothing for five minutes. Caddy has cut idle connections off after a
+# minute since 2.11.6, so this holds one silent for longer than that through the real front door, then uses it.
+IMG="${WA_IMAGE:-world-assistant:local}"; DOOR="$(docker compose config --images | grep '^caddy:' | head -1)"
+docker network create wa-ci-ws >/dev/null
+docker run -d --name wa-ci-ws-api --network wa-ci-ws --network-alias api --entrypoint python "$IMG" -c "
+import asyncio, websockets
+async def echo(ws):
+    async for m in ws: await ws.send(m)
+async def main():
+    async with websockets.serve(echo, '0.0.0.0', 8000, ping_interval=None): await asyncio.Future()
+asyncio.run(main())" >/dev/null
+docker run -d --name wa-ci-ws-door --network wa-ci-ws --network-alias door -v "$PWD/deploy/proxy:/etc/caddy:ro" \
+  -v "$PWD/deploy/proxy/upstreams.default.caddy:/live/upstreams.caddy:ro" "$DOOR" \
+  caddy run --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
+sleep 5; ws=0
+docker run --rm --network wa-ci-ws --entrypoint python "$IMG" -c "
+import asyncio, websockets
+async def main():
+    async with websockets.connect('ws://door:8000/ocpp/ci', ping_interval=None) as ws:
+        await ws.send('one'); assert await ws.recv() == 'one'
+        await asyncio.sleep(90)
+        await ws.send('two'); assert await asyncio.wait_for(ws.recv(), 10) == 'two'
+        print('still open after 90 s of silence')
+asyncio.run(main())" || ws=1
+[ "$ws" = 0 ] || docker logs --tail 20 wa-ci-ws-door
+docker rm -f wa-ci-ws-api wa-ci-ws-door >/dev/null 2>&1; docker network rm wa-ci-ws >/dev/null
+[ "$ws" = 0 ] || dump_and_fail
+
 echo; echo "stack check passed"; echo "::notice title=stack step::all steps passed"

@@ -61,7 +61,7 @@ services:
   # Assistant posts to it on the internal network. An iPhone gets instant alerts through ntfy.sh, which carries only
   # a wake-up (the topic's hash), never the message; set WA_NTFY_UPSTREAM empty to turn that off.
   ntfy:
-    image: binwiederhier/ntfy:${WA_NTFY_TAG:-v2.11.0}
+    image: binwiederhier/ntfy:${WA_NTFY_TAG:-v2.38.3}
     restart: unless-stopped
     command: ["serve"]
     labels:

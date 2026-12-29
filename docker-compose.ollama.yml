@@ -28,7 +28,7 @@ x-locked: &locked
 services:
   ollama:
     <<: *locked
-    image: ollama/ollama:${WA_OLLAMA_TAG:-0.40.21}
+    image: ollama/ollama:${WA_OLLAMA_TAG:-0.40.26}
     restart: unless-stopped
     networks: [ai]
     environment:
@@ -62,7 +62,7 @@ services:
 
   ollama-pull:
     <<: *locked
-    image: ollama/ollama:${WA_OLLAMA_TAG:-0.40.21}
+    image: ollama/ollama:${WA_OLLAMA_TAG:-0.40.26}
     restart: "no"
     networks: [model-pull]
     environment:

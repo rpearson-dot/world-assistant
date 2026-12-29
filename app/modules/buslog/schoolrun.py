@@ -1,5 +1,5 @@
-"""The school run's API (/v1/buslog/schoolrun): every bus from the first stop (Worcester Park) towards Kingston in
-the morning and what happened to it at the school's stop (Coombe Girls School), the reliability over days, the
+"""The school run's API (/v1/buslog/schoolrun): every bus from the first stop in
+the morning and what happened to it at the school's stop, the reliability over days, the
 stops it looks at, a day's GPS tracks for playback, and a day's recording as one download.
 
 A day is worked out from what was recorded (run.morning) and kept once it is over, so the reliability over a term is

@@ -33,8 +33,7 @@ key a non-London line is explained, not guessed. To see what BODS sends for a li
 ### The way back
 
 Tick **Also track the way back** (default 15:00 to 17:30) and setup creates a second tracker, `<name>-return`:
-the other side of the stop you got off at, to the other side of the stop you got on at (for example Coombe
-Girls School to Worcester Park). It has its own times and its own record and success rate, and is polled from
+the other side of the stop you got off at, to the other side of the stop you got on at. It has its own times and its own record and success rate, and is polled from
 half an hour before its window to an hour after it. It is an ordinary tracker, so everything below applies to it.
 
 ## Live positions (BODS)

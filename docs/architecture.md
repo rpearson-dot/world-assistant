@@ -46,7 +46,7 @@ flowchart LR
 
 | Container | What it does |
 |---|---|
-| `wa-proxy` | The front door (Caddy) and the only published port (8010). Tailscale and Traefik point at it too. It passes each request to the api and says who connected (`X-WA-Peer`), which the api believes only from this container. During an update it moves requests to the new version ([staged updates](runbook.md#staged-updates-no-gap)). |
+| `wa-proxy` | The front door (Caddy) and the only way in to the web app and API (port 8010). Tailscale and Traefik point at it too. It passes each request to the api and says who connected (`X-WA-Peer`), which the api believes only from this container. During an update it moves requests to the new version ([staged updates](runbook.md#staged-updates-no-gap)). |
 | `api` | FastAPI. Serves the web pages and `/v1/*`, the assistant (`/v1/ask`, `/mcp`), settings, backups and updates, and the charger's built-in OCPP server. Answers from the database; asks a few live services (train boards, events, Here) when needed, with short caches. |
 | `wa-listeners` | The long-lived connections: the car (OVMS over MQTT), the charger's MQTT bridge (ocpp2mqtt) and the Home Assistant command topics for the air conditioners and the Nest ([app/listeners.py](../app/listeners.py)). On an event loop of its own, so page traffic cannot hold them up. Each listener takes a Redis lease; if this container is missing or stopped, the api listens itself after 90 seconds. The charger's built-in OCPP server stays in the api, because the charger connects to the api's port. |
 | `wa-logs` | The provided syslog server ([app/logstore.py](../app/logstore.py)): keeps the logs World Assistant sends it, when the Logs page says so, in daily files under the data folder, with a retention period ([runbook](runbook.md#sending-the-logs-to-a-syslog-server)). Idle otherwise. |
@@ -61,6 +61,16 @@ flowchart LR
 | `valhalla` | Optional routing engine: turns a trip into a road line ([ADR 0005](adr/0005-routing-engine.md)). |
 | `kitchenowl`, `wa-supermarket` | Optional: the family shopping list (on its own tailnet address), and pricing at Sainsbury's and Ocado ([shopping](shopping.md)). |
 | `openbao` | Optional key vault for the secrets ([OpenBao](openbao.md)). |
+| `wa-syslog` | Takes the UniFi gateway's log on port 5514, from home-network addresses only ([network](network.md)). |
+| `wa-modgate` | The module gate: the only thing a third-party module can reach ([outside modules](outside-modules.md)). |
+| `scan-listener` | Optional: puts World Assistant on the printer's own panel, on port 6390 ([records](records.md)). |
+| `paperless` (with `gotenberg`, `tika` and a broker) | Optional: the archive for filed letters and emails ([records](records.md)). |
+| `ollama` | Optional: a model on this server that reads emails' wording ([inbox](inbox.md)). |
+| `pocket-id` | Optional, on trial: passkey sign-in ([Pocket ID](pocket-id.md)). |
+| `offsite` | Optional: copies the backups somewhere else ([backups](backup.md)). |
+
+Published ports: 8010 (`wa-proxy`) and 5514 (`wa-syslog`) in the base file, and `wa-logs` on 127.0.0.1 only. The optional
+broker (1883, 8883), ocpp2mqtt (3000) and scan listener (6390) publish theirs when added.
 
 ## Where the data comes from
 
@@ -177,14 +187,20 @@ parsers are pure so they can be tested against small fixtures. Most have a **pro
 | Your data | `place`, `trip`, `vehicle`, `ha_location` |
 | Roads | `nh_event`, `nh_event_corridor`, `nh_sign`, `nh_sign_message`, `nh_corridor`, `tfl_road_disruption` |
 | Fuel and charging | `fuel_station`, `fuel_price`, `fuel_price_change`, `ev_site`, `ev_evse`, `ev_tariff`, `ev_site_log` |
+| People and access | `person`, `person_*` (email addresses, passkeys, codes, Pocket ID links, profiles), `household_school`, `api_client`, `audit_log`, `break_glass` |
 | Buses and trains | `bus_tracker`, `bus_stop`, `bus_segment_obs`, `bus_anomaly`, `bus_target_day`, `bus_target_hit`, `bus_timetable`, `bus_position`, `bus_disruption`, `bus_disruption_point`, `buslog_*` (the route log), `tfl_board`, `tfl_station`, `tfl_station_part`, `tfl_station_alert`, `naptan_stop` |
 | Environment | `flood_warning`, `flood_area`, `pollen_grid`, `pollen_reading` |
 | Energy and power | `energy_rate`, `energy_session`, `ukpn_fault`, `ukpn_fault_history`, `ukpn_works`, `ukpn_place_area` |
 | Events | `local_event`, `event_venue` |
 | Bikes | `bike_rider`, `bike`, `bike_part`, `bike_set`, `bike_fit`, `bike_ride`, `bike_service` |
 | Shopping | `shopping_match`, `shopping_search`, `wishlist_seen`, `outdoors_product`, `outdoors_price` |
-| Reference | `postcode`, `boundary`, `usrn` |
-| Running it | `app_setting` (switches, mutes, update requests), `job_run` (kept 14 days), `notify_log` (each notification sent once), `adapter_state`, `raw_capture` |
+| In the home | `ocpp_*`, `ovms_*`, `airstage_reading`, `nest_*`, `ecodan_*`, `sunsynk_*`, `room*`, `valve_change`, `house_sensor_reading`, `weather_hour`, `energy_usage`, `energy_hour`, `planner_*`, `solar_*` |
+| Network | `net_*` |
+| Home and life | `household_job`, `household_done`, `household_room`, `inbox_*`, `record`, `recipe_book`, `recipe_draft`, `menu`, `menu_course`, `menu_dish`, `property`, `property_doc` |
+| Big events | `big_venue`, `fixture` |
+| Looking things up | `enrich_*`, `buzz_*`, `gazette_*`, `web_fact`, `school`, `school_cache` |
+| Reference | `postcode`, `boundary`, `usrn`, `rail_station` |
+| Running it | `app_setting` (switches, mutes, update requests), `job_run` (kept 14 days), `notify_log` (each notification sent once), `adapter_state`, `raw_capture`, `app_log`, `xmod*` (third-party modules) |
 
 ## Design rules worth knowing
 

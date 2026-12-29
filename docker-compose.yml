@@ -99,6 +99,47 @@ x-app: &app
     WA_VAULT_PATH: ${WA_VAULT_PATH:-world-assistant}
     WA_VAULT_NAMESPACE: ${WA_VAULT_NAMESPACE:-}
     WA_VAULT_CA_FILE: ${WA_VAULT_CA_FILE:-}
+    # Finer settings the docs describe. No value here means: taken from .env when set there, otherwise left to the
+    # default in app/config.py.
+    WA_BOUNDARY_SIMPLIFY_M:
+    WA_BUS_LIVE_ENABLED:
+    WA_BUS_POLL_ENABLED:
+    WA_CODEPOINT_URL:
+    WA_DATATHISTLE_MONTHLY_LIMIT:
+    WA_EVENTS_SYNC_ENABLED:
+    WA_EVENTS_SYNC_PAGES:
+    WA_EVENTS_SYNC_PLACES:
+    WA_GRAPH_ALONG_KM:
+    WA_GRAPH_NEAR_KM:
+    WA_HA_FUEL_MAX_AGE_H:
+    WA_HA_LOCATIONS_MAX:
+    WA_HA_LOCATION_DAYS:
+    WA_HA_LOCATION_PRESSURE_TTL_DAYS:
+    WA_HA_LOCATION_RADIUS_KM:
+    WA_HA_LOCATION_REFRESH_H:
+    WA_HA_LOCATION_TTL_DAYS:
+    WA_HA_ROUTES_MAX:
+    WA_LOCAL_TZ:
+    WA_MAP_MAX_ZOOM:
+    WA_MAP_TILE_ATTRIBUTION:
+    WA_MAP_TILE_URL:
+    WA_MQTT_DISCOVERY_PREFIX:
+    WA_MQTT_ENABLED:
+    WA_MQTT_TOPIC_PREFIX:
+    WA_NAPTAN_URL:
+    WA_NR_BASE_URL:
+    WA_OUTDOORS_PREFERRED_SHOPS:
+    WA_OUTDOORS_SIGMA:
+    WA_OUTDOORS_SIGMA_SEARCH:
+    WA_OUTDOORS_TRADEINN_SHOPS:
+    WA_POLLEN_COUNTRY:
+    WA_POLLEN_DAILY_LIMIT:
+    WA_POLLEN_GRID_CALLS_PER_RUN:
+    WA_POLLEN_GRID_STEP_DEG:
+    WA_POLLEN_RESERVE_CALLS:
+    WA_RAIL_CODES_URL:
+    WA_TFL_NAIVE_TZ:
+    WA_WHAT3WORDS_MONTHLY_LIMIT:
   secrets:
     - postgres_password
     - nh_subscription_key
@@ -222,7 +263,7 @@ services:
   # new version beside the old one and move requests across without a gap (scripts/rollout.sh). It holds nothing:
   # which api answers is in WA_DATA_DIR/proxy/upstreams.caddy, rewritten by the rollout.
   wa-proxy:
-    image: caddy:${WA_CADDY_TAG:-2.10-alpine}
+    image: caddy:${WA_CADDY_TAG:-2.11-alpine}
     restart: unless-stopped
     labels:
       net.unraid.docker.icon: "http://127.0.0.1:${WA_API_PORT:-8010}/icons/world-assistant.png"

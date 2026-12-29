@@ -18,6 +18,7 @@ New here? Read the [project README](../README.md) first: what World Assistant is
 | [Themes](themes.md) | The look of every page, light and dark |
 | [Modules](modules.md) | Switching whole areas off |
 | [Contributing a module](contributing-a-module.md) | Adding a new area: a pull request, or your own package |
+| [Outside modules](outside-modules.md) | Third-party modules in their own sealed containers |
 | [Module SDK](module-sdk.md) | What a module may use from the core, and where it plugs in |
 | [Moving to PostgreSQL 18](postgres-upgrade.md) | A one-time database upgrade for older installs |
 
@@ -28,11 +29,13 @@ New here? Read the [project README](../README.md) first: what World Assistant is
 | Getting about | [Bus tracker](bus.md), [bus route log](bus-log.md), [car charger (OCPP)](ocpp.md), [car (OVMS)](ovms.md), [air conditioning](airstage.md), [weather](weather.md), [live buses](live-buses.md), [bus disruptions](bus-disruptions.md), [trains](trains.md), [TfL stations](stations.md), [stops (NaPTAN)](naptan.md) |
 | Roads and trips | [Trip conditions](trip-conditions.md), [TfL road disruptions](tfl-roads.md), [map](map.md), [Here](here.md) |
 | Fuel, charging and vehicles | [EV chargers](ev.md) |
-| Home | [Energy](energy.md), [power cuts](power.md) |
+| Home | [Energy](energy.md), [tariffs](tariffs.md), [solar](solar.md), [charging planner](planner.md), [heating, inverter and energy flow](heating-and-energy.md), [power cuts](power.md), [network](network.md), [devices found](discovery.md), [e-paper screen](epaper.md) |
 | Environment | [Air, water, tides and overflows](environment.md), [flood warnings](floods.md) |
 | Home and life | [Household jobs and reminders](household.md), [people](people.md), [shared inbox](inbox.md), [scanned post and the archive](records.md), [schools](schools.md) |
 | Shopping | [Shopping list](shopping.md), [recipes from scans](recipes.md), [menus](menus.md), [properties](properties.md), [wishlist](wishlist.md), [outdoors](outdoors.md) |
 | Bikes | [Bike garage](bikes.md) |
+| What is on | [Big events and parking](big-events.md) |
+| Looking things up | [Tell me about](subject.md), [companies and places](enrich.md), [The Gazette](gazette.md), [area chatter](buzz.md) |
 | Places and reference data | [Postcodes](postcodes.md), [boundaries and streets](boundaries.md) |
 
 ## Connecting it to other things

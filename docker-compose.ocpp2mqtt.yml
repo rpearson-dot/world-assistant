@@ -11,7 +11,7 @@
 # It needs an MQTT broker: the bundled one (docker-compose.mqtt.yml, host wa-mqtt) or your own (set WA_MQTT_HOST).
 #
 # Point the charger's OCPP 1.6J central-system address at  ws://<this server's home-network IP>:${WA_OCPP2MQTT_PORT}/<charge point ID>
-# (e.g. ws://10.0.2.49:3000/U1HKP). The charge point ID is the last path segment and must match WA_OCPP2MQTT_CPID.
+# (e.g. ws://192.168.1.10:3000/U1HKP). The charge point ID is the last path segment and must match WA_OCPP2MQTT_CPID.
 # Then, on the Charger page, set the backend to "ocpp2mqtt". World Assistant subscribes under WA_OCPP2MQTT_BASE/<id>
 # and drives the charger over the same broker.
 
