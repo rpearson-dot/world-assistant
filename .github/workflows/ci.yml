@@ -236,9 +236,9 @@ jobs:
       - name: Image starts, runs as 10001 and refuses to run without a token
         run: |
           docker run --rm --entrypoint id world-assistant-supermarket:ci -u | grep -qx 10001
-          ! docker run --rm --entrypoint sh world-assistant-supermarket:ci -c "command -v npm" >/dev/null
+          if docker run --rm --entrypoint sh world-assistant-supermarket:ci -c "command -v npm"; then echo "npm is still in the image"; exit 1; fi
           docker run --rm --entrypoint node world-assistant-supermarket:ci -e "require('open-supermarkets/dist/providers/registry'); require('playwright'); console.log('imports ok')"
-          ! docker run --rm world-assistant-supermarket:ci 2>/dev/null
+          if docker run --rm world-assistant-supermarket:ci 2>/dev/null; then echo "it ran without a token"; exit 1; fi
           docker run -d --name sm -e SUPERMARKET_API_TOKEN=t world-assistant-supermarket:ci
           for i in $(seq 1 20); do docker exec sm node -e "fetch('http://127.0.0.1:7876/health',{headers:{authorization:'Bearer t'}}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" && break; sleep 1; done
           docker exec sm node -e "fetch('http://127.0.0.1:7876/health',{headers:{authorization:'Bearer t'}}).then(r=>r.json()).then(d=>{console.log(JSON.stringify(d));process.exit(d.ok?0:1)})"

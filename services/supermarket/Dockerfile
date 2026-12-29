@@ -33,7 +33,8 @@ COPY src ./src
 # goes: the service never runs it, and it bundles its own libraries (undici, brace-expansion) that the scan reports.
 # After the upgrade, because an upgraded nodejs package puts npm back.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade && apt-get clean && rm -rf /var/lib/apt/lists/* \
- && rm -rf /usr/lib/node_modules/npm /usr/lib/node_modules/corepack /usr/bin/npm /usr/bin/npx /usr/bin/corepack /root/.npm
+ && rm -rf /usr/lib/node_modules/npm /usr/lib/node_modules/corepack /usr/bin/npm /usr/bin/npx /usr/bin/corepack /root/.npm \
+    /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin wa \
  && mkdir -p /data && chown 10001:10001 /data
