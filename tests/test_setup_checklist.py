@@ -6,6 +6,8 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 from app.mqtt_config import MqttConf
 from app.setup_checklist import SOURCES, home_assistant, judge
 
@@ -103,3 +105,45 @@ def test_a_module_with_nothing_set_up_says_what_to_do_instead_of_starting() -> N
         judge(BY_ID["ocpp"], settings(), {"ocpp_watch": {**run(), "result": {"sent": 0}}})["state"]
         == "ready"
     )
+
+
+# --- when the broker is required (0.160.0) ---------------------------------------------------------------------
+
+
+def _needed(monkeypatch: pytest.MonkeyPatch, on: set[str], ha: bool, backend: str) -> list[str]:
+    import asyncio
+
+    from app import house, setup_checklist
+    from app.modules.ocpp import store
+
+    async def get(engine: Any, key: str) -> bool:
+        return ha
+
+    async def ocpp_settings(conn: Any) -> dict[str, Any]:
+        return {"backend": backend}
+
+    class _Conn:
+        async def __aenter__(self) -> None:
+            return None
+
+        async def __aexit__(self, *a: object) -> None:
+            return None
+
+    monkeypatch.setattr(house, "get", get)
+    monkeypatch.setattr(store, "settings", ocpp_settings)
+    return asyncio.run(setup_checklist.broker_needed(SimpleNamespace(connect=_Conn), on))
+
+
+def test_the_broker_is_needed_for_home_assistant_the_car_or_an_ocpp2mqtt_charger(monkeypatch: pytest.MonkeyPatch) -> None:
+    every = {"ovms", "ocpp"}
+    assert _needed(monkeypatch, set(), False, "ocpp2mqtt") == []  # the modules are off: nothing needs it
+    assert _needed(monkeypatch, {"ocpp"}, False, "builtin") == []  # the charger connects straight to World Assistant
+    assert _needed(monkeypatch, {"ocpp"}, False, "ocpp2mqtt") == ["your charger (ocpp2mqtt)"]
+    assert _needed(monkeypatch, every, True, "ocpp2mqtt") == ["Home Assistant", "your charger (ocpp2mqtt)", "your car (OVMS)"]
+
+
+def test_a_missing_broker_says_what_needs_it() -> None:
+    none = MqttConf("", 1883, "", False)
+    row = home_assistant(settings(), None, none, ["your car (OVMS)"])
+    assert row["state"] == "missing" and "your car (OVMS)" in row["note"]
+    assert home_assistant(settings(), None, none, [])["state"] == "off"

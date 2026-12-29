@@ -16,7 +16,7 @@ How to use it: [docs/ocpp.md](../../../docs/ocpp.md).
 | Endpoints | `/v1/ocpp`, `/charger`, `/ocpp` |
 | Scheduled jobs | `ocpp_watch`, `ocpp_housekeep` |
 | Assistant tools | `charger`, `charge_now` |
-| Plugs into | `assistant.tools`, `ocpp.energy_hours`, `device.describe`, `startup`, `shutdown`, `listen`, `unlisten` |
+| Plugs into | `assistant.tools`, `ocpp.energy_hours`, `device.describe`, `startup`, `shutdown`, `listen`, `mqtt.needed`, `unlisten` |
 
 ## Files
 

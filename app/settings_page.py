@@ -40,6 +40,7 @@ PAGE = """<!doctype html>
   .steps span { flex: 1; height: 4px; border-radius: 2px; background: var(--line); } .steps span.done { background: var(--accent); }
   .wiz h2 { font-size: 20px; text-transform: none; letter-spacing: 0; color: var(--ink); margin-bottom: 6px; }
   .wiz .nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; }
+  details.bundle { padding: 10px 0; border-top: 1px solid var(--line, #8884); } details.bundle summary { cursor: pointer; } details.bundle summary input { width: 20px; height: 20px; vertical-align: middle; } details.bundle label.row { padding: 6px 0 6px 20px; }
   .keycard { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 10px 0; }
   .keycard .top { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
   .keycard .field { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
@@ -329,19 +330,59 @@ function renderAll() { renderSetup(); if (!$('wizard').hidden) wizard(wizStep); 
 let wizStep = 0;
 const STEPS = 6;
 const AREAS = { transport: 'Getting around', place: 'Places and what is near them', energy: 'Energy and vehicles', home: 'In the home', network: 'Your network', service: 'Services', data: 'Other data' };
+let wizPick = null;  // saves the ticks of the "what for" step; true when something changed
+// The bundles (app/bundles.py) as tick boxes, each opening to its modules. Returns a function that saves the choice. Only
+// what is shown here can change: a module that is on and not shown stays on.
+function bundlePicker(box, d) {
+  const by = Object.fromEntries(d.modules.map(m => [m.id, m])), want = new Set(d.modules.filter(m => m.enabled && !m.core).map(m => m.id));
+  const before = new Set(want), shown = [];
+  // ticking a bundle leaves out what does not cover your home (TfL outside London); its own box still switches it on
+  const fits = id => !by[id].regional || by[id].suggested;
+  for (const b of d.bundles || []) {
+    const det = el('details', 'bundle'), sum = el('summary'), top = el('input'), boxes = [];
+    top.type = 'checkbox'; top.setAttribute('aria-label', b.name);
+    const sync = () => { const n = b.modules.filter(id => want.has(id)).length, f = b.modules.filter(fits);
+      top.checked = n > 0 && f.every(id => want.has(id)); top.indeterminate = n > 0 && !top.checked; for (const [id, cb] of boxes) cb.checked = want.has(id); };
+    top.onclick = ev => ev.stopPropagation();
+    top.onchange = () => { for (const id of b.modules) { if (!top.checked) want.delete(id); else if (fits(id)) want.add(id); } shown.forEach(f => f()); };
+    sum.append(top, el('b', null, ' ' + b.name), el('span', 'dim', ': ' + b.about)); det.append(sum);
+    for (const id of b.modules) {
+      const m = by[id], lab = el('label', 'row'), cb = el('input'); cb.type = 'checkbox'; boxes.push([id, cb]);
+      cb.onchange = () => { if (cb.checked) want.add(id); else want.delete(id); sync(); };
+      const extra = (m.suggested ? ' (covers your home)' : m.regional ? ' (does not cover your home)' : '') + (m.keys.length && !m.key_optional ? ' (needs a key)' : '');
+      lab.append(cb, el('span', null, ' ' + m.name + ': ' + m.unlocks + extra)); det.append(lab);
+    }
+    shown.push(sync); sync(); box.append(det);
+  }
+  return async () => {
+    if (want.size === before.size && [...want].every(id => before.has(id))) return false;
+    // "Everything except" stays that way, so modules added by later versions come on as before
+    const off = d.modules.filter(m => !m.core && m.available !== false && !want.has(m.id)).map(m => m.id);
+    const body = d.mode === 'all' ? { mode: 'all', off } : { mode: 'only', on: [...want], off };
+    await api('/v1/modules', { method: 'PUT', body: JSON.stringify(body) }); return true;
+  };
+}
 function wizard(step) {
-  wizStep = step;
+  wizStep = step; wizPick = null;
   const w = $('wizard'); w.hidden = false; w.replaceChildren();
   const dots = el('div', 'steps'); for (let i = 0; i < STEPS; i++) dots.append(el('span', i <= step ? 'done' : ''));
   w.append(dots);
   const nav = el('div', 'nav'), back = el('button', null, 'Back'), next = el('button', 'primary', step === STEPS - 1 ? 'Finish' : 'Next');
   back.type = next.type = 'button'; back.disabled = step === 0;
   back.onclick = () => wizard(step - 1);
-  next.onclick = () => step === STEPS - 1 ? wizDone() : wizard(step + 1);
+  next.onclick = async () => {
+    if (step === STEPS - 1) return wizDone();
+    if (step === 2 && wizPick) {  // what was ticked is kept by moving on; nothing changed = nothing saved
+      next.disabled = true;
+      try { if (await wizPick()) { setup = await api('/v1/setup'); renderSetup(); } }
+      catch (e) { next.disabled = false; w.append(el('p', 'err', e.message)); return; }
+    }
+    wizard(step + 1);
+  };
   const skip = el('button', 'link', 'Close'); skip.type = 'button'; skip.onclick = wizDone;
   if (step === 0) {
     w.append(el('h2', null, 'Set up World Assistant'),
-      el('p', null, 'A few minutes: where home is, the free keys for the things you want, and Home Assistant if you use it. Everything is optional and you can come back any time.'));
+      el('p', null, 'A few minutes: where home is, what you want it for, and any keys that needs. Only home is required, and an MQTT broker if you use Home Assistant, a car module (OVMS) or an ocpp2mqtt charger.'));
   } else if (step === 1) {
     const home = setup.you.find(x => x.id === 'home');
     w.append(el('h2', null, 'Where is home?'), el('p', 'dim', 'Fuel, events, pollen and the map start from here. Only this server knows it.'));
@@ -357,45 +398,33 @@ function wizard(step) {
     f.append(pc, save, st); w.append(f);
   } else if (step === 2) {
     w.append(el('h2', null, 'What do you want it for?'),
-      el('p', 'dim', 'Tick the areas you want. Everything else stays switched off, costs nothing and can be added any time under Modules.'));
-    const box = el('div'), st = el('span', 'dim');
-    w.append(box);
-    api('/v1/modules').then(d => {
-      for (const [cat, title] of Object.entries(d.categories || AREAS)) {
-        const mods = d.modules.filter(m => m.category === cat && !m.core && m.listed !== false); if (!mods.length) continue;
-        box.append(el('h3', null, title));
-        for (const m of mods) {
-          const lab = el('label', 'row'), cb = el('input'); cb.type = 'checkbox'; cb.value = m.id; cb.checked = m.enabled;
-          lab.append(cb, el('span', null, ' ' + m.name + ': ' + m.unlocks + (m.suggested ? ' (suggested: ' + m.suggested + ')' : '')));
-          box.append(lab);
-        }
-      }
-      const save = el('button', 'primary', 'Save these'); save.type = 'button';
-      save.onclick = async () => {
-        const on = [...box.querySelectorAll('input[type=checkbox]:checked')].map(x => x.value);
-        try { await api('/v1/modules', { method: 'PUT', body: JSON.stringify({ mode: 'only', on }) });
-          st.textContent = 'Saved: ' + on.length + ' switched on.'; setup = await api('/v1/setup'); }
-        catch (e) { st.textContent = e.message; }
-      };
-      box.append(el('p'), save, st);
-    }).catch(e => box.append(el('p', 'note', e.message)));
+      el('p', 'dim', 'Tick what you want; open one to choose its parts. Everything else stays switched off and can be added any time under Modules.'));
+    const box = el('div'); w.append(box);
+    api('/v1/modules').then(d => { wizPick = bundlePicker(box, d); }).catch(e => box.append(el('p', 'note', e.message)));
   } else if (step === 3) {
+    const ha = setup.you.find(x => x.id === 'ha');
+    w.append(el('h2', null, 'Home Assistant and the MQTT broker'), badge(ha.state));
+    const lab = el('label', 'row'), cb = el('input'); cb.type = 'checkbox'; lab.append(cb, el('span', null, ' I use Home Assistant'));
+    api('/v1/house').then(d => { cb.checked = !!(d.settings.find(s => s.key === 'home_assistant') || {}).value; }).catch(() => {});
+    cb.onchange = async () => { try { await api('/v1/house/home_assistant', { method: 'PUT', body: JSON.stringify({ value: cb.checked }) }); setup = await api('/v1/setup'); renderSetup(); wizard(3); } catch (e) { lab.append(el('span', 'err', ' ' + e.message)); } };
+    w.append(lab, el('p', null, details(ha) || 'Publishing sensors to Home Assistant.'));
+    const row = el('p'), set = el('button', ha.state === 'missing' ? 'primary' : null, 'Set the MQTT broker'); set.type = 'button';
+    set.onclick = () => { wizDone(); location.href = '/settings#modules'; }; row.append(set); w.append(row);
+    if ((ha.needed_for || []).includes('Home Assistant')) {
+      const a = el('a', null, 'Open the Home Assistant setup page'); a.href = '/ha';
+      w.append(el('p', 'dim', 'It gives you the packages, the secrets.yaml lines and the dashboards for this version.'), a);
+    }
+  } else if (step === 4) {
     w.append(el('h2', null, 'Free keys'), el('p', 'dim', 'Each one unlocks something. Open "Get a key", sign up, paste it here and Save. Skip any you do not want.'));
     if (!keys.writable) w.append(el('p', 'note', 'Keys cannot be saved from the browser on this server yet (' + keys.reason + '). Use scripts/setup.sh on the server instead.'));
-    w.append(...setup.keys.map(s => keyCard(s, renderAll)));
-  } else if (step === 4) {
-    const ha = setup.you.find(x => x.id === 'ha');
-    w.append(el('h2', null, 'Home Assistant'), badge(ha.state), el('p', null, details(ha) || 'Publishing sensors to Home Assistant.'));
-    const a = el('a', null, 'Open the Home Assistant setup page'); a.href = '/ha';
-    w.append(el('p', 'dim', 'The page gives you the packages, the secrets.yaml lines and the dashboards for this version.'), a);
-    if (ha.state === 'off') w.append(el('p', 'dim', 'No broker is set yet. Skip this if you do not use Home Assistant.'));
-    const set = el('button', null, 'Set the MQTT broker'); set.type = 'button'; set.onclick = () => { wizDone(); location.href = '/settings#modules'; };
-    w.append(el('p'), set);
+    const mine = setup.keys.filter(k => k.enabled);
+    if (!mine.length) w.append(el('p', 'ok', 'Nothing you chose needs a key.'));
+    w.append(...mine.map(s => keyCard(s, renderAll)));
   } else {
     const all = [...setup.you, ...setup.keys, ...setup.free], n = all.filter(x => x.state === 'ready' || x.state === 'limited').length;
     w.append(el('h2', null, 'All set'), el('p', null, n + ' of ' + all.length + ' things are working. Some sources take a few minutes to load the first time; the Setup list shows them arrive.'));
     const go = el('div', 'row');
-    for (const [t, h] of [['Open the map', '/map'], ['Buses', '/bus'], ['Fuel', '/fuel']]) { const a = el('a', null, t); a.href = h; go.append(a); }
+    for (const [t, h] of [['Open World Assistant', '/'], ['Modules', '/settings#modules']]) { const a = el('a', null, t); a.href = h; go.append(a); }
     w.append(go);
   }
   nav.append(back, el('span'), skip, next); w.append(nav);

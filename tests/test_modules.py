@@ -520,7 +520,8 @@ def test_a_new_install_starts_from_the_essentials_and_an_old_one_is_left_alone()
             asyncio.run(selection.first_start(aeng)) is True
         )  # nothing chosen, nothing set up: the essentials
         sel = asyncio.run(selection.load(aeng, fresh=True))
-        assert sel.mode == "only" and not sel.on and sel.new_install
+        assert sel.mode == "only" and sel.new_install
+        assert sel.on == {"weather", "floods", "here", "household", "graph", "subject", "enrich", "bikes"}
         assert asyncio.run(selection.first_start(aeng)) is False  # once only
         with eng.begin() as c:
             c.execute(sa.text("DELETE FROM app_setting WHERE key = 'modules'"))
@@ -554,7 +555,8 @@ def test_a_new_install_starts_from_the_essentials_and_an_old_one_is_left_alone()
         eng.dispose()
 
 
-def test_only_the_mqtt_broker_is_required_so_the_rest_is_optional():
+def test_no_module_is_required_for_everyone_the_broker_only_when_something_uses_it() -> None:
     from app.modules import registry
 
-    assert [m.id for m in registry.modules() if m.required] == ["mqtt"]
+    assert not [m.id for m in registry.modules() if m.required]
+    assert {mid for mid, _ in registry.provided("mqtt.needed")} == {"ocpp", "ovms"}

@@ -87,7 +87,15 @@ async def start(request: Request) -> RedirectResponse:
 
     prods = installed()
     if "world-assistant" not in {p.id for p in prods}:
-        return RedirectResponse(prods[0].home, status_code=307)
+        from app.modules import gate, registry
+
+        owner = registry.module_for_path(prods[0].home)
+        try:
+            on = owner is None or await gate.is_enabled(owner, request.app.state.engine)
+        except Exception:  # noqa: BLE001 - no database yet: its own page says so
+            on = True
+        # Its own module switched off: Settings, where the setup wizard can switch it on, not a "switched off" page
+        return RedirectResponse(prods[0].home if on else "/settings", status_code=307)
     try:
         async with request.app.state.engine.connect() as conn:
             home = (

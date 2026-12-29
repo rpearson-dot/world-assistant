@@ -8,7 +8,7 @@ How to use it: [docs/trip-conditions.md](../../../docs/trip-conditions.md).
 |---|---|
 | Role | Processor: works from other data |
 | Gives | Home Assistant: trip conditions |
-| Uses when there | [tflroads](../tflroads/) |
+| Uses when there | [tflroads](../tflroads/), [nh](../nh/), [floods](../floods/), [ukpn](../ukpn/) |
 | Endpoints | `/v1/conditions`, `re:/v1/trips/[^/]+/conditions` |
 | Assistant tools | `road_conditions` |
 | Plugs into | `assistant.tools` |

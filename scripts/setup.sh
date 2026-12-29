@@ -105,17 +105,17 @@ mkdir -p "$data/supermarket"
 chown 10001:10001 "$data/supermarket" 2>/dev/null || chmod 777 "$data/supermarket"
 chmod 700 "$data/supermarket" 2>/dev/null || true
 
-hr "Home Assistant"
+hr "Home Assistant and MQTT"
 host_now="$(env_get WA_MQTT_HOST)"
 case "$host_now" in
   wa-mqtt) choice_now=2 ;;
   "") choice_now=3 ;;
   *) choice_now=1 ;;
 esac
-say "World Assistant sends its sensors to Home Assistant through an MQTT broker."
-say "  1) Home Assistant already has a broker (its Mosquitto add-on, or your own container)"
-say "  2) Run a broker here for it"
-say "  3) I don't use Home Assistant (you can change this later)"
+say "An MQTT broker carries World Assistant's sensors to Home Assistant. A car's OVMS module and a charger on ocpp2mqtt need one too."
+say "  1) I already have a broker (Home Assistant's Mosquitto add-on, or your own container)"
+say "  2) Run a broker here"
+say "  3) No broker for now (you can add one later on the MQTT page)"
 mq="$(ask "Choose 1, 2 or 3" "$choice_now")"
 files="$(env_or COMPOSE_FILE docker-compose.yml)"
 # keep any other overlays (vault, graph, traefik); the broker and routing ones are decided below

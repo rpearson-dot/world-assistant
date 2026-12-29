@@ -196,3 +196,9 @@ async def chargers(conn: Any) -> list[dict[str, Any]]:
 
 def as_of(v: datetime | None) -> str | None:
     return v.isoformat() if v else None
+
+
+async def mqtt_needed(engine: Any) -> str:
+    """The mqtt.needed point: ocpp2mqtt is reached only over the broker; the built-in server needs none."""
+    async with engine.connect() as conn:
+        return "your charger (ocpp2mqtt)" if (await settings(conn)).get("backend") == "ocpp2mqtt" else ""

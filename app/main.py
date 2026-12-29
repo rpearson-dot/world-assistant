@@ -64,8 +64,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     if await selection.first_start(app.state.engine):
         log.info(
-            "new install: starting from the essentials; the setup wizard asks which areas to add"
+            "new install: starting from the essentials; the setup wizard asks what to add"
         )
+    from app import house
+
+    await house.adopt_home_assistant(app.state.engine)
     for _, start in registry.provided("startup"):
         try:
             await start(app)

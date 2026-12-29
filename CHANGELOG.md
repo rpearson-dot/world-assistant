@@ -4,6 +4,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.160.0] - 2026-12-29
+
+### Added
+- **A better start for a new install.** Weather, Floods, Here and Home and life are on from the first start (World Graph: the graph, Tell me about and Who is behind a place; Bike Assistant: the bikes). The setup wizard offers ten bundles you can open and pick from, instead of a tick box for each of 59 modules. Existing installs keep what they have.
+- **Setup asks for an MQTT broker only when something needs it, and says what:** Home Assistant (a new question), a car's OVMS module, or a charger on ocpp2mqtt. Before, it was always required, so an install without Home Assistant never finished Setup. Modules say so themselves (module SDK 16: `mqtt.needed`).
+
+### Fixed
+- **Saving the setup wizard no longer switches off Bus tracker, Trip conditions, Vehicles, Network devices, Knowledge graph and Routing.** They were missing from the wizard and from the Modules page; both show every module now, and the wizard changes only what you tick or untick.
+- World Graph or Bike Assistant installed alone opened on a "switched off" page.
+- Setup and Modules no longer list modules of a product the install does not run.
+- Trip conditions leaves out a source that is switched off and says so, instead of showing the last flood warnings, road events or street works it had saved.
+- Home map in the graph could not be switched off while the graph was on.
+
 ## [0.159.1] - 2026-12-29
 
 ### Changed

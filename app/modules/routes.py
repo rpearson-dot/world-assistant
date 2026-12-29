@@ -12,12 +12,13 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from app import applog, feeds, secretstore
+from app import applog, bundles, feeds, secretstore
 from app.auth import require_token
 from app.config import SECRETS_DIR, get_settings
 from app.modules import keytest, registry, selection
 from app.modules.flows import flow
 from app.modules.model import CATEGORIES, Module
+from app.products import start_modules
 from app.setup_checklist import judge
 
 router = APIRouter(prefix="/v1/modules", tags=["modules"], dependencies=[Depends(require_token)])
@@ -102,7 +103,7 @@ def describe(
     all_mods = list(registry.modules())
     fl = flow(m)
     return {
-        "id": m.id, "name": m.name, "unlocks": m.unlocks, "category": m.category, "core": m.core, "listed": m.listed,
+        "id": m.id, "name": m.name, "unlocks": m.unlocks, "category": m.category, "core": m.core, "available": registry.in_this_install(m.id),
         "enabled": m.id in on, "state": row["state"], "keys": list(m.keys), "missing_keys": row["missing_keys"],
         "any_key": m.any_key, "key_optional": m.key_optional, "link": m.link, "note": "" if m.note_feed and feeds.is_off(m.note_feed) else m.note,
         "services": list(m.services), "needs": list(m.needs), "uses": list(m.uses), "coverage": list(m.coverage),
@@ -110,7 +111,7 @@ def describe(
         "used_by": sorted(x.id for x in all_mods if m.id in x.uses),
         "people": m.people, "role": fl["role"], "reads": [i for i in fl["inputs"] if not i.startswith("module: ")],
         "gives": fl["outputs"], "controls": fl["controls"], "key_rows": key_rows(m),
-        "suggested": why.get(m.id), "source": m.source, "last_ok": row.get("last_ok"), "error": row.get("error"),
+        "suggested": why.get(m.id), "regional": bool(m.coverage or m.area is not None), "source": m.source, "last_ok": row.get("last_ok"), "error": row.get("error"),
         "testable": "key.test" in m.provides,
         "actions": [{"label": a, "path": p} for a, p in m.actions],
         "acts": [{"what": w, "switch": s_, "starts": d} for w, s_, d in m.acts],
@@ -187,7 +188,8 @@ async def list_modules(request: Request) -> dict[str, Any]:
     problems = await applog.latest_problems(engine)
     return {"chosen": sel.chosen, "mode": sel.mode, "new_install": sel.new_install,
             "modules": [describe(m, s, runs, on, why, problems) for m in mods], "secrets": secrets_view(),
-            "categories": CATEGORIES}  # fmt: skip
+            "categories": CATEGORIES, "start": sorted(start_modules()),
+            "bundles": bundles.view({m.id for m in mods if not m.core and registry.in_this_install(m.id)})}  # fmt: skip
 
 
 class ChoiceIn(BaseModel):
@@ -206,7 +208,8 @@ def _known(ids: list[str]) -> list[str]:
 
 @router.put("")
 async def choose(body: ChoiceIn, request: Request) -> dict[str, Any]:
-    """Save the choice: everything except `off`, or only `on` (plus what those need, plus the core)."""
+    """Save the choice: everything except `off`, or only `on` (plus what those need, plus the core; `off` then
+    names modules that must not come on with another)."""
     sel = selection.Selection(
         mode=body.mode, on=frozenset(_known(body.on)), off=frozenset(_known(body.off)), chosen=True
     )
@@ -227,16 +230,17 @@ async def _flip(module_id: str, request: Request, turn_on: bool) -> dict[str, An
         raise HTTPException(404, "no such module")
     if m.core:
         raise HTTPException(409, "the core cannot be switched off")
+    if turn_on and not registry.in_this_install(module_id):
+        raise HTTPException(409, f"{m.name} belongs to a product this install does not run (WA_PRODUCTS)")
     mods = list(registry.modules())
     sel = await selection.load(request.app.state.engine, fresh=True)
     on = selection.enabled_ids(mods, sel)
     on = (on | {module_id}) if turn_on else (on - {module_id})
-    if sel.mode == "only" and sel.chosen:
-        new = selection.Selection("only", on=frozenset(on), chosen=True)
+    off = frozenset(x.id for x in mods if x.id not in on and not x.core)
+    if sel.mode == "only" and sel.chosen:  # `off` too: a module that follows another (selection.FOLLOWS) stays off
+        new = selection.Selection("only", on=frozenset(on), off=off, chosen=True)
     else:
-        new = selection.Selection(
-            "all", off=frozenset(x.id for x in mods if x.id not in on and not x.core), chosen=True
-        )
+        new = selection.Selection("all", off=off, chosen=True)
     await selection.save(request.app.state.engine, new)
     return await list_modules(request)
 
