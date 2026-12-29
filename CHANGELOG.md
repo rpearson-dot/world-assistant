@@ -18,6 +18,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Changed
 - Docs corrected against the code: Pi-hole's endpoints, the architecture page's containers, ports and tables, how images are updated, and two broken links. New page for the Nest, Ecodan, inverter and energy flow. Every page is in the documentation index. Examples no longer name a real school, stop or address.
+- CI holds a silent WebSocket through the front door for 90 seconds, as the charger's connection can be, so a new Caddy cannot quietly cut it off.
 - Ollama 0.40.21 → 0.40.26. Dependabot also watches the updater, backup, test and supermarket images, and the supermarket service's packages.
 
 ## [0.158.2] - 2026-12-29
