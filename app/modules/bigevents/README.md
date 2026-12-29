@@ -2,7 +2,7 @@
 
 Matches, concerts and race days at the big venues near you and your own teams' games (from the calendars clubs and venues publish), TfL's special-event road warnings, and car parks near a place with how to pay.
 
-No key. Venues and car parks from OpenStreetMap (© OpenStreetMap contributors, ODbL) through the Overpass API: venues around home weekly, car parks kept a week per spot. Fixtures from the calendar addresses added on the page, read every 6 hours. TfL's special events when the TfL roads module is on.
+No key. Venues and car parks from OpenStreetMap (© OpenStreetMap contributors, ODbL) through the Overpass API: venues around home weekly, car parks kept a week per spot. Fixtures from the calendar addresses added on the page, read once a day. TfL's special events when the TfL roads module is on.
 
 | | |
 |---|---|
