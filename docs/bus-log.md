@@ -1,7 +1,7 @@
-# Bus route log (the 213)
+# Bus route log
 
 A record of every bus on one route during the school run, made to show exactly what happened, failures included.
-It is separate from the [bus tracker](bus-tracker.md): the tracker answers "has my bus made it"; the log keeps
+It is separate from the [bus tracker](bus.md): the tracker answers "has my bus made it"; the log keeps
 everything TfL and Bus Open Data (BODS) said, several times a minute, so it can be looked at afterwards.
 
 The page is **Buses → Route log** (`/buslog`).
@@ -9,12 +9,12 @@ The page is **Buses → Route log** (`/buslog`).
 ## The school run
 
 The top of the page answers "what happened to the buses this morning?" for the journey to school: every timetabled
-bus from **Worcester Park** (stop C) towards Kingston in the window, and what happened at **Coombe Girls School**.
+bus from the **first stop** in the window, and what happened at the **school's stop**.
 
 | Column | What it is |
 |---|---|
-| Worcester Park: due / left | The timetable, and when it left |
-| Coombe Girls School: due | The timetable (as taken before the window) |
+| First stop: due / left | The timetable, and when it left |
+| School: due | The timetable (as taken before the window) |
 | expected | TfL's last prediction before it got there; its first (the start-of-day expectation) underneath |
 | got there | When it got there |
 | What happened | Made it (and whether by 08:30); from the other side of the road; turned (where); skipped the school; left the route; not seen; no data |
@@ -24,23 +24,20 @@ stops predicting a bus at a stop when it arrives). A time in *italics with ≈* 
 GPS, which comes about once a minute, from where it was either side of the stop. A prediction that ends while the
 GPS shows the bus somewhere else (turned, or off the route) is "dropped", never an arrival.
 
-**How a bus is followed.** Each GPS position is placed on the route's line towards Kingston: how far along it is, and
+**How a bus is followed.** Each GPS position is placed on the route's line towards the school: how far along it is, and
 how far from the line.
 
-- **Turned:** 400 m or more back from the furthest point it reached. The place is the last stop it passed: a bus
-  that turns after Blakes Lane (it shows Blakes Lane towards Kingston, then Blakes Lane towards Sutton) turned at
-  **the A3 roundabout** (St James Church / Kingston By-Pass); one that reaches the Fountain and comes back turned at
-  **the Fountain roundabout**.
+- **Turned:** 400 m or more back from the furthest point it reached. The place is the last stop it passed.
 - **Left the route:** more than 150 m from the line. Where it comes back says what it missed: further along, the
-  stops in between were skipped; heading back towards Sutton, it turned off the route.
-- **From the other side:** a bus that comes back past the school heading towards Sutton, or that TfL says reached the
+  stops in between were skipped; heading back the other way, it turned off the route.
+- **From the other side:** a bus that comes back past the school heading the other way, or that TfL says reached the
   stop on the return side. It counts as having got there (the pupils can get off at the school).
 - **Delays:** the first time TfL showed it 5 minutes or more late at any stop, and when.
 - **Not seen / no data:** a timetabled journey no bus was seen running. If no positions came in around its time, it is
   "no data" (not known), not "not seen".
 
-Tap a bus for every stop from Worcester Park to Kingston (timetable, TfL's first and last predictions, when it got
-there, and notes such as "not reached: turned at the A3 roundabout"), and **Watch it on the map**.
+Tap a bus for every stop from the first stop to the end of the route (timetable, TfL's first and last predictions, when it got
+there, and notes such as "not reached: turned at" and the place), and **Watch it on the map**.
 
 **Playback.** Below the time slider, marks show the morning's moments: green at the school, red turned or left the
 route, blue back on the route, amber a delay shown. Tap one to jump to just before it with that bus picked (its last
@@ -51,8 +48,8 @@ minutes; 60× in 2). A recorded day plays from the buses' GPS positions, drawn b
 other side, turned, skipped, not seen, with the totals. Days with minutes of no positions are marked with *.
 A day is worked out once it is over and kept (`buslog_schoolrun`); the nightly job keeps yesterday's.
 
-**The stops and the time** are set under "Stops and time" (NaPTAN ids; defaults Worcester Park C `490001346C`,
-Coombe Girls School `490005569W` and, on the other side, `490005569E`; by 08:30).
+**The stops and the time** are set under "Stops and time" (NaPTAN ids: the
+first stop, the school's stop and the stop across the road from it, and the time to be there by).
 
 **Download this day** gives the day's whole recording (route, timetable, positions, predictions, status, requests)
 as one gzip JSON file.
@@ -64,7 +61,7 @@ From 07:00 to 09:00 on school days (the window and route are changeable on the p
 | Every | Asked | Kept |
 |---|---|---|
 | 10 s | BODS's vehicle positions for the route (`lineRef` plus a box around it) | every bus in every answer, with every field BODS sent |
-| 15 s | TfL's predictions for the route (`/Line/213/Arrivals`) | each prediction when it first appears, each time it moves by 15 s or more, and when it is no longer predicted |
+| 15 s | TfL's predictions for the route (`/Line/<route>/Arrivals`) | each prediction when it first appears, each time it moves by 15 s or more, and when it is no longer predicted |
 | 2 min | TfL's status for the route | the severity, the reason and every disruption |
 | once a day | TfL's route both ways (stop order and line), and its timetable from each end | the stops with NaPTAN's positions, and every scheduled journey at every stop, as they stood before the window |
 
@@ -79,7 +76,7 @@ API keys are never stored with the requests.
 ## The map
 
 The route is drawn in red with the stops on it, kept visible at every zoom. Each bus is a red box with its
-numberplate and where it is going ("LD72YAH / to Sutton").
+numberplate and where it is going ("AB12CDE / to the town centre").
 
 - **Tap a stop** for its next hour: the buses TfL expects there, and the timetable.
 - **Tap a bus** for its times at every stop to the end of its route, against the timetable: on time (within a minute
@@ -119,7 +116,8 @@ Expect about 30 MB a day of recording, mostly raw answers: about 6 GB over a sch
 |---|---|
 | `GET /v1/buslog/status` | recording now and why, next recording days, today's requests by source |
 | `GET`/`PUT /v1/buslog/settings` | route, window, every-day test switch |
-| `GET`/`PUT /v1/buslog/calendar` | terms, breaks, INSET days |
+| `GET`/`PUT /v1/buslog/calendar` | the followed school's terms, breaks and INSET days (kept on the People page) |
+| `GET /v1/buslog/school-days?start=&days=` | each day a school day or not, and why |
 | `POST`/`DELETE /v1/buslog/record-now` | `{"minutes": 30}` |
 | `GET /v1/buslog/route?day=` | the route as recorded that day |
 | `GET /v1/buslog/positions?day=&at=` | each bus's last position before a moment |

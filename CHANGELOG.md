@@ -4,6 +4,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.159.0] - 2026-12-29
+
+### Security
+- **The weekly vulnerability scan runs again.** Its workflow file had been invalid since 0.147.0 (22 December), so the scan of 28 December did not run. It now also checks the CI tools' lock file.
+- ntfy v2.11.0 → v2.38.3 and Caddy 2.10 → 2.11, both with security fixes. Both had been held back by their pinned versions.
+- Every Python library is at its newest version (29 updated), except `redis`, which `arq` keeps on version 5.
+- Supermarket service: Playwright 1.64.1 → 1.66.1, and `axios` updated (no known vulnerabilities left).
+
+### Fixed
+- **39 settings the docs describe now work from `.env`.** The compose files never passed them to the containers (the pollen budget, map tiles, how many Home Assistant locations and routes, graph distances, the outdoors shops and others). Unset, each keeps its default. If your `.env` already has one of these, it starts to take effect with this version.
+- `WA_POLLEN_GRID_DEG` in the docs is really `WA_POLLEN_GRID_STEP_DEG`.
+
+### Changed
+- Docs corrected against the code: Pi-hole's endpoints, the architecture page's containers, ports and tables, how images are updated, and two broken links. New page for the Nest, Ecodan, inverter and energy flow. Every page is in the documentation index. Examples no longer name a real school, stop or address.
+- Ollama 0.40.21 → 0.40.26. Dependabot also watches the updater, backup, test and supermarket images, and the supermarket service's packages.
+
 ## [0.158.2] - 2026-12-29
 
 ### Security

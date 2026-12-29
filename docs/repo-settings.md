@@ -40,14 +40,15 @@ Settings > Actions > General:
 ## Security features
 
 Settings > Advanced Security: turn on **private vulnerability reporting**, **Dependabot alerts**,
-**Dependabot security updates**, **secret scanning** and **push protection**.
+**Dependabot security updates**, **secret scanning** and **push protection**, and **Code scanning → CodeQL → Default**
+(it scans Python, JavaScript and the workflows; with it on, leave `ENABLE_CODEQL` unset).
 
 ## Variables (Settings > Secrets and variables > Actions > Variables)
 
 | Variable | Value | Effect |
 |----------|-------|--------|
 | `AUTO_UPDATES` | `true` | daily Dependabot checks merge safe updates once CI is green ([runbook](runbook.md)) |
-| `ENABLE_CODEQL` | `true` | CodeQL code scanning (free on public repositories) |
+| `ENABLE_CODEQL` | leave unset with GitHub's own CodeQL set-up on (below); else `true` | runs `codeql.yml` instead |
 | `ENABLE_GH_ATTESTATIONS` | `true` | GitHub build-provenance attestation (public repositories) |
 | `AUTO_RELEASE` | leave unset | would let the update workflow cut releases by itself |
 

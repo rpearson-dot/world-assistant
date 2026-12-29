@@ -732,7 +732,7 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/pihole/devices/{mac}/unblock` | Undo: the domains World Assistant added for this device taken out of Pi-hole (all of them by default, and then its own group too). |
 | GET | `/v1/pihole/groups` | Your Pi-hole groups (Kids, Adults, IoT...), each with its devices, and what gets past your lists for them this week. |
 | GET | `/v1/pihole/settings` | Pi-hole's address and whether its app password is on the Modules page. |
-| PUT | `/v1/pihole/settings` | Pi-hole's address on your network (such as http://10.0.2.49:8080). |
+| PUT | `/v1/pihole/settings` | Pi-hole's address on your network (such as http://192.168.1.10:8080). |
 | POST | `/v1/pihole/test` | Sign in to Pi-hole and read its groups: says whether the address and app password work. |
 
 ## places

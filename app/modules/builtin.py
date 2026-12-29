@@ -847,13 +847,13 @@ BUILTIN: tuple[Module, ...] = (
         "Heat pump (Ecodan)",
         "Your Mitsubishi Ecodan read through MELCloud: hot-water tank temperature "
         "and target, the boost, flow/return and outdoor temperatures, the heating zone, power and daily energy — "
-        "read-only for now (PV-to-hot-water and tariff-aligned hot water come next, shadow-first)",
+        "and hot water on spare solar and in cheap windows (shadow only until you switch it on)",
         category="home",
         keys=("melcloud_email", "melcloud_password"),
         jobs=("ecodan_sync", "ecodan_control", "ecodan_sensor_health"),
         sdk=8,
         link="https://app.melcloud.com",
-        note="MELCloud throttles hard, so it is read every 10 minutes. Tracking only; see claude/ecodan-design.md",
+        note="MELCloud throttles hard, so it is read every 10 minutes",
         routers=("app.modules.ecodan.api:router", "app.modules.ecodan.page:page_router"),
         prefixes=("/v1/ecodan", "/ecodan"),
         worker=(

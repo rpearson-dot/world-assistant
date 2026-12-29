@@ -73,7 +73,7 @@ tr.more td { background: var(--chip); }
 
 <div class="card hero"><div class="say" id="say">Loading…</div><div><span id="state" class="pill"></span><div class="dim" id="why"></div></div></div>
 
-<div class="card" id="sr"><h2>School run: <span id="srtitle">Worcester Park to Coombe Girls School</span></h2>
+<div class="card" id="sr"><h2>School run: <span id="srtitle">the first stop to the school</span></h2>
   <div class="kpis" id="srkpi"></div>
   <p id="srsay"></p><p id="srcap" class="dim"></p>
   <div class="wrap"><table class="sr" id="srtable"></table></div>
@@ -106,8 +106,8 @@ tr.more td { background: var(--chip); }
 <div class="card" id="detail" hidden><h2 id="dtitle"></h2><p class="dim" id="dsub"></p><div id="dbody"></div></div>
 
 <div class="card"><h2>Reliability over time</h2>
-  <p class="dim">Each recorded school morning: the buses seen leaving Worcester Park towards Kingston, how many reached
-  Coombe Girls School (from either side of the road), and how many by the time set below. Timetabled journeys with
+  <p class="dim">Each recorded school morning: the buses seen leaving the first stop, how many reached
+  the school (from either side of the road), and how many by the time set below. Timetabled journeys with
   no bus seen are counted apart, as are minutes with no positions received.</p>
   <div class="kpis" id="relkpi"></div>
   <div class="wrap"><table class="sr" id="reltable"></table></div>

@@ -115,7 +115,7 @@ To use ocpp2mqtt:
    (or add `docker-compose.ocpp2mqtt.yml` to `COMPOSE_FILE` in `.env`). Set `WA_OCPP2MQTT_CPID` to your charge point
    ID (default `U1HKP`); pin `WA_OCPP2MQTT_IMAGE` to a digest once deployed.
 2. Point the charger's OCPP 1.6J central-system address at `ws://<server>:${WA_OCPP2MQTT_PORT:-3000}/<id>`
-   (e.g. `ws://10.0.2.49:3000/U1HKP`) instead of the `:8010/ocpp/` address.
+   (e.g. `ws://192.168.1.10:3000/U1HKP`) instead of the `:8010/ocpp/` address.
 3. On the Charger page, set **Charger backend** to *ocpp2mqtt*. Keep the **ocpp2mqtt base path** equal to the
    container's `WA_OCPP2MQTT_BASE` (default `wa/ocpp`); the container publishes under `<base>/<id>/state/...` and
    listens for commands on `<base>/<id>/cmd`.

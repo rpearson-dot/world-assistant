@@ -46,7 +46,7 @@ table.t td.n, table.t th.n { text-align: right; } table.t tr.dev { cursor: point
   <h3>Most looked up (24 hours)</h3><div id="top" class="small"></div></div>
 <div class="card" id="groupcard" hidden><h2>Your Pi-hole groups</h2><div id="groups"></div></div>
 <details class="card"><summary>Settings</summary>
-  <label>Pi-hole's address on your network <input id="phurl" placeholder="http://10.0.2.49:8080"></label>
+  <label>Pi-hole's address on your network <input id="phurl" placeholder="http://192.168.1.10:8080"></label>
   <label>Pi-hole's app password <input id="phkey" type="password" autocomplete="off" placeholder="Paste it to save or replace it"></label>
   <p class="dim small">In Pi-hole: Settings → Web interface / API → Configure app password. Kept with your other keys
   (Settings → Keys) and never shown again. <span id="phpw"></span></p>

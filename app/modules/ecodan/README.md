@@ -1,8 +1,8 @@
 # Heat pump (Ecodan) (`ecodan`)
 
-Your Mitsubishi Ecodan read through MELCloud: hot-water tank temperature and target, the boost, flow/return and outdoor temperatures, the heating zone, power and daily energy — read-only for now (PV-to-hot-water and tariff-aligned hot water come next, shadow-first).
+Your Mitsubishi Ecodan read through MELCloud: hot-water tank temperature and target, the boost, flow/return and outdoor temperatures, the heating zone, power and daily energy — and hot water on spare solar and in cheap windows (shadow only until you switch it on).
 
-MELCloud throttles hard, so it is read every 10 minutes. Tracking only; see claude/ecodan-design.md
+MELCloud throttles hard, so it is read every 10 minutes
 
 | | |
 |---|---|
@@ -18,7 +18,7 @@ MELCloud throttles hard, so it is read every 10 minutes. Tracking only; see clau
 
 ## Files
 
-- `__init__.py`: Mitsubishi Ecodan heat pump, read-only, through MELCloud.
+- `__init__.py`: Mitsubishi Ecodan heat pump, read through MELCloud; its hot-water boost is controlled only once switched on.
 - `api.py`: The Ecodan heat pump (/v1/ecodan, the Energy → Heat pump tab): tank temperature and target, the hot-water boost state, flow/return and outdoor temperatures,...
 - `control.py`: Ecodan control: hot water on spare solar and in cheap windows, shared with the other loads by the planner. Shadow by default: every decision is logged with...
 - `devices.py`: The heat pump as devices (`device.describe`; module SDK 8). One outdoor unit is a heat *source* that serves two things: the space heating (the radiator...

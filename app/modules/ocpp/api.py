@@ -115,7 +115,7 @@ class SettingsIn(BaseModel):
     publish_ha: bool = True
     ha_control: bool = Field(False, description="Home Assistant's charging switch may start and stop charges")
     server_address: str = Field(
-        "", max_length=45, description="this server's address on the home network, e.g. 10.0.2.49"
+        "", max_length=45, description="this server's address on the home network, e.g. 192.168.1.10"
     )
 
 
@@ -129,7 +129,7 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     server = body.server_address.strip()
     if server and address(server, "") != f"ws://{server}:8010/ocpp/":
         raise HTTPException(
-            422, "the server's address is its IP address on your home network, such as 10.0.2.49"
+            422, "the server's address is its IP address on your home network, such as 192.168.1.10"
         )
     async with request.app.state.engine.connect() as conn:
         old = await store.settings(conn)

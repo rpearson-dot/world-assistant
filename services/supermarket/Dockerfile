@@ -4,7 +4,7 @@
 # are already there; the version matches the playwright package in package-lock.json. Only the production
 # dependencies are installed, from the lock file. It runs as uid 10001, like World Assistant, with its saved retailer
 # logins in /data (WA_DATA_DIR/supermarket).
-ARG BASE_IMAGE=mcr.microsoft.com/playwright:v1.64.1-noble
+ARG BASE_IMAGE=mcr.microsoft.com/playwright:v1.66.1-noble
 FROM ${BASE_IMAGE}
 
 ARG VERSION=dev

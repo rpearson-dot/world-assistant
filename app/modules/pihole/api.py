@@ -81,7 +81,7 @@ async def get_settings_(request: Request) -> dict[str, Any]:
 
 @router.put("/settings")
 async def put_settings(request: Request, body: PiholeIn) -> dict[str, Any]:
-    """Pi-hole's address on your network (such as http://10.0.2.49:8080)."""
+    """Pi-hole's address on your network (such as http://192.168.1.10:8080)."""
     import ipaddress
     from urllib.parse import urlparse
 
@@ -94,7 +94,7 @@ async def put_settings(request: Request, body: PiholeIn) -> dict[str, Any]:
             ok = False
         if not ok:
             raise HTTPException(
-                422, "Pi-hole's address on your home network, such as http://10.0.2.49:8080"
+                422, "Pi-hole's address on your home network, such as http://192.168.1.10:8080"
             )
     async with request.app.state.engine.begin() as conn:
         st = {**await store.settings(conn), "pihole_url": url}

@@ -95,9 +95,9 @@ TCP are not encrypted.
 | Build provenance attestation | `release.yml` |
 | Image vulnerability scan on release and weekly | Trivy |
 | Secret scanning on every push | gitleaks |
-| Code scanning (CodeQL) and dependency review | CodeQL is off until you set the repository variable `ENABLE_CODEQL=true`; GitHub offers it free on public repositories. Dependency review runs on every pull request. |
+| Code scanning (CodeQL) and dependency review | GitHub's default CodeQL set-up scans every pull request ([settings](repo-settings.md)); `codeql.yml` is there for a repository that cannot use it (`ENABLE_CODEQL=true`). Dependency review runs on every pull request. |
 | GitHub build-provenance attestation | Off until you set the repository variable `ENABLE_GH_ATTESTATIONS=true`; GitHub only stores it for public repositories (or paid plans). The cosign signature and SBOM attestations are produced either way. |
-| Release gate | A release is refused unless the commit is the tip of `main`, the version is new and CI (`test`, `secrets`, `image`, `stack`) has passed on it. No override. |
+| Release gate | A release is refused unless the commit is the tip of `main`, the version is new and CI (`test`, `secrets`, `image`, `stack`, `rollout`) has passed on it. No override. |
 | Automated update PRs | Dependabot, daily. Optionally merged automatically when safe (see below). |
 | Whole-stack check | CI starts the real stack on PostGIS and requests every page and endpoint on every push, and the same read-only check runs after every deploy. |
 

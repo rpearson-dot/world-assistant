@@ -28,7 +28,8 @@ World Assistant sits in the middle:
 - **It answers about your places and journeys, not the whole country.** Is the M25 clear towards Brighton? Where is
   the cheapest E10 on the way? Is the river near home high? What is on this Saturday? Is the Reiver ready to ride?
 - **It stays yours.** No account, no cloud service, no telemetry. Your places, trips and vehicles never leave your
-  server. The only calls out are to the public data services.
+  server, except what a feature you switch on needs to ask its service (a postcode for fuel prices, or an email's wording
+  if you choose a cloud model to read it).
 
 It is **UK-focused**, since most of its sources are British. It started on a home Unraid server, but nothing in it
 needs Unraid.
@@ -50,16 +51,20 @@ the assistant and the API.
 - **The planner:** when to charge the car (cheap rate, free hours, solar to spare, never from the house battery), decided every five minutes beside Home Assistant's plan until you let it act, with a monthly check in pounds; and how predictable your evenings are from the weather ([planner](docs/planner.md)).
 - **Tariffs, solar and weather:** your real half-hourly use priced at every tariff today, with your battery moving use into each one's cheap hours ([tariffs](docs/tariffs.md)); the solar forecast and how far off it has been ([solar](docs/solar.md)); the weather and heating degree-hours ([weather](docs/weather.md)).
 - **Air conditioning:** Fujitsu Airstage units controlled directly on your network, on the **In the home** page ([air conditioning](docs/airstage.md)).
+- **Heating, inverter and energy flow:** a Nest thermostat, a Mitsubishi Ecodan heat pump, a Sunsynk or Deye inverter, and where the house's energy came from and went ([heating and energy](docs/heating-and-energy.md)).
+- **Your network:** what each device does, from the UniFi gateway's log and Pi-hole ([network](docs/network.md)).
 
 **Home and surroundings**
 - **Energy:** your Octopus tariff's cheap and peak times, and Saving Sessions, for Home Assistant to run the battery from ([energy](docs/energy.md)).
 - **Environment:** air quality, pollen, flood warnings, river levels and flows compared with normal, tides and storm overflows ([environment](docs/environment.md), [floods](docs/floods.md)).
 - **Power:** UK Power Networks cuts and works near your places ([power](docs/power.md)).
 - **Events:** what is on nearby from Skiddle, Ticketmaster and Data Thistle. You can mute events or words you never want to see.
+- **Big events and parking:** matches and race days at the big venues near you from the calendars clubs publish, and car parks near a place ([big events](docs/big-events.md)).
 - **Safety:** crime near a place compared with the neighbouring boroughs, and your local police team.
 
 **Shopping**
 - **Shopping list:** the family's KitchenOwl list priced at Sainsbury's and Ocado, ready to send to either basket. Nothing is ever ordered or paid for ([shopping](docs/shopping.md)).
+- **Recipes and menus:** recipes from scans, emails and links into KitchenOwl, and menus with a timed plan ([recipes](docs/recipes.md), [menus](docs/menus.md)).
 - **Wishlist and outdoors:** Aldi and Lidl special buys, and outdoor gear prices at GO Outdoors and Decathlon ([wishlist](docs/wishlist.md), [outdoors](docs/outdoors.md)).
 - **Food alerts:** allergy alerts and recalls checked against your shopping, and hygiene ratings nearby.
 
@@ -68,10 +73,12 @@ the assistant and the API.
 - **Shared inbox:** school, club and shopping emails forwarded to one address, read for you. It suggests events (sent as calendar invitations), things to do and shopping, and asks when a request is optional. Nothing is added until it is accepted. A model reads the wording if you choose one: bundled, your own, or Claude's ([inbox](docs/inbox.md)).
 - **Scanned post:** World Assistant on the printer's own panel. Letters you scan are read like emails, and pages that are hard to read are shown, and can go to a vision model ([records](docs/records.md)).
 - **Archive:** letters and emails you file, kept in Paperless-ngx with who sent them, who they are for and a review date by UK guidance. When the date comes: keep, keep longer or destroy ([records](docs/records.md)).
+- **People:** a short profile for each person, and each school's term dates, for planning meals and school runs ([people](docs/people.md)).
+- **Properties:** another home you look after, with its bills and letters tied to it ([properties](docs/properties.md)).
 - **Schools:** every UK school and college from each nation's open list, with results for England ([schools](docs/schools.md)).
 
 **Vehicles and bikes**
-- **Vehicles:** cars and vans with tax and MOT from DVLA and DVSA, trip costs, range, and the [Leaf dashboard](docs/leaf.md).
+- **Vehicles:** cars and vans with tax and MOT from DVLA and DVSA, trip costs and range, and the car's own readings through OVMS ([car](docs/ovms.md)).
 - **Bikes:** rides from Garmin, wear on every part, service lists, spares, and a battery summary for each bike, all in a game-style Garage ([bikes](docs/bikes.md)).
 
 **Telling you and answering you**
@@ -87,7 +94,7 @@ in plain words, on Settings → Setup: its role (a source, a processor or an out
 and what it controls in the real world. Each can be turned off on its own.
 
 **Developers can write their own** in their own GitHub repository, and anyone can add one from Settings → Outside
-modules by its address. a 3rd party module runs in its own sealed container:
+modules by its address. A third-party module runs in its own sealed container:
 
 - it reaches only World Assistant's module gate, so it has what its owner ticked (their home's location at the
   precision they choose, their places, chosen Home Assistant entities) and nothing more;
@@ -111,7 +118,7 @@ flowchart LR
   worker --> ha["Home Assistant<br/>(MQTT): the screen"]
   worker --> ntfy["Your phone<br/>(ntfy)"]
   home["In the home: charger (OCPP),<br/>car (OVMS), air conditioning"] <--> worker
-  outside["3rd party modules<br/>(their own sealed containers)"] --> gate["Module gate<br/>(only what you agreed)"]
+  outside["Third-party modules<br/>(their own sealed containers)"] --> gate["Module gate<br/>(only what you agreed)"]
   gate --> db
 ```
 
@@ -121,7 +128,7 @@ Things that are only useful live (train boards, events) are asked for when neede
 request comes through a small **front door**, so an update can start the new version beside the old one and switch
 over with no gap.
 
-An **3rd party module** reaches only the **module gate**, never the API, the database or your keys.
+A **third-party module** reaches only the **module gate**, never the API, the database or your keys.
 
 More: [architecture](docs/architecture.md).
 

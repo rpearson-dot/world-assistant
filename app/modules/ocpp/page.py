@@ -82,7 +82,7 @@ details.box > summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
     <label>Chargers allowed to connect <input id="ids" placeholder="e.g. U1HKP (blank: any on the home network)">
       <span class="hint">Separate several with commas.</span></label>
     <div class="row"><label>Ask for meter readings while charging every <input id="every" type="number" min="15" max="900" style="width:6em"> s</label>
-      <label>This server's home network address <input id="srv" placeholder="e.g. 10.0.2.49"></label>
+      <label>This server's home network address <input id="srv" placeholder="e.g. 192.168.1.10"></label>
       <label class="tick"><input id="ha" type="checkbox"> Show the charger in Home Assistant</label>
       <label class="tick"><input id="hactl" type="checkbox"> Let Home Assistant start and stop charging (off: World Assistant's planner decides; Home Assistant can still set Off, On or Auto)</label>
       <button id="save" type="button">Save</button></div>
