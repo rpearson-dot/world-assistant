@@ -345,6 +345,27 @@ async def add_all(request: Request, mid: int) -> dict[str, Any]:
     return out
 
 
+@router.post("/messages/{mid}/ignore")
+async def ignore_all(request: Request, mid: int) -> dict[str, Any]:
+    """Ignore everything still suggested from one email."""
+    return {"ignored": await P.ignore_all(request.app.state.engine, mid, await _who(request))}
+
+
+class PeopleIn(BaseModel):
+    people: list[str] | None = Field(None, max_length=20)
+
+
+@router.post("/proposals/{pid}/calendar")
+async def order_calendar(request: Request, pid: int, body: PeopleIn | None = None) -> dict[str, Any]:
+    """Put an order's collection or delivery slot in the calendar (an invitation), moving the entry if its slot changed."""
+    try:
+        return await P.order_calendar(request.app.state.engine, pid, await _who(request), (body or PeopleIn()).people)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 @router.post("/messages/{mid}/approve")
 async def approve(request: Request, mid: int) -> dict[str, Any]:
     """Read an email that was set aside: whoever asks vouches for it, as if they had pasted it, and it counts as theirs."""

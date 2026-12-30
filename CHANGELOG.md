@@ -4,6 +4,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.166.0] - 2026-12-30
+
+### Changed
+- **A shop's order email is one card, not a list of jobs.** The Inbox shows what was substituted, what is not coming and the collection or delivery slot. "Add to the calendar" sends the slot as an invitation; if a later email changes the slot, the card offers to move that entry, and if the order is cancelled, to take it out. Later emails about the same order update the card, and an order with nothing to raise asks nothing. What is not coming can go back on the shopping list. Returns, refunds and voucher terms never become things to do, and what you bought never goes on the shopping list. It works for every shop and courier the Inbox knows. The first time it runs, shops' emails with suggestions still waiting are read again this way; what you accepted or ignored stays.
+
+### Added
+- **Ignore all**, on each email with more than one suggestion.
+
+### Fixed
+- Small print ("no action required", "return faulty items within 30 days") is not suggested as a thing to do from any email.
+
 ## [0.165.0] - 2026-12-30
 
 ### Added

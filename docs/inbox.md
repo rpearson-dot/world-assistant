@@ -7,6 +7,7 @@ Assistant reads each one and suggests what to do with it on the **Inbox** page (
   each person's own calendar;
 - **things to do** (return a form, pay, reply), which join Home and life and are reminded like any household job;
 - **shopping** (things to buy or send in), added to the shopping list;
+- **orders** (a supermarket collection, a delivery), one card each: see [A shop's order](#a-shops-order);
 - **filing** (with the archive set up): the letter or email kept in Paperless-ngx with its details, until its review date.
 
 Post scanned at the printer is read the same way. See [records.md](records.md) for scanning, filing and review dates.
@@ -108,11 +109,27 @@ opening them. Rough dates ("early 2027", "in July", "late March") are read as th
 
 A thing to do with no date is due a week after it is accepted, not the same day. An email with nothing to do says so.
 
-## Each email: Process, Add all, Remove
+## A shop's order
+
+A confirmation, a change or a receipt from a shop or courier becomes one card for the order, not a list of jobs:
+
+- **what was substituted** for what, and **what is not coming** (ticked items can go back on the shopping list);
+- **the collection or delivery slot**, with **Add to the calendar**, which sends an invitation to the people ticked (or
+  to whoever gets invitations by default).
+
+A later email with the same order number updates the card. If the slot changed, it offers to move the calendar entry;
+if the order was cancelled, to take it out. When there is nothing swapped, nothing missing and no slot to come, the
+email is only marked as read. An order always asks, even when shops are set to act by themselves.
+
+The wording is read by rules. The model is asked only when an email mentions a substitution or slot that the rules could
+not read, and its answer is used only where the email has the same words. If that fails too, the card says to check the email.
+
+## Each email: Process, Add all, Ignore all, Remove
 
 - **Process** reads it again (after you change the model, names or sites); suggestions not yet decided are replaced.
 - **Add all** accepts every suggestion still waiting, as suggested: events are sent as invitations, things to do join Home
   and life, shopping goes on the list.
+- **Ignore all** sets aside every suggestion still waiting from it.
 - **File** (with the archive set up) asks for a filing suggestion for an email that didn't get one by itself.
 - **Pages** (scanned post) turns, reorders, takes out, splits or joins pages.
 - **Remove** forgets the email and its undecided suggestions. Anything already added from it stays (the event in people's
