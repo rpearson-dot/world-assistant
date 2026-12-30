@@ -95,7 +95,7 @@ Assistant and watch **Logs** (From: Car charger, with raw messages) — a comman
 ## Two backends: built-in or ocpp2mqtt
 
 The **backend** is who the charger connects to as its OCPP central system. You can switch between two, live on the
-Charger page (Settings → Charger backend) with no redeploy — both run at once, and the switch chooses which one is in
+charger's settings (Modules, Its settings, Charger backend) with no redeploy — both run at once, and the switch chooses which one is in
 charge. Either way the Charger page, the record, the master switch and the Home Assistant entities work the same,
 because both write into the same tables.
 

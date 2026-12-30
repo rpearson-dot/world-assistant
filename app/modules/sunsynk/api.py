@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from app import actions
 from app.auth import require_token
 from app.config import get_settings, read_secret
 from app.jobs import QUIET, tracked
@@ -272,7 +273,7 @@ async def put_slots(request: Request, body: SlotsIn, who: str = "page") -> dict[
             why = (
                 "checked only"
                 if not body.send
-                else "shadow mode: recorded, not sent (switch to Act on Energy → Inverter to send)"
+                else "shadow mode: recorded, not sent (switch to Act in the inverter's settings, under Modules, to send)"
             )
             await record(
                 f"{'shadow: would send' if body.send else 'checked'}: {plan['updates']}", None
@@ -302,6 +303,7 @@ async def put_slots(request: Request, body: SlotsIn, who: str = "page") -> dict[
         f"sent {plan['updates']}; " + ("confirmed" if ok else "the inverter does not show it yet"),
         ok,
     )
+    await actions.did(engine, "sunsynk", "Changed when the battery charges", ok=ok, detail="" if ok else "sent, but the inverter does not show it yet")
     async with engine.begin() as conn:
         await conn.execute(text(
             "INSERT INTO sunsynk_config (inverter, at, settings) VALUES (:i, now(), CAST(:s AS jsonb)) "

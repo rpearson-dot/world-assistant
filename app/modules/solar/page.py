@@ -38,7 +38,7 @@ table.t td.n, table.t th.n { text-align: right; } #planes input { width: 100%; m
   <svg class="bars" id="bars" viewBox="0 0 600 180" role="img" aria-label="Expected kWh each hour, today then tomorrow"></svg>
   <p class="dim small">Expected kWh in each hour: today, then tomorrow. From forecast.solar, refreshed every hour.</p></div>
 <div class="card"><h2>How far off it has been</h2><p id="accsay" class="dim">Loading…</p><p id="accnote" class="dim small"></p><table class="t" id="acc"></table></div>
-<details class="card" id="setbox"><summary>Your arrays</summary>
+<details class="card" id="setbox" data-setup><summary>Your arrays</summary>
   <p class="dim small">One row for each set of panels facing the same way at the same tilt. Direction is a compass bearing:
   180 south, 90 east, 270 west. Tilt is degrees from flat. Size is the array's peak kW (kWp).</p>
   <table class="t" id="planes"><tr><th>Name</th><th>Tilt</th><th>Direction</th><th>kWp</th><th></th></tr></table>
@@ -78,7 +78,7 @@ async function load() {
   msg.textContent = '';
   try {
     const st = await api('/v1/solar/settings'); setPlanes(st.planes);
-    if (!st.planes.length) { $('setbox').open = true; $('when').textContent = 'Add your arrays below (or copy them from Home Assistant) to get a forecast.'; }
+    if (!st.planes.length) { if (window.waSetup) waSetup(true); $('when').textContent = 'Add your arrays in its settings (or copy them from Home Assistant) to get a forecast.'; }
     else {
       try {
         const d = await api('/v1/solar');

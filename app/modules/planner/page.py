@@ -56,7 +56,7 @@ p.hint { margin: 7px 0 0; }
   <p class="dim small">Each dot an evening: across, how cold (heating degree-hours below 15.5 °C); up, the kWh the house used.
   <span id="fitnote">The line is the best straight fit. R² is how much of the difference between evenings the cold explains.</span></p>
   <p id="tomorrow"></p></div>
-<details class="card"><summary>Settings</summary>
+<details class="card" data-setup><summary>Settings</summary>
 <form id="f">
   <details class="fset"><summary>Evening demand (the house, not the car)</summary>
     <div class="grid">

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from app import actions
 from app.auth import require_token
 from app.jobs import QUIET, tracked
 from app.modules.ocpp import bridge, protocol, server, store
@@ -195,6 +196,7 @@ async def put_mode(request: Request, body: ModeIn) -> dict[str, Any]:
                 )
         except LookupError as exc:
             applied[cid] = {"ok": False, "error": str(exc)}
+    await actions.did(engine, "ocpp", f"Set the charger to {body.mode.capitalize()}")
     return {"mode": body.mode, "backend": backend, "applied": applied}
 
 
@@ -214,6 +216,14 @@ async def delete_charge_now(request: Request) -> dict[str, Any]:
     from app.modules.ocpp import chargenow
 
     return await chargenow.end(request.app.state.engine, request.app.state.redis)
+
+
+async def _noted(request: Request, what: str, out: dict[str, Any]) -> dict[str, Any]:
+    """The charger's answer, noted for the Activity page."""
+    refused = ((out.get("answer") or {}) if isinstance(out.get("answer"), dict) else {}).get("status") in ("Rejected", "NotSupported")
+    await actions.did(request.app.state.engine, "ocpp", what, ok=out.get("ok") is not False and not refused,
+                      detail=str(out.get("error") or ("the charger refused" if refused else "")))  # fmt: skip
+    return out
 
 
 async def _send(request: Request, cid: str, action: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -249,13 +259,13 @@ async def _send(request: Request, cid: str, action: str, args: dict[str, Any]) -
 @router.post("/{cid}/start")
 async def start(request: Request, cid: str) -> dict[str, Any]:
     """Start charging now (OCPP RemoteStartTransaction on connector 1)."""
-    return await _send(request, cid, "RemoteStartTransaction", {})
+    return await _noted(request, "Started charging the car", await _send(request, cid, "RemoteStartTransaction", {}))
 
 
 @router.post("/{cid}/stop")
 async def stop(request: Request, cid: str) -> dict[str, Any]:
     """Stop the charging session the charger last said it started."""
-    return await _send(request, cid, "RemoteStopTransaction", {})
+    return await _noted(request, "Stopped charging the car", await _send(request, cid, "RemoteStopTransaction", {}))
 
 
 class CurrentIn(BaseModel):
@@ -283,7 +293,8 @@ async def put_current(request: Request, cid: str, body: CurrentIn) -> dict[str, 
         if exc.status_code == 409:
             return {"max_current_a": body.amps, "sent": False, "note": str(exc.detail)}
         raise
-    return {"max_current_a": body.amps, **out}
+    what = "Took the charging limit off" if body.amps is None else f"Limited charging to {body.amps} A"
+    return {"max_current_a": body.amps, **await _noted(request, what, out)}
 
 
 class CommandIn(BaseModel):

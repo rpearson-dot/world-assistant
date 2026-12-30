@@ -26,6 +26,7 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy import text
 
+from app import actions
 from app.localnet import private_peer, proxied
 from app.modules.ocpp import ha, protocol, store
 
@@ -566,6 +567,8 @@ async def apply_mode(hub: Hub, cid: str, mode: str, reason: str = "") -> dict[st
         ],
     )
     ha.changed(hub, cid)
+    if reason == "from Home Assistant":
+        await actions.did(hub.engine, "ocpp", f"Set the charger to {mode.capitalize()}", who="Home Assistant")
     return done
 
 

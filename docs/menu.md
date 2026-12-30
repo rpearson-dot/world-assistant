@@ -1,12 +1,28 @@
 # The menu, and who sees what
 
-Everyone has four tabs: **Home** (rooms, energy, [apps](#apps)), **Tasks**, **Food** (shopping, menus, recipes) and **Out** (here, buses,
+Everyone has four tabs: **Home** (rooms, energy, [activity](#activity), [apps](#apps)), **Tasks**, **Food** (shopping, menus, recipes) and **Out** (here, buses,
 trains, the map, weather, events). An administrator has one more, **Admin**:
 
 - **Modules:** every module with its switch, keys and status; **System** beside it has people, Home Assistant, notifications,
   places, updates, backups and the look; **Setup** has the checklist and the wizard.
 - **Logs:** every log in one list. Choose how serious, where from, how far back, and words to find. It starts with warnings and
   errors; "with raw messages" adds the charger's protocol messages and network events.
+
+## Settings are not on the everyday pages
+A page shows what you use it for. Its settings are on a page of their own, reached from **Admin, Modules**, the module's row,
+**Its settings**, or from the link at the foot of the page (administrators only). The address is the page's own with
+`?settings=1`: `/charger?settings=1`.
+
+## Activity
+**Home, Activity** lists what World Assistant did in the house and why: the car started charging because power is cheap until
+05:30, the office was warmed early to reach 19° by 07:00. Everyone can see it. **Only what it decided itself** leaves out what
+somebody asked for, on a page, through the assistant or in Home Assistant.
+
+- It covers the car charger, rooms and radiators, air conditioning, the thermostat, hot water, the battery's charge windows,
+  the car's own commands and Pi-hole blocks. Something that did not work says so, once an hour at most.
+- Only what World Assistant sends is here. What a Home Assistant automation does by itself is not, nor what World Assistant
+  would have done in shadow mode (that is on the module's own page).
+- Kept 400 days. The lines are in **Logs** too, with everything else.
 
 ## Apps
 **Home, Apps** has a tile for each web app that runs beside World Assistant. Pocket ID, ntfy, Home Assistant, KitchenOwl,

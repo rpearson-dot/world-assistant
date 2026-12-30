@@ -103,7 +103,7 @@ def describe(
     all_mods = list(registry.modules())
     fl = flow(m)
     return {
-        "id": m.id, "name": m.name, "unlocks": m.unlocks, "category": m.category, "core": m.core, "available": registry.in_this_install(m.id),
+        "id": m.id, "name": m.name, "unlocks": m.unlocks, "category": m.category, "core": m.core, "settings": m.settings, "available": registry.in_this_install(m.id),
         "enabled": m.id in on, "state": row["state"], "keys": list(m.keys), "missing_keys": row["missing_keys"],
         "any_key": m.any_key, "key_optional": m.key_optional, "link": m.link, "note": "" if m.note_feed and feeds.is_off(m.note_feed) else m.note,
         "services": list(m.services), "needs": list(m.needs), "uses": list(m.uses), "coverage": list(m.coverage),

@@ -26,6 +26,7 @@ from typing import Any
 
 from sqlalchemy import text
 
+from app import actions
 from app.modules.ocpp import ha, protocol, store
 from app.mqtt_config import client, load
 
@@ -467,6 +468,8 @@ async def apply_mode(engine: Any, cid: str, mode: str, reason: str = "") -> dict
         async with engine.begin() as conn:
             await store.event(conn, cid, "mode", f"Set to {mode.capitalize()}" + (f" ({reason})" if reason else ""),
                               {"done": done})  # fmt: skip
+    if reason == "from Home Assistant":
+        await actions.did(engine, "ocpp", f"Set the charger to {mode.capitalize()}", who="Home Assistant")
     return done
 
 

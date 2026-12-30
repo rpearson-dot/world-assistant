@@ -48,7 +48,7 @@ async def evening_demand(request: Request, args: dict[str, Any]) -> dict[str, An
             ):  # far fewer than ten days of hours: the statistic itself is the short side
                 f["why"] += (
                     " The weather is not the short side: Home Assistant has hardly any history for that statistic. "
-                    "Pick another house-use statistic on Energy → Planner, or check this one is recorded."
+                    "Pick another house-use statistic in the planner's settings (Modules), or check this one is recorded."
                 )
         return {"text": f["why"], "data": d}
     text = f"Evening use is {f['verdict']} from the cold (R² {f['r2']} over {f['days']} evenings)."

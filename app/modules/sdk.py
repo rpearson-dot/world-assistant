@@ -28,7 +28,8 @@ from __future__ import annotations
 # 16: the mqtt.needed point (a module says when it cannot work without the MQTT broker).
 # 17: more groups for Module.category (app/modules/model.py GROUPS), and a module may read a declared module's tables.
 # 18: the apps point (a module with a web app of its own puts it on the Apps page).
-SDK_VERSION = 18
+# 19: app.actions.did (note what was done and why, for the Activity page).
+SDK_VERSION = 19
 
 # The core's published interface, by module. Anything not listed is the core's own business and may change.
 CORE: dict[str, str] = {
@@ -80,6 +81,7 @@ CORE: dict[str, str] = {
     "app.integrations": "shared clients: what3words, Ordnance Survey GeoPackage reading",
     "app.logging": "log formatting",
     "app.version": "the running version",
+    "app.actions": "did: note something the module did in the house and why, for the Activity page; ITSELF: World Assistant decided it",
     "app.db": "make_engine: a module's own database engine with small, capped connection pools; rows_if_present and union_if_present: queries that give no rows when a table (another module) is not installed",
     "app.logship": "load, save, clean, send_test: where World Assistant's logs are sent (a syslog server), for the Logs module",
     "app.changes": "mark and version: tell other processes that a topic's data changed, so their caches drop old copies",

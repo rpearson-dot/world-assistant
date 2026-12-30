@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.165.0] - 2026-12-30
+
+### Added
+- **Activity**, under Home: what World Assistant did in the house and why, in plain words. "Started charging the car: cheap until 05:30", "Warming Office early: it is 16.2° and should be 19° by 07:00". It says who asked when somebody did, and when something did not work. It covers the charger, rooms and radiators, air conditioning, the thermostat, hot water, the battery's charge windows, the car's commands and Pi-hole blocks, from this version on. `GET /v1/actions`; migration 0116; module SDK 19 (`app.actions.did`).
+
+### Changed
+- **Settings are no longer on the everyday pages.** Each page's settings are a page of their own under Admin: Modules, the module's row, Its settings (or the link at the foot of the page, for an administrator). This covers the charger, planner, solar, inverter, energy flow, tariffs and heat pump, and the pages that already folded theirs away: buses, trains, events, shopping, bikes and air conditioning. Nobody else is shown them.
+
 ## [0.164.0] - 2026-12-29
 
 ### Added

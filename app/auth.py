@@ -43,9 +43,11 @@ async def _home_device(request: Request, supplied: str) -> bool:
 async def require_token(request: Request, authorization: str | None = Header(default=None)) -> None:
     await _check(request, authorization)
     # who it is, noted for the audit log and for modules that care (app/people); never a reason to refuse (phase 1)
+    from app.actions import asker
     from app.people import identify
 
-    await identify(request)
+    p = await identify(request)
+    asker.set(p.name if p else str(getattr(request.state, "client", "") or "someone"))  # for the Activity page (app/actions.py)
 
 
 async def _system_account(request: Request, supplied: str) -> bool:

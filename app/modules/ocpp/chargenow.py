@@ -14,6 +14,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from app import actions
 from app.modules.ocpp import protocol, store
 
 log = logging.getLogger(__name__)
@@ -82,6 +83,8 @@ async def start(engine: Any, redis: Any, reason: str = "asked here") -> dict[str
         with contextlib.suppress(Exception):
             async with engine.begin() as conn:
                 await store.event(conn, cid, "mode", f"Charge now ({reason}): charging whatever else is set, until unplugged", {"done": d})
+    ha = "Home Assistant" if reason == "from Home Assistant" else None
+    await actions.did(engine, "ocpp", "Started Charge now", "charges whatever else is set, until the car is unplugged", who=ha)
     return {"charging_now": True, "goes_back_to": back["mode"], "chargers": done,
             "note": "Back to " + back["mode"].capitalize() + " when the car is unplugged. The car's own charge limit still applies."}  # fmt: skip
 
@@ -111,6 +114,9 @@ async def end(engine: Any, redis: Any, reason: str = "asked here", apply_mode: b
         with contextlib.suppress(Exception):
             async with engine.begin() as conn:
                 await store.event(conn, cid, "mode", f"Charge now over ({reason}): back to {mode.capitalize()}", {"done": d})
+    if apply_mode:  # otherwise a mode was just chosen, and that is what is noted
+        asked = reason in ("asked here", "asked the assistant")
+        await actions.did(engine, "ocpp", f"Ended Charge now: back to {mode.capitalize()}", "" if asked else reason, who=None if asked else actions.ITSELF)
     return {"charging_now": False, "mode": mode, "chargers": done}
 
 

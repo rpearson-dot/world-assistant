@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from app import actions
 from app.auth import require_token
 from app.config import get_settings, read_secret
 from app.jobs import QUIET, tracked
@@ -182,6 +183,10 @@ async def apply(
             "INSERT INTO nest_command (device, action, value, ok, detail) VALUES (:d, :a, :v, :ok, :t)"),
             {"d": device, "a": action, "v": shown, "ok": ok, "t": detail})  # fmt: skip
         await conn.execute(text("DELETE FROM nest_command WHERE at < now() - interval '400 days'"))
+    if not ok or not detail.endswith("already so"):
+        said = {"heat": f"Set the thermostat to {shown}°", "eco": f"Turned Eco {'on' if value is True or shown.lower() == 'true' else 'off'}"}
+        await actions.did(engine, "nest", said.get(action, f"Set the heating to {shown.capitalize()}"),
+                          who="Home Assistant" if source == "Home Assistant" else None, ok=ok, detail="" if ok else detail.split(": ", 1)[-1])  # fmt: skip
     if not ok:
         raise sdm.NestError(detail.split(": ", 1)[-1])
     try:

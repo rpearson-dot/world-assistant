@@ -82,6 +82,8 @@ CORE = Module(
         "app.clients:router",
         "app.capabilities:router",
         "app.home_page:page_router",
+        "app.actions:router",
+        "app.actions:page_router",
         "app.apps:router",
         "app.apps:page_router",
         "app.climate_page:page_router",
@@ -186,6 +188,7 @@ BUILTIN: tuple[Module, ...] = (
             "key.test": "app.modules.tfl.keytest:test_key",
         },
         uses=("nr", "tflstations", "naptan"),
+        settings="/trains",
     ),
     Module(
         "nr",
@@ -254,6 +257,7 @@ BUILTIN: tuple[Module, ...] = (
             "events.search": "app.modules.events.events:search",
         },
         uses=("enrich", "codepoint"),
+        settings="/events",
     ),
     Module(
         "bigevents",
@@ -633,6 +637,7 @@ BUILTIN: tuple[Module, ...] = (
             "assistant.tools": "app.modules.bus.tools:TOOLS",
         },
         uses=("bods", "tfl", "naptan"),
+        settings="/bus",
     ),
     Module(
         "buslog",
@@ -719,6 +724,7 @@ BUILTIN: tuple[Module, ...] = (
             "mqtt.needed": "app.modules.ocpp.store:mqtt_needed",
             "unlisten": "app.modules.ocpp.lifecycle:unlisten",
         },
+        settings="/charger",
     ),
     Module(
         "ovms",
@@ -784,6 +790,7 @@ BUILTIN: tuple[Module, ...] = (
             "device.describe": "app.modules.airstage.devices:describe",
             "device.control": "app.modules.airstage.devices:control",
         },
+        settings="/aircon",
     ),
     Module(
         "rooms",
@@ -885,6 +892,7 @@ BUILTIN: tuple[Module, ...] = (
             "ecodan.energy_hours": "app.modules.ecodan.energy:hours",
         },
         uses=("planner",),
+        settings="/ecodan",
     ),
     Module(
         "weather",
@@ -930,6 +938,7 @@ BUILTIN: tuple[Module, ...] = (
         ),
         tools=("solar_forecast",),
         provides={"assistant.tools": "app.modules.solar.tools:TOOLS"},
+        settings="/solar",
     ),
     Module(
         "sunsynk",
@@ -960,6 +969,7 @@ BUILTIN: tuple[Module, ...] = (
             "inverter.daily": "app.modules.sunsynk.provide:daily",
             "inverter.energy_hours": "app.modules.sunsynk.provide:energy_hours",
         },
+        settings="/sunsynk",
     ),
     Module(
         "energyflow",
@@ -986,6 +996,7 @@ BUILTIN: tuple[Module, ...] = (
             "energy.hours": "app.modules.energyflow.api:hours_by_target",
         },
         uses=("planner", "ocpp", "ecodan"),
+        settings="/energyflow",
     ),
     Module(
         "network",
@@ -1133,6 +1144,7 @@ BUILTIN: tuple[Module, ...] = (
             "unlisten": "app.modules.planner.ha:shutdown",
         },
         uses=("octopus", "weather", "ocpp", "ovms", "solar", "vehicles", "ecodan", "energyflow"),
+        settings="/planner",
     ),
     Module(
         "tariffs",
@@ -1156,6 +1168,7 @@ BUILTIN: tuple[Module, ...] = (
         tools=("best_tariff", "tariff_verdict", "bill_tariffs"),
         provides={"assistant.tools": "app.modules.tariffs.tools:TOOLS", "apps": "app.modules.tariffs.api:apps"},
         uses=("octopus", "energyflow", "inbox"),
+        settings="/tariffs",
     ),
     Module(
         "conditions",
@@ -1248,6 +1261,7 @@ BUILTIN: tuple[Module, ...] = (
             "apps": "app.modules.shopping.shopping:apps",
         },
         sdk=18,
+        settings="/shopping",
     ),
     Module(
         "bankholidays",
@@ -1710,6 +1724,7 @@ BUILTIN: tuple[Module, ...] = (
         tools=("bikes", "bike_due", "bike_service", "bike_ride", "tyre_pressure"),
         provides={"assistant.tools": "app.modules.bikes.tools:TOOLS"},
         uses=("environment", "outdoors", "shopping", "wishlist"),
+        settings="/bikes",
     ),
     Module(
         "outdoors",

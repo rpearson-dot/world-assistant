@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from app import actions
 from app.auth import require_token
 from app.config import get_settings
 from app.jobs import QUIET, tracked
@@ -384,6 +385,11 @@ async def tick(engine: Any, redis: Any) -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001 - recorded
             log.warning("planner: could not act on the plan: %s", exc)
             acted = f"could not act: {exc}"[:200]
+    if acted:
+        started, refused = plan == "charge", " refused" in acted or acted.startswith("could not act")
+        if refused or acted in ("started", "stopped"):
+            await actions.did(engine, "planner", "Started charging the car" if started else "Stopped charging the car", why,
+                              who=actions.ITSELF, ok=not refused, detail=acted if refused else "")  # fmt: skip
     inputs = {
         k: getattr(n, k)
         for k in (

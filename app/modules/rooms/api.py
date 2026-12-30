@@ -12,8 +12,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from app import actions, rooms
 from app import radiators as R
-from app import rooms
 from app.auth import require_token
 from app.jobs import QUIET, tracked
 from app.modules.rooms import warmup as preheat
@@ -366,6 +366,9 @@ async def step(engine: Any) -> dict[str, Any]:
                 await conn.execute(text(
                     "INSERT INTO valve_change (entity, from_c, to_c, why, ok, detail) VALUES (:e, :f, :t, :w, :ok, :d)"),
                     {"e": v["entity"], "f": v["target_c"], "t": v["want_c"], "w": v["why"], "ok": ok, "d": detail})  # fmt: skip
+            was = f" from {v['target_c']:g}°" if v["target_c"] is not None else ""
+            await actions.did(engine, "rooms", f"Set {room['name']}'s radiator{was} to {v['want_c']:g}°", str(v["why"] or ""),
+                              who=actions.ITSELF, ok=ok, detail=detail)  # fmt: skip
         async with engine.begin() as conn:
             await conn.execute(
                 text("DELETE FROM valve_change WHERE at < now() - interval '90 days'")

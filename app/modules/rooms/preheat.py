@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 
+from app import actions
 from app import loads as L
 from app.config import get_settings
 from app.jobs import QUIET, tracked
@@ -121,6 +122,9 @@ async def step(engine: Any, now: datetime | None = None) -> dict[str, Any]:
             await conn.execute(text("DELETE FROM room_preheat_log WHERE at < now() - interval '90 days'"))
         if n and act and not held:  # only the first time this note is made, and never inside quiet hours
             outcome = await start_units(engine, units, mode, float(target))
+            await actions.did(engine, "rooms", f"{'Warming' if mode == 'heat' else 'Cooling'} {room['name']} early",
+                              f"it is {room_c:.1f}° and should be {target:g}° by {room['comfort_by']}; it changes {'about' if assumed else 'by'} {rate or P.ASSUMED_RATE:g}° an hour",
+                              who=actions.ITSELF, ok="could not start" not in outcome, detail=outcome.strip("; "))  # fmt: skip
             async with engine.begin() as conn:
                 await conn.execute(text("UPDATE room_preheat_log SET note = note || :o WHERE area_id = :a AND by_at = :by"),
                                    {"o": outcome, "a": room["area_id"], "by": by})

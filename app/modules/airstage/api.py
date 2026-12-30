@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from app import actions
 from app.auth import require_token
 from app.jobs import QUIET, tracked
 from app.modules.airstage import ha, unit
@@ -304,6 +305,20 @@ class SetIn(BaseModel):
     minimum_heat: bool | None = None
 
 
+_WORDS = {"fan_only": "fan only", "target_c": "", "swing_vertical": "swing up and down", "swing_horizontal": "swing side to side"}
+
+
+def _said(name: str, want: dict[str, Any]) -> str:
+    """A change in words. Pure."""
+    if want.get("power") is False:
+        return f"Turned {name} off"
+    bits = [f"{want['target_c']:g}°"] if want.get("target_c") is not None else []
+    bits += [str(want["mode"]).replace("_", " ")] if want.get("mode") else []
+    bits += [f"fan {str(want['fan']).replace('_', ' ')}"] if want.get("fan") else []
+    bits += [f"{_WORDS.get(k) or k.replace('_', ' ')} {'on' if v else 'off'}" for k, v in want.items() if k not in ("power", "target_c", "mode", "fan")]
+    return (f"Turned {name} on" + (": " if bits else "") if want.get("power") else f"Set {name} to ") + ", ".join(bits)
+
+
 async def change(engine: Any, uid: str, want: dict[str, Any], who: str = "page") -> dict[str, Any]:
     async with engine.connect() as conn:
         u = next((x for x in await units(conn) if x["id"] == uid), None)
@@ -316,6 +331,8 @@ async def change(engine: Any, uid: str, want: dict[str, Any], who: str = "page")
         raw = await unit.read(client, u["ip"], u["device_id"])
     await _keep(engine, uid, raw, None)
     await ha.publish(engine, [u], {uid: unit.state(raw)})
+    if who != "rooms pre-heat":  # Rooms notes that itself, once, with the reason
+        await actions.did(engine, "airstage", _said(u["name"], want), who=who if who == "Home Assistant" else None)
     return {"unit": uid, "set": dict(params), "by": who, "state": unit.state(raw)}
 
 

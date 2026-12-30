@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from app import actions
 from app.auth import require_token
 from app.jobs import tracked
 from app.modules.ovms import listener, parse, store
@@ -92,7 +93,7 @@ def _clean(words: str) -> str:
     return "".join(c for c in words if c == "\n" or c >= " ")[:500]
 
 
-async def _send(request: Request, vehicle: str, command: str, note: str) -> dict[str, Any]:
+async def _send(request: Request, vehicle: str, command: str, note: str, said: str = "") -> dict[str, Any]:
     """Send one OVMS command, record it in the car's messages, and return the module's reply. Whatever goes wrong comes
     back as {ok: false, error} for the page to show, never as a bare 500."""
     from app.modules.ovms import commands
@@ -110,6 +111,8 @@ async def _send(request: Request, vehicle: str, command: str, note: str) -> dict
                                _clean(f"{note}: {r.get('response') or r.get('error') or 'sent'}"))  # fmt: skip
     except Exception:
         log.warning("ovms: could not record the command note", exc_info=True)
+    if said:
+        await actions.did(request.app.state.engine, "ovms", said, ok=bool(r.get("ok", True)) and not r.get("error"), detail=str(r.get("error") or ""))
     return {"command": command, **r}
 
 
@@ -126,7 +129,8 @@ async def set_charge(request: Request, vehicle: str, body: ChargeIn) -> dict[str
     from app.modules.ovms import commands
 
     return await _send(
-        request, vehicle, commands.charge_cmd(body.on), "charge " + ("start" if body.on else "stop")
+        request, vehicle, commands.charge_cmd(body.on), "charge " + ("start" if body.on else "stop"),
+        "Asked the car to start charging" if body.on else "Asked the car to stop charging",
     )
 
 
@@ -136,7 +140,8 @@ async def set_climate(request: Request, vehicle: str, body: ClimateIn) -> dict[s
     from app.modules.ovms import commands
 
     return await _send(
-        request, vehicle, commands.climate_cmd(body.on), "climate " + ("on" if body.on else "off")
+        request, vehicle, commands.climate_cmd(body.on), "climate " + ("on" if body.on else "off"),
+        "Turned the car's heating or cooling on" if body.on else "Turned the car's heating or cooling off",
     )
 
 
@@ -151,6 +156,8 @@ async def set_lock(request: Request, vehicle: str, body: LockIn) -> dict[str, An
     async with request.app.state.engine.begin() as conn:  # never record the PIN
         await store.notice(conn, vehicle, "command", "lock" if body.lock else "unlock",
                            f"{'lock' if body.lock else 'unlock'}: {r.get('response') or r.get('error') or 'sent'}"[:500])  # fmt: skip
+    await actions.did(request.app.state.engine, "ovms", "Locked the car" if body.lock else "Unlocked the car",
+                      ok=bool(r.get("ok", True)) and not r.get("error"), detail=_clean(str(r.get("error") or "")))  # fmt: skip
     return {"command": "lock" if body.lock else "unlock", **r}
 
 

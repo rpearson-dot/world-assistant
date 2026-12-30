@@ -53,6 +53,9 @@ _FEEDS = (
          "CASE WHEN x.dest IS NOT NULL THEN '→ ' || x.dest || coalesce(':' || x.port, '') END, x.proto) AS text, NULL AS detail, 1 AS repeats, NULL AS process, NULL AS who "
          "FROM (SELECT * FROM net_event WHERE {when} {find} ORDER BY at DESC, id DESC LIMIT :n) x LEFT JOIN net_device d ON d.mac = x.mac ORDER BY x.at DESC, x.id DESC",
          "concat_ws(' ', kind, action, ip, mac, dest, proto)"),
+    Feed(5, "", "SELECT id, at, CASE WHEN ok THEN 'info' ELSE 'warning' END AS level, module, what || CASE WHEN why <> '' THEN ' (' || why || ')' ELSE '' END AS text, "
+         "detail, 1 AS repeats, who AS process, NULL AS who FROM action_log WHERE {when} {find} {level} {module} ORDER BY at DESC, id DESC LIMIT :n",
+         "what || ' ' || why"),
 )  # fmt: skip
 _WHERE_LEVEL = {  # the same rules as `level` above, as a filter the database can use
     0: {"error": "level IN ('ERROR', 'CRITICAL')", "warning": "level IN ('WARNING', 'ERROR', 'CRITICAL')"},
@@ -60,6 +63,7 @@ _WHERE_LEVEL = {  # the same rules as `level` above, as a filter the database ca
     2: {"error": "severity <= 3", "warning": "severity <= 4"},
     3: {"error": "false", "warning": "kind = 4", "info": "kind = 4"},
     4: {"error": "false", "warning": "false", "info": "false"},
+    5: {"error": "false", "warning": "NOT ok"},
 }
 NAMES = {"changes": "Changes made", "ocpp": "Car charger", "network": "Network"}
 

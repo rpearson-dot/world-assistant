@@ -45,7 +45,7 @@ form.grid input, form.grid select { width: 100%; box-sizing: border-box; min-wid
 <div class="card"><h2>Export tariffs</h2><div class="wrap"><table class="t" id="exp"></table></div>
   <p class="dim small">What your exported half-hours would earn in a year at each rate today. Flux and Intelligent Flux
   come with their own export only.</p></div>
-<details class="card"><summary>Settings</summary>
+<details class="card" data-setup><summary>Settings</summary>
 <form class="grid" id="f">
   <label>Count readings from <input id="count_from" type="date"></label>
   <label>House battery usable (kWh) <input id="capacity_kwh" type="number" step="0.1" min="0"></label>
@@ -55,7 +55,7 @@ form.grid input, form.grid select { width: 100%; box-sizing: border-box; min-wid
 <p class="dim small">Readings are never counted from more than a year back. Set the date the house last changed (solar
 fitted, gas removed) so older use does not skew the answer.</p>
 <p><button id="save" type="button">Save</button> <span id="saved" class="dim"></span></p></details>
-<details class="card"><summary>Tariffs from other suppliers</summary>
+<details class="card" data-setup><summary>Tariffs from other suppliers</summary>
 <div id="manual"></div>
 <h3>Add one from a quote</h3>
 <form class="grid" id="mf">
