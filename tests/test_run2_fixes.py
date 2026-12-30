@@ -69,4 +69,4 @@ async def test_evening_demand_says_when_home_assistant_has_hardly_any_history(
     monkeypatch.setattr(planner_api, "demand_report", report)
     req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=None, redis=None)))
     out = await planner_tools.evening_demand(req, {})
-    assert "hardly any history" in out["text"] and "Energy → Planner" in out["text"]
+    assert "hardly any history" in out["text"] and "the planner's settings" in out["text"]
