@@ -519,6 +519,7 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/inbox/messages/{mid}/approve` | Read an email that was set aside: whoever asks vouches for it, as if they had pasted it, and it counts as theirs. |
 | GET | `/v1/inbox/messages/{mid}/attachments/{n}` | Attachment |
 | GET | `/v1/inbox/messages/{mid}/attachments/{n}/pages/{page}` | A page of an attachment as a picture, to see where it was hard to read. |
+| POST | `/v1/inbox/messages/{mid}/ignore` | Ignore everything still suggested from one email. |
 | POST | `/v1/inbox/messages/{mid}/kind` | What is this: post (read for events, things to do and filing), a recipe (to the Recipes page) or something to archive (only filed, kept for good). Post and archive are read again for it. |
 | POST | `/v1/inbox/messages/{mid}/label` | Label |
 | POST | `/v1/inbox/messages/{mid}/look` | Its hard-to-read pages to the vision model (again); it is read again afterwards. |
@@ -532,6 +533,7 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/inbox/models/runner/{job_id}/done` | Models Done |
 | POST | `/v1/inbox/paste` | An email pasted on the Inbox page (or an .eml file dropped there), read like a forwarded one. The person pasting it vouches for it. |
 | POST | `/v1/inbox/proposals/{pid}/accept` | Accept |
+| POST | `/v1/inbox/proposals/{pid}/calendar` | Put an order's collection or delivery slot in the calendar (an invitation), moving the entry if its slot changed. |
 | POST | `/v1/inbox/proposals/{pid}/cancel` | Cancel |
 | POST | `/v1/inbox/proposals/{pid}/decide` | Answer an optional request: taking part (with the options agreed to, each with a date becoming a reminder) or not. |
 | POST | `/v1/inbox/proposals/{pid}/ignore` | Ignore |

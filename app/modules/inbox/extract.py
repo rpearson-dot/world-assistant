@@ -242,6 +242,11 @@ def contact_only(what: str) -> bool:
 
 SWITCH_TARIFF = re.compile(r"\bswitch\b.*\b(tariff|supplier)s?\b", re.IGNORECASE)
 YES_NO = re.compile(r"^\s*(yes|no|maybe|not sure|yes please|no thanks?)\W*$", re.IGNORECASE)
+# A shop's small print written as a job, in any email that is not read as an order (orders.py)
+SMALL_PRINT = re.compile(r"\bno (further )?action (is )?(required|needed|necessary)\b|\brefunds? (amount|within|may|will|takes?)\b|\bget (a |your )?refund\b|"
+                         r"\breturn\b.*\b(faulty|unwanted|perishable|receipt|items?|products?|goods)\b.*\b(days|receipt|refund)\b|"
+                         r"\bterms (and|&) conditions\b", re.IGNORECASE)  # fmt: skip
+NOT_SHOPPING = re.compile(r"^\s*(review|check|return|contact|call|see|view|read|decide|confirm|collect|pay|visit|track|manage|change)\b", re.IGNORECASE)
 PAY = re.compile(r"^(review and )?pay\b", re.IGNORECASE)
 
 
@@ -257,7 +262,7 @@ def _one_payment(actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def tidy(found: dict[str, Any]) -> dict[str, Any]:
     """Dates and times the model wrote, made valid or dropped (an event with no valid date is dropped); things to do and
-    choices that are not (contact_only, SWITCH_TARIFF, YES_NO) dropped; a choice's link kept only if it is a web address."""
+    choices that are not (contact_only, SMALL_PRINT, SWITCH_TARIFF, YES_NO) dropped; a choice's link kept only if it is a web address."""
     ev = []
     for e in found.get("events", []):
         d = valid_date(e.get("date"))
@@ -265,8 +270,8 @@ def tidy(found: dict[str, Any]) -> dict[str, Any]:
             ev.append({**e, "date": d, "end_date": valid_date(e.get("end_date")), "start_time": valid_time(e.get("start_time")),
                        "end_time": valid_time(e.get("end_time"))})  # fmt: skip
     ac = _one_payment([{**a, "due": valid_date(a.get("due"))} for a in found.get("actions", [])
-                       if not contact_only(str(a.get("what") or ""))])  # fmt: skip
-    od = [{**o, "delivery": valid_date(o.get("delivery"))} for o in found.get("orders", [])]
+                       if not contact_only(str(a.get("what") or "")) and not SMALL_PRINT.search(str(a.get("what") or ""))])  # fmt: skip
+    od = [{**o, "delivery": valid_date(o.get("delivery")), "add_to_list": [x for x in o.get("add_to_list") or [] if not NOT_SHOPPING.match(str(x))]} for o in found.get("orders", [])]
     de = [{**d, "deadline": valid_date(d.get("deadline")),
            "link": d.get("link") if re.match(r"https?://[a-z0-9-]+\.", str(d.get("link") or ""), re.IGNORECASE) else None,
            "options": [{**o, "when": valid_date(o.get("when")) or _month(o.get("when"))} for o in d.get("options") or []

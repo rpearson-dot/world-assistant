@@ -271,9 +271,38 @@ function fileView(p, m) {
   acts.append(out); box.append(acts); return box;
 }
 
+// an order: what was swapped or left out first, then its slot, with a button for the calendar
+function orderView(p, m) {
+  const d = p.data, box = el('div', 'prop'), h = el('div', 'h'), subs = d.substitutions || [], gone = d.missing || [], url = '/v1/inbox/proposals/' + p.id;
+  h.append(el('span', 'k', 'Order'), el('span', 'dim small', 'from ' + (m.orig_subject || m.subject)));
+  box.append(h, el('div', 's', (d.shop || 'Shop') + ' ' + (d.how || 'order') + (d.cancelled ? ': cancelled' : d.date ? ', ' + day(d.date) + (d.start_time ? ', ' + d.start_time + (d.end_time ? ' to ' + d.end_time : '') : '') : '')));
+  const facts = [d.where, d.n_items ? d.n_items + ' items' : '', d.total, d.ref ? 'order ' + d.ref : ''].filter(Boolean); if (facts.length) box.append(el('div', 'dim small', facts.join(' · ')));
+  if (subs.length) { box.append(el('div', 'small', subs.length === 1 ? 'Substituted:' : subs.length + ' substitutions:')); const ul = el('ul', 'small');
+    subs.forEach(x => { const li = el('li'); li.append(x.ordered + ' → ', el('b', null, x.sent)); ul.append(li); }); box.append(ul); }
+  const ticks = [];
+  if (gone.length) { box.append(el('div', 'small', 'Not coming (ticked ones go back on the shopping list):'));
+    gone.forEach(x => { const l = el('label', 'small'), c = el('input'); c.type = 'checkbox'; c.checked = true; c.value = x; ticks.push(c); l.append(c, ' ' + x); box.append(el('div', null)); box.lastChild.append(l); }); }
+  if (d.unread) box.append(el('div', 'small', 'It says something was substituted, but not in a way that could be read. Check the email.'));
+  if (d.calendar && d.calendar.same) box.append(el('div', 'small', '✓ In the calendar'));
+  else if (d.calendar && !d.cancelled && d.offer_calendar) box.append(el('div', 'small', 'In the calendar as ' + d.calendar.was + '.'));
+  const ppl = peopleBoxes(p.people); if (d.offer_calendar) { const w = el('div', 'small'); w.append(el('span', 'dim', 'Invite (none ticked: whoever usually is): '), ppl); box.append(w); }
+  const acts = el('div', 'row'), out = el('span', 'dim small'), look = subs.length || gone.length || d.unread;
+  const go = f => async () => { try { await f(); } catch (e) { out.textContent = e.message; } };
+  if (d.cancelled && d.calendar) acts.append(button('Take it out of the calendar', go(async () => { await api('POST', '/v1/inbox/proposals/' + d.calendar.id + '/cancel'); await api('POST', url + '/accept', { data: { add_to_list: [] } }); load(); }), 'primary'));
+  if (d.offer_calendar) acts.append(button(d.calendar ? 'Move it in the calendar' : 'Add to the calendar', go(async () => {
+    const r = await api('POST', url + '/calendar', { people: [...ppl.querySelectorAll('input:checked')].map(c => c.value) });
+    out.textContent = r.sent.ok ? 'Invitation sent to ' + r.sent.to.join(', ') + '.' : 'Noted, but the invitation was not sent: ' + r.sent.error; setTimeout(load, 2000); }), 'primary'));
+  if (gone.length && WA.has('shopping')) acts.append(button('Put back on the list', go(async () => {
+    const r = await api('POST', url + '/accept', { data: { add_to_list: ticks.filter(c => c.checked).map(c => c.value) } });
+    out.textContent = 'On the list: ' + (r.shopping.added.join(', ') || 'nothing') + (r.shopping.why ? ' (' + r.shopping.why + ')' : ''); setTimeout(load, 1500); })));
+  acts.append(button(look ? 'Seen' : 'Ignore', go(async () => { await api('POST', url + '/ignore'); load(); })), out);
+  box.append(acts); return box;
+}
+
 function propView(p, m) {
   if (p.kind === 'decision') return decisionView(p, m);
   if (p.kind === 'file') return fileView(p, m);
+  if (p.kind === 'order' && 'order_key' in p.data) return orderView(p, m);
   const d = p.data, box = el('div', 'prop'), h = el('div', 'h');
   h.append(el('span', 'k', KIND[p.kind] + (p.replaces ? ': change of date' : '')), el('span', 'dim small', 'from ' + (m.orig_subject || m.subject) + (p.source ? ' (' + p.source + ')' : '')));
   if (d.change_of) h.append(el('span', 'err small', 'was ' + day(d.change_of)));
@@ -382,6 +411,9 @@ function mailView(m) {
     if (!confirm('Add all ' + waiting + ' suggestion' + (waiting === 1 ? '' : 's') + ' from this as they are (events are sent as invitations, and anything to file is filed)?')) return;
     try { const r = await api('POST', '/v1/inbox/messages/' + m.id + '/add');
       msg.textContent = 'Added ' + r.added.length + (r.not_added.length ? '; not added: ' + r.not_added.map(x => x.why).join('; ') : '') + '.'; load(); } catch (e) { msg.textContent = e.message; } }));
+  const open = m.proposals.filter(p => p.state === 'proposed').length;
+  if (open > 1) row.append(button('Ignore all ' + open, async () => { if (!confirm('Ignore all ' + open + ' suggestions from this?')) return;
+    try { await api('POST', '/v1/inbox/messages/' + m.id + '/ignore'); load(); } catch (e) { msg.textContent = e.message; } }));
   row.append(button('Remove', async () => {
     const acc = m.proposals.filter(p => p.state === 'accepted').length;
     if (!confirm('Remove this email and its suggestions?' + (acc ? ' The ' + acc + ' thing' + (acc === 1 ? '' : 's') + ' already added from it stay.' : ''))) return;

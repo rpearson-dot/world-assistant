@@ -28,7 +28,19 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import text
 
 from app.config import get_settings
-from app.modules.inbox import admit, docs, extract, invite, kinds, links, llm, mailbox, sort, unwrap
+from app.modules.inbox import (
+    admit,
+    docs,
+    extract,
+    invite,
+    kinds,
+    links,
+    llm,
+    mailbox,
+    orders,
+    sort,
+    unwrap,
+)
 
 log = logging.getLogger("wa.inbox")
 SETTINGS_KEY = "inbox.settings"
@@ -322,6 +334,11 @@ async def add_all(engine: Any, mid: int, who: str | None) -> dict[str, Any]:
     done, failed = [], []
     for pid, kind in ids:
         try:
+            if kind == "order" and ((await proposal(engine, pid)) or {}).get("data", {}).get("offer_calendar"):
+                r = await order_calendar(engine, pid, who)
+                done.append({"id": r["event"], "kind": "event", "sent": r["sent"]})
+                if not r["stays"]:
+                    continue
             r = await accept(engine, pid, who)
             done.append({"id": pid, "kind": kind, **({"sent": r["sent"]} if "sent" in r else {})})
         except (ValueError, LookupError) as exc:
@@ -396,6 +413,7 @@ async def read_waiting(engine: Any, budget_s: float = READ_BUDGET_S) -> dict[str
     """Emails waiting for the model, oldest first, until the time is used."""
     start = datetime.now(UTC)
     done = 0
+    await reread_orders(engine)
     async with engine.connect() as conn:
         waiting = (await conn.execute(text("SELECT count(*) FROM inbox_message WHERE status = 'queued'"))).scalar()
     if waiting:
@@ -428,6 +446,9 @@ async def read_one(engine: Any, mid: int, client: Any = None) -> dict[str, Any]:
     dues = sorted({a for _, t in secs for a in [f.day.isoformat() for f in extract.D.dates(t, sent.date()) if extract.DUE.search(t)]})
     linked = extract.link_actions(m["links"] or [], dues)
     ai = st["ai"]
+    if not scanned and m.get("kind") != "archive" and orders.is_order(m["category"], m["orig_from"] or "", m["orig_subject"] or m["subject"] or "",
+                                                                       m["body_text"] or ""):  # fmt: skip
+        return await _read_order(engine, st, m, "\n".join(t for _, t in secs), sent, client)
     use = (m["extracted"] or {}).get("use") or {}
     if use.get("text"):  # read again with another of Ollama's models (the How it was read panel)
         ai = {**ai, "kind": "ollama", "url": llm.ollama_at(ai), "model": use["text"]}
@@ -485,6 +506,139 @@ async def read_one(engine: Any, mid: int, client: Any = None) -> dict[str, Any]:
                 (f"{total} thing{'s' if total != 1 else ''} to review from '{m['orig_subject'] or m['subject']}': " + "; ".join(titles[:4]) + "."
                  if total else f"Read '{m['orig_subject'] or m['subject']}': nothing to add."), m["person_id"] and str(m["person_id"]))  # fmt: skip
     return {"proposals": n, "model": used, "error": error}
+
+
+async def _read_order(engine: Any, st: dict[str, Any], m: dict[str, Any], body: str, sent: datetime, client: Any) -> dict[str, Any]:
+    """A shop's email about an order: one card for the order (orders.py), not a school letter's events and jobs."""
+    x, ai, mid = m["extracted"] or {}, st["ai"], m["id"]
+    use, t0, used, error, asked = x.get("use") or {}, time.monotonic(), "rules", None, 0
+    if use.get("text"):
+        ai = {**ai, "kind": "ollama", "url": llm.ollama_at(ai), "model": use["text"]}
+    o = orders.read(m["orig_from"] or "", m["orig_name"] or "", m["orig_subject"] or m["subject"] or "", body, sent.date())
+    if ai["kind"] != "none" and orders.wants_model(o, body):
+        try:
+            got = await llm.answer(ai, key_value(llm.KEY), orders.SYSTEM, f"The email was sent on {sent:%Y-%m-%d (%A)}.\n\n<email>\n{body[:16_000]}\n</email>",
+                                   orders.SCHEMA, "shop_order", client=client)  # fmt: skip
+            o, asked = orders.add_model(o, got, body, sent.date()), 1
+            used = ai["kind"] + ":" + (ai.get("model") or llm.DEFAULT_MODEL.get(ai["kind"], ""))
+        except llm.LLMError as exc:  # the rules' reading stands: what they could not read is said on the card
+            error = f"read by rules only: {exc}"
+    o["sent"] = sent.isoformat()
+    counts = {"event": 0, "action": 0, "order": 0, "decision": 0, "file": 0}
+    jobs = orders.jobs(o["shop"], body, sent.date())
+    async with engine.begin() as conn:
+        counts["order"] = int(await _order_card(conn, m, o))
+        for a in jobs:
+            await conn.execute(text("INSERT INTO inbox_proposal (message_id, kind, data, source) VALUES (:m, 'action', CAST(:d AS jsonb), 'email')"),
+                               {"m": mid, "d": json.dumps(a)})  # fmt: skip
+        counts["action"] = len(jobs)
+        await conn.execute(text("UPDATE inbox_message SET status = 'read', read_at = now(), model = :mo, error = :e, "
+                                "extracted = CAST(:x AS jsonb) WHERE id = :i"),
+                           {"mo": used, "e": error, "i": mid, "x": json.dumps({
+                               "info": orders.info(o), "tries": 0, "counts": counts, "order": o,
+                               "document": {"kind": "receipt", "sender": o["shop"], "reference": o["ref"], "amount": o["total"]},
+                               "reading": {"by": used, "seconds": round(time.monotonic() - t0, 1), "chunks": asked, "dropped": 0, "error": error,
+                                           "vision": use.get("vision") or None},
+                               "attempts": x.get("attempts") or []}, default=str)})  # fmt: skip
+    if any(counts.values()):
+        titles = await _titles(engine, mid)
+        await _tell(engine, f"inbox:read:{mid}", "Your order", "; ".join(titles[:4]) + ".", m["person_id"] and str(m["person_id"]))
+    else:
+        await _tell(engine, f"inbox:read:{mid}", "Read", f"{orders.info(o)} Nothing to do.", m["person_id"] and str(m["person_id"]))
+    return {"proposals": counts, "model": used, "error": error}
+
+
+async def _order_card(conn: Any, m: dict[str, Any], o: dict[str, Any]) -> bool:
+    """The card for an order, in place of the one an earlier email gave. None when there is nothing to raise: no swaps,
+    nothing missing, and a slot that has been, is in the calendar already or was turned down."""
+    prior: list[dict[str, Any]] = []
+    if o["order_key"]:
+        await conn.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": "inbox:" + o["order_key"]})
+        prior = [dict(r) for r in (await conn.execute(text(
+            "SELECT id, message_id, kind, state, data FROM inbox_proposal WHERE data->>'order_key' = :k AND kind IN ('order', 'event') ORDER BY id"),
+            {"k": o["order_key"]})).mappings()]  # fmt: skip
+    cards = sorted((p for p in prior if p["kind"] == "order" and p["message_id"] != m["id"]), key=lambda p: p["data"].get("sent") or "")
+    if cards and (cards[-1]["data"].get("sent") or "") > o["sent"]:
+        return False  # an earlier email read late: the card already says what came after it
+    if cards and not o["cancelled"]:
+        last = cards[-1]["data"]
+        if not o["start_time"]:
+            o.update({k: last.get(k) for k in ("date", "start_time", "end_time")})
+        o.update({k: o[k] or last.get(k) for k in ("where", "n_items", "total")})
+        if cards[-1]["state"] == "proposed" and not (o["substitutions"] or o["missing"]):  # still to be seen
+            o.update({k: last.get(k) for k in ("substitutions", "missing", "unread")})
+    booked = next((p for p in reversed(prior) if p["kind"] == "event" and p["state"] == "accepted"), None)
+    at = ("date", "start_time", "end_time")
+    same = bool(booked) and all((booked or {})["data"].get(k) == o.get(k) for k in at)
+    o["calendar"] = {"id": booked["id"], "was": orders.when(booked["data"]), "same": same} if booked else None
+    decided = [p["data"] for p in cards if p["state"] in ("accepted", "ignored")]
+    slot_new = not o["cancelled"] and not orders.over(o, datetime.now(tz()), tz()) and not same and not any(all(d.get(k) == o.get(k) for k in at) for d in decided)
+    said = bool(o["substitutions"] or o["missing"] or o["unread"])
+    told = any(all((d.get(k) or []) == (o.get(k) or []) for k in ("substitutions", "missing")) and bool(d.get("unread")) == bool(o["unread"]) for d in decided)
+    o["offer_calendar"] = slot_new
+    o["what"], o["add_to_list"] = orders.title(o), []
+    await conn.execute(text("UPDATE inbox_proposal SET state = 'replaced', decided_at = now() WHERE id = ANY(:i) AND state = 'proposed'"),
+                       {"i": [p["id"] for p in cards]})  # fmt: skip
+    if not (slot_new or (said and not told and not o["cancelled"]) or (o["cancelled"] and booked)):
+        return False
+    await conn.execute(text("INSERT INTO inbox_proposal (message_id, kind, data, source) VALUES (:m, 'order', CAST(:d AS jsonb), 'email')"),
+                       {"m": m["id"], "d": json.dumps(o, default=str)})  # fmt: skip
+    return True
+
+
+async def order_calendar(engine: Any, pid: int, who: str | None, people: list[str] | None = None) -> dict[str, Any]:
+    """An order's slot put in the calendar as an invitation; if an earlier slot is there, that entry is moved. The card
+    stays while it has substitutions or missing items to look at."""
+    async with engine.begin() as conn:
+        p = (await conn.execute(text("SELECT * FROM inbox_proposal WHERE id = :i AND kind = 'order' FOR UPDATE"), {"i": pid})).mappings().first()
+        if p is None:
+            raise LookupError("no such order")
+        o = dict(p["data"])
+        if p["state"] != "proposed":
+            raise ValueError("already " + p["state"])
+        if not o.get("offer_calendar") or not extract.valid_date(o.get("date")):
+            raise ValueError("there is no slot to add, or it is in the calendar already")
+        stays = bool(o.get("substitutions") or o.get("missing") or o.get("unread"))
+        old = (o.get("calendar") or {}).get("id")
+        eid = int((await conn.execute(text(
+            "INSERT INTO inbox_proposal (message_id, kind, data, people, source, replaces) VALUES (:m, 'event', CAST(:d AS jsonb), CAST(:p AS jsonb), 'email', :r) "
+            "RETURNING id"), {"m": p["message_id"], "d": json.dumps(orders.event(o)), "p": json.dumps(people or []), "r": old})).scalar())  # fmt: skip
+        o.update({"offer_calendar": False, "calendar": {"id": eid, "was": orders.when(o), "same": True}})
+        await conn.execute(text("UPDATE inbox_proposal SET data = CAST(:d AS jsonb), state = :s, decided_at = CASE WHEN :s = 'proposed' THEN NULL ELSE now() END, "
+                                "decided_by = CASE WHEN :s = 'proposed' THEN NULL ELSE CAST(:w AS uuid) END WHERE id = :i"),
+                           {"d": json.dumps(o, default=str), "s": "proposed" if stays else "accepted", "w": who, "i": pid})  # fmt: skip
+    return {**await accept(engine, eid, who, people=people or []), "event": eid, "stays": stays}
+
+
+async def ignore_all(engine: Any, mid: int, who: str | None) -> int:
+    """Every suggestion still waiting from one email, ignored."""
+    async with engine.begin() as conn:
+        r = await conn.execute(text("UPDATE inbox_proposal SET state = 'ignored', decided_at = now(), decided_by = CAST(:w AS uuid) "
+                                    "WHERE message_id = :m AND state = 'proposed'"), {"m": mid, "w": who})  # fmt: skip
+    return int(r.rowcount or 0)
+
+
+ORDERS_KEY = "inbox.orders_reread"
+
+
+async def reread_orders(engine: Any) -> int:
+    """Once, after the update to 0.166.0: shops' order emails with suggestions nobody has answered are read again, so the jobs made
+    from their small print go. What was accepted or ignored stays."""
+    async with engine.connect() as conn:
+        if await _get(conn, ORDERS_KEY):
+            return 0
+        rows = [dict(r) for r in (await conn.execute(text(
+            "SELECT id, category, orig_from, orig_subject, subject, body_text FROM inbox_message m WHERE status = 'read' AND mailbox <> 'scan' "
+            "AND handed_to IS NULL AND coalesce(kind, 'post') = 'post' AND body_text IS NOT NULL "
+            "AND EXISTS (SELECT 1 FROM inbox_proposal p WHERE p.message_id = m.id AND p.state = 'proposed') ORDER BY id"))).mappings()]  # fmt: skip
+    n = 0
+    for r in rows:
+        if orders.is_order(r["category"], r["orig_from"] or "", r["orig_subject"] or r["subject"] or "", r["body_text"]):
+            await retry(engine, int(r["id"]))
+            n += 1
+    async with engine.begin() as conn:
+        await _put(conn, ORDERS_KEY, {"done": datetime.now(UTC).isoformat(), "emails": n})
+    return n
 
 
 async def _titles(engine: Any, mid: int) -> list[str]:
