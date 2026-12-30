@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from app import actions
+
 log = logging.getLogger("wa.ocpp.guard")
 
 FRESH_S = 1800.0  # the car's reading must be younger than this to act on
@@ -127,5 +129,7 @@ async def enforce(engine: Any, redis: Any) -> list[str]:
             answer = {"ok": False, "error": str(exc)[:200]}
         async with engine.begin() as conn:
             await store.event(conn, cid, "command", f"Stopped at the car's target: {c.words()}", {"answer": answer})
+        await actions.did(engine, "ocpp", "Stopped charging the car", c.words(), who=actions.ITSELF, ok=bool(answer.get("ok")),
+                          detail=str(answer.get("error") or ""))  # fmt: skip
         done.append(f"{cid}: stopped ({c.words()})")
     return done

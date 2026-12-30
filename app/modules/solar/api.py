@@ -86,7 +86,7 @@ async def solar(request: Request) -> dict[str, Any]:
     if not st["planes"]:
         raise HTTPException(
             503,
-            "no solar arrays set: add them on Energy → Solar (or copy them from Home Assistant)",
+            "no solar arrays set: add them in its settings, under Modules (or copy them from Home Assistant)",
         )
     return {**await summary(request.app.state.engine), "planes": st["planes"]}
 
@@ -254,7 +254,7 @@ async def sync(engine: Any, client: httpx.AsyncClient | None = None) -> dict[str
         st, home = await settings(conn), await _home(conn)
     if not st["planes"]:
         return {
-            "not_set_up": "No solar arrays yet: add them on Energy → Solar, or copy them from Home Assistant"
+            "not_set_up": "No solar arrays yet: add them in its settings, under Modules, or copy them from Home Assistant"
         }
     if home is None:
         return {"not_set_up": "No home place: add one called home on the Places page"}

@@ -53,10 +53,11 @@ BASE_CSS = (
   .chips { display: flex; gap: 6px; flex-wrap: wrap; } .chip { background: var(--chip); border-radius: var(--pill); padding: 2px 6px 2px 12px; font-size: 14px; }
   textarea { width: 100%; font: 13px/1.4 ui-monospace, monospace; min-height: 160px; }
   details > summary { cursor: pointer; font-weight: 600; } .hidden { display: none; }
-  /* "Setup and settings": blocks marked data-setup are gathered into one folded group at the bottom of the page */
-  details.setup { margin: 22px 0 0; border-top: 1px solid var(--line); padding-top: 8px; }
-  details.setup > summary { font-size: 13px; text-transform: var(--h2-case); letter-spacing: var(--h2-track); color: var(--dim); padding: 6px 0; }
-  details.setup[open] > summary { margin-bottom: 10px; }
+  /* settings: blocks marked data-setup are not on the everyday page. /page?settings=1 (reached from the module's row in
+     Modules) shows the same page with only those */
+  body:not(.setmode) [data-setup], body:not(.setmode) #setup { display: none !important; }
+  body.setmode main > *:not(header):not(nav):not(h1):not(.err):not(#msg):not(#setup):not(#wa-stranger):not(.setlink) { display: none !important; }
+  .setlink { margin: 18px 0 0; font-size: 14px; } body.setmode .setlink { margin: 0 0 14px; }
   /* app shell: the tabs along the top on wide screens, along the bottom on phones; the pages of the current tab in a row */
   .appbar { position: sticky; top: 0; z-index: 2000; display: flex; align-items: center; gap: 12px; margin: -16px -16px 12px;
     padding: calc(8px + env(safe-area-inset-top)) 16px 8px; background: var(--bar); color: var(--bar-ink);
@@ -115,6 +116,7 @@ BASE_CSS = (
 # Every page, in the order the navigation shows them. "main" ones are on the phone's bottom tab bar; the rest
 # are behind More. Icons are simple 24px line drawings, drawn here (no icon font, nothing from outside).
 ICONS = {
+    "activity": '<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.3 1.3L7 4.7M3 12l1.3 1.3L7 10.7M3 18l1.3 1.3L7 16.7"/>',
     "apps": '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
     "bus": '<rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 21v-3M16 21v-3"/><circle cx="8" cy="14.5" r="1"/><circle cx="16" cy="14.5" r="1"/>',
     "train": '<rect x="5" y="3" width="14" height="14" rx="4"/><path d="M5 10h14M8 21l2-4M16 21l-2-4"/><circle cx="9" cy="13.5" r="1"/><circle cx="15" cy="13.5" r="1"/>',
@@ -156,6 +158,7 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
     ("places", "/places", "Places", "places", False),
     ("vehicles", "/vehicles", "Vehicles", "vehicles", False),
     ("home", "/home", "Home", "ha", False),
+    ("activity", "/activity", "Activity", "activity", False),
     ("apps", "/apps", "Apps", "apps", False),
     ("household", "/household", "Tasks", "household", False),
     ("inbox", "/inbox", "Inbox", "inbox", False),
@@ -180,7 +183,7 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
 # The menu: a tab each, and the pages of the tab you are in as a row below. Everyone has the first four; Admin is only for an
 # administrator (app/view.py).
 GROUPS = (  # (id, label, icon, page ids)
-    ("home", "Home", "ha", ("home", "rooms", "energy", "apps")),
+    ("home", "Home", "ha", ("home", "rooms", "energy", "activity", "apps")),
     ("tasks", "Tasks", "household", ("household", "inbox", "scans", "properties")),
     ("food", "Food", "shopping", ("shopping", "menus", "recipes", "wishlist")),
     ("out", "Out", "places", ("here", "bus", "trains", "map", "environment", "events", "fuel", "vehicles", "bikes", "graph")),
@@ -434,11 +437,23 @@ def who_link(view: View, path: str = "/") -> str:
 
 SETUP_JS = (
     "<script>(function(){var m=[].slice.call(document.querySelectorAll('[data-setup]'));if(!m.length)return;"
-    "var g=document.createElement('details');g.id='setup';g.className='setup';"
-    "var s=document.createElement('summary');s.textContent='Setup and settings';g.appendChild(s);"
-    "m.forEach(function(e){g.appendChild(e)});(document.querySelector('main')||document.body).appendChild(g);"
-    "window.waSetup=function(o){g.open=o!==false};"  # a page calls waSetup() when it has nothing yet and setup is the next step
-    "function h(){var x=location.hash.slice(1).replace(/[^\\w-]/g,'');if(x&&g.querySelector('#'+x))g.open=true}"
+    "var main=document.querySelector('main')||document.body,on=document.body.classList.contains('setmode');"
+    "var u=new URL(location.href);on?u.searchParams.delete('settings'):u.searchParams.set('settings','1');"
+    "var g=document.createElement('div');g.id='setup';m.forEach(function(e){g.appendChild(e);"
+    # nothing to unfold when it is all you came for
+    "if(e.tagName==='DETAILS')e.open=true;else if(e.children.length===1&&e.children[0].tagName==='DETAILS')e.children[0].open=true});main.appendChild(g);"
+    "var h1=main.querySelector('h1'),name=h1?h1.textContent:'the page';"
+    "function link(t,h,warn){var p=document.createElement('p'),a=document.createElement('a');p.className='setlink'+(warn?' card':'');"
+    "if(warn)p.append(warn+' ');a.textContent=t;a.href=h;p.append(a);return p}"
+    "var can=(!window.WA||WA.admin!==false)&&u.searchParams.get('embed')!=='1';"
+    "if(on){if(h1){h1.textContent=name+' settings';h1.after(link('Back to '+name,u.pathname+u.search))}}"
+    "else if(can)main.append(link(name+' settings',u.pathname+u.search));"
+    # a page calls waSetup() when it has nothing to show yet, and setting it up is the next step
+    "var said=false;window.waSetup=function(o){if(on||said||o===false)return;said=true;"
+    "var c=can?link('Set it up',u.pathname+u.search,'Nothing here yet.'):null;if(c&&h1)h1.after(c)};"
+    # a link to something inside the settings opens them
+    "function h(){var x=location.hash.slice(1).replace(/[^\\w-]/g,'');if(!x)return;var e=g.querySelector('#'+x);if(!e)return;"
+    "if(on)e.scrollIntoView();else if(can)location.replace(u.pathname+u.search+'#'+x)}"
     "h();addEventListener('hashchange',h)})()</script>"
 )
 
@@ -475,8 +490,11 @@ def on_script(admin: bool = True) -> str:
 def themed(page: str, here: str, request: HTTPConnection | None = None) -> str:
     """Fill the style, head and nav placeholders of a page. From the local network, the token box goes away."""
     sec = SECTION_OF.get(here, here)
-    top = "settings" if sec in UNDER_MODULES else sec
     view: View = getattr(getattr(request, "state", None), "wa_view", None) or View()
+    asked = getattr(request, "query_params", None) or {}
+    # its settings, which are part of Admin; someone known not to be an administrator gets the everyday page
+    setmode = asked.get("settings") == "1" and "data-setup" in page and not (view.why == "known" and not view.admin)
+    top = "settings" if sec in UNDER_MODULES or setmode else sec
     nav = current_nav(view).replace(f'data-p="{top}"', f'class="here" aria-current="page" data-p="{top}"')
     group = GROUP_OF.get(top)
     if group:  # its tab is lit, and its row of pages opens below
@@ -485,13 +503,13 @@ def themed(page: str, here: str, request: HTTPConnection | None = None) -> str:
         nav = nav.replace(f'data-g="{group}" aria-label="{label}" hidden>', f'data-g="{group}" aria-label="{label}">', 1)
     if view.why != "open" and request is not None:
         nav = nav.replace("<!--WHO-->", who_link(view, _path(request)), 1)
-    nav += _subnav(here, view.admin)
+    nav += "" if setmode else _subnav(here, view.admin)
     nav += HIDE_TOKEN_BOX
     if request is not None:
         nav += PAGE_SNIPPET if page_without_token(request) else _stranger(_path(request))
     if request is not None and request.query_params.get("embed") == "1":
         nav = EMBED
-    page = page.replace("</head>", HEAD + on_script(view.admin) + "</head>", 1).replace("<body>", '<body class="app">', 1)
+    page = page.replace("</head>", HEAD + on_script(view.admin) + "</head>", 1).replace("<body>", f'<body class="app{" setmode" if setmode else ""}">', 1)
     page = page.replace(
         'content="width=device-width, initial-scale=1"',
         'content="width=device-width, initial-scale=1, viewport-fit=cover"',

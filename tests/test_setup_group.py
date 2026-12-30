@@ -1,5 +1,5 @@
-"""Pages keep the frequently used parts first: blocks marked `data-setup` (settings, logins, adding things) are moved
-into one folded "Setup and settings" group at the bottom by a script added in one place (pagestyle.themed)."""
+"""Everyday pages carry no settings: blocks marked `data-setup` (settings, logins, adding things) are shown only at
+/page?settings=1, which the module's row in Modules links to (pagestyle.themed)."""
 
 from __future__ import annotations
 
@@ -12,19 +12,49 @@ from app.main import app
 from app.pagestyle import SETUP_JS
 from app.smoke import PAGES
 
-# Pages whose setup is the first thing a new user needs, and so open the group themselves when there is nothing yet
-WITH_SETUP = {"/bus", "/trains", "/events", "/shopping", "/bikes", "/aircon"}
+WITH_SETUP = {
+    "/bus", "/trains", "/events", "/shopping", "/bikes", "/aircon", "/charger", "/planner", "/energyflow", "/tariffs", "/solar",
+    "/sunsynk", "/ecodan",
+}  # fmt: skip
 
 
 @pytest.fixture(scope="module")
 def pages() -> dict[str, str]:
     c = TestClient(app, headers={"Authorization": "Bearer t"}, raise_server_exceptions=False)
-    return {p: c.get(p).text for p in PAGES}
+    return {p: c.get(p).text for p in {*PAGES, *WITH_SETUP}}
 
 
 def test_the_pages_that_have_setup_say_so(pages: dict[str, str]) -> None:
     have = {p for p, html in pages.items() if "data-setup" in html.replace("data-setup-", "")}
-    assert WITH_SETUP <= have, f"no setup group on {sorted(WITH_SETUP - have)}"
+    # the shell's own style names data-setup on every page; a block of the page's own has it in a tag
+    have = {p for p in have if re.search(r"<[a-z]+[^>]*\sdata-setup[\s>]", pages[p])}
+    assert WITH_SETUP <= have, f"no settings on {sorted(WITH_SETUP - have)}"
+
+
+def test_every_page_with_settings_is_reached_from_its_module(pages: dict[str, str]) -> None:
+    from app.modules import registry
+
+    linked = {m.settings for m in registry.modules() if m.settings}
+    assert linked == {p for p, html in pages.items() if re.search(r"<[a-z]+[^>]*\sdata-setup[\s>]", html)}
+
+
+def test_settings_are_a_view_of_their_own_under_admin() -> None:
+    from types import SimpleNamespace as NS
+
+    from app import pagestyle, view
+
+    html = "<html><head></head><body><!--NAV--><main><h1>X</h1><div data-setup></div></main></body></html>"
+
+    def page(v: view.View, q: dict[str, str]) -> str:
+        return pagestyle.themed(html, "energy", NS(state=NS(wa_view=v), url=NS(path="/energy"), headers={}, query_params=q, client=None))  # type: ignore[arg-type]
+
+    admin, user = view.View(name="Person A", why="known"), view.View(admin=False, name="Person B", why="known")
+    assert 'class="app"' in page(admin, {}) and 'data-g="admin" aria-label="Admin">' not in page(admin, {})
+    got = page(admin, {"settings": "1"})
+    assert 'class="app setmode"' in got and 'data-g="admin" aria-label="Admin">' in got
+    assert 'class="app"' in page(user, {"settings": "1"})  # not theirs
+    # with Tailscale down, an administrator with a token is somebody unknown to the page: its address still opens
+    assert "setmode" in page(view.View(admin=False, why="unknown"), {"settings": "1"})
 
 
 @pytest.mark.parametrize("path", sorted(WITH_SETUP))

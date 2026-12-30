@@ -81,6 +81,7 @@ class Module:
         str, ...
     ] = ()  # of those, ones that run only at times (a window, a season): not watched for going quiet
     switch: str = ""  # settings attribute that turns the poll on
+    settings: str = ""  # its page with settings blocks (data-setup), shown alone at <page>?settings=1 (SDK 19)
     link: str = ""
     note: str = ""
     # a key (or feed) whose switch shows the note: while it is switched off the note is not shown

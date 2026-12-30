@@ -15,6 +15,7 @@ from typing import Any
 
 from sqlalchemy import text
 
+from app import actions
 from app import loads as L
 
 log = logging.getLogger("wa.ecodan.control")
@@ -307,6 +308,8 @@ async def step(engine: Any, client: Any = None) -> dict[str, Any]:
             except Exception as exc:  # noqa: BLE001 - fail safe: nothing changed, recorded
                 log.warning("ecodan: could not send a hot-water command: %s", exc)
                 acted = f"could not send: {exc}"[:200]
+            await actions.did(engine, "ecodan", "Started heating the hot water" if what == "boost" else "Stopped heating the hot water early", why,
+                              who=actions.ITSELF, ok=acted.startswith("sent"), detail="" if acted.startswith("sent") else acted)  # fmt: skip
         elif what in ("boost", "stop"):
             acted = (
                 "shadow: not sent"

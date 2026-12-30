@@ -17,13 +17,14 @@ from app.main import app
 
 URL = os.environ.get("WA_TEST_DATABASE_URL")
 H = {"Authorization": "Bearer tok"}
-TABLES = ("app_log", "audit_log", "ocpp_log", "ocpp_message", "ocpp_charger", "net_event", "net_device", "person", "app_setting")
+TABLES = ("app_log", "audit_log", "ocpp_log", "ocpp_message", "ocpp_charger", "net_event", "net_device", "action_log", "person", "app_setting")
 SCHEMA = (
     "CREATE TABLE app_log (id bigint GENERATED ALWAYS AS IDENTITY, at timestamptz, level text, process text, module text, logger text, message text, exc text, repeats int DEFAULT 1)",
     "CREATE TABLE audit_log (id bigint GENERATED ALWAYS AS IDENTITY, at timestamptz, client text, method text, path text, status int, peer text, person_id uuid)",
     "CREATE TABLE ocpp_charger (id text PRIMARY KEY)",
     "CREATE TABLE ocpp_log (id bigint GENERATED ALWAYS AS IDENTITY, at timestamptz, charger text, facility int, severity int, message text, raw text, from_ip text)",
     "CREATE TABLE ocpp_message (id bigint GENERATED ALWAYS AS IDENTITY, at timestamptz, charger text, direction text, kind int, unique_id text, action text, raw text)",
+    "CREATE TABLE action_log (id bigint GENERATED ALWAYS AS IDENTITY, at timestamptz DEFAULT now(), module text, what text, why text DEFAULT '', who text, ok boolean DEFAULT true, detail text)",
     "CREATE TABLE net_device (mac text PRIMARY KEY, name text, alias text)",
     "CREATE TABLE net_event (id bigint GENERATED ALWAYS AS IDENTITY, at timestamptz, source text, kind text, mac text, ip text, action text, dest text, port int, proto text, detail jsonb)",
 )

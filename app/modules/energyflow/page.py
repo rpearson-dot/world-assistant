@@ -38,7 +38,7 @@ PAGE = """<!doctype html>
   <svg class="sankey" id="sk" viewBox="0 0 640 320" role="img" aria-label="Energy sources flowing into where it was used"></svg>
   <p class="dim small" id="note"></p></div>
 
-<details class="card"><summary>Which data sources</summary>
+<details class="card" data-setup><summary>Which data sources</summary>
   <p class="dim small">Where each part's energy comes from. By default World Assistant's own records: the inverter for
   solar, grid in, grid out, battery in, battery out and the house (one inverter feeds all six, so leave them all on
   it), the charger for the car and the Ecodan for the heat pump. Choose a Home Assistant

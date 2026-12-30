@@ -15,7 +15,7 @@ async def solar_forecast(request: Request, args: dict[str, Any]) -> dict[str, An
     d = await summary(request.app.state.engine)
     if not d["fetched_at"]:
         return {
-            "text": "There's no solar forecast yet: the arrays need setting up on Energy → Solar.",
+            "text": "There's no solar forecast yet: the arrays need setting up: Modules, Solar forecast, Its settings.",
             "data": d,
         }
     text = f"The panels should make about {d['today_kwh']:.1f} kWh today, {d['remaining_today_kwh']:.1f} kWh of it still to come"

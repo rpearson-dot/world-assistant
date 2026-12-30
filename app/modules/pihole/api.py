@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from app import actions
 from app.auth import require_token
 from app.config import get_settings
 from app.jobs import QUIET, tracked
@@ -175,6 +176,8 @@ async def block(request: Request, mac: str, body: BlockIn) -> dict[str, Any]:
         else:
             await conn.execute(text("INSERT INTO net_block (mac, domain) VALUES (:m, :d) ON CONFLICT DO NOTHING"),
                                [{"m": f"group:{body.group_id}", "d": x} for x in doms])  # fmt: skip
+    n = f"{len(doms)} address{'es' if len(doms) != 1 else ''}"
+    await actions.did(request.app.state.engine, "pihole", f"Blocked {n} for " + (dev["label"] if body.group_id is None else "a Pi-hole group"), detail=", ".join(doms))
     return done
 
 
@@ -216,6 +219,7 @@ async def unblock(request: Request, mac: str, body: UnblockIn) -> dict[str, Any]
         await conn.execute(
             text("DELETE FROM net_block WHERE mac = :m AND domain = ANY(:d)"), {"m": mac, "d": doms}
         )
+    await actions.did(request.app.state.engine, "pihole", f"Unblocked {len(doms)} address{'es' if len(doms) != 1 else ''} for {_label(dict(d))}", detail=", ".join(doms))
     return {"removed": doms}
 
 

@@ -248,6 +248,7 @@ function mModRow(m) {
     row.append(b); if (mResults[a.path]) row.append(el('div', 'res', mResults[a.path])); body.append(row);
   }
   if (m.note) body.append(el('p', 'dim', m.note));
+  if (m.settings) { const s = el('a', null, 'Its settings'); s.href = m.settings + '?settings=1'; body.append(s); body.append(' '); }
   if (m.page) { const o = el('a', null, 'Open its page'); o.href = m.page; body.append(o); body.append(' '); }
   if (m.link) { const a = el('a', null, 'Where to get a key'); a.href = m.link; a.target = '_blank'; a.rel = 'noopener'; body.append(a); }
   if (m.error) body.append(el('p', 'err', m.error));

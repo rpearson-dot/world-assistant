@@ -58,7 +58,7 @@ PAGE = """<!doctype html>
     <label>Zone 1 name <input id="zn1" maxlength="30" placeholder="Radiators"></label>
     <label>Zone 2 name <input id="zn2" maxlength="30" placeholder="Underfloor"></label>
     <button id="zsave" type="button">Save</button></div><p id="zmsg" class="dim small"></p></div>
-<div class="card"><h2>Hot-water control</h2>
+<div class="card" data-setup><h2>Hot-water control</h2>
   <p class="dim small">Boost the hot water on spare solar and in cheap windows, sharing power with the car and battery
   through the planner. <b>Shadow</b> records what it would do and sends nothing to the heat pump. Space heating is
   never touched here.</p>
@@ -95,7 +95,7 @@ PAGE = """<!doctype html>
   <div class="row seg"><label>Quiet hours (no start or stop) <input id="c_q" placeholder="22:30-07:00" maxlength="11" style="width:9em"></label>
     <button id="csave" type="button">Save</button></div><p id="cmsg" class="dim small"></p>
   <h3>What it decided</h3><div id="decisions" class="small"></div></div>
-<div class="card"><h2>What this heat pump reports</h2>
+<div class="card" data-setup><h2>What this heat pump reports</h2>
   <p class="dim small">The unit's own record with account and house details hidden, and which settings World Assistant
   can change. Read from the last poll, so it makes no extra MELCloud call.</p>
   <button id="cap" type="button">Show</button><pre id="capout" class="small" style="white-space:pre-wrap;max-height:320px;overflow:auto" hidden></pre></div>

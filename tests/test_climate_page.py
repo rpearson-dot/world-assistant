@@ -34,7 +34,7 @@ def test_menu_inside_row_and_the_parts_of_rooms():
     html = pagestyle.themed(rooms_page.PAGE, "nest", req())
     assert 'class="here" aria-current="page" data-p="rooms"' in html  # Heating keeps Rooms lit
     inside = next(g for g in pagestyle.GROUPS if g[0] == "home")
-    assert inside[3] == ("home", "rooms", "energy", "apps")
+    assert inside[3] == ("home", "rooms", "energy", "activity", "apps")
     assert "climate" not in pagestyle.SECTION_OF and "home" not in pagestyle.SECTIONS
 
 

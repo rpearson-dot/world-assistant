@@ -39,7 +39,7 @@ PAGE = """<!doctype html>
   <svg class="chart" id="chart" viewBox="0 0 600 200" role="img" aria-label="Solar, house use and battery power over the day"></svg>
   <p class="leg small"><span><i style="background:var(--series-1)"></i>Solar</span><span><i style="background:var(--series-2)"></i>House</span><span><i style="background:var(--series-3)"></i>Battery (discharge up)</span></p></div>
 </section>
-<div class="card" id="cfgcard"><h2>Charge and discharge windows</h2>
+<div class="card" id="cfgcard" data-setup><h2>Charge and discharge windows</h2>
   <p class="dim small">The inverter's six timed slots. Each runs from its start to the next slot's start (slot 6 runs on to slot
   1's). The slots must stay in time order. <b>Check</b> shows what would change without sending it. <b>Send</b> works only when
   the mode below is Act; in Shadow it is only recorded as what would be sent. When sent it reads the inverter first, writes the whole timer, then reads it back to confirm.</p>
@@ -55,7 +55,7 @@ PAGE = """<!doctype html>
     <button id="cfgcheck" type="button">Check my changes</button><button id="cfgsend" type="button" class="primary">Send my changes</button></div>
   <p id="cfgmsg" class="dim small"></p>
   <h3>What was changed</h3><div id="writes" class="small"></div></div>
-<div class="card"><h2>Inverter</h2>
+<div class="card" data-setup><h2>Inverter</h2>
   <p class="dim small">World Assistant reads from the cloud about every five minutes. It changes nothing on the inverter unless you
   set the mode to <b>Act</b> and press Send on a slot change above.</p>
   <div class="row seg"><label>Cloud <select id="srv"><option value="sunsynk">Sunsynk</option><option value="inteless">Inteless (Deye)</option></select></label>

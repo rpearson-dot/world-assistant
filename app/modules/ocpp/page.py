@@ -60,14 +60,14 @@ details.box > summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
     <button type="button" id="chargenowoff" hidden>End charge now</button></div>
   <p id="cmsg" class="dim"></p>
 </div>
-<div class="card"><details class="box" id="logbox" open><summary>What happened</summary>
+<div class="card" data-setup><details class="box" id="logbox" open><summary>What the charger said</summary>
   <div class="row"><label>Show <select id="kind"><option value="">everything</option><option value="boot">restarts</option>
     <option value="disconnected">drops</option><option value="fault">faults</option><option value="status">status changes</option>
     <option value="command">commands</option><option value="session">sessions</option></select></label>
     <label>Over <select id="days"><option value="1">a day</option><option value="7" selected>a week</option><option value="30">a month</option><option value="365">a year</option></select></label></div>
   <div class="ev" id="events"></div></details></div>
 <div class="card"><h2>Sessions</h2><table id="sessions"></table></div>
-<div class="card"><details class="box"><summary>Settings and tools</summary>
+<div class="card" data-setup><details class="box"><summary>Settings and tools</summary>
 <p class="dim" id="seen"></p>
 <div class="stats" id="stats"></div>
 <p class="dim" id="powerwhen"></p>
