@@ -82,6 +82,8 @@ CORE = Module(
         "app.clients:router",
         "app.capabilities:router",
         "app.home_page:page_router",
+        "app.apps:router",
+        "app.apps:page_router",
         "app.climate_page:page_router",
         "app.networking_page:page_router",
         "app.outside.api:router",
@@ -1048,6 +1050,7 @@ BUILTIN: tuple[Module, ...] = (
         provides={
             "assistant.tools": "app.modules.pihole.tools:TOOLS",
             "shutdown": "app.modules.pihole.api:close_kept",
+            "apps": "app.modules.pihole.api:apps",
         },
         worker=(
             Job(
@@ -1151,7 +1154,7 @@ BUILTIN: tuple[Module, ...] = (
         routers=("app.modules.tariffs.api:router", "app.modules.tariffs.page:page_router"),
         prefixes=("/v1/tariffs", "/tariffs"),
         tools=("best_tariff", "tariff_verdict", "bill_tariffs"),
-        provides={"assistant.tools": "app.modules.tariffs.tools:TOOLS"},
+        provides={"assistant.tools": "app.modules.tariffs.tools:TOOLS", "apps": "app.modules.tariffs.api:apps"},
         uses=("octopus", "energyflow", "inbox"),
     ),
     Module(
@@ -1242,8 +1245,9 @@ BUILTIN: tuple[Module, ...] = (
         provides={
             "assistant.tools": "app.modules.shopping.tools:TOOLS",
             "household.checks": "app.modules.shopping.menu:CHECKS",
+            "apps": "app.modules.shopping.shopping:apps",
         },
-        sdk=14,
+        sdk=18,
     ),
     Module(
         "bankholidays",
@@ -1539,7 +1543,7 @@ BUILTIN: tuple[Module, ...] = (
         worker=(Job("app.modules.archive.api:archive_file", {"minute": set(range(1, 60, 2)), "timeout": 290, "max_tries": 1}),),
         tabs=(("scans", "archive", "/archive", "Archive"),),
         tools=("records_search", "records_due"),
-        provides={"assistant.tools": "app.modules.archive.tools:TOOLS"},
+        provides={"assistant.tools": "app.modules.archive.tools:TOOLS", "apps": "app.modules.archive.api:apps"},
         services=("docker-compose.paperless.yml",),
         needs=("inbox",),
         uses=("scans",),

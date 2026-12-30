@@ -12,7 +12,7 @@ Worked out only when you press Work it out again on Energy → Tariffs. Needs th
 | Uses when there | [octopus](../octopus/), [energyflow](../energyflow/), [inbox](../inbox/) |
 | Endpoints | `/v1/tariffs`, `/tariffs` |
 | Assistant tools | `best_tariff`, `tariff_verdict`, `bill_tariffs` |
-| Plugs into | `assistant.tools` |
+| Plugs into | `assistant.tools`, `apps` |
 
 ## Files
 

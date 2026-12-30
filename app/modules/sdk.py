@@ -27,7 +27,8 @@ from __future__ import annotations
 # 15: app.people.mail_senders and addresses_of (who may email Home and life, and where to send a person an invitation).
 # 16: the mqtt.needed point (a module says when it cannot work without the MQTT broker).
 # 17: more groups for Module.category (app/modules/model.py GROUPS), and a module may read a declared module's tables.
-SDK_VERSION = 17
+# 18: the apps point (a module with a web app of its own puts it on the Apps page).
+SDK_VERSION = 18
 
 # The core's published interface, by module. Anything not listed is the core's own business and may change.
 CORE: dict[str, str] = {
@@ -94,6 +95,7 @@ POINTS: dict[str, str] = {
     "key.test": "async (settings) -> (ok, message): a live check that the module's key works",
     "setup.check": "async (settings) -> dict: a line on the Setup page's 'Your setup' list",
     "mqtt.needed": "async (engine) -> str: what the module needs the MQTT broker for, in a few words (\"your car (OVMS)\"), or \"\" when it works without one as it is set up now; Setup then counts the broker as required",
+    "apps": "async (engine) -> list of {id, name, url, about, who}: web apps this module brings, for the Apps page; url is the address a browser opens, who is \"everyone\" or \"admins\"; an empty list when not set up",
     "shutdown": "async () -> None: close the module's own connections when the api or worker stops",
     "startup": "async (app) -> None: start the module's long-lived work in the api (a charger's connection), once it is up",
     "listen": "async (app) -> None: start a long-lived connection (MQTT subscriptions and the like) in the listeners process; take a Redis lease so only one copy listens",

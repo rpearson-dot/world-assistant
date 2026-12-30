@@ -87,6 +87,7 @@ PAGE = """<!doctype html>
     <a href="/ha"><b>Home Assistant</b><span>What is sent, and its dashboards</span></a>
     <a href="/notifications"><b>Notifications</b><span>What is sent to phones</span></a>
     <a href="/places"><b>Places</b><span>Home and the other places you watch</span></a>
+    <a href="/apps"><b>Apps</b><span>Your other apps, and who sees each</span></a>
     <a href="#updates"><b>Updates</b><span>Update now, or every night</span></a>
     <a href="#backups"><b>Backups</b><span>Back up, restore, off-site copies</span></a>
     <a href="#look"><b>Look</b><span>Colours, for this device or all</span></a>

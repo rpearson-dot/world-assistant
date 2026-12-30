@@ -13,7 +13,7 @@ How to use it: [docs/shopping.md](../../../docs/shopping.md).
 | Keys | `kitchenowl_token` |
 | Endpoints | `/v1/shopping`, `/shopping` |
 | Assistant tools | `shopping`, `add_to_list`, `price_list`, `send_to_basket`, `orders`, `tick_off_order`, `clear_list` |
-| Plugs into | `assistant.tools`, `household.checks` |
+| Plugs into | `assistant.tools`, `household.checks`, `apps` |
 
 ## Files
 

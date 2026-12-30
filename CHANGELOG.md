@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.164.0] - 2026-12-29
+
+### Added
+- **Apps**, under Home: a tile for each web app that runs beside World Assistant. Pocket ID, ntfy, Home Assistant, KitchenOwl, Paperless, Tariff Compare and Pi-hole appear by themselves when their address is known. An administrator adds others by pasting an address, and chooses who sees each (everyone, administrators, or some people). The page is left out of the menu of anyone with no apps. Each app keeps its own sign-in. See docs/menu.md.
+- Modules can put their own web app there (module SDK 18: `apps`).
+
 ## [0.163.0] - 2026-12-29
 
 ### Changed

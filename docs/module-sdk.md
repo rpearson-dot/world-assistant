@@ -28,6 +28,7 @@ log says to update World Assistant. Additions raise the version; nothing is take
 | 14 | 0.109.0 | The `household.due` point (a module offers dates something must be done by, for Home and life) and the `household.checks` point (a way a job ticks itself off, such as the menu being planned in KitchenOwl); `app.people.everyone` (the household's people: id, name, role) and `app.notify.send(person=...)` (to that person's own topic) |
 | 16 | 0.160.0 | The `mqtt.needed` point: a module says when it cannot work without the MQTT broker, and Setup then counts the broker as required |
 | 17 | 0.161.0 | More groups for `category` (`GROUPS` in `app/modules/model.py`: the wizard, Setup and Modules all use the one set). Reading a declared module's tables is allowed, with the rule on its off switch below; `tests/test_module_tables.py` checks the declaration |
+| 18 | 0.164.0 | The `apps` point: a module that brings a web app of its own puts it on the Apps page |
 | 13 | 0.108.0 | The `subject.sections` point: a module adds what it knows about a "Tell me about" subject (a company by its Companies House number, or a place by its position) as sections, shown as findings with their items under them |
 
 ## What a module does with data
@@ -105,6 +106,7 @@ A module plugs in with `provides={"<point>": "app.modules.<id>.<file>:<name>"}`.
 | `key.test` | `async (settings) -> (ok, message)`: a live check that its key works |
 | `setup.check` | `async (settings) -> dict`: a line on the Setup page's "Your setup" list |
 | `mqtt.needed` | `async (engine) -> str`: what the module needs the MQTT broker for, or `""` when it works without one as set up now |
+| `apps` | `async (engine) -> list` of `{id, name, url, about, who}`: web apps the module brings, for the [Apps page](menu.md#apps). `url` is what a browser opens, `who` is `"everyone"` or `"admins"`; an empty list when not set up |
 | `startup` | `async (app) -> None`: start work that must run in the api once it is up (a server the device connects to on the api's port). Two api processes run during an update, so take a Redis lease if only one may run it. A listener goes at `listen` instead |
 | `listen` | `async (app) -> None`: start a long-lived connection (an MQTT subscription and the like) in the `wa-listeners` process (`app.state.engine`, `app.state.redis`). Take a Redis lease so only one copy listens: the api starts the same listeners when that process is not running. State another process needs (whether it is connected) goes in Redis, and a settings change reaches it through `app.changes` |
 | `unlisten` | `async () -> None`: stop what `listen` started |

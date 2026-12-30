@@ -15,7 +15,7 @@ Needs docker-compose.paperless.yml (setup offers it: its own Tailscale device an
 | Endpoints | `/v1/records`, `/archive` |
 | Scheduled jobs | `archive_file` |
 | Assistant tools | `records_search`, `records_due` |
-| Plugs into | `assistant.tools` |
+| Plugs into | `assistant.tools`, `apps` |
 
 ## Files
 
