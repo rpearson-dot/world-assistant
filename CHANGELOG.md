@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 ### Added
 - **The worker watches its own memory**, which has been climbing by about half a gigabyte a day. It notes which job adds to it and which kinds of object pile up, hands free memory back every hour, and above 1,500 MB restarts itself between jobs (`WA_WORKER_MAX_MB`; 0 never). `whats_wrong` says what it has found.
 
+- **The assistant can start an update** when you ask it to (`start_update`), and say how it is going (`update_status`). It presses Update now and nothing more: the newest release, its signature checked, a backup first, and sent back if it fails. It must be confirmed, waits if the car is charging, and is refused to a client that may only read and to anyone known not to be an administrator.
+
 ### Changed
 - **The charger's week counts what really happened.** A fault is counted once, when it begins, not each time the charger repeats it, and the page and the assistant say what the faults mostly were. Weak signal is counted apart from faults. On the ocpp2mqtt route, World Assistant or ocpp2mqtt restarting is no longer taken for the charger restarting or dropping off, and a real restart is no longer missed.
 

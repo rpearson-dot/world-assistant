@@ -68,7 +68,7 @@ def test_they_only_read_and_a_known_user_is_refused(monkeypatch: pytest.MonkeyPa
         return SimpleNamespace(is_admin=False)
 
     monkeypatch.setattr(people, "identify", someone)
-    for name in ("whats_wrong", "read_logs"):
+    for name in ("whats_wrong", "read_logs", "update_status", "start_update"):
         with pytest.raises(ToolError, match="administrator"):
             asyncio.run(TOOLS[name].run(SimpleNamespace(), {}))  # type: ignore[arg-type]
 
@@ -159,3 +159,57 @@ def test_the_logs_can_be_searched(db: str) -> None:
     assert "traceback" not in every["data"]["lines"][0] and "Traceback (most recent" in full["text"] and none["text"].startswith("No log lines")
     with pytest.raises(ToolError, match="level is"):
         _ask(db, [], [], ("read_logs", {"level": "loud"}))
+
+
+def test_an_update_is_started_only_when_confirmed_and_only_once(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app import autodeploy
+
+    held = {"held": True, "why": "the car is charging"}
+
+    async def hold(_r: Any, wait: bool) -> dict[str, Any]:
+        return dict(held)
+
+    monkeypatch.setattr(autodeploy, "hold", hold)
+    t = TOOLS["start_update"]
+    assert t.kind == "action" and not t.siri_safe and TOOLS["update_status"].kind == "query"
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        req: Any = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=engine)))
+        asked = lambda: autodeploy.state(req)
+        try:
+            for args, why in (({}, "confirm"), ({"confirm": "yes"}, "confirm"), ({"confirm": True}, "charging")):
+                with pytest.raises(ToolError, match=why):
+                    await t.run(req, args)
+            assert (await asked())["request"] is None
+            assert "Looking for a newer release" in (await t.run(req, {"only_check": True}))["text"] and (await asked())["request"]["kind"] == "check"
+            await autodeploy._put(req, autodeploy.ASK, {})
+            held["held"] = False
+            assert "Update started" in (await t.run(req, {"confirm": True}))["text"]
+            first = (await asked())["request"]
+            assert first["kind"] == "update" and "picks it up within a minute" in (await t.run(req, {"confirm": True}))["text"]
+            assert (await asked())["request"]["asked"] == first["asked"]  # asked twice, started once
+            await autodeploy.claim(req)
+            await autodeploy._put(req, autodeploy.PROGRESS, {"kind": "update", "steps": [{"id": "pull", "label": "Look for it", "state": "done"}, {"id": "deploy", "label": "Start the new version", "state": "running"}]})
+            await autodeploy._put(req, autodeploy.LAST, {"result": "rolled_back", "message": "Why: the new api failed: GET /v1/x", "reported": "2027-01-04T04:20:00"})
+            said = (await TOOLS["update_status"].run(req, {}))["text"]
+            assert "under way: start the new version" in said and "rolled back (2027-01-04T04:20). Why: the new api failed: GET /v1/x" in said
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
+
+
+def test_a_client_that_may_only_read_cannot_start_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app import assistant
+
+    async def on(_r: Any) -> set[str]:
+        return set(TOOLS)
+
+    monkeypatch.setattr(assistant, "_available", on)
+    req: Any = SimpleNamespace(state=SimpleNamespace(client_access="read"))
+    with pytest.raises(ToolError, match="may only read"):
+        asyncio.run(assistant.run_tool(req, "start_update", {"confirm": True}))
+    assert assistant.tool_hints(TOOLS["start_update"])["destructiveHint"]  # so an assistant asks the person first
