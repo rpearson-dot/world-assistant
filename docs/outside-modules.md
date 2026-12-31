@@ -1,7 +1,7 @@
 # 3rd party modules: a guide for developers
 
 From 0.55.0, anyone can write a module for World Assistant in their own GitHub repository, and anyone running
-World Assistant can add it from **Settings → 3rd party modules** by pasting the repository's address. This page is
+World Assistant can add it from **Admin → Modules → 3rd party modules** by pasting the repository's address. This page is
 the model to follow.
 
 a 3rd party module is a container you build. World Assistant runs it beside itself, sealed off: it can reach only the
@@ -61,7 +61,7 @@ controls = []                      # in words: anything it changes in the real w
 [image]
 name = "ghcr.io/someone/wa-tigo"   # on ghcr.io, under the repository's own owner; the release says which digest
 
-[keys]                             # shown in Settings → Keys, saved by the owner, given to it as WA_KEY_<NAME>
+[keys]                             # shown in Admin → Modules, on the module's row, saved by the owner, given to it as WA_KEY_<NAME>
 cca_password = { label = "CCA password", required = false }
 
 [network]
@@ -172,7 +172,7 @@ here so nobody is surprised. If you would rather hand a module over yourself, sa
 
 ## Checklist
 
-- [ ] `wa-module.toml` passes (read it in Settings → 3rd party modules before your first tag)
+- [ ] `wa-module.toml` passes (read it in Admin → Modules → 3rd party modules before your first tag)
 - [ ] Works with nothing personal ticked
 - [ ] Asks only for what it uses, with a purpose for each outside host when it asks for personal data
 - [ ] Runs as uid 10001, writes only to `/data` and `/tmp`, serves pages on 8080 (make `/data` in the image, owned

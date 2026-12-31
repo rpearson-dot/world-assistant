@@ -148,15 +148,17 @@ async def handle_rpc(request: Request, msg: Any) -> dict[str, Any] | None:
     if "id" not in msg:  # notification: nothing to answer
         return None
     if method == "initialize":
+        on = await _available(request)
         asked = params.get("protocolVersion")
         return {"jsonrpc": "2.0", "id": rid, "result": {
             "protocolVersion": asked if asked in PROTOCOLS else PROTOCOLS[0],
             "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": {"name": "world-assistant", "version": VERSION},
             "instructions": "Personal assistant for getting around (fuel, trains, buses, roads, floods, EV chargers), "
-                            "energy, pollen, events, power cuts and the family shopping list. Call list_options first "
-                            "to see saved ids. Some tools act: add_to_list, price_list, send_to_basket (fills a "
-                            "basket, never orders or pays), tick_off_order, clear_list, add_place and add_trip.",
+                            "energy, the car, heating, meals, the household's jobs and post, and what is on nearby. Call list_options first "
+                            "to see saved ids. These tools change something; the rest only read: "
+                            + ", ".join(sorted(t.name for t in TOOLS.values() if t.kind == "action" and t.name in on))
+                            + ". send_to_basket fills a basket: nothing is ever ordered or paid for.",
         }}  # fmt: skip
     if method == "ping":
         return {"jsonrpc": "2.0", "id": rid, "result": {}}

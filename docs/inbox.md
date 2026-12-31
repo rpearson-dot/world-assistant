@@ -1,7 +1,7 @@
-# Shared inbox (Home and life)
+# Shared inbox
 
 One email address the household forwards things to: school letters, club and scout emails, orders and deliveries. World
-Assistant reads each one and suggests what to do with it on the **Inbox** page (a tab of Home and life):
+Assistant reads each one and suggests what to do with it on the **Inbox** page (under Tasks):
 
 - **events** (a trip, a non-uniform day, camp), sent as calendar invitations to the people they are for, so they land in
   each person's own calendar;

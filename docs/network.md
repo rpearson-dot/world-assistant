@@ -1,6 +1,6 @@
 # Network: the UniFi gateway log and Pi-hole
 
-**In the home → Network** (`/network`). Two modules, each with its own Set up and Turn off in Settings → Setup, under
+**In the home → Network** (`/network`). Two modules, each with its own Set up and Turn off in Admin → Modules → Setup, under
 **Your network**:
 
 - **UniFi gateway log** (`unifi`): devices joining and leaving, and the firewall decisions you log, from the
@@ -24,7 +24,7 @@ Discovery). Nothing from them goes to Home Assistant.
   - its DNS lookups through Pi-hole, allowed or blocked;
   - firewall decisions for the rules you log.
 - **Your Pi-hole groups** (such as Kids, Adults and IoT), with their devices.
-- **A notification** when a device joins for the first time (Settings → Notifications: a new device on your network).
+- **A notification** when a device joins for the first time (Admin → Modules → System → Notifications: a new device on your network).
 
 ## Suggested blocks
 

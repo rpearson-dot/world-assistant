@@ -87,7 +87,7 @@ async def me(request: Request) -> dict[str, Any]:
 
 
 async def shared(mid: str, what: str, detail: Any = None) -> None:
-    """Personal data given to a module, written to its history (Settings → 3rd party modules shows it)."""
+    """Personal data given to a module, written to its history (Admin → Modules → 3rd party modules shows it)."""
     async with engine().begin() as conn:
         await conn.execute(text("INSERT INTO xmod_event (module, kind, text, data) VALUES (:m, 'shared', :t, CAST(:d AS jsonb))"),
                            {"m": mid, "t": f"given {what}", "d": json.dumps(detail, default=str) if detail is not None else None})  # fmt: skip

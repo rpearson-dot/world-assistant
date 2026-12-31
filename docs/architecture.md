@@ -197,10 +197,11 @@ parsers are pure so they can be tested against small fixtures. Most have a **pro
 | In the home | `ocpp_*`, `ovms_*`, `airstage_reading`, `nest_*`, `ecodan_*`, `sunsynk_*`, `room*`, `valve_change`, `house_sensor_reading`, `weather_hour`, `energy_usage`, `energy_hour`, `planner_*`, `solar_*` |
 | Network | `net_*` |
 | Home and life | `household_job`, `household_done`, `household_room`, `inbox_*`, `record`, `recipe_book`, `recipe_draft`, `menu`, `menu_course`, `menu_dish`, `property`, `property_doc` |
+| Nutrition | `nutrition_food` (the UK's food tables), `nutrition_choice` |
 | Big events | `big_venue`, `fixture` |
 | Looking things up | `enrich_*`, `buzz_*`, `gazette_*`, `web_fact`, `school`, `school_cache` |
 | Reference | `postcode`, `boundary`, `usrn`, `rail_station` |
-| Running it | `app_setting` (switches, mutes, update requests), `job_run` (kept 14 days), `notify_log` (each notification sent once), `adapter_state`, `raw_capture`, `app_log`, `xmod*` (third-party modules) |
+| Running it | `app_setting` (switches, mutes, update requests), `action_log` (what it did and why, kept 400 days), `app_logo` (your other apps' logos), `job_run` (kept 14 days), `notify_log` (each notification sent once), `adapter_state`, `raw_capture`, `app_log`, `xmod*` (third-party modules) |
 
 ## Design rules worth knowing
 

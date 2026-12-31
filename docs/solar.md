@@ -1,6 +1,6 @@
 # Solar forecast (forecast.solar)
 
-Energy → **Solar** (`/solar`). Turn it on in Settings → Setup. No key or account.
+Energy → **Solar** (`/solar`). Turn it on in Admin → Modules → Setup. No key or account.
 
 ## Setting it up
 

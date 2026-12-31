@@ -1,6 +1,6 @@
 # Tariff comparison
 
-Energy → **Tariffs** (`/tariffs`). Turn it on in Settings → Modules. It needs the Octopus module's meter readings,
+Energy → **Tariffs** (`/tariffs`). Turn it on in Admin → Modules. It needs the Octopus module's meter readings,
 which need your account number and API key.
 
 ## What it does

@@ -101,6 +101,13 @@ def test_only_shops_order_emails_are_read_as_orders() -> None:
     assert not orders.is_order("school", "office@school.sch.uk", "Your lunch order 123456", "")
     assert orders.is_order("unsorted", "hi@shop.example", "Your order confirmation", "Order number: 9988776")
     assert not orders.is_order("unsorted", "hi@club.example", "Your kit order", "Bring £5 on Friday")
+    # a forward whose first sender could not be read: known by its number and the shop it names
+    for who in ("other", "unsorted", None):
+        assert orders.is_order(who, "a@example.test", "Thanks for your order - 1234567890", "Your Sainsbury's click and collect")
+    assert not orders.is_order("school", "a@example.test", "Thanks for your order - 1234567890", "Sainsbury's vouchers")
+    assert not orders.is_order("other", "a@example.test", "Your order - 1234567890", "The next one boots up in Iceland")
+    o = orders.read("a@example.test", "Person A", "Thanks for your order - 1234567890", "Your Sainsbury's click and collect", SENT)
+    assert o["shop"] == "Sainsbury's" and o["ref"] == "1234567890"  # not the name of who forwarded it
 
 
 def test_the_models_answer_counts_only_where_the_email_says_it() -> None:

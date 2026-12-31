@@ -25,7 +25,7 @@ it away.
 
 | The suiting module is | Discovery says |
 | --- | --- |
-| Off | Turn on *module* for it (Settings → Setup) |
+| Off | Turn on *module* for it (Admin → Modules → Setup) |
 | On, but this device is not set up in it | Set it up in *module*, with the device's address |
 | Already looking after it | *module* looks after it |
 | None yet | A note (for example, a Tigo CCA could be read by a 3rd party module) |

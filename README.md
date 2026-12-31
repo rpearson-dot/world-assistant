@@ -65,12 +65,13 @@ the assistant and the API.
 **Shopping**
 - **Shopping list:** the family's KitchenOwl list priced at Sainsbury's and Ocado, ready to send to either basket. Nothing is ever ordered or paid for ([shopping](docs/shopping.md)).
 - **Recipes and menus:** recipes from scans, emails and links into KitchenOwl, and menus with a timed plan ([recipes](docs/recipes.md), [menus](docs/menus.md)).
+- **Nutrition:** energy, fat, sugars, fibre, protein and salt for a serving of each recipe, and for the week's planned meals, from the UK's food tables ([nutrition](docs/nutrition.md)).
 - **Wishlist and outdoors:** Aldi and Lidl special buys, and outdoor gear prices at GO Outdoors and Decathlon ([wishlist](docs/wishlist.md), [outdoors](docs/outdoors.md)).
 - **Food alerts:** allergy alerts and recalls checked against your shopping, and hygiene ratings nearby.
 
 **Home and life**
 - **Household:** the jobs the household keeps doing, daily to yearly, plus dates World Assistant already knows (a car's MOT and tax). Each can be assigned, reminds that person on their phone, and records who did it ([household](docs/household.md), [people](docs/people.md)).
-- **Shared inbox:** school, club and shopping emails forwarded to one address, read for you. It suggests events (sent as calendar invitations), things to do and shopping, and asks when a request is optional. Nothing is added until it is accepted. A model reads the wording if you choose one: bundled, your own, or Claude's ([inbox](docs/inbox.md)).
+- **Shared inbox:** school, club and shopping emails forwarded to one address, read for you. It suggests events (sent as calendar invitations), things to do and shopping, keeps each shop order as one card with what was substituted, and asks when a request is optional. Nothing is added until it is accepted. A model reads the wording if you choose one: bundled, your own, or Claude's ([inbox](docs/inbox.md)).
 - **Scanned post:** World Assistant on the printer's own panel. Letters you scan are read like emails, and pages that are hard to read are shown, and can go to a vision model ([records](docs/records.md)).
 - **Archive:** letters and emails you file, kept in Paperless-ngx with who sent them, who they are for and a review date by UK guidance. When the date comes: keep, keep longer or destroy ([records](docs/records.md)).
 - **People:** a short profile for each person, and each school's term dates, for planning meals and school runs ([people](docs/people.md)).
@@ -84,16 +85,17 @@ the assistant and the API.
 **Telling you and answering you**
 - **Home Assistant:** sensors appear by themselves over MQTT, with ready-made dashboards ([Home Assistant](docs/home-assistant.md)).
 - **Notifications:** alerts on your phone through World Assistant's own ntfy server: low batteries, parts due, flood warnings ([notifications](docs/notifications.md)).
+- **Activity and apps:** what World Assistant did in the house and why, and a page of your other apps ([the menu](docs/menu.md)).
 - **Assistant:** spoken-style answers for Siri Shortcuts (`/v1/ask`) and AI assistants over MCP (`/mcp`) ([assistant](docs/assistant.md)).
 - **Knowledge graph:** an optional graph of how it all joins up, to explore on the Graph page ([graph](docs/graph.md)).
 
 ## Modules, including other people's
 
 Everything World Assistant does is a **module**: fuel prices, the bus tracker, the planner. Each says what it is,
-in plain words, on Settings → Setup: its role (a source, a processor or an output), what it reads, what it gives,
+in plain words, on Admin → Modules → Setup: its role (a source, a processor or an output), what it reads, what it gives,
 and what it controls in the real world. Each can be turned off on its own.
 
-**Developers can write their own** in their own GitHub repository, and anyone can add one from Settings → Outside
+**Developers can write their own** in their own GitHub repository, and anyone can add one from Admin → Modules → 3rd party
 modules by its address. A third-party module runs in its own sealed container:
 
 - it reaches only World Assistant's module gate, so it has what its owner ticked (their home's location at the
@@ -161,7 +163,7 @@ not rely on it where a wrong or late answer could hurt anyone.
 - **Updates have no gap.** The new version starts beside the running one and is checked. It is then tried on one
   request in five, and takes over while the old one stands by. If anything fails, the old one carries on as if
   nothing happened.
-- **Update now, or every night.** Settings → Updates has an **Update now** button and an **Update
+- **Update now, or every night.** Admin → Modules → System → Updates has an **Update now** button and an **Update
   this server automatically** box (04:00). The updater container does the work. It installs only releases signed
   by this repository's release workflow, and takes a backup first.
 - **By hand:** `bash scripts/deploy.sh`.

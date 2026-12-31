@@ -13,6 +13,8 @@ Needs KitchenOwl set up on the Shopping page. The food tables are fetched from G
 | Uses when there | [recipes](../recipes/) |
 | Endpoints | `/v1/nutrition`, `/nutrition` |
 | Scheduled jobs | `nutrition_foods` |
+| Assistant tools | `nutrition_week`, `recipe_nutrition` |
+| Plugs into | `assistant.tools` |
 
 ## Files
 
@@ -20,5 +22,6 @@ Needs KitchenOwl set up on the Shopping page. The food tables are fetched from G
 - `foods.py`: The UK's food tables, and which food in them an ingredient is.
 - `page.py`: The Nutrition page (Food): the week's planned meals a day at a time, and one recipe with how each ingredient was counted. The page holds no data; it calls...
 - `sums.py`: A recipe's nutrition from its ingredients, and a week's from its planned meals. Pure: no database, no KitchenOwl.
+- `tools.py`: The assistant's Nutrition tools: the coming week's planned meals, and one recipe. Both only read.
 
 _Written by `scripts/module-readmes.py` from the module's declaration (app/modules/builtin.py) and its files; run it after changing either._

@@ -30,7 +30,7 @@ table.t td.n, table.t th.n { text-align: right; } table.t tr.dev { cursor: point
 <div class="bar"><input id="t" type="password" placeholder="API token" autocomplete="current-password">
 <button id="go" class="primary" type="button">Load</button></div>
 <p id="msg" class="err"></p>
-<div class="card" id="offcard" hidden><p class="dim">Pi-hole is switched off. Turn it on in Settings → Setup (In the home), then set its address and app password below.</p></div>
+<div class="card" id="offcard" hidden><p class="dim">Pi-hole is switched off. Turn it on in Admin → Modules → Setup (In the home), then set its address and app password below.</p></div>
 <div class="card"><h2>Devices by lookups</h2><p class="dim small" id="say"></p><div class="wrap"><table class="t" id="devs"></table></div></div>
 <div class="card" id="one" hidden>
   <h2 id="oname"></h2><p class="dim small" id="oinfo"></p>
@@ -49,7 +49,7 @@ table.t td.n, table.t th.n { text-align: right; } table.t tr.dev { cursor: point
   <label>Pi-hole's address on your network <input id="phurl" placeholder="http://192.168.1.10:8080"></label>
   <label>Pi-hole's app password <input id="phkey" type="password" autocomplete="off" placeholder="Paste it to save or replace it"></label>
   <p class="dim small">In Pi-hole: Settings → Web interface / API → Configure app password. Kept with your other keys
-  (Settings → Keys) and never shown again. <span id="phpw"></span></p>
+  (Admin → Modules) and never shown again. <span id="phpw"></span></p>
   <p><button id="save" class="primary" type="button">Save</button> <button id="test" type="button">Test Pi-hole</button> <span id="setmsg" class="dim"></span></p>
 </details>
 <script>

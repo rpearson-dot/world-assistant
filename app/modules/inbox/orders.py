@@ -101,17 +101,26 @@ def _domain_shop(address: str) -> str | None:
     return next((name for dom, name in SHOPS.items() if d == dom or d.endswith("." + dom)), None)
 
 
+def _named_shop(text: str) -> str | None:
+    """The shop an email talks about most, when its sender does not say: a forward whose first sender could not be read.
+    Not the ones whose name is also a common word."""
+    best = max(((len(re.findall(rf"(?<!\w){re.escape(n)}(?!\w)", text)), n) for n in dict.fromkeys(SHOPS.values()) if n not in ("Next", "Boots", "Iceland")),
+               key=lambda x: x[0])  # fmt: skip
+    return best[1] if best[0] else None
+
+
 def _plain(s: str) -> str:
     return (s or "").replace("\u2019", "'").replace("\u2018", "'").replace("\xa0", " ").replace("\u200c", "").replace("\u200b", "")
 
 
 def is_order(category: str | None, sender: str, subject: str, body: str) -> bool:
-    """A shop's (or courier's) email about an order. From a sender nobody has sorted, only with an order number and an
-    order in its subject: a school's letter about "your lunch order" is not one."""
+    """A shop's (or courier's) email about an order. From a sender that is not known for a shop, only with an order and
+    its number in it, and never from a school or club: a letter about "your lunch order" is not one."""
     subject, body = _plain(subject), _plain(body)
     if category == "shopping" or _domain_shop(sender):
         return bool(_ORDER.search(subject) or _ORDER.search(body[:4000]))
-    return category in (None, "", "unsorted") and bool(_ORDER.search(subject) and (_REF.search(subject) or _REF.search(body)))
+    return category not in ("school", "activities") and bool(
+        _ORDER.search(subject) and (_REF.search(subject) or _REF.search(body) or (_SUBJECT_REF.search(subject) and _named_shop(subject + "\n" + body))))
 
 
 def _name(s: str) -> str | None:
@@ -269,7 +278,7 @@ def _where(text: str) -> str | None:
 def read(sender: str, sender_name: str, subject: str, body: str, sent: date) -> dict[str, Any]:
     """One order, as its email gives it."""
     subject, text = _plain(subject), _plain(body)
-    shop = _domain_shop(sender) or (sender_name or "").strip()[:60] or None
+    shop = _domain_shop(sender) or _named_shop(subject + "\n" + text) or (sender_name or "").strip()[:60] or None
     r = _REF.search(subject) or _SUBJECT_REF.search(subject) or _REF.search(text)
     ref = r.group(1).upper() if r else None
     cancelled = any(not _CONDITION.search(s) for m in _CANCELLED.finditer(subject + "\n" + text) for s in [_sentence(subject + "\n" + text, m.start(), m.end())])

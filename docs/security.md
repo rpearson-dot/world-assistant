@@ -133,7 +133,7 @@ Both are opt-in and off by default.
 - Redis is part of the stack, has no published port and needs the `redis_password` secret. A Redis you
   point `WA_REDIS_URL` at yourself is only as safe as you make it.
 - No per-person accounts: on the home network, no token at all (above). From outside it, each client can have its own
-  token with only the access it needs (Settings → System → Clients: read only, read and ask the assistant, or
+  token with only the access it needs (Admin → Modules → System → Clients: read only, read and ask the assistant, or
   everything, optionally only some paths), revocable on its own; the main token still opens everything. Every change
   made through the API, and every refused token, is in the audit log (Logs, From: Changes made), kept 400 days.
 - The database holds your places (including home). Back it up somewhere private and treat dumps

@@ -52,7 +52,7 @@ table.t td.n, table.t th.n { text-align: right; } table.t tr.dev { cursor: point
   <label>Pi-hole's address on your network <input id="phurl" placeholder="http://192.168.1.10:8080"></label>
   <label>Pi-hole's app password <input id="phkey" type="password" autocomplete="off" placeholder="Paste it to save or replace it"></label>
   <p class="dim small">In Pi-hole: Settings → Web interface / API → Configure app password. Kept with your other keys
-  (Settings → Keys) and never shown again. <span id="phpw"></span></p>
+  (Admin → Modules) and never shown again. <span id="phpw"></span></p>
   <label>Keep events for (days) <input id="keep_days" type="number" min="1" max="365"></label>
   <label class="row"><input id="notify_new" type="checkbox" style="width:auto"> Tell me when a new device joins</label>
   <p><button id="save" class="primary" type="button">Save</button> <button id="test" type="button">Test Pi-hole</button> <span id="setmsg" class="dim"></span></p>
@@ -83,7 +83,7 @@ async function load() {
     $('port').textContent = 'UDP ' + st.syslog_port; $('keep_days').value = st.keep_days; $('notify_new').checked = st.notify_new;
     try { const ph = await api('/v1/pihole/settings'); piholeOn = true; $('phurl').value = ph.pihole_url || '';
       $('phpw').textContent = ph.pihole_password_set ? 'It is set.' : 'It is not set yet.'; }
-    catch (e) { piholeOn = false; $('phpw').textContent = 'Pi-hole is switched off: turn it on in Settings → Setup (Your network).'; }
+    catch (e) { piholeOn = false; $('phpw').textContent = 'Pi-hole is switched off: turn it on in Admin → Modules → Setup (Your network).'; }
     $('phurl').disabled = $('phkey').disabled = $('test').disabled = !piholeOn;
     const d = await api('/v1/network/devices'), t = $('devs'); t.replaceChildren();
     if (d.pihole) { try { const g = (await api('/v1/pihole/device-groups')).groups; d.devices.forEach(x => x.groups = g[x.mac]); } catch (e) {} }

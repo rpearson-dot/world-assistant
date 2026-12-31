@@ -1,6 +1,6 @@
 # Heating, inverter and energy flow
 
-Four modules read what the house itself is doing. Each has its own Set up and Turn off in Settings → Setup, and needs
+Four modules read what the house itself is doing. Each has its own Set up and Turn off in Admin → Modules → Setup, and needs
 nothing unless you have the equipment. The full list of what each reads, gives and controls is in its own README, linked
 below.
 

@@ -68,7 +68,8 @@ async def inbox_to_review_tool(request: Request, args: dict[str, Any]) -> dict[s
     counts: dict[str, int] = {}
     for r in rows:
         counts[r["kind"]] = counts.get(r["kind"], 0) + 1
-    parts = [f"{n} {words.get(k, k)}{'s' if n != 1 else ''}" for k, n in counts.items()]
+    many = {"action": "things to do", "decision": "choices to make", "file": "letters to file"}
+    parts = [f"{n} {words.get(k, k) if n == 1 else many.get(k, words.get(k, k) + 's')}" for k, n in counts.items()]
     lines = []
     for r in rows[:12]:
         d = r["data"] or {}

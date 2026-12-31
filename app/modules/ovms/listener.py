@@ -1,4 +1,4 @@
-"""Listening to the car's OVMS module on the MQTT broker World Assistant uses (Settings → Home Assistant), from the
+"""Listening to the car's OVMS module on the MQTT broker World Assistant uses (Admin → Modules → System → Home Assistant), from the
 api. Only one api process listens at a time (a Redis lease), so during an update nothing is written twice.
 
 Values are kept as they arrive and written every 10 s; the history of the metrics in parse.KEEP is added to when

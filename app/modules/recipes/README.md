@@ -14,6 +14,8 @@ Scan to World Assistant (recipe) at the printer, or set What is this? to A recip
 | Uses when there | [scans](../scans/) |
 | Endpoints | `/v1/recipes`, `/recipes` |
 | Scheduled jobs | `recipes_read` |
+| Assistant tools | `recipes_to_check` |
+| Plugs into | `assistant.tools` |
 
 ## Files
 
@@ -21,5 +23,6 @@ Scan to World Assistant (recipe) at the printer, or set What is this? to A recip
 - `convert.py`: A recipe's amounts in grams and its oven temperatures in °C, the way KitchenOwl can scale them.
 - `page.py`: The Recipes page (Home and life): recipes read from scans, kept as drafts to check beside the scan and change, then sent to KitchenOwl. The page holds no...
 - `read.py`: A recipe read from a scanned document, by the model chosen on the Inbox page, then converted (convert.py).
+- `tools.py`: The assistant's Recipes tool: scanned recipes still to be read, checked or sent. It only reads.
 
 _Written by `scripts/module-readmes.py` from the module's declaration (app/modules/builtin.py) and its files; run it after changing either._

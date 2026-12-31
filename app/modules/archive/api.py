@@ -1,4 +1,4 @@
-"""The archive (the Archive tab of Home and life; module "archive"): what was filed in Paperless-ngx, records due for
+"""The archive (the Archive page; module "archive"): what was filed in Paperless-ngx, records due for
 review, and the setting their review dates follow (docs/records.md).
 
     GET    /v1/records                     records due for review, and the latest filed

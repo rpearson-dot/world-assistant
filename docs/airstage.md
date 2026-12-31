@@ -12,7 +12,7 @@ the quiet outdoor unit and 10° minimum heat where the unit has them.
 1. Give each unit's Wi-Fi adapter a fixed address in your router.
 2. Find each unit's **device id**: in the Airstage app, the unit, then its information; or on the label of the unit's
    Wi-Fi adapter (12 letters and digits; colons are fine).
-3. Switch the module on (Settings → Modules), open the page, and under **Units** add each one: a name, its
+3. Switch the module on (Admin → Modules), open the page, and under **Units** add each one: a name, its
    address and its device id. Save. The units are read within two minutes.
 
 Only addresses on your home network are accepted.

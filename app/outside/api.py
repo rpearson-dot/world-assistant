@@ -1,4 +1,4 @@
-"""3rd party modules (/v1/outside, Settings → 3rd party modules): add one from its GitHub repository, agree what it may
+"""3rd party modules (/v1/outside, Admin → Modules → 3rd party modules): add one from its GitHub repository, agree what it may
 have, keep it up to date, and remove every trace of it.
 
 The steps of an install:
@@ -614,7 +614,7 @@ async def refresh_warnings(conn: Any, mid: str) -> None:
 
 
 async def attention(conn: Any, mid: str, name: str, body: str, key: str) -> None:
-    """A "needs your attention" notification (Settings → Notifications: 3rd party modules)."""
+    """A "needs your attention" notification (Admin → Modules → System → Notifications: 3rd party modules)."""
     from app import notify
 
     engine = conn.engine

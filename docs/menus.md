@@ -7,7 +7,7 @@ Needs KitchenOwl set up on the Shopping page ([shopping.md](shopping.md)): its h
 
 ## Making a menu
 
-On **Menus** (Home and life), name a menu and press **Make a menu**. Give it a date, the time the first course is
+On **Menus** (under Food), name a menu and press **Make a menu**. Give it a date, the time the first course is
 served, and the number of guests.
 
 **Add a dish**: search your KitchenOwl recipes and click one. Choose which course it goes in, or **a new course** (give
