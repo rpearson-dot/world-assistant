@@ -38,8 +38,9 @@ PAGE = """<!doctype html>
   <p class="dim">Do the one-time Google Device Access setup, then connect it here. You need the Device Access project ID
   and the OAuth client ID and secret.</p></div>
 
-<div class="card" id="connect"><h2>Connect Nest</h2>
-  <div class="row"><label>Project ID <input id="cp" autocomplete="off" placeholder="from console.nest.google.com/device-access"></label>
+<div class="card" id="connect" hidden><h2 id="chead">Connect Nest</h2>
+  <p id="cagain" hidden>Google has ended the sign-in, so nothing new is being read. Your project and client are still saved: only the two steps below are needed.</p>
+  <div class="row" id="ckeys"><label>Project ID <input id="cp" autocomplete="off" placeholder="from console.nest.google.com/device-access"></label>
     <label>OAuth client ID <input id="cc" autocomplete="off"></label>
     <label>OAuth client secret <input id="cs" type="password" autocomplete="off"></label></div>
   <p><button id="clink" type="button">1. Make the Google link</button> <a id="curl" href="#" target="_blank" rel="noopener" hidden>Open it and allow access</a></p>
@@ -154,8 +155,10 @@ async function load() {
   try {
     data = await api('/v1/nest');
     const have = data.thermostats.length > 0;
-    $('none').hidden = have || data.configured; $('connect').hidden = data.configured; $('view').hidden = !have;
-    if (!have) { if (data.configured) msg.textContent = 'Connected, but no thermostat has reported yet.'; return; }
+    $('none').hidden = have || data.configured; const again = !!data.sign_in_again;
+    $('connect').hidden = data.configured && !again && !location.search.includes('signin=1'); $('ckeys').hidden = data.configured; $('cagain').hidden = !again;
+    $('chead').textContent = data.configured ? 'Sign in to Google again' : 'Connect Nest'; $('view').hidden = !have;
+    if (!have) { if (data.configured && !again) msg.textContent = 'Connected, but no thermostat has reported yet.'; return; }
     const keep = $('dev').value;
     $('dev').replaceChildren(...data.thermostats.map(t => new Option(t.name, t.device)));
     if (keep && data.thermostats.some(t => t.device === keep)) $('dev').value = keep;
@@ -244,7 +247,7 @@ $('clink').onclick = async () => {
 $('cgo').onclick = async () => {
   $('cmsg').textContent = '';
   try { await post('/v1/nest/connect', { project_id: $('cp').value, client_id: $('cc').value, client_secret: $('cs').value, pasted: $('cpaste').value });
-    $('cs').value = ''; $('cpaste').value = ''; $('cmsg').textContent = 'Connected. The thermostat appears within five minutes.'; $('cmsg').className = 'dim'; load(); }
+    $('cs').value = ''; $('cpaste').value = ''; $('cmsg').textContent = 'Connected. The thermostat is read within five minutes, and this box then goes.'; $('cmsg').className = 'dim'; load(); }
   catch (e) { $('cmsg').className = 'err'; $('cmsg').textContent = e.message; }
 };
 $('go').onclick = load;
