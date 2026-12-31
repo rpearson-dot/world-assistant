@@ -203,7 +203,7 @@ def key(name: str) -> str:
 
 
 def words(name: str) -> list[str]:
-    s = re.sub(r"\([^)]*\)", " ", (name or "").lower()).split(",")[0].replace("è", "e").replace("é", "e").replace("û", "u").replace("yoghurt", "yogurt")
+    s = re.sub(r"\([^()]*\)", " ", (name or "")[:200].lower()).split(",")[0].replace("è", "e").replace("é", "e").replace("û", "u").replace("yoghurt", "yogurt")
     s = re.sub(r"\bsoda bicarbonate\b", "bicarbonate of soda", s)
     return [_one(w) for w in re.findall(r"[a-z]+", s)]
 
