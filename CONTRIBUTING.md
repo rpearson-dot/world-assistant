@@ -18,7 +18,7 @@ Small project, simple rules. Adding a whole new area? See [contributing a module
    removing or renaming takes two releases, because the running version keeps working on the new database
    during an update ([docs/migrations.md](docs/migrations.md)).
 5. **Endpoints.** After adding or changing one, run `python scripts/api-doc.py` to update
-   [docs/api.md](docs/api.md) (a test checks it).
+   [docs/api.md](docs/api.md); after an assistant tool, `python scripts/tools-doc.py` (tests check both).
 6. **Third-party data.** Never commit raw feed captures (`samples/` is ignored). Fixtures in
    tests must be small and hand-written.
 7. **Releases.** Update `CHANGELOG.md`, merge, then run the Release workflow from the Actions tab

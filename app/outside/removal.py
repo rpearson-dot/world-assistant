@@ -147,6 +147,6 @@ async def search(conn: Any, mid: str, runner: dict[str, Any]) -> dict[str, Any]:
     return {
         "module": mid, "at": datetime.now(UTC).isoformat(), "places": places,
         "clean": not any(p["found"] for p in places),
-        "kept": ["backups taken while it was installed (they age out, or delete them in Settings → Backups)",
+        "kept": ["backups taken while it was installed (they age out, or delete them in Admin → Modules → System → Backups)",
                  "the record that it was installed and removed (no data of its own)"],
     }  # fmt: skip

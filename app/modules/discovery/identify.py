@@ -88,7 +88,7 @@ KINDS: tuple[Kind, ...] = (
         "Home Assistant",
         names=("homeassistant", "home-assistant", "hassio"),
         domains=("home-assistant.io", "nabu.casa"),
-        note="World Assistant already talks to it (Settings → Home Assistant)",
+        note="World Assistant already talks to it (Admin → Modules → System → Home Assistant)",
     ),
     Kind(
         "garmin",

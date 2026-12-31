@@ -1,14 +1,14 @@
 # Contributing a module
 
 A **module** is one area of World Assistant: fuel prices, the bus tracker, flood warnings, the bike garage. Each one
-can be switched on or off in Settings → Modules without a restart ([modules](modules.md)). This page is for
+can be switched on or off in Admin → Modules without a restart ([modules](modules.md)). This page is for
 someone who wants to add one.
 
 There are three ways:
 
 | | **A built-in module** (a pull request here) | **a 3rd party module** (your own GitHub repository, 0.55.0) | **An outside package** (your own image) |
 |---|---|---|---|
-| How people add it | It ships in the signed release | Settings → 3rd party modules, by its address | You build your own World Assistant image |
+| How people add it | It ships in the signed release | Admin → Modules → 3rd party modules, by its address | You build your own World Assistant image |
 | Where it runs | Inside World Assistant | Its own sealed container, reaching only the module gate | Inside World Assistant |
 | What it can have | Everything the [module SDK](module-sdk.md) offers | What its owner ticks: location, places, chosen Home Assistant entities, keys, notifications ([guide](outside-modules.md)) | Everything the SDK offers |
 | Updates | With World Assistant | By themselves, unless one asks for more or fails a check | Yours to build |
@@ -97,7 +97,8 @@ schedule must be one arq accepts.
 - **Read from the database where you can.** A question should not wait on a slow or rate-limited source. If you
   must ask live, cache the answer and say so when the source is down.
 - A docstring on each endpoint. Its first paragraph becomes its line in the [API reference](api.md); run
-  `python scripts/api-doc.py` after changing an endpoint (a test checks it).
+  `python scripts/api-doc.py` after changing an endpoint, and `python scripts/tools-doc.py` after changing an assistant
+  tool (tests check both).
 
 ### 4. Pages
 
@@ -208,7 +209,7 @@ importable). The rules:
 
 - **Restart once** for it to be found.
 - **It cannot take a built-in's id.**
-- **It can always be switched off** in Settings → Modules.
+- **It can always be switched off** in Admin → Modules.
 - **If it fails to load, it is logged and skipped.** It can never stop World Assistant starting.
 
 To run it, build your own image on top of a release:

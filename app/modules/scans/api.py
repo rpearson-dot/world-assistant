@@ -1,4 +1,4 @@
-"""Scanned post (the Scans tab of Home and life; module "scans"): the scan listener's state, the documents scanned at the
+"""Scanned post (the Scans page; module "scans"): the scan listener's state, the documents scanned at the
 printer and what was found in each, and changing a document's pages (docs/records.md).
 
     GET    /v1/scans                       the scanner, and the scanned documents with their suggestions

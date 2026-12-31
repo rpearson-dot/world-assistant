@@ -283,7 +283,7 @@ async def check_steps(engine: Any, client: httpx.AsyncClient | None = None) -> d
     s, st = get_settings(), await settings(engine)
     steps: list[dict[str, Any]] = []
     steps.append(_step("Notifications switched on", bool(st["enabled"]), "on" if st["enabled"] else
-                       "Settings → Notifications: tick \"Send notifications\""))  # fmt: skip
+                       "Admin → Modules → System → Notifications: tick \"Send notifications\""))  # fmt: skip
     if not s.ntfy_url:
         steps.append(
             _step(

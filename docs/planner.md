@@ -1,7 +1,7 @@
 # Home energy planner
 
-Energy → **Planner** (`/planner`). Turn it on in Settings → Modules. It needs Home Assistant's address and token
-(Settings → Home Assistant); the Octopus, Weather, OCPP and OVMS modules feed it when they are on.
+Energy → **Planner** (`/planner`). Turn it on in Admin → Modules. It needs Home Assistant's address and token
+(Admin → Modules → System → Home Assistant); the Octopus, Weather, OCPP and OVMS modules feed it when they are on.
 
 ## Charging, in shadow
 
@@ -37,7 +37,7 @@ the two never fight. The master switch, in World Assistant or Home Assistant, st
 ### In Home Assistant
 
 World Assistant publishes the car's charging as a Home Assistant device, **Car charging**, after every decision and
-every change (needs the MQTT broker, Settings → Home Assistant):
+every change (needs the MQTT broker, Admin → Modules → System → Home Assistant):
 
 | Entity | |
 |---|---|

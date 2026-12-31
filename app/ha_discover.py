@@ -607,7 +607,7 @@ async def _places(engine: Any) -> list[dict[str, Any]]:
 
 
 async def ha_api(engine: Any) -> tuple[str, str] | None:
-    """Home Assistant's address and token, when both are set (Settings → Home Assistant). For modules (the SDK)."""
+    """Home Assistant's address and token, when both are set (Admin → Modules → System → Home Assistant). For modules (the SDK)."""
     return await _api(engine)
 
 

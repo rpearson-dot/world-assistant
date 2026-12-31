@@ -12,9 +12,9 @@ cross your network unencrypted.
 1. The OVMS module already publishes to your Mosquitto broker (OVMS: Config → Server V3 (MQTT)). Nothing changes there.
    World Assistant listens from its `wa-listeners` container ([architecture](architecture.md)); saving the settings
    below makes it listen again with them within about 15 seconds.
-2. World Assistant uses the broker set in **Settings → Home Assistant**. Its user must be allowed to read the OVMS
+2. World Assistant uses the broker set in **Admin → Modules → System → Home Assistant**. Its user must be allowed to read the OVMS
    topics (`ovms/#`).
-3. Switch the module on (Settings → Modules → Car (OVMS)). Within a minute the car appears on the Vehicles page,
+3. Switch the module on (Admin → Modules → Car (OVMS)). Within a minute the car appears on the Vehicles page,
    matched by registration (the OVMS vehicle id, e.g. `HV66BZD`) to the vehicle with that registration.
 
 If the module publishes under a different prefix, set it with `PUT /v1/ovms/settings` (`{"prefix": "ovms/rob/HV66BZD/"}`;

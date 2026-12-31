@@ -1,7 +1,7 @@
 # Notifications
 
 World Assistant can send alerts to your phone through its own [ntfy](https://ntfy.sh) server, which you reach over
-your tailnet. Set it up and choose what you get under **Settings → Notifications**.
+your tailnet. Set it up and choose what you get under **Admin → Modules → System → Notifications**.
 
 ## Setting it up
 
@@ -11,7 +11,7 @@ your tailnet. Set it up and choose what you get under **Settings → Notificatio
    part of the server's address.
 2. Install the **ntfy** app on your phone (App Store or Google Play). The phone must be on your tailnet, so have the
    Tailscale app connected.
-3. In the ntfy app, go to Settings and set **Default server** to the address shown in Settings → Notifications.
+3. In the ntfy app, go to Settings and set **Default server** to the address shown in Admin → Modules → System → Notifications.
    Then subscribe to the topic shown there.
 4. Press **Send a test**.
 
@@ -26,7 +26,7 @@ arrive only when the app polls.
 
 ## Nothing arrives?
 
-Settings → Notifications → **Check each step**. World Assistant checks, in order: notifications switched on; the
+Admin → Modules → System → Notifications → **Check each step**. World Assistant checks, in order: notifications switched on; the
 address the phone uses for the server (it must be `https://<device>.<your tailnet>.ts.net:8443`: a wrong or missing
 `WA_TAILNET` in `.env` is the usual cause); that it reaches its ntfy server; that the server calls itself by the same
 address (an iPhone is woken through ntfy.sh and then fetches the message from that address); that a test message is

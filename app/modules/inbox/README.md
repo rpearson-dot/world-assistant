@@ -32,7 +32,7 @@ Needs the shared mailbox's app password (Gmail: 2-Step Verification, then an app
 - `modelcheck.py`: Checks the bundled Ollama's model before Ollama is allowed to start (the `model-check` service).
 - `models.py`: The bundled Ollama's models, chosen on the Inbox page (docs/inbox.md, "The model").
 - `orders.py`: A shop's email about an order: one card for the order, never a list of jobs.
-- `page.py`: The Inbox page (/inbox, a tab of Home and life): what the shared inbox found in the household's emails and scanned post, to accept or ignore; the scanner;...
+- `page.py`: The Inbox page (/inbox, under Tasks): what the shared inbox found in the household's emails and scanned post, to accept or ignore; the scanner; the records...
 - `pipeline.py`: The shared inbox's steps: collect, admit, unwrap, sort, read the attachments and safe links, extract, propose.
 - `sort.py`: Which kind of email it is, from who first sent it: school, activities (scouts, guides, clubs), shopping, or unsorted.
 - `tools.py`: The shared inbox's assistant tool, served with the rest over MCP (/mcp) and to Siri (/v1/ask).

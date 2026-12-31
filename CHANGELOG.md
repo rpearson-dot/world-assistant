@@ -4,6 +4,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.170.0] - 2026-12-31
+
+### Added
+- **New questions for the assistant** (MCP and Siri): what World Assistant did in the house and why, the nutrition of the week's planned meals or of one recipe, your menus, and scanned recipes waiting to be checked. All only read.
+
+### Changed
+- The assistant guide lists every tool, by subject, written from the tools themselves; a test keeps it so. The assistant is also told which tools change something from the same list.
+- The guides, the README and messages in the app use today's menu names (Admin, Modules, Tasks, Food), and cover Nutrition, Apps and Activity.
+
+### Fixed
+- A shop's order email whose first sender could not be read, as happens with some forwards, was still read like a letter and its small print became jobs. It is now recognised by its order number and the shop it names. Orders with suggestions still waiting are read again once.
+- The inbox tool said "thing to dos".
+
 ## [0.169.0] - 2026-12-31
 
 ### Added

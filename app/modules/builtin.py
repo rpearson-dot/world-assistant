@@ -111,7 +111,7 @@ CORE = Module(
         # the off-site copies (OneDrive, the PC): a word when one failed or has stopped
         Job("app.offsite:watch", {"hour": {9}, "minute": {7}, "timeout": 60, "max_tries": 1}),
     ),
-    tools=("list_options", "search_place", "add_place", "add_trip"),
+    tools=("list_options", "search_place", "add_place", "add_trip", "what_it_did"),
 )
 
 BUILTIN: tuple[Module, ...] = (
@@ -734,7 +734,7 @@ BUILTIN: tuple[Module, ...] = (
         category="car",
         jobs=("ovms_watch",),
         sdk=2,
-        note="Reads the broker set in Settings → Home Assistant, where the OVMS module publishes (Server V3). "
+        note="Reads the broker set in Admin → Modules → System → Home Assistant, where the OVMS module publishes (Server V3). "
         "Controls (charge, climate, lock) need the broker on TLS and World Assistant's login allowed to write ovms/#",
         routers=("app.modules.ovms.api:router",),
         prefixes=("/v1/ovms",),
@@ -1503,6 +1503,8 @@ BUILTIN: tuple[Module, ...] = (
         note="Needs KitchenOwl set up on the Shopping page.",
         routers=("app.modules.menus.api:router", "app.modules.menus.api:page_router"),
         prefixes=("/v1/menus", "/menus"),
+        tools=("menu",),
+        provides={"assistant.tools": "app.modules.menus.tools:TOOLS"},
         needs=("shopping",),
         sdk=15,
     ),
@@ -1517,6 +1519,8 @@ BUILTIN: tuple[Module, ...] = (
         routers=("app.modules.nutrition.api:router", "app.modules.nutrition.api:page_router"),
         prefixes=("/v1/nutrition", "/nutrition"),
         worker=(Job("app.modules.nutrition.api:nutrition_foods", {"minute": set(range(3, 60, 5)), "timeout": 300, "max_tries": 1}),),
+        tools=("nutrition_week", "recipe_nutrition"),
+        provides={"assistant.tools": "app.modules.nutrition.tools:TOOLS"},
         needs=("shopping",),
         uses=("recipes",),
         sdk=20,
@@ -1552,6 +1556,8 @@ BUILTIN: tuple[Module, ...] = (
         routers=("app.modules.recipes.api:router", "app.modules.recipes.api:page_router"),
         prefixes=("/v1/recipes", "/recipes"),
         worker=(Job("app.modules.recipes.api:recipes_read", {"minute": set(range(60)), "timeout": 1800, "max_tries": 1}),),
+        tools=("recipes_to_check",),
+        provides={"assistant.tools": "app.modules.recipes.tools:TOOLS"},
         needs=("inbox", "shopping"),
         uses=("scans",),
         sdk=19,

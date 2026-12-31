@@ -12,7 +12,7 @@ The page is **Vehicles → Charger** (`/charger`).
 A charger talks to one central system at a time. Moving it to World Assistant means Home Assistant's OCPP integration
 stops seeing it; World Assistant publishes the charger to Home Assistant instead.
 
-1. Switch the module on (Settings → Modules → Car charger).
+1. Switch the module on (Admin → Modules → Car charger).
 2. In the charger's own settings (for the Sync EV, its local web page or installer app), set the OCPP server address
    to `ws://<your World Assistant server>:8010/ocpp/`. Most chargers add their own id to the end (the Sync EV's is
    `U1HKP`); if yours does not, use `ws://<server>:8010/ocpp/U1HKP`. OCPP 1.6J, no TLS, no password.
@@ -33,7 +33,7 @@ Connections are accepted only from the home network: never through Tailscale or 
 | What happened | Connected and disconnected (with how, and how long it had been quiet), started up (a **restart** while still connected is told from a first start), faults with the charger's own codes, status changes, every command and its answer |
 | Sessions | Start and stop, meter readings, energy, and why each stopped |
 
-A notification ("Car, charger and home" in Settings → Notifications) goes out when the charger restarts, reports a
+A notification ("Car, charger and home" in Admin → Modules → System → Notifications) goes out when the charger restarts, reports a
 fault, or has been silent for 15 minutes.
 
 ## Charging: Off, On, Auto

@@ -84,8 +84,8 @@ Every five minutes the api checks that the worker is alive, that every scheduled
 it has run before) and is not failing three times in a row, that the server and backup disks are under 90% full, and
 that the newest backup is under two days old. Early on Sunday the worker **restores the newest backup into a scratch
 schema** of the same database, compares every table's rows with the backup's own count, and drops the schema again.
-Problems show under Settings → System → Health and go to your phone once a day while they last ("World Assistant
-itself" in Settings → Notifications). `GET /v1/health/watch` returns the same.
+Problems show under Admin → Modules → System → Health and go to your phone once a day while they last ("World Assistant
+itself" in Admin → Modules → System → Notifications). `GET /v1/health/watch` returns the same.
 
 The restore check needs room for a second copy of the backed-up tables while it runs.
 
@@ -113,13 +113,13 @@ Logs hold postcodes, addresses and device names: for a server on another machine
 network.
 
 **The other containers** (Postgres, Redis, the front door) do not run World Assistant's code. Tick **Also the
-database, Redis and the front door** on the same page: when you save, the updater (Settings → Updates; it needs to be
+database, Redis and the front door** on the same page: when you save, the updater (Admin → Modules → System → Updates; it needs to be
 installed) adds `docker-compose.logging.yml` to `COMPOSE_FILE` and restarts those three, which takes a few seconds,
 and shows it as "Applying settings". Nothing to edit by hand. Docker then sends their output to `wa-logs` over UDP on
 this machine, so a log server that is down can never stop them starting; `wa-logs` keeps it, or passes it on unchanged
 to your own server when you have chosen one. Untick it, or choose Nowhere, and the updater takes the file out again.
 
-If `wa-logs` says it cannot write to its folder, **Update now** (Settings → Updates) puts the folder right, as does
+If `wa-logs` says it cannot write to its folder, **Update now** (Admin → Modules → System → Updates) puts the folder right, as does
 any apply.
 
 ## First data load
@@ -335,7 +335,7 @@ than in your folder), the job refuses and says so on the Settings page; update t
 - **Logging in:** it pulls the private image with the server's own login (`docker login ghcr.io`, once; see "Run a
   released image"), read from `/root/.docker` (`WA_DOCKER_CONFIG` if yours is elsewhere).
 - **Log:** `auto-deploy.log` in the data folder, as before.
-- **Moving the nightly run:** Settings → Update → Automatic updates, "Every night at" (else `WA_UPDATE_AT=HH:MM`
+- **Moving the nightly run:** Admin → Modules → System → Updates → Automatic updates, "Every night at" (else `WA_UPDATE_AT=HH:MM`
   in `.env`, else 04:00). Pick a time outside your cheap charging hours.
 - **Waiting while the car charges** (on by default): the nightly run asks Home Assistant for `sensor.wa_charger_status`
   (World Assistant's car package); while it says Charging the run waits, reports "Waiting" on the Settings page, and

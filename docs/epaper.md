@@ -30,7 +30,7 @@ A picture of what matters now, for an e-paper screen on a wall or a shelf that w
 
 - **TRMNL**, or any screen using TRMNL's "bring your own server" set-up: give it this server's address. It asks
   `GET /api/display`, which answers with a signed link to the picture (good for 15 minutes) and how long to sleep.
-  On the home network it needs no key; from elsewhere it sends a client token (Settings, Clients) as its
+  On the home network it needs no key; from elsewhere it sends a client token (Admin → Modules → System → Clients) as its
   `Access-Token`. `GET /api/setup` (its first call) is answered on the home network only.
 - **Anything that shows a picture from a web address:** `GET /v1/epaper/screen.png`, or `/v1/epaper/screen.bmp` for
   older firmware. From the home network no token is needed; elsewhere send one as `Authorization: Bearer ...`.

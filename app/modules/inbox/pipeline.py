@@ -618,11 +618,11 @@ async def ignore_all(engine: Any, mid: int, who: str | None) -> int:
     return int(r.rowcount or 0)
 
 
-ORDERS_KEY = "inbox.orders_reread"
+ORDERS_KEY = "inbox.orders_reread.2"
 
 
 async def reread_orders(engine: Any) -> int:
-    """Once, after the update to 0.166.0: shops' order emails with suggestions nobody has answered are read again, so the jobs made
+    """Once, after the update to 0.170.0 (and once before, at 0.166.0, which missed some forwards): shops' order emails with suggestions nobody has answered are read again, so the jobs made
     from their small print go. What was accepted or ignored stays."""
     async with engine.connect() as conn:
         if await _get(conn, ORDERS_KEY):

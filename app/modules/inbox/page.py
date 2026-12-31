@@ -1,4 +1,4 @@
-"""The Inbox page (/inbox, a tab of Home and life): what the shared inbox found in the household's emails and scanned post,
+"""The Inbox page (/inbox, under Tasks): what the shared inbox found in the household's emails and scanned post,
 to accept or ignore; the scanner; the records due for review; and its setup. The page holds no data itself; it calls
 /v1/inbox."""
 

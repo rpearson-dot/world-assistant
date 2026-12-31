@@ -3,80 +3,181 @@
 One set of tools answers short questions with a sentence that reads well aloud, plus the data
 behind it. It is served two ways, with the same bearer token as the rest of the API.
 
-Every feature with an API has a tool (a test makes sure a new one cannot be added without). A module that is
-switched off hides its tools.
+A module that is switched off hides its tools. A client that may only read (Admin, Modules, System, Clients) is offered
+the ones that change something but cannot use them. None of them spends money: `send_to_basket` fills a basket, topped up to
+the list and never doubled, and you check out on the shop's own site or app.
 
-**Answers**
-
-| Tool | Answers |
-| --- | --- |
-| `list_options` | which places, vehicles, trips, train boards and bus trackers exist (their ids) |
-| `fuel_cheapest` | cheapest fuel near a saved place (`place`, optional `fuel`, `radius_km`, `brands`, `supermarkets`) |
-| `events_near` | what is on near a saved place (`place`, optional `days`, `type` such as LIVE, COMEDY) |
-| `pollen` | pollen levels and allergy risk near a saved place, today and the next three days |
-| `electricity` | the price now and next, the next cheap and peak times, the cheapest block, Saving Sessions |
-| `road_conditions` | works, closures, incidents and flood warnings on a saved trip's route |
-| `trip_cost` | fuel or energy and cost for a saved routed trip in a saved vehicle (`trip`, `vehicle`) |
-| `trains` | next trains on a saved board (`board`, optional `count`) |
-| `station` | a TfL station's facilities and what is closed (lifts), or the stations near a place |
-| `power` | UK Power Networks: power cuts near a place, past cuts, street works, what supplies it |
-| `crime` | crime within a mile of a place over the last 12 published months, and the local police team (data.police.uk) |
-| `food_hygiene` | food hygiene ratings of food businesses near a place, or one by name |
-| `food_alerts` | the FSA's allergy alerts and recalls, and any that look like something on the list or usual products |
-| `vehicle_checks` | each vehicle's tax and MOT due dates, last MOT and advisories, outstanding recalls (DVLA, DVSA) |
-| `ev_chargers` | GRIDSERVE chargers near a place, along a trip or by name: working, free, speed, price |
-| `bus` | whether a bus made the target stop before the deadline, and next buses (`tracker` optional if only one) |
-| `floods_near` | flood warnings and alerts covering a place (`km` to look around it) |
-| `road_disruptions_near` | TfL road works, closures and incidents near a place (`km`, default 0.5) |
-| `bank_holidays` | the next UK bank holidays (GOV.UK), and whether today is one |
-| `here` | everything about a point that is not a saved place (lat and lon, or a postcode): buses, fuel, chargers, floods, air and water, pollen, events, roads, power cuts, crime, food hygiene |
-| `outdoors` | the KitchenOwl Outdoors list priced at GO Outdoors and Decathlon: prices, lowest seen, sales, drops this week |
-| `outdoors_add` | add a thing to the Outdoors list, optionally with a product link, and price it (acts: adds it in KitchenOwl) |
-| `outdoors_check` | price the Outdoors list now and say what got cheaper |
-| `wishlist` | the family's KitchenOwl wishlist: what is coming or on sale at Aldi or Lidl, and when the rest were last seen |
-| `wish_add` | add a wish to the KitchenOwl wishlist and check Aldi and Lidl for it (acts: adds it in KitchenOwl) |
-| `wish_remove` | tick a wish off the KitchenOwl wishlist (acts: ticks it; its history is kept) |
-| `wishlist_check` | search Aldi and Lidl now for everything on the wishlist |
-| `bus_setup` | set up a bus tracker from loose stop names and an arrive-by time (acts: saves it; lists a line's stops when given only the line) |
-| `live_buses_near` | buses reporting their position near a place now (`km`, `line`) |
-| `bus_disruptions` | published bus disruptions near your places (`place`, `line`, `km`) |
-| `stops_near` | the nearest stops and stations to a place (`km`, `kind`: bus_stop, rail, metro and so on) |
-| `air_quality` | Defra's 1-10 air quality index near a place and the readings behind it |
-| `river_levels` | river levels near a place (low, normal or high for there; rising or falling) and the rain |
-| `storm_overflows` | storm overflows near a place and on the watched rivers: spilling now, in the last 48 hours, offline |
-| `watch_rivers` | set the rivers whose storm overflows to watch (acts: saves a setting) |
-| `tides` | the nearest tide gauge's measured level and trend (not a forecast) |
-| `postcode` | where a postcode is (`postcode`), or the nearest postcode to a place |
-| `connections` | how a place joins up in the knowledge graph, and what is disrupting the trips from it |
-| `shopping` | what is on the family shopping list, or (`about: prices`) what it came to when last priced |
-| `orders` | recent orders at a shop and which list items each covers (Sainsbury's: upcoming too; Ocado: delivered) |
-
-**Acts.** These change something. None spends money.
-
-| Tool | Does |
-| --- | --- |
-| `add_to_list` | adds items to the KitchenOwl list (`item`; "milk, eggs and bread" adds three; `note` for one item). What is already on it is left alone |
-| `price_list` | prices the list now at Sainsbury's and Ocado and says which is cheaper (`fresh` to search again) |
-| `send_to_basket` | puts the last priced list's products in a shop's basket (`retailer`), each up to the quantity on the list: topped up, never doubled. Nothing is ordered or paid; you check out on their site or app |
-| `tick_off_order` | takes the items a shop's order covers off the list (`retailer`; the newest order, or `order`) |
-| `clear_list` | empties the list; only with `confirm: true` |
-| `add_place` | saves a place by `postcode` (or `lat` and `lon`); refuses to overwrite one unless `replace` |
-| `add_trip` | saves a trip between two saved places and routes it |
-
-**Home and life: the shared inbox, scanned post and the archive.** These read only, and only when "Let the assistant
-read what the inbox added" is ticked on the Inbox page. They give what was recorded (titles, kinds, senders, dates,
-who it is for), never what an email or letter says. Accepting, filing, keeping and destroying stay on the pages.
-
-| Tool | Answers |
-| --- | --- |
-| `inbox_coming_up` | events and things to do accepted from the shared inbox, for the person asking, a named person, or everyone (`days`) |
-| `inbox_to_review` | what is waiting on the Inbox and Scans tabs: suggestions, choices to make, letters to file, and which came from pages hard to read |
-| `scanner_status` | whether World Assistant is on the printer's panel, pages waiting to be put together, the last scan |
-| `records_search` | filed letters and emails matching some `words` (title, sender, reference, or the archive's full text), with links |
-| `records_due` | filed records due for review now, or within `days` |
+**The shared inbox, scanned post and the archive** are read only, and only when "Let the assistant read what the inbox
+added" is ticked on the Inbox page. The assistant is given what was recorded (titles, kinds, senders, dates, who it is for),
+never what an email or letter says. Accepting, filing, keeping and destroying stay on the pages.
 
 Anyone with the API token can use these, through MCP or `/v1/ask`, so keep the token to people and assistants
 you would let do them.
+
+## The tools
+
+<!-- tools: written by scripts/tools-doc.py -->
+104 tools. An argument with a ? can be left out.
+
+### Always there
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `add_place` | **Changes something.** Saves a new place by postcode, coordinates or a described name, so other features can use it | `name`, `postcode`?, `lat`?, `lon`?, `query`?, `near_lat`?, `near_lon`?, `kind`?, `id`?, `replace`? |
+| `add_trip` | **Changes something.** Saves and routes a trip between two saved places, for road conditions, chargers and cost | `from_place`, `to_place`, `name`?, `id`? |
+| `bank_holidays` | The next UK bank holidays, and whether today is one | `count`? |
+| `list_options` | Lists the saved places, vehicles, trips, train boards and bus trackers you can refer to |  |
+| `search_place` | Searches for a described place and returns candidates to pick from | `query`, `near_lat`?, `near_lon`? |
+| `what_it_did` | What World Assistant changed in the house, when and why | `about`?, `days`?, `by_itself`? |
+
+### Around you
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `air_quality` | Air quality near a saved place — the index and the pollutant readings behind it | `place`?, `km`? |
+| `big_events` | Matches and concerts at big venues nearby, and your teams' games | `days`?, `km`?, `lat`?, `lon`?, `postcode`?, `place`? |
+| `crime` | Street-level crime reported within a mile of a place over the last year, and the local police team | `lat`?, `lon`?, `postcode`?, `place`?, `months`? |
+| `events_near` | Gigs, club nights, comedy, theatre, sport and more near a saved place | `place`?, `days`?, `type`? |
+| `floods_near` | Environment Agency flood warnings and alerts covering a saved place | `place`?, `km`? |
+| `food_alerts` | The FSA's latest allergy alerts and product recalls, and any matching your shopping | `check`? |
+| `food_hygiene` | Food hygiene ratings of restaurants, takeaways and shops near a place; name one to look it up | `lat`?, `lon`?, `postcode`?, `place`?, `name`?, `miles`? |
+| `here` | Everything about a point that isn't a saved place — stops, chargers, air, floods, events and more | `lat`?, `lon`?, `postcode`?, `words`?, `about`? |
+| `parking_near` | Car parks near a place: fee, spaces, how to pay | `radius_m`?, `lat`?, `lon`?, `postcode`?, `place`? |
+| `pollen` | Pollen levels and allergy risk near a saved place, today and the next three days | `place`? |
+| `postcode` | Where a UK postcode is, or the nearest postcode to a saved place | `postcode`?, `place`? |
+| `river_levels` | River levels and flow near a saved place, and the rain at the nearest gauge | `place`?, `km`? |
+| `school_exam_boards` | Exam boards by subject, from the school's own website | `id`?, `name`? |
+| `school` | A school's register entry, results and pupils | `urn`?, `name`? |
+| `schools_near` | Schools around a place, with their type, ages and size | `lat`?, `lon`?, `postcode`?, `place`?, `km`?, `phase`? |
+| `storm_overflows` | Sewage spills near a saved place and on the watched rivers — which are discharging now or did recently | `place`?, `km`?, `rivers`? |
+| `tides` | The nearest tide gauge to a saved place — the measured level and whether it's rising or falling | `place`?, `km`? |
+| `watch_rivers` | **Changes something.** Sets which rivers' storm overflows to watch near home | `rivers` |
+| `weather` | The weather at home now, today and the next days — temperature, rain, sun and how cold the evenings will be |  |
+
+### Heating and cooling
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `aircon_set` | **Changes something.** Turn an air conditioner on or off and set its mode, target temperature and fan | `unit`, `power`?, `mode`?, `target_c`?, `fan`? |
+| `aircon` | Whether each air conditioner is on, its mode and target, and the temperature inside and out |  |
+| `ecodan_status` | The Ecodan heat pump's hot-water tank temperature and target, and whether it's heating water |  |
+| `nest_status` | The Nest thermostat's room temperature, target, and whether it's heating |  |
+
+### Energy and solar
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `best_tariff` | Which electricity tariff would cost least for this house's real use, and the saving |  |
+| `bill_tariffs` | The cheapest tariffs for the house on the latest energy bill compared |  |
+| `charging_plan` | What World Assistant would do with the car's charging now, and why |  |
+| `electricity` | Electricity price now and next, the next cheap and peak times, and Saving Sessions | `hours`? |
+| `energy_flow` | Where the house's energy came from and where it went | `days`? |
+| `evening_demand` | How predictable the house's evening electricity use is from the weather, and tomorrow's likely use |  |
+| `power` | Power cuts near a saved place, their street works, what supplies the place, or past cuts | `about`?, `days`?, `place`?, `km`? |
+| `solar_battery` | Solar, house use, grid and battery now |  |
+| `solar_forecast` | How much the solar panels should make today (and what's still to come) and tomorrow |  |
+| `tariff_verdict` | Does moving to the recommended tariff hold up when use is re-planned for it? |  |
+
+### Car and charging
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `car_status` | The car's battery, range, charging, lock state and any warnings, from its OVMS module |  |
+| `charge_now` | **Changes something.** Start charging the car straight away, ignoring the plan, until it is unplugged | `stop`? |
+| `charger` | Whether the car charger is connected and charging, its power, and recent restarts, drops and faults |  |
+| `ev_chargers` | GRIDSERVE EV chargers near a place, along a trip or by name: how many work and are free, how fast, and the price | `place`?, `trip`?, `name`?, `connector`?, `vehicle`?, `free_only`?, `km`? |
+| `fuel_cheapest` | The cheapest fuel near a saved place | `place`?, `fuel`?, `radius_km`?, `brands`?, `supermarkets`? |
+| `trip_cost` | Fuel or energy needed, and the cost, for a saved trip in a saved vehicle | `trip`, `vehicle` |
+| `vehicle_checks` | Each vehicle's tax and MOT due dates, last MOT result and any safety recall | `vehicle`?, `check`? |
+
+### Travel
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `bus_disruptions` | Published bus disruptions near your places — diversions, closed stops, changes | `place`?, `line`?, `km`? |
+| `bus_log` | Whether the 213 school-run recorder is running, and how today's data collection went |  |
+| `bus_setup` | **Changes something.** Sets up tracking for a journey on a bus line — whether a bus gets you there in time | `line`, `board`?, `to`?, `arrive_by`?, `earliest`?, `return_earliest`?, `return_arrive_by`?, `name`?, `replace`?, `place`? |
+| `bus` | The next buses at the stops near a place or postcode, or whether your tracked bus has made it | `tracker`?, `stop`?, `line`?, `radius_m`?, `place`?, `postcode`?, `lat`?, `lon`? |
+| `live_buses_near` | Buses reporting their position near a place or postcode right now, anywhere in Britain | `place`?, `km`?, `line`?, `postcode`?, `lat`?, `lon`? |
+| `road_conditions` | Road works, closures, incidents and flood warnings on a saved trip's route | `trip`?, `days`? |
+| `road_disruptions_near` | TfL road works, closures and incidents near a saved place in London | `place`?, `km`? |
+| `station` | A station's lines and facilities, what's closed there now (TfL), or stations near a postcode or place | `name`?, `postcode`?, `lat`?, `lon`?, `place`?, `km`?, `lifts_only`? |
+| `stops_near` | The nearest bus stops, stations and other stops to a saved place | `place`?, `km`?, `kind`? |
+| `train_stops` | The later stops of a train or London bus, with expected times | `board`, `time`?, `destination`?, `postcode`?, `lat`?, `lon`?, `place`? |
+| `trains_home` | The next trains from the station nearest you to the station nearest home | `to`?, `count`?, `postcode`?, `lat`?, `lon`?, `place`? |
+| `trains` | Next trains from a saved board or any National Rail, Tube, DLR, Overground or Elizabeth line station | `board`, `count`?, `postcode`?, `lat`?, `lon`?, `place`? |
+
+### Shopping and meals
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `add_to_list` | **Changes something.** Adds items to the family shopping list — several at once | `item`, `note`? |
+| `clear_list` | **Changes something.** Empties the whole shopping list | `confirm` |
+| `menu` | The menus you have made, or one menu's courses, guests and timing | `menu`? |
+| `nutrition_week` | The coming days' planned meals with their energy, and the average day's nutrition | `days`? |
+| `orders` | Recent orders at a shop, and which shopping-list items each covers | `retailer` |
+| `outdoors_add` | **Changes something.** Adds something to the Outdoors list and prices it now | `name`, `link`?, `max_price`? |
+| `outdoors_check` | Prices everything on the Outdoors list now and says what's got cheaper |  |
+| `outdoors` | The family's Outdoors list, priced across several shops — price now, lowest seen, sales and drops | `name`? |
+| `price_list` | Prices the shopping list now at Sainsbury's and Ocado and says which is cheaper | `fresh`? |
+| `recipe_nutrition` | One serving of a KitchenOwl recipe: energy, protein, fat, sugars, fibre and salt | `recipe` |
+| `recipes_to_check` | Scanned recipes still being read, ready to check, or not read |  |
+| `send_to_basket` | **Changes something.** Puts the priced list's products into a shop's basket; nothing is ordered or paid | `retailer` |
+| `shopping` | What's on the family shopping list, or what it last came to at Sainsbury's and Ocado | `about`? |
+| `tick_off_order` | **Changes something.** Takes the items an order covers off the shopping list | `retailer`, `order`?, `include_name_matches`? |
+| `wish_add` | **Changes something.** Adds something to the Wishlist and checks Aldi, Lidl and other shops for it straight away | `name`, `max_price`?, `must`?, `links`? |
+| `wish_remove` | **Changes something.** Ticks something off the Wishlist; its history is kept | `name` |
+| `wishlist_check` | Searches Aldi, Lidl and other shops now for everything on the wishlist |  |
+| `wishlist` | Things to look out for in Aldi's Specialbuys, the Middle of Lidl and other shops — which are on sale now, and the best price | `name`? |
+
+### Household and post
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `household_add` | **Changes something.** Put a new chore, bill or renewal on the household's list | `title`, `often`?, `date`?, `room`?, `anyone`?, `area`?, `notes`?, `lead_days`?, `for`? |
+| `household_done` | **Changes something.** Mark a chore or bill as done | `job`, `room`?, `by`?, `note`? |
+| `household_due` | What needs doing at home soon, and whose turn it is | `person`?, `everyone`?, `room`?, `days`? |
+| `inbox_coming_up` | School and club dates and things to do, from the shared inbox | `person`?, `everyone`?, `days`? |
+| `inbox_to_review` | Suggestions, choices and letters to file, waiting on the Inbox and Scans tabs |  |
+| `property_documents` | The latest documents for each property |  |
+| `records_due` | Filed letters whose review date has come | `days`? |
+| `records_search` | Search the archive of filed letters and emails | `words` |
+| `scanner_status` | Whether post can be scanned to World Assistant, and pages waiting |  |
+
+### Your network
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `chatty_devices` | Which devices talk to the most outside hosts — to spot a chatty IoT device worth blocking |  |
+| `network_devices` | Which devices are on the home network now, and any that joined for the first time today |  |
+| `pihole_groups` | Your Pi-hole groups, their devices, and how much got past your blocklists this week |  |
+| `what_is_on_the_network` | What the devices on the home network probably are, and modules that would suit them |  |
+
+### Who is behind it
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `area_chatter` | Is something happening: unusual incident talk on Bluesky in a place or area, with how far to trust it | `where`?, `area`?, `postcode`?, `place`?, `lat`?, `lon`? |
+| `chatter_alerts` | Switch alerts for unusual chatter on or off for an area | `area`, `on`? |
+| `check_email` | Whether a pasted email really came from the domain it claims | `message` |
+| `connections` | How a saved place joins up — trips, roads, stations — and what's disrupting trips from it | `place`? |
+| `gazette_notices` | Official notices for a company or around a place: insolvency, planning, traffic orders | `company_number`?, `company_name`?, `lat`?, `lon`?, `postcode`?, `place`? |
+| `ownership_changes` | Recent changes of control or management in businesses near a place | `days`?, `km`?, `signals_only`?, `lat`?, `lon`?, `postcode`?, `place`? |
+| `place_profile` | Planning constraints, who owns land nearby and what has changed, from public registers | `lat`?, `lon`?, `postcode`?, `place`? |
+| `tell_me_about` | Background on a place, organisation, public figure or website, with confidence on each finding | `what`?, `id`?, `report`? |
+| `watch_trip` | Watch a destination until you arrive and notify if something is going on there | `where`?, `minutes`?, `postcode`?, `place`?, `lat`?, `lon`? |
+| `who_is_behind` | Look up who runs or owns a business or venue from the public registers and the press | `name`, `town`?, `lat`?, `lon`?, `postcode`?, `place`? |
+
+### Bikes
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `bike_due` | Parts and services near the end of their life, with a spare from the shelf when there is one | `rider`?, `coming`? |
+| `bike_ride` | **Changes something.** Adds a ride on a bike; outdoors, a wet suggestion comes from the rain | `km`, `bike`?, `hours`?, `when`?, `indoor`?, `wet`?, `rider`? |
+| `bike_service` | **Changes something.** Records what was done to a bike part and restarts its wear count; a replacement takes a spare from the shelf | `action`, `part`, `bike`?, `rider`?, `level_before`?, `reading`?, `cost`?, `note`?, `brand`?, `model`?, `price`? |
+| `bikes` | Each bike, what's due or coming up, and rides to confirm as wet or dry | `rider`? |
+| `tyre_pressure` | Suggested tyre pressures for each bike's wheels, from width, tubeless, riding and weight | `bike`?, `rider`?, `today`? |
+<!-- /tools -->
 
 ## Siri Shortcuts or any script
 

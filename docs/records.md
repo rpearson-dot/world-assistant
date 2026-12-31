@@ -10,7 +10,7 @@ arrives. Only the first step differs:
 2. **Read.** The text is taken from the document itself, with OCR for scans and photos.
 3. **Understand.** What it is, who sent it, its date, and anything it asks of you (events, things to do, orders,
    decisions).
-4. **Suggest.** Each suggestion appears under *To review*, on the Inbox tab for email and the Scans tab for post, including one to file the document.
+4. **Suggest.** Each suggestion appears under *To review*, on the Inbox page for email and the Scans page for post, including one to file the document.
 5. **Confirm.** You accept, change or turn down each suggestion.
 6. **Act and file.** Events go to calendars, things to do to Home and life, and the document to the archive.
 7. **Review.** When a record's review date comes, you keep it, keep it longer, or destroy it.
@@ -29,10 +29,10 @@ To scan a document (a letter, certificate, form, receipt, anything on paper):
 
 1. At the printer, choose **Scan**, then **Computer (WSD)**, then **World Assistant**.
 2. Put one page on the glass at a time and press Start for each page.
-3. Pages scanned within three minutes of each other make one document. *Finish now* on the Scans tab puts them together
+3. Pages scanned within three minutes of each other make one document. *Finish now* on the Scans page puts them together
    straight away.
 
-The Scans tab (Home and life) then shows the document with what it found. Under *Pages* you can:
+The Scans page (under Tasks) then shows the document with what it found. Under *Pages* you can:
 
 - turn a page;
 - (with Recipes from scans) take "World Assistant (recipe)" off the panel, or put it back: what is scanned to it goes straight to the
@@ -68,7 +68,7 @@ paper may be gone by then. If a scanned document has waited more than a week to 
   - `WA_SCAN_DPI`: the resolution, 300 by default.
   - `WA_SCAN_FEEDER=true`: also offers a printer's document feeder.
 
-If the Scans tab says the scanner is *Not on the printer's panel yet*:
+If the Scans page says the scanner is *Not on the printer's panel yet*:
 
 - check that the printer is on and on the network;
 - in the printer's Web Config, check that WSD is switched on (Network Settings, then Services or Protocol).

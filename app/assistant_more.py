@@ -8,6 +8,7 @@ the basket is filled, never checked out; places and trips are World Assistant's 
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from fastapi import HTTPException, Request
@@ -255,6 +256,36 @@ async def bank_holidays_tool(request: Request, args: dict[str, Any]) -> dict[str
     }
 
 
+async def what_it_did_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
+    from datetime import timedelta
+
+    from app import actions
+    from app.clock import now, zone
+
+    days = max(1, min(int(args.get("days") or 2), 30))
+    since, words = now() - timedelta(days=days), [w for w in str(args.get("about") or "").lower().split() if w not in ("the", "my", "a")]
+    got: list[dict[str, Any]] = []
+    before = None
+    for _ in range(10):  # a page at a time, back to the day asked for
+        page = await actions.list_actions(request, by_itself=bool(args.get("by_itself")), limit=300, before=before)
+        got += [a for a in page["actions"] if a["at"] >= since]
+        before = page["next"]
+        if not before or page["actions"][-1]["at"] < since:
+            break
+    hits = [a for a in got if all(re.search(rf"\b{re.escape(w)}", f"{a['what']} {a['why']} {a['name']} {a['module']}".lower()) for w in words)]
+    span = "the last day" if days == 1 else f"the last {days} days"
+    if not hits:
+        return {"text": f"Nothing{' about ' + str(args['about']) if words else ''} is noted in {span}.", "data": {"actions": []}}
+    zone = zone()
+    lines = []
+    for a in hits[:12]:
+        t = a["at"].astimezone(zone)
+        lines.append(f"{t:%a} {t.day} {t:%b} {t:%H:%M}: " + ("did not work: " if not a["ok"] else "") + a["what"] + (f", because {a['why']}" if a["why"] else "")
+                     + (f" (asked by {a['who']})" if a["who"] else "") + (f" [{a['detail']}]" if not a["ok"] and a["detail"] else ""))  # fmt: skip
+    more = f"\n{len(hits) - 12} more before that." if len(hits) > 12 else ""
+    return {"text": "\n".join(lines) + more, "data": {"actions": [{**a, "at": a["at"].isoformat()} for a in hits[:100]]}}
+
+
 MORE: list[Tool] = [
     Tool(
         "bank_holidays",
@@ -330,5 +361,23 @@ MORE: list[Tool] = [
         summary="Saves and routes a trip between two saved places, for road conditions, chargers and cost.",
         phrases=("save a trip from {from_place} to {to_place}", "add a trip to {to_place}"),
         kind="action",
+    ),
+    Tool(
+        "what_it_did",
+        "What World Assistant did in the house and why, newest first: a charge started or stopped, a room warmed early, a valve moved, the hot water or the air "
+        "conditioning changed. Says who asked, or that it decided by itself, and what did not work. Filter by words such as car, heating or a room.",
+        {
+            "type": "object",
+            "properties": _props(
+                about=("string", "only what mentions this, e.g. car, hot water, kitchen"),
+                days=("integer", "how far back, default 2, at most 30"),
+                by_itself=("boolean", "only what it decided itself, not what someone asked for"),
+            ),
+        },
+        what_it_did_tool,
+        title="What it did and why",
+        summary="What World Assistant changed in the house, when and why",
+        phrases=("why did the car start charging", "what did World Assistant do today", "why did the heating come on"),
+        kind="query",
     ),
 ]

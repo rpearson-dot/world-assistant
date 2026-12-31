@@ -1,6 +1,6 @@
 """Reading Home Assistant (for the planner, the solar forecast and any module): entity states (REST /api/states), and the long-term statistics it keeps
 forever (hourly energy, through its websocket API: recorder/list_statistic_ids, recorder/statistics_during_period).
-Uses the address and token set in Settings → Home Assistant. Reading only."""
+Uses the address and token set in Admin → Modules → System → Home Assistant. Reading only."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ async def access(engine: Any) -> tuple[str, str]:
     a = await ha_api(engine)
     if a is None:
         raise HassError(
-            "Home Assistant's address and token are not set (Settings → Home Assistant)"
+            "Home Assistant's address and token are not set (Admin → Modules → System → Home Assistant)"
         )
     return a
 

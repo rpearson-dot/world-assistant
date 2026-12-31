@@ -2,7 +2,7 @@
 
 Notices from The Gazette, the UK's official public record (`thegazette.co.uk`): planning, road traffic orders,
 environmental permits, water and energy notices around your places, and companies' insolvency and register notices.
-No key. Switch it on in Settings → Modules (Places).
+No key. Switch it on in Admin → Modules (Places).
 
 ## What is read, and what never is
 

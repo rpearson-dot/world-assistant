@@ -1,4 +1,4 @@
-"""The Notifications page (/notifications, Settings → Notifications): the ntfy topic on World Assistant's own server, which
+"""The Notifications page (/notifications, Admin → Modules → System → Notifications): the ntfy topic on World Assistant's own server, which
 kinds are sent, quiet hours, and what was sent lately. It was a tab of Settings; it holds no data and calls /v1/notify."""
 
 from __future__ import annotations
