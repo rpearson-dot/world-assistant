@@ -70,6 +70,7 @@ details.box > summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
 <div class="card" data-setup><details class="box"><summary>Settings and tools</summary>
 <p class="dim" id="seen"></p>
 <div class="stats" id="stats"></div>
+<p class="dim" id="mainfault"></p>
 <p class="dim" id="powerwhen"></p>
 <h3>Settings</h3>
   <div class="form">
@@ -169,9 +170,11 @@ async function draw() {
   $('powerwhen').textContent = m.at && m.power_w != null ? 'Last meter reading ' + ago(m.at) + (fresh ? '' : ': too old to show as the power now') + '.' : '';
   for (const [k, v] of [['Power', power],
       ['This session', kwh != null ? kwh + ' kWh' : '–'], ['Meter', m.energy_wh != null ? (m.energy_wh / 1000).toFixed(1) + ' kWh' : '–'],
-      ['Restarts this week', c.week.boots], ['Drops this week', c.week.drops], ['Faults this week', c.week.faults]]) {
+      ['Restarts this week', c.week.boots], ['Drops this week', c.week.drops], ['Faults this week', c.week.faults],
+      ...(c.week.weak_signal ? [['Weak signal this week', c.week.weak_signal]] : [])]) {
     const d = el('div', k, 'dim'); d.appendChild(el('b', String(v))); st.appendChild(d);
   }
+  const mf = c.week.main_fault; $('mainfault').textContent = mf ? (c.week.faults > mf.times ? 'Mostly: ' : 'Fault: ') + mf.words + ' (' + mf.code + ').' : '';
   const state = c.state || { word: c.status || '–', why: '', tone: 'neutral' };
   $('status').textContent = state.word;
   $('status').style.color = state.tone === 'good' ? 'var(--good)' : state.tone === 'bad' ? 'var(--bad)' : '';

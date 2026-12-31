@@ -4,6 +4,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.172.0] - 2026-12-31
+
+### Added
+- **The worker watches its own memory**, which has been climbing by about half a gigabyte a day. It notes which job adds to it and which kinds of object pile up, hands free memory back every hour, and above 1,500 MB restarts itself between jobs (`WA_WORKER_MAX_MB`; 0 never). `whats_wrong` says what it has found.
+
+- **The assistant can start an update** when you ask it to (`start_update`), and say how it is going (`update_status`). It presses Update now and nothing more: the newest release, its signature checked, a backup first, and sent back if it fails. It must be confirmed, waits if the car is charging, and is refused to a client that may only read and to anyone known not to be an administrator.
+
+### Changed
+- **The charger's week counts what really happened.** A fault is counted once, when it begins, not each time the charger repeats it, and the page and the assistant say what the faults mostly were. Weak signal is counted apart from faults. On the ocpp2mqtt route, World Assistant or ocpp2mqtt restarting is no longer taken for the charger restarting or dropping off, and a real restart is no longer missed.
+
+### Fixed
+- **Off-site backups to OneDrive and the PC had not run since 0.142.1 (17 December).** Each run first rebuilt its container, which the updater could not do: Docker's settings folder is read-only there. It failed before the backup began, so nothing was recorded. Building now has a folder of its own, a failed rebuild uses the container already there, and a run that cannot start is recorded as failed with its reason.
+- A night without an update copied the same old backup off-site again. A fresh one is taken first when the newest is more than 20 hours old.
+- "Some files could not be read" now says how many and names the first few, and `whats_wrong` covers the backups, here and off-site.
+- "The previous worker did not stop cleanly" was logged at nearly every update, because the new worker starts before the old one stops. It is now said only of one that was killed, and a worker that keeps stopping says so.
+- The assistant's log tools also blank Octopus account numbers, electricity meter points and meter serial numbers.
+
 ## [0.171.0] - 2026-12-31
 
 ### Added

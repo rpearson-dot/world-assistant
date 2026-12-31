@@ -91,6 +91,7 @@ class Settings(BaseSettings):
     # The knowledge graph (optional, docker-compose.graph.yml). Neo4j holds relationships derived
     # from Postgres and owns no data of its own: it can be dropped and rebuilt at any time.
     graph_enabled: bool = False
+    worker_max_mb: int = 1500  # the worker restarts itself between jobs above this (app/workermem.py); 0: never
     graph_url: str = "bolt://wa-graph:7687"
     graph_user: str = "neo4j"
     enrich_refresh_limit: int = 120  # companies re-read from Companies House each day (it allows 600 calls in 5 minutes)

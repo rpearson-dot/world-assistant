@@ -196,3 +196,85 @@ def test_where_each_backup_is_held(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     assert got[here]["held"] == ["nas", "onedrive", "pc"]
     old = got["wa-20261101-020000-v0.130.0.tar.gz"]
     assert old["offsite_only"] and old["held"] == ["onedrive"]
+
+
+FAKE_DOCKER = """#!/bin/bash
+echo "docker $* (buildx in ${BUILDX_CONFIG:-the settings folder})" >> "$LOG"
+case "$*" in
+  *" build offsite") [ -z "$NO_BUILD" ] || { echo "mkdir /root/.docker/buildx: read-only file system" >&2; exit 1; } ;;
+  *"app.backup create") touch "$WA_DATA_DIR/backups/wa-20270102-023000-v0.1.0.tar.gz" ;;
+  *" run --rm -T offsite "*) [ -z "$NO_RUN" ] || { echo "Container creating" >&2; echo 'no such image: "x"' >&2; exit 1; }
+     echo '{"target":"onedrive","ok":true}' > "$WA_DATA_DIR/offsite/status/onedrive.json" ;;
+esac
+"""
+
+
+def _night(tmp_path: Path, age_h: float | None, **extra: str) -> tuple[str, str, dict[str, Any]]:
+    """scripts/offsite-run.sh at the OneDrive time with a pretend docker: (docker's calls, what it said, the status)."""
+    import time
+
+    for d in ("scripts", "bin", "data/backups", "data/offsite/status"):
+        (tmp_path / d).mkdir(parents=True)
+    shutil.copy(ROOT / "scripts" / "offsite-run.sh", tmp_path / "scripts")
+    (tmp_path / "bin" / "docker").write_text(FAKE_DOCKER)
+    (tmp_path / "bin" / "docker").chmod(0o755)
+    if age_h is not None:
+        f = tmp_path / "data" / "backups" / "wa-20270101-040000-v0.1.0.tar.gz"
+        f.touch()
+        os.utime(f, (time.time() - age_h * 3600,) * 2)
+    env = {**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "LOG": str(tmp_path / "log"), "WA_DATA_DIR": str(tmp_path / "data"),
+           "COMPOSE_FILE": "docker-compose.yml:docker-compose.offsite.yml", "WA_OFFSITE_AT": time.strftime("%H:%M"), **extra}  # fmt: skip
+    env.pop("BUILDX_CONFIG", None)
+    r = subprocess.run(["bash", "scripts/offsite-run.sh"], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60, check=False)
+    f = tmp_path / "data" / "offsite" / "status" / "onedrive.json"
+    return (tmp_path / "log").read_text(), r.stdout + r.stderr, json.loads(f.read_text()) if f.exists() else {}
+
+
+def test_the_container_is_built_where_docker_may_write_and_a_failed_build_stops_nothing(tmp_path: Path) -> None:
+    calls, said, st = _night(tmp_path, 3, NO_BUILD="1")
+    assert "build offsite (buildx in /tmp/buildx)" in calls and "--build" not in calls  # the settings folder is read-only in the updater
+    assert st["ok"] and "could not be rebuilt, using the one here: mkdir" in said and "Backed up to onedrive" in said
+    assert "app.backup create" not in calls  # three hours old: new enough
+
+
+def test_an_old_backup_is_replaced_before_it_is_copied(tmp_path: Path) -> None:
+    calls, said, _ = _night(tmp_path, 40)
+    assert calls.index("app.backup create") < calls.index("run --rm -T offsite onedrive") and "Taking a backup first: the newest is from" in said
+    (tmp_path / "none").mkdir()
+    calls, said, _ = _night(tmp_path / "none", None)
+    assert "app.backup create" in calls and "the newest is missing" in said
+
+
+def test_a_run_that_never_starts_is_recorded_with_its_reason(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app import diagnose
+
+    _calls, said, st = _night(tmp_path, 3, NO_RUN="1")
+    assert st["ok"] is False and st["error"] == "the backup could not start: no such image: x" and "FAILED" in said
+    monkeypatch.setenv("WA_OFFSITE_STATUS", str(tmp_path / "data" / "offsite" / "status"))
+    monkeypatch.delenv("WA_OFFSITE_PC", raising=False)
+    assert diagnose._backup_words({"offsite": offsite.status()["targets"]})[0].startswith("Off-site backup to OneDrive failed, last tried ")
+
+
+def test_what_is_said_about_the_copies() -> None:
+    from app.diagnose import _backup_words
+
+    t = lambda **k: {"offsite": {"x": {"label": "OneDrive", "finished": "2026-12-17T02:31:20Z", **k}}}
+    assert _backup_words(t(ok=True, stale=True)) == ["Off-site backup to OneDrive has stopped: last tried 2026-12-17T02:31."]
+    assert _backup_words(t(ok=True, stale=False, error="1 file(s) could not be read: archive/a.pdf")) == ["Off-site backup to OneDrive ran, but 1 file(s) could not be read: archive/a.pdf."]
+    assert _backup_words(t(ok=True, stale=False, error="")) == _backup_words({"offsite": None}) == []
+
+
+def test_files_it_could_not_read_are_named(tmp_path: Path) -> None:
+    bin_, status, secrets, state, src = (tmp_path / n for n in ("bin", "status", "secrets", "state", "src"))
+    for d in (bin_, status, secrets, state, src / "archive"):
+        d.mkdir(parents=True)
+    unread = "".join(f'echo \'{{"message_type":"error","error":{{"message":"permission denied"}},"during":"archival","item":"/src/archive/{n}.pdf"}}\'\n' for n in "abcd")
+    (bin_ / "restic").write_text('#!/bin/bash\nshift 2\ncase "$1" in backup)\n' + unread + 'echo \'{"message_type":"summary","snapshot_id":"abc123","data_added":1}\'; exit 3 ;; snapshots) echo "[]" ;; esac\n')
+    (bin_ / "restic").chmod(0o755)
+    (src / "archive" / "x").write_text("x")
+    (tmp_path / "rclone.conf").write_text("[onedrive]\n")
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "WA_OFFSITE_SRC": str(src), "WA_OFFSITE_STATUS_DIR": str(status),
+           "WA_OFFSITE_SECRETS": str(secrets), "RCLONE_CONFIG": str(tmp_path / "rclone.conf")}  # fmt: skip
+    r = subprocess.run(["bash", str(ROOT / "deploy" / "offsite" / "offsite.sh"), "onedrive"], env=env, capture_output=True, text=True, timeout=60, check=False)
+    s = json.loads((status / "onedrive.json").read_text())
+    assert r.returncode == 0 and s["ok"] and s["error"] == "4 file(s) could not be read: archive/a.pdf, archive/b.pdf, archive/c.pdf"

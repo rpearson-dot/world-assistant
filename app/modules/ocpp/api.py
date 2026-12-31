@@ -56,6 +56,34 @@ async def car_charging(conn: Any) -> bool | None:
     return None
 
 
+NO_WEEK: dict[str, Any] = {"boots": 0, "drops": 0, "faults": 0, "weak_signal": 0, "main_fault": None}
+
+
+async def the_week(conn: Any) -> dict[str, dict[str, Any]]:
+    """Each charger's last seven days: restarts, drops, faults, times its own signal was weak, and the commonest fault.
+
+    A code given again within the hour is the same fault still there. It is noted once now, but lines from before 0.172.0 are
+    one for each time the charger said it, as many as every five minutes. Start-ups noted before then on the ocpp2mqtt route
+    ("Charger: ...") were World Assistant's own restarts, so they are left out."""
+    out: dict[str, dict[str, Any]] = {}
+    for cid, boots, drops in (await conn.execute(text(
+            "SELECT charger, count(*) FILTER (WHERE kind = 'boot' AND text NOT LIKE 'Charger: %'), count(*) FILTER (WHERE kind = 'disconnected') "
+            "FROM ocpp_event WHERE at > now() - interval '7 days' GROUP BY charger"))).all():  # fmt: skip
+        out[cid] = {**NO_WEEK, "boots": boots, "drops": drops}
+    for cid, code, n in (await conn.execute(text(
+            "SELECT charger, code, count(*) FROM (SELECT charger, code, at, lag(at) OVER (PARTITION BY charger, code ORDER BY at) AS before "
+            "FROM (SELECT charger, at, coalesce(substring(text FROM '^Fault: ([A-Za-z]+)'), 'OtherError') AS code FROM ocpp_event "
+            "WHERE kind = 'fault' AND at > now() - interval '7 days') f) s "
+            "WHERE before IS NULL OR at - before > interval '1 hour' GROUP BY charger, code ORDER BY count(*) DESC, code"))).all():  # fmt: skip
+        w = out.setdefault(cid, dict(NO_WEEK))
+        if code == protocol.WEAK:
+            w["weak_signal"] = n
+            continue
+        w["faults"] += n
+        w["main_fault"] = w["main_fault"] or {"code": code, "words": protocol.FAULTS.get(code, code), "times": n}
+    return out
+
+
 @router.get("")
 async def overview(request: Request) -> dict[str, Any]:
     """Every charger World Assistant has heard from, with its state, the last week's restarts, drops and faults, and
@@ -63,9 +91,7 @@ async def overview(request: Request) -> dict[str, Any]:
     async with request.app.state.engine.connect() as conn:
         st = await store.settings(conn)
         rows = await store.chargers(conn)
-        week = {r[0]: {"boots": r[1], "drops": r[2], "faults": r[3]} for r in (await conn.execute(text(
-            "SELECT charger, count(*) FILTER (WHERE kind = 'boot'), count(*) FILTER (WHERE kind = 'disconnected'), "
-            "count(*) FILTER (WHERE kind = 'fault') FROM ocpp_event WHERE at > now() - interval '7 days' GROUP BY charger"))).all()}  # fmt: skip
+        week = await the_week(conn)
         sessions = {r[0]: dict(r._mapping) for r in (await conn.execute(text(
             "SELECT DISTINCT ON (charger) charger, transaction_id, started_at, stopped_at, meter_start_wh, last_meter_wh, "
             "meter_stop_wh, last_power_w, reason FROM ocpp_session ORDER BY charger, started_at DESC"))).all()}  # fmt: skip
@@ -101,7 +127,7 @@ async def overview(request: Request) -> dict[str, Any]:
         out.append({**{k: r[k] for k in ("id", "status", "error_code", "connected", "heartbeat_s")}, "state": state,
                     "connected": connected, "first_seen": r["first_seen"], "last_seen": r["last_seen"],
                     "connected_at": r["connected_at"], "booted_at": r["booted_at"], "boot": r["boot"], "meter": r["meter"],
-                    "status_info": r["status_info"], "config": r["config"], "week": week.get(r["id"], {"boots": 0, "drops": 0, "faults": 0}),
+                    "status_info": r["status_info"], "config": r["config"], "week": week.get(r["id"], dict(NO_WEEK)),
                     "session": sessions.get(r["id"])})  # fmt: skip
     return {
         "settings": st,

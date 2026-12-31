@@ -112,7 +112,7 @@ CORE = Module(
         # the off-site copies (OneDrive, the PC): a word when one failed or has stopped
         Job("app.offsite:watch", {"hour": {9}, "minute": {7}, "timeout": 60, "max_tries": 1}),
     ),
-    tools=("list_options", "search_place", "add_place", "add_trip", "what_it_did", "whats_wrong", "read_logs"),
+    tools=("list_options", "search_place", "add_place", "add_trip", "what_it_did", "whats_wrong", "read_logs", "update_status", "start_update"),
 )
 
 BUILTIN: tuple[Module, ...] = (
