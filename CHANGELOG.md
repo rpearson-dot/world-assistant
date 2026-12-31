@@ -4,6 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+- **A home page, privacy policy and terms** for the project (docs/index.html, privacy.html, terms.html, served by GitHub Pages), which Google asks for before a Nest connection can be published.
+
 ## [0.172.1] - 2026-12-31
 
 ### Changed
