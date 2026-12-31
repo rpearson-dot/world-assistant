@@ -30,7 +30,7 @@ PAGE = """<!doctype html>
 .allbar { display: grid; gap: 10px; } .allbar .row { align-items: center; gap: 8px; flex-wrap: wrap; } .allbar .tnum { font-size: 1em; width: 4em; }
 .unit .ctl { display: grid; gap: 10px; }
 details.box > summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
-#setup td, #setup th { padding: 4px; text-align: left; } #setup input { width: 100%; min-width: 0; }
+#unittable td, #unittable th { padding: 4px; text-align: left; } #unittable input { width: 100%; min-width: 0; }
 .uhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .uhead h2 { margin: 0; }
 .edit { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
@@ -49,7 +49,7 @@ details.box > summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
   edit them together. Each unit's address on your home network (give it a fixed address in your router) and its device
   id (in the Airstage app: the unit, then its information; or on the Wi-Fi adapter's label). World Assistant talks to
   the units directly, never through Fujitsu's cloud. Renaming a unit keeps its history and its Home Assistant entity.</p>
-  <table id="setup"><thead><tr><th>Name</th><th>Address</th><th>Device id</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  <table id="unittable"><thead><tr><th>Name</th><th>Address</th><th>Device id</th><th></th></tr></thead><tbody id="rows"></tbody></table>
   <div class="row" style="margin-top:8px"><button id="add" type="button">Add a unit</button><button id="save" type="button" class="primary">Save the units</button></div>
   <p id="smsg" class="dim"></p>
 </details></div>

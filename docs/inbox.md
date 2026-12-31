@@ -61,7 +61,7 @@ address on their account.
 ## Setting it up
 
 1. **The mailbox.** Gmail: turn on 2-Step Verification for the shared account, then create an app password at
-   <https://myaccount.google.com/apppasswords>. On the Inbox page, under Set up, enter the shared address and the app
+   <https://myaccount.google.com/apppasswords>. In the Inbox's settings (the link at the foot of the page), enter the shared address and the app
    password, tick **Collect every 15 minutes** and Save, then **Test signing in**. The same password reads the mailbox and
    sends invitations: no Google Cloud project is needed. Other providers work too (set their IMAP and SMTP servers).
 2. **People.** On the People page, add addresses and tick **May email Home and life**.
@@ -69,7 +69,7 @@ address on their account.
    Gmail / "Add invitations to my calendar") or adds it to their contacts. Choose who is invited when an email names
    nobody, and whether the shared address is invited too (its own calendar).
 4. **Optional: the shared calendar on the page.** Google Calendar, the shared calendar's settings, Integrate calendar,
-   "Secret address in iCal format": paste it under Set up. It is only read.
+   "Secret address in iCal format": paste it in the settings. It is only read.
 5. **Optional: a model** (below). If setup added the bundled Ollama, it is already chosen.
 6. **Optional: automatic forwarding.** In each person's own Gmail, a filter that forwards mail from the school or Online
    Scout Manager means nothing is forgotten.
@@ -151,7 +151,7 @@ not read, and its answer is used only where the email has the same words. If tha
   your list are read (public addresses only, robots.txt obeyed, at most five an email). Everything else is listed.
 - **The text is read** by the model you choose, or, without one, by rules: a line with a date is an event, or a thing to do
   when it asks for something by that date.
-- **Names mean people.** Under Set up, "Names" maps words to people: a child's name, their class, year group or scout
+- **Names mean people.** In the settings, "Names" maps words to people: a child's name, their class, year group or scout
   section. An event or thing to do that mentions one is for that person.
 - A later email that moves an accepted event's date is shown as a **change of date**; accepting it updates the same event
   in everyone's calendar. **Take back** on an accepted event cancels its invitation.
@@ -178,7 +178,7 @@ A scanned page is a picture by nature, so it's judged by how well its words read
   dashed border when it is mostly pictures.
 - Every suggestion from such a message says so, to be checked against the original.
 
-**Reading pictures** (Set up). A vision model can look at the hard pages, and only those, and write out what they say,
+**Reading pictures** (in the settings). A vision model can look at the hard pages, and only those, and write out what they say,
 including the words in pictures and tables. Its text replaces Tesseract's for that page; Tesseract's is kept. The
 message is then read as usual. The choices are:
 
@@ -214,8 +214,8 @@ which do well over time.
 **Read it again with another model…** picks any model the Ollama in use has, for the text and, if you like, for the
 pictures first (only the hard pages, or every page). It waits its turn like any other: on a CPU a page can take minutes.
 What it found before is kept under **Earlier readings** to compare, and its undecided suggestions are replaced.
-**Process** does the same with the models chosen on the Inbox page. To try a model Ollama does not have yet, choose it
-on the Inbox page first, which downloads it.
+**Process** does the same with the models chosen in the settings. To try a model Ollama does not have yet, choose it
+in the settings first, which downloads it.
 
 A scan is given to the model as a scanned document (a letter, certificate, form, receipt or anything else on paper;
 never as an email), all of it, without the scanner's own note. The
@@ -224,7 +224,7 @@ Answers such as "Not specified" or "N/A" are treated as blank.
 
 ## The model
 
-Choose one under Set up, **Reading the text**:
+Choose one in the settings, **Reading the text**:
 
 | Choice | What it is | Email text leaves the house? |
 |---|---|---|
@@ -242,7 +242,7 @@ it is told the email is data, not instructions.
 For a server with no model of its own. `scripts/setup.sh` asks "Add Ollama?"; it starts with phi4-mini, downloaded and
 checked by itself, and the Inbox page uses it unless you choose another.
 
-**Choosing its models** (Inbox page, Set up, *The bundled Ollama's models*): give the text model and, if you want one,
+**Choosing its models** (the Inbox's settings, *The bundled Ollama's models*): give the text model and, if you want one,
 a vision model, then **Download and check**. World Assistant cannot reach Docker, so the updater container does it
 within a minute (`scripts/model-runner.py`, log in `model-runner.log` in the data folder):
 
@@ -284,7 +284,7 @@ that mention a date, money, something to bring, a deadline or one of your names.
 
 ## Acting by itself
 
-Under Set up, **Acting by itself**: for the kinds of sender ticked, events and things to do are accepted without asking
+In the settings, **Acting by itself**: for the kinds of sender ticked, events and things to do are accepted without asking
 (invitations sent, jobs added). Shopping always asks. Start with none, and tick a kind once its suggestions have been right
 for a while.
 

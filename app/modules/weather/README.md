@@ -14,7 +14,7 @@ How to use it: [docs/weather.md](../../../docs/weather.md).
 | Endpoints | `/v1/weather`, `/weather` |
 | Scheduled jobs | `weather_sync` |
 | Assistant tools | `weather` |
-| Plugs into | `assistant.tools` |
+| Plugs into | `home.today`, `assistant.tools` |
 
 ## Files
 

@@ -14,7 +14,7 @@ from app.smoke import PAGES
 
 WITH_SETUP = {
     "/bus", "/trains", "/events", "/shopping", "/bikes", "/aircon", "/charger", "/planner", "/energyflow", "/tariffs", "/solar",
-    "/sunsynk", "/ecodan", "/recipes",
+    "/sunsynk", "/ecodan", "/recipes", "/vehicles", "/inbox", "/scans", "/archive",
 }  # fmt: skip
 
 
@@ -80,3 +80,10 @@ def test_setup_blocks_are_not_nested_and_ids_stay_unique(path: str, pages: dict[
 def test_pages_without_setup_do_not_get_the_script(pages: dict[str, str]) -> None:
     for p in ("/pollen", "/map", "/home"):
         assert SETUP_JS not in pages[p]
+
+
+def test_nothing_of_a_page_s_own_is_called_setup(pages: dict[str, str]) -> None:
+    """The shell hides #setup on the everyday page and shows it only with data-setup blocks. A page that used the name for
+    settings of its own (the Inbox did, 0.165.0 to 0.170.0) had them hidden with no way to reach them."""
+    for path, html in pages.items():
+        assert not re.search(r'<[a-z]+[^>]*\sid="setup"', html.split("<script>")[0] + html.split("<main", 1)[-1].split("<script>")[0]), path

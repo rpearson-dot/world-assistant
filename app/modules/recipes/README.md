@@ -2,7 +2,7 @@
 
 A recipe scanned from a book or a handwritten card read into a KitchenOwl recipe: every amount in grams (liquids too, by the book's UK, US or metric measures) so it scales, oven temperatures in °C, kept as a draft with its book and pages to check beside the scan before you send it.
 
-Scan to World Assistant (recipe) at the printer, or set What is this? to A recipe on the Scans page. Needs a model chosen on the Inbox page (one that reads pictures for handwriting) and KitchenOwl set up on the Shopping page.
+Scan to World Assistant (recipe) at the printer, or set What is this? to A recipe on the Scans page. Needs a model chosen in the Inbox's settings (one that reads pictures for handwriting) and KitchenOwl set up on the Shopping page.
 
 | | |
 |---|---|
@@ -15,7 +15,7 @@ Scan to World Assistant (recipe) at the printer, or set What is this? to A recip
 | Endpoints | `/v1/recipes`, `/recipes` |
 | Scheduled jobs | `recipes_read` |
 | Assistant tools | `recipes_to_check` |
-| Plugs into | `assistant.tools` |
+| Plugs into | `home.today`, `assistant.tools` |
 
 ## Files
 

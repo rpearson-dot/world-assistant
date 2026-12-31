@@ -16,6 +16,7 @@ A scanned document is otherwise a message of the shared inbox: its text, pages (
 from __future__ import annotations
 
 import logging
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -173,3 +174,11 @@ async def scans_take(ctx: dict[str, Any]) -> Any:
             except OSError as exc:
                 log.warning("the recipe name could not be offered on the printer: %s", exc)
     return await tracked(ctx["engine"], "inbox_scans", lambda: scans.take(ctx["engine"]), record_every=QUIET)
+
+
+async def home_today(engine: Any, who: str | None, start: date, days: int) -> list[dict[str, Any]]:
+    """For Home: how many scanned documents have suggestions waiting."""
+    from app.modules.inbox.api import to_look_at
+
+    n = await to_look_at(engine, True)
+    return [{"day": None, "what": f"{n} scanned document{'' if n == 1 else 's'} to look at", "link": "/scans", "page": "scans"}] if n else []

@@ -8,8 +8,13 @@ the ones that change something but cannot use them. None of them spends money: `
 the list and never doubled, and you check out on the shop's own site or app.
 
 **The shared inbox, scanned post and the archive** are read only, and only when "Let the assistant read what the inbox
-added" is ticked on the Inbox page. The assistant is given what was recorded (titles, kinds, senders, dates, who it is for),
+added" is ticked in the Inbox's settings. The assistant is given what was recorded (titles, kinds, senders, dates, who it is for),
 never what an email or letter says. Accepting, filing, keeping and destroying stay on the pages.
+
+**When something is wrong with World Assistant**, ask `whats_wrong` first, then `read_logs` (`app/diagnose.py`). They read only its
+own record of itself: the version, how the last update went, the self-check, jobs that fail, and warnings and errors. They change
+nothing, and give no setting, key or household record. What looks like a secret, a private address or an email address is
+blanked, but a log line can still quote a place or a name. Someone known not to be an administrator is refused.
 
 Anyone with the API token can use these, through MCP or `/v1/ask`, so keep the token to people and assistants
 you would let do them.
@@ -17,7 +22,7 @@ you would let do them.
 ## The tools
 
 <!-- tools: written by scripts/tools-doc.py -->
-104 tools. An argument with a ? can be left out.
+106 tools. An argument with a ? can be left out.
 
 ### Always there
 
@@ -27,8 +32,10 @@ you would let do them.
 | `add_trip` | **Changes something.** Saves and routes a trip between two saved places, for road conditions, chargers and cost | `from_place`, `to_place`, `name`?, `id`? |
 | `bank_holidays` | The next UK bank holidays, and whether today is one | `count`? |
 | `list_options` | Lists the saved places, vehicles, trips, train boards and bus trackers you can refer to |  |
+| `read_logs` | World Assistant's own log lines, searched by words, module, how serious and how far back | `words`?, `module`?, `level`?, `hours`?, `limit`?, `full`? |
 | `search_place` | Searches for a described place and returns candidates to pick from | `query`, `near_lat`?, `near_lon`? |
 | `what_it_did` | What World Assistant changed in the house, when and why | `about`?, `days`?, `by_itself`? |
+| `whats_wrong` | World Assistant's own faults: the last update, the self-check, failing jobs and recent errors with their cause | `hours`? |
 
 ### Around you
 

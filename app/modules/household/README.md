@@ -13,7 +13,7 @@ People are the ones on the People page (add children or others there, without a 
 | Endpoints | `/v1/household`, `/household` |
 | Scheduled jobs | `household_remind` |
 | Assistant tools | `household_due`, `household_done`, `household_add` |
-| Plugs into | `assistant.tools` |
+| Plugs into | `home.today`, `assistant.tools` |
 
 ## Files
 

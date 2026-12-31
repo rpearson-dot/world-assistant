@@ -130,6 +130,15 @@ async def remove(conn: Any, pid: str, cid: str) -> bool:
     return bool(r.rowcount)
 
 
+async def clear_all(conn: Any, pid: str) -> int:
+    """Every sign-in method of one person switched off, and their backup codes gone, so they can add new ones. Any admin mode
+    they hold ends too. Returns how many methods there were."""
+    r = await conn.execute(text("UPDATE person_credential SET disabled_at = now() WHERE person_id = CAST(:p AS uuid) AND disabled_at IS NULL"), {"p": pid})
+    await conn.execute(text("DELETE FROM person_backup_code WHERE person_id = CAST(:p AS uuid)"), {"p": pid})
+    await conn.execute(text("UPDATE person_elevation SET ended_at = now() WHERE person_id = CAST(:p AS uuid) AND ended_at IS NULL"), {"p": pid})
+    return int(r.rowcount)
+
+
 async def set_backup_codes(conn: Any, pid: str, codes: list[str]) -> None:
     await conn.execute(text("DELETE FROM person_backup_code WHERE person_id = CAST(:p AS uuid)"), {"p": pid})
     for c in codes:

@@ -185,10 +185,9 @@ async def clear_theirs(request: Request, pid: str) -> dict[str, Any]:
     async with request.app.state.engine.begin() as conn:
         if await store.get(conn, pid) is None:
             raise HTTPException(404, "no such person")
-        r = await conn.execute(text("UPDATE person_credential SET disabled_at = now() WHERE person_id = CAST(:p AS uuid) AND disabled_at IS NULL"), {"p": pid})
-        await conn.execute(text("DELETE FROM person_backup_code WHERE person_id = CAST(:p AS uuid)"), {"p": pid})
+        cleared = await cr.clear_all(conn, pid)
     await _tell_admins(request, f"{me.name} cleared the sign-in methods of another person: they can add new ones.", exclude=me.id)
-    return {"cleared": r.rowcount}
+    return {"cleared": cleared}
 
 
 # --- elevated rights ----------------------------------------------------------------------------------------

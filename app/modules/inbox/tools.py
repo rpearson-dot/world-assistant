@@ -20,7 +20,7 @@ async def inbox_coming_up_tool(request: Request, args: dict[str, Any]) -> dict[s
     engine = request.app.state.engine
     st = await P.settings(engine)
     if not st["assistant"]:
-        raise ToolError("The shared inbox is not shared with the assistant: tick it on the Inbox page to allow it.")
+        raise ToolError("The shared inbox is not shared with the assistant: tick it in the Inbox's settings to allow it.")
     days = max(1, min(int(args.get("days") or 7), 60))
     person = None
     if args.get("person"):
@@ -46,7 +46,7 @@ async def _allowed(request: Request) -> dict[str, Any]:
 
     st = await P.settings(request.app.state.engine)
     if not st["assistant"]:
-        raise ToolError("The shared inbox is not shared with the assistant: tick it on the Inbox page to allow it.")
+        raise ToolError("The shared inbox is not shared with the assistant: tick it in the Inbox's settings to allow it.")
     return st
 
 

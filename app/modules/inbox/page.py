@@ -29,6 +29,9 @@ PAGE = r"""<!doctype html>
 .small { font-size: .88em; }
 .grid2 { display: grid; gap: 10px 14px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); align-items: end; }
 .grid2 label { display: grid; gap: 3px; font-size: 13px; color: var(--dim); font-weight: 600; }
+.grid2 label { min-width: 0; } .grid2 label input, .grid2 label select, #blog { max-width: 100%; min-width: 0; }
+#peml { width: 100%; min-width: 0; } #drop .row label { grid-template-columns: minmax(0, 1fr); } #drop .row > * { min-width: 0; max-width: 100%; }
+#inboxset .row input { min-width: 0; max-width: 100%; }
 .grid2 label input, .grid2 label select { color: var(--ink); font-weight: 400; font-size: 15px; }
 .checks label { display: inline-flex; gap: 6px; align-items: center; margin: 2px 14px 2px 0; font-size: 14px; }
 #drop.over { outline: 2px dashed var(--accent); outline-offset: 4px; }
@@ -53,7 +56,7 @@ pre.doc { white-space: pre-wrap; max-height: 320px; overflow: auto; font-size: 1
 <button class="primary">Load</button></form>
 <p id="msg" class="err"></p>
 <p class="dim" data-in="inbox">Forward school, club and shopping emails to the shared address. World Assistant reads them and suggests events,
-things to do and shopping here; nothing is added until it is accepted (or a kind of sender is set to act by itself, below).</p>
+things to do and shopping here; nothing is added until it is accepted (or a kind of sender is set to act by itself, in its settings).</p>
 <p class="dim" data-in="scans">Post scanned at the printer (Scan, then Computer (WSD), then World Assistant): each document is read
 like an email, and what it asks of you is suggested here, with where to file it. Nothing is added until it is accepted.</p>
 <p class="dim" data-in="archive">What you filed from the inbox and the scanner, kept in the archive (Paperless-ngx). When a record's
@@ -74,6 +77,7 @@ who sent it and when.</p>
 <span id="pmsg" class="dim"></span></div></div>
 
 <div class="card" id="scard" data-in="scans"><h2>Scanner</h2><div id="scan" class="small"></div></div>
+<div class="card" data-setup data-in="scans"><h2>Scanner</h2><div id="scanset" class="small"></div></div>
 
 <div class="card" data-in="inbox scans"><h2>To review <span id="nwait" class="dim"></span></h2><div id="props"><p class="dim">Nothing to review.</p></div></div>
 
@@ -83,7 +87,7 @@ who sent it and when.</p>
 
 <div class="card" id="rcard" data-in="archive"><h2>Records <span id="ndue" class="dim"></span></h2><div id="recs"></div></div>
 
-<div class="card" data-in="archive"><h2>Review dates</h2>
+<div class="card" data-setup data-in="archive"><h2>Review dates</h2>
 <p class="dim">Review dates follow UK guidance (GOV.UK, HMRC): records behind a tax return are kept 22 months after the end of
 the tax year, or five years after the 31 January deadline for the self-employed and landlords; policies 6 years; bills and
 receipts 2 years; certificates, pensions and medical letters kept for good. Each can be changed when filing.</p>
@@ -95,7 +99,7 @@ receipts 2 years; certificates, pensions and medical letters kept for good. Each
 subject are kept, for 30 days. To allow someone, add their address on the People page and tick "May email Home and life":
 it applies to their next email.</p><div id="quar" class="small"></div></div>
 
-<details class="card" id="setup" data-in="inbox"><summary><h2 style="display:inline">Set up</h2></summary>
+<div class="card" id="inboxset" data-setup data-in="inbox">
 <h3>The shared mailbox</h3>
 <p class="dim">Gmail: turn on 2-Step Verification for the shared account, then make an app password at
 myaccount.google.com/apppasswords and paste it here. It is used to read the mailbox (read-only: nothing is marked read,
@@ -187,7 +191,7 @@ unsubscribe, sign in) is never opened: it is shown for you to tap.</p>
 <p class="checks"><label><input id="appinv" type="checkbox"> Offer Apple Calendar invitations from the household as events (otherwise they are noted: they are already in your calendars)</label></p>
 <div class="row"><button id="save" class="primary" type="button">Save</button><span id="smsg" class="dim"></span></div>
 <h3>Sender rules</h3><div id="rules" class="small"></div>
-</details>
+</div>
 
 <script>
 const $ = id => document.getElementById(id), tok = $('t'), msg = $('msg');
@@ -478,16 +482,16 @@ async function pagesView(m, box) {
 }
 
 function paintScanner(s) {
-  const b = $('scan'); b.replaceChildren();
-  if (!s.installed) { b.append(el('div', 'dim', 'The scanner is not set up: run scripts/setup.sh on the server and answer yes to "The scanner" (docs/records.md).')); return; }
-  b.append(el('div', s.subscribed ? 'ok' : 'err', s.subscribed ? '✓ On the printer\'s panel as "' + (s.name || 'World Assistant') + '": Scan, then Computer (WSD).' : 'Not on the printer\'s panel yet' + (s.error ? ': ' + s.error : '') + '. Is the printer on, and at ' + (s.printer || 'the address below') + '?'));
+  const b = $('scan'), set = $('scanset'); b.replaceChildren(); set.replaceChildren();
+  if (!s.installed) { b.append(el('div', 'dim', 'The scanner is not set up: run scripts/setup.sh on the server and answer yes to "The scanner" (docs/records.md).')); set.append(b.firstChild.cloneNode(true)); return; }
+  b.append(el('div', s.subscribed ? 'ok' : 'err', s.subscribed ? '✓ On the printer\'s panel as "' + (s.name || 'World Assistant') + '": Scan, then Computer (WSD).' : 'Not on the printer\'s panel yet' + (s.error ? ': ' + s.error : '') + '. Is the printer on, and at ' + (s.printer || 'the address in its settings') + '?'));
   // the printer's address: changing it moves the listener to the new printer within seconds
   const pr = el('div', 'row'), addr = el('input'), said = el('span', 'dim small');
   addr.value = s.chosen || s.printer || ''; addr.placeholder = 'e.g. 192.168.1.40'; addr.size = 18; addr.setAttribute('aria-label', 'The printer\'s address');
   pr.append(el('span', null, 'Printer address'), addr, button('Save', async () => { try {
       const r = await api('PUT', '/v1/scans/printer', { address: addr.value }); said.textContent = 'Saved: World Assistant moves to ' + ((r.scanner && r.scanner.chosen) || addr.value.trim()) + ' within a few seconds.'; setTimeout(load, 8000);
     } catch (e) { said.textContent = e.message; } }), said);
-  b.append(pr, el('div', 'dim small', 'Give the printer a fixed address on your router, and switch on WSD in its Web Config.'));
+  set.append(pr, el('div', 'dim small', 'Give the printer a fixed address on your router, and switch on WSD in its Web Config.'));
   // to archive: a name on the panel, scanning at one of the resolutions the printer says it offers
   const offered = [...new Set(Object.values(s.resolutions || {}).flat())].filter(d => d >= 300 && d <= 1200).sort((x, y) => x - y);
   const hr = el('div', 'row'), sel = el('select'), hsaid = el('span', 'dim small');
@@ -498,13 +502,13 @@ function paintScanner(s) {
     hsaid.textContent = Number(sel.value) ? 'Saved: "' + (s.name || 'World Assistant') + ' (archive)" appears on the printer\u2019s panel within a few seconds.' : 'Saved: no longer offered on the panel.'; setTimeout(load, 8000);
   } catch (e) { hsaid.textContent = e.message; } };
   hr.append(el('span', null, '"' + (s.name || 'World Assistant') + ' (archive)" on the printer, scanning at'), sel, hsaid);
-  b.append(hr, el('div', 'dim small', 'For certificates, warranties and keepsakes: only filed (no events or things to do from it) and kept for good, at that resolution.'
+  set.append(hr, el('div', 'dim small', 'For certificates, warranties and keepsakes: only filed (no events or things to do from it) and kept for good, at that resolution.'
     + (offered.length ? '' : ' The printer\u2019s higher resolutions show here once World Assistant is on its panel.')));
   if (WA.has('recipes')) { const rr = el('label', 'row'), rc = el('input'), rsaid = el('span', 'dim small'); rc.type = 'checkbox'; rc.checked = !!s.recipe;
     rc.onchange = async () => { try { await api('PUT', '/v1/scans/settings', { recipe: rc.checked });
       rsaid.textContent = rc.checked ? 'Saved: "' + (s.name || 'World Assistant') + ' (recipe)" appears on the printer\u2019s panel within a few seconds.' : 'Saved: no longer offered on the panel.'; setTimeout(load, 8000);
     } catch (e) { rsaid.textContent = e.message; } };
-    rr.append(rc, ' Offer "' + (s.name || 'World Assistant') + ' (recipe)" on the printer: what you scan to it goes straight to the Recipes page, not read as post', rsaid); b.append(rr); }
+    rr.append(rc, ' Offer "' + (s.name || 'World Assistant') + ' (recipe)" on the printer: what you scan to it goes straight to the Recipes page, not read as post', rsaid); set.append(rr); }
   b.append(el('div', 'dim', 'Put one page on the glass at a time; pages scanned within three minutes of each other are one document.' + (s.last_scan ? ' Last scan ' + when(s.last_scan) + '.' : '')));
   if (s.waiting_pages) { const r = el('div', 'row'); r.append(el('span', '', s.waiting_pages + ' page' + (s.waiting_pages === 1 ? '' : 's') + ' waiting' + (s.closes_in_s ? ' (put together in ' + Math.ceil(s.closes_in_s / 60) + ' min)' : '') + '. '),
     button('Finish now', async () => { try { await api('POST', '/v1/scans/finish'); load(); } catch (e) { msg.textContent = e.message; } })); b.append(r); }
@@ -584,10 +588,10 @@ function retryView(d) {
   box.append(button('Read it again with another model…', async () => {
     box.replaceChildren(el('span', 'dim', 'Asking Ollama which models it has…'));
     let R; try { R = await api('GET', '/v1/inbox/installed'); } catch (e) { box.replaceChildren(el('span', 'err', e.message)); return; }
-    if (!R.models.length) { box.replaceChildren(el('span', 'dim', R.error || 'Ollama has no models (choose one on the Inbox page).')); return; }
+    if (!R.models.length) { box.replaceChildren(el('span', 'dim', R.error || 'Ollama has no models (choose one in the Inbox\'s settings).')); return; }
     const gb = n => n ? ' (' + (n / 1e9).toFixed(1) + ' GB)' : '';
     const t = el('select'), v = el('select'), all = el('input'), lab = el('label');
-    [['', 'the one chosen on the Inbox page']].concat(R.models.filter(m => m.text).map(m => [m.name, m.name + gb(m.size)])).forEach(([k, n]) => { const o = el('option', null, n); o.value = k; t.append(o); });
+    [['', 'the one chosen in the settings']].concat(R.models.filter(m => m.text).map(m => [m.name, m.name + gb(m.size)])).forEach(([k, n]) => { const o = el('option', null, n); o.value = k; t.append(o); });
     [['', 'none: keep the text as read']].concat(R.models.filter(m => m.vision).map(m => [m.name, m.name + gb(m.size)])).forEach(([k, n]) => { const o = el('option', null, n); o.value = k; v.append(o); });
     all.type = 'checkbox'; lab.append(all, ' every page, not only the hard ones');
     const out = el('span', 'dim');
@@ -674,7 +678,7 @@ function paintSettings(st) {
   $('sites').value = st.link_sites.join(', ');
   $('auto').replaceChildren(...Object.entries(D.categories).filter(([k]) => k !== 'shopping').map(([k, v]) => { const l = el('label'), c = el('input'); c.type = 'checkbox'; c.value = k; c.checked = !!st.auto[k]; l.append(c, v); return l; }));
   $('who').textContent = D.senders.length ? 'May email Home and life: ' + D.senders.join(', ') + '. Change this on the People page.' : 'Nobody may email Home and life yet: on the People page, add each person\'s address and tick "May email Home and life".';
-  if (!st.enabled || !D.keys.app_password) $('setup').open = true;
+  if ((!st.enabled || !D.keys.app_password) && !D.messages.length && window.waSetup) waSetup(true);
   shownKind();
 }
 function paintAliases() { $('aliases').replaceChildren(...Object.entries(aliases).map(([a, pid]) => { const p = D.people.find(x => x.id === pid), r = el('div', 'small');

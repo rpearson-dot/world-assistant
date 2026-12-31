@@ -18,7 +18,7 @@ async def _allowed(request: Request) -> None:
     from app.modules.inbox import pipeline as P
 
     if not (await P.settings(request.app.state.engine))["assistant"]:
-        raise ToolError("The archive is not shared with the assistant: tick 'Let the assistant read' on the Inbox page to allow it.")
+        raise ToolError("The archive is not shared with the assistant: tick 'Let the assistant read' in the Inbox's settings to allow it.")
 
 
 def _line(r: dict[str, Any]) -> str:

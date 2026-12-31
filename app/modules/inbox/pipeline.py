@@ -115,10 +115,10 @@ async def collect(engine: Any, fetched: dict[str, Any] | None = None, reader: An
     st = await settings(engine)
     if fetched is None:
         if not st["enabled"]:
-            return {"skipped": "the shared inbox is switched off (Inbox page)"}
+            return {"skipped": "the shared inbox is switched off (the Inbox's settings)"}
         pw = key_value(MAILBOX_KEY)
         if not st["address"] or not pw:
-            return {"skipped": "set the shared address and its app password on the Inbox page"}
+            return {"skipped": "set the shared address and its app password in the Inbox's settings"}
         async with engine.connect() as conn:
             state = await _get(conn, STATE_KEY)
         last = (state.get("last") or {}).get(st["folder"])
@@ -293,7 +293,7 @@ async def approve(engine: Any, mid: int, person_id: str | None, raw: bytes | Non
     if raw is None:
         pw = key_value(MAILBOX_KEY)
         if not st["address"] or not pw:
-            raise ValueError("set the shared address and its app password on the Inbox page")
+            raise ValueError("set the shared address and its app password in the Inbox's settings")
         try:
             raw = await mailbox.fetch_one({**st, "folder": q["mailbox"]}, pw, int(q["uidvalidity"]), int(q["uid"]))
         except mailbox.MailError as exc:
@@ -922,9 +922,9 @@ async def send_invite(engine: Any, st: dict[str, Any], method: str, uid: str, se
     pw = key_value(MAILBOX_KEY)
     ok, err = False, None
     if not to:
-        err = "nobody to invite: choose who it is for, or set who gets invitations on the Inbox page"
+        err = "nobody to invite: choose who it is for, or set who gets invitations in the Inbox's settings"
     elif not st.get("address") or not pw:
-        err = "set the shared address and its app password on the Inbox page"
+        err = "set the shared address and its app password in the Inbox's settings"
     else:
         desc = invite.description(ev, page_link("/inbox"))
         cal = invite.calendar(method, uid, seq, ev, st["address"], to, tz(), desc)
@@ -1272,7 +1272,7 @@ async def look_again(engine: Any, mid: int) -> dict[str, Any]:
     """Its hard pages to the vision model (again): the Inbox page's "Read the pictures"."""
     st = await settings(engine)
     if llm.vision_cfg(st["ai"])["kind"] == "none":
-        raise ValueError("choose a vision model first (Set up, Reading pictures)")
+        raise ValueError("choose a vision model first (the Inbox's settings, Reading pictures)")
     async with engine.begin() as conn:
         m = (await conn.execute(text("SELECT raw IS NOT NULL AS kept, parts FROM inbox_message WHERE id = :i AND status NOT IN ('quarantined', 'removed')"),
                                 {"i": mid})).mappings().first()  # fmt: skip

@@ -226,3 +226,45 @@ async def test_the_key_that_seals_authenticator_secrets_is_kept_outside_the_data
     async with engine.connect() as conn:
         stored = (await conn.execute(text("SELECT secret_enc FROM person_credential"))).scalar()
     assert stored and b["secret"] not in stored
+
+
+@needs_db
+async def test_the_server_console_clears_a_lost_sign_in_and_leaves_a_record(engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.people import credentials, reset_cli
+
+    async def told(_engine: object) -> bool:
+        return True
+
+    monkeypatch.setattr(reset_cli, "tell", told)
+    async with engine.begin() as c:
+        pid = str((await c.execute(text("SELECT id FROM person WHERE name = 'Person A'"))).scalar_one())
+        cid = await credentials.add_totp(c, pid, "phone", totp.new_secret())
+        await credentials.confirm(c, cid, 1)
+        await credentials.set_backup_codes(c, pid, ["aaaa-bbbb"])
+        await c.execute(text("INSERT INTO person_elevation (person_id, token_hash, how, client, expires_at) VALUES (CAST(:p AS uuid), 'x', 'totp', 't', now() + interval '10 minutes')"), {"p": pid})
+
+    async def go(*answers: str) -> tuple[int, str]:
+        left, said = list(answers), []
+        return await reset_cli.run(engine, ask=lambda _q: left.pop(0), say=said.append), "\n".join(said)
+
+    async def left() -> tuple[bool, int, int]:
+        async with engine.connect() as c:
+            return (await credentials.has_any(c, pid), await credentials.backup_codes_left(c, pid),
+                    (await c.execute(text("SELECT count(*) FROM person_elevation WHERE ended_at IS NULL"))).scalar_one())
+
+    code, said = await go("")
+    assert code == 0 and "1. Person A (administrator): 1 sign-in method, 1 backup code left" in said  # administrators first
+    assert (await go("9"))[0] == 1 and (await go("1", "Person B"))[0] == 1  # not on the list; the wrong name typed
+    assert await left() == (True, 1, 1)
+    code, said = await go("1", "person a")
+    assert code == 0 and "have been told" in said and await left() == (False, 0, 0)
+    async with engine.connect() as c:
+        row = (await c.execute(text("SELECT client, method, path FROM audit_log"))).one()
+    assert row.client == "server console" and row.path == f"/v1/people/{pid}/credentials"
+    assert "none to clear" in (await go("1"))[1]
+
+
+def test_the_server_console_needs_a_keyboard(capsys: pytest.CaptureFixture[str]) -> None:
+    from app.people import reset_cli
+
+    assert reset_cli.main() == 2 and "exec -it" in capsys.readouterr().out

@@ -713,3 +713,26 @@ async def inbox_daily(ctx: dict[str, Any]) -> Any:
 async def inbox_look(ctx: dict[str, Any]) -> Any:
     """Every five minutes: hard-to-read pages through the vision model (one run at a time; a page can take minutes)."""
     return await tracked(ctx["engine"], "inbox_look", lambda: P.look_waiting(ctx["engine"]), record_every=QUIET)
+
+
+async def to_look_at(engine: Any, scanned: bool) -> int:
+    """How many emails (or scanned documents) have suggestions waiting."""
+    async with engine.connect() as conn:
+        return int((await conn.execute(text(
+            "SELECT count(DISTINCT m.id) FROM inbox_proposal p JOIN inbox_message m ON m.id = p.message_id WHERE p.state = 'proposed' "
+            "AND m.status NOT IN ('quarantined', 'removed') AND m.handed_to IS NULL AND (m.mailbox = 'scan') = :s"), {"s": scanned})).scalar() or 0)  # fmt: skip
+
+
+async def home_today(engine: Any, who: str | None, start: date, days: int) -> list[dict[str, Any]]:
+    """For Home: how many emails have suggestions waiting, and the events of the days shown (accepted ones, and the shared
+    calendar's). Things to do are Home and life's, so they are not repeated here."""
+    n = await to_look_at(engine, False)
+    out: list[dict[str, Any]] = [{"day": None, "what": f"{n} email{'' if n == 1 else 's'} to look at", "link": "/inbox", "page": "inbox"}] if n else []
+    for e in await P.coming_up(engine, days, who):
+        if e["kind"] == "event":
+            out.append({"day": e["when"], "time": e["time"], "what": e["what"], "note": " · ".join(x for x in (e["where"], e["bring"] and f"bring {e['bring']}") if x)})
+    url = P.key_value(P.FEED)
+    if url and invite.feed_ok(url):
+        for e in await _feed(url, days + 1):
+            out.append({"day": e["when"][:10], "time": "" if e["all_day"] else e["when"][11:16], "what": e["what"], "note": e["where"]})
+    return out
