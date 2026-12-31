@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.172.1] - 2026-12-31
+
+### Changed
+- **Suggestions to review are grouped by email** (and by document on Scans): the subject and who sent it once, everything suggested from it underneath, and Add all or Ignore all for the whole email. With more than three waiting, only the first starts open.
+
 ## [0.172.0] - 2026-12-31
 
 ### Added

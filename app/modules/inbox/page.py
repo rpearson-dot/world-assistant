@@ -23,6 +23,11 @@ PAGE = r"""<!doctype html>
 .prop .f { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .prop .f input[type=text] { min-width: 14em; flex: 1; }
 .prop .f input[type=date], .prop .f input[type=time] { width: auto; }
+details.group { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; }
+details.group > summary { list-style: none; font-weight: 400; } details.group > summary::-webkit-details-marker { display: none; }
+.gt { display: flex; gap: 4px 8px; flex-wrap: wrap; align-items: baseline; } .gt::before { content: '▸'; color: var(--dim); } details.group[open] .gt::before { content: '▾'; }
+.gt .s { font-weight: 600; min-width: 0; overflow-wrap: anywhere; } .gt .k { font-size: .8em; border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; }
+details.group > .row, details.group > .small { margin: 8px 0; } details.group .prop:first-of-type { border-top: 1px solid var(--line); }
 .mail { border-top: 1px solid var(--line); padding: 10px 0; }
 .mail:first-child { border-top: 0; }
 .mail .s { font-weight: 600; }
@@ -215,9 +220,8 @@ function peopleBoxes(sel) { const w = el('span', 'checks'); D.people.forEach(p =
 
 function decisionView(p, m) {
   const d = p.data, box = el('div', 'prop'), h = el('div', 'h');
-  h.append(el('span', 'k', 'Your choice'), el('span', 'dim small', 'from ' + (m.orig_subject || m.subject)));
+  h.append(el('span', 'k', 'Your choice'));
   box.append(h, el('div', 's', d.question || 'Take part?'));
-  if (m.info) box.append(el('div', 'small', m.info));
   if (d.earlier) box.append(el('div', 'small', 'Earlier, on ' + day(d.earlier.on) + ', you said ' + (d.earlier.decision === 'yes' ? 'yes' : 'no') + ' to something like this.'));
   if (d.deadline) box.append(el('div', 'small', 'Reply by ' + day(d.deadline) + ' (on Home and life until then).'));
   if (d.link) { let host = ''; try { host = new URL(d.link).hostname; } catch (e) {}
@@ -245,9 +249,8 @@ function reviewFor(kind, dated) {
 
 function fileView(p, m) {
   const d = p.data, box = el('div', 'prop'), h = el('div', 'h');
-  h.append(el('span', 'k', 'File'), el('span', 'dim small', (d.source === 'post' ? 'post scanned ' + when(m.collected_at) + (d.pages ? ', ' + d.pages + ' page' + (d.pages === 1 ? '' : 's') : '') : 'from ' + (m.orig_subject || m.subject))));
+  h.append(el('span', 'k', 'File'));
   box.append(h);
-  if (m.info) box.append(el('div', 'small', m.info));
   const title = input('text', d.title, 'title'), type = el('select'), corr = input('text', d.correspondent, 'from'), dated = input('date', d.date),
     ref = input('text', d.reference, 'reference'), rev = input('date', d.review_on), keep = el('input'), hold = el('input');
   Object.entries(D.types).forEach(([k, v]) => type.append(Object.assign(el('option', null, v), { value: k }))); type.value = d.type;
@@ -278,7 +281,7 @@ function fileView(p, m) {
 // an order: what was swapped or left out first, then its slot, with a button for the calendar
 function orderView(p, m) {
   const d = p.data, box = el('div', 'prop'), h = el('div', 'h'), subs = d.substitutions || [], gone = d.missing || [], url = '/v1/inbox/proposals/' + p.id;
-  h.append(el('span', 'k', 'Order'), el('span', 'dim small', 'from ' + (m.orig_subject || m.subject)));
+  h.append(el('span', 'k', 'Order'));
   box.append(h, el('div', 's', (d.shop || 'Shop') + ' ' + (d.how || 'order') + (d.cancelled ? ': cancelled' : d.date ? ', ' + day(d.date) + (d.start_time ? ', ' + d.start_time + (d.end_time ? ' to ' + d.end_time : '') : '') : '')));
   const facts = [d.where, d.n_items ? d.n_items + ' items' : '', d.total, d.ref ? 'order ' + d.ref : ''].filter(Boolean); if (facts.length) box.append(el('div', 'dim small', facts.join(' · ')));
   if (subs.length) { box.append(el('div', 'small', subs.length === 1 ? 'Substituted:' : subs.length + ' substitutions:')); const ul = el('ul', 'small');
@@ -308,7 +311,7 @@ function propView(p, m) {
   if (p.kind === 'file') return fileView(p, m);
   if (p.kind === 'order' && 'order_key' in p.data) return orderView(p, m);
   const d = p.data, box = el('div', 'prop'), h = el('div', 'h');
-  h.append(el('span', 'k', KIND[p.kind] + (p.replaces ? ': change of date' : '')), el('span', 'dim small', 'from ' + (m.orig_subject || m.subject) + (p.source ? ' (' + p.source + ')' : '')));
+  h.append(el('span', 'k', KIND[p.kind] + (p.replaces ? ': change of date' : '')), el('span', 'dim small', p.source ? 'from ' + p.source : ''));
   if (d.change_of) h.append(el('span', 'err small', 'was ' + day(d.change_of)));
   box.append(h);
   const f = el('div', 'f'), what = input('text', d.what || (d.shop ? 'Order from ' + d.shop : 'Order'));
@@ -361,13 +364,42 @@ function hardView(m) {
   return box;
 }
 
+// what an email (or a scanned document) is, in a line under its subject
+function fromLine(m) {
+  const by = D.people.find(p => p.id === m.person_id);
+  return m.scanned ? 'Scanned at the printer · ' + m.n_parts + ' page' + (m.n_parts === 1 ? '' : 's') + ' · ' + when(m.collected_at)
+    : (m.orig_name || m.orig_from || '') + (m.orig_from && m.orig_name ? ' <' + m.orig_from + '>' : '') + (m.pasted ? ' · pasted by ' + (by ? by.name : 'someone') : ' · forwarded by ' + (by ? by.name : m.from_addr)) + ' · ' + when(m.collected_at);
+}
+
+// To review: one block for each email, with everything suggested from it. Which are open is remembered while the page is.
+const shut = {};
+function groupView(m, ps, few) {
+  const box = el('details', 'group'), sum = el('summary'), n = ps.length, t = el('div', 'gt');
+  box.open = m.id in shut ? !shut[m.id] : few;
+  box.ontoggle = () => { shut[m.id] = !box.open; };
+  t.append(el('span', 's', m.scanned ? (m.info || 'Scanned document') : m.orig_subject || m.subject || '(no subject)'), ' ', el('span', 'k', n + (n === 1 ? ' suggestion' : ' suggestions')));
+  if (m.hard && m.hard.length) t.append(' ', el('span', 'badge', 'hard to read'));
+  sum.append(t, el('div', 'dim small', fromLine(m))); box.append(sum);
+  if (m.info && !m.scanned) box.append(el('div', 'small', m.info));
+  if (m.hard && m.hard.length) box.append(el('div', 'small', 'From pages that were hard to read' + (m.hard.every(h => h.vision) ? ' (read by ' + m.hard[0].vision + ')' : '') + ': check it against the original.'));
+  const row = el('div', 'row small'), out = el('span', 'dim');
+  row.append(button('Show what was read', () => detail(m.id)));
+  const add = ps.filter(p => p.kind !== 'decision').length;
+  if (add > 1) row.append(button('Add all ' + add, async () => {
+    if (!confirm('Add all ' + add + ' suggestions from this as they are (events are sent as invitations, and anything to file is filed)?')) return;
+    try { const r = await api('POST', '/v1/inbox/messages/' + m.id + '/add');
+      msg.textContent = 'Added ' + r.added.length + (r.not_added.length ? '; not added: ' + r.not_added.map(x => x.why).join('; ') : '') + '.'; load(); } catch (e) { out.textContent = e.message; } }));
+  if (n > 1) row.append(button('Ignore all ' + n, async () => { if (!confirm('Ignore all ' + n + ' suggestions from this?')) return;
+    try { await api('POST', '/v1/inbox/messages/' + m.id + '/ignore'); load(); } catch (e) { out.textContent = e.message; } }));
+  row.append(out); box.append(row, ...ps.map(p => propView(p, m)));
+  return box;
+}
+
 function mailView(m) {
   const box = el('div', 'mail'), s = el('div', 's', m.orig_subject || m.subject || '(no subject)');
   if (m.hard && m.hard.length) s.append(' ', el('span', 'badge', 'hard to read'));
   box.append(s);
-  const by = D.people.find(p => p.id === m.person_id);
-  box.append(el('div', 'dim small', m.scanned ? 'Scanned at the printer · ' + m.n_parts + ' page' + (m.n_parts === 1 ? '' : 's') + ' · ' + when(m.collected_at)
-    : (m.orig_name || m.orig_from || '') + (m.orig_from && m.orig_name ? ' <' + m.orig_from + '>' : '') + (m.pasted ? ' · pasted by ' + (by ? by.name : 'someone') : ' · forwarded by ' + (by ? by.name : m.from_addr)) + ' · ' + when(m.collected_at)));
+  box.append(el('div', 'dim small', fromLine(m)));
   if (m.record) { const r = el('div', 'small'); const st = { queued: 'Filing it…', uploading: 'Filing it…', filed: '✓ Filed in the archive', failed: 'Not filed', destroyed: 'Destroyed' }[m.record.state] || m.record.state;
     r.append(el('span', m.record.state === 'filed' ? 'ok' : '', st)); (m.record.links || []).forEach((u, i) => { const a = el('a', '', i ? ' (' + (i + 1) + ')' : ' (open)'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; r.append(a); });
     if (m.record.error) r.append(el('span', 'dim', ' · ' + m.record.error)); box.append(r); }
@@ -410,14 +442,6 @@ function mailView(m) {
   if (m.energy_bill && WA.has('tariffs')) { row.append(button(BILLS[m.id] ? 'Compare tariffs again' : 'Compare tariffs', () => compareBill(m.id, billOut)));
     if (BILLS[m.id]) paintBill(BILLS[m.id], billOut); }
   if (m.kept) row.append(button('Process',async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/process'); load(); } catch (e) { msg.textContent = e.message; } }));
-  const waiting = m.proposals.filter(p => p.state === 'proposed' && p.kind !== 'decision').length;
-  if (waiting) row.append(button('Add all ' + waiting, async () => {
-    if (!confirm('Add all ' + waiting + ' suggestion' + (waiting === 1 ? '' : 's') + ' from this as they are (events are sent as invitations, and anything to file is filed)?')) return;
-    try { const r = await api('POST', '/v1/inbox/messages/' + m.id + '/add');
-      msg.textContent = 'Added ' + r.added.length + (r.not_added.length ? '; not added: ' + r.not_added.map(x => x.why).join('; ') : '') + '.'; load(); } catch (e) { msg.textContent = e.message; } }));
-  const open = m.proposals.filter(p => p.state === 'proposed').length;
-  if (open > 1) row.append(button('Ignore all ' + open, async () => { if (!confirm('Ignore all ' + open + ' suggestions from this?')) return;
-    try { await api('POST', '/v1/inbox/messages/' + m.id + '/ignore'); load(); } catch (e) { msg.textContent = e.message; } }));
   row.append(button('Remove', async () => {
     const acc = m.proposals.filter(p => p.state === 'accepted').length;
     if (!confirm('Remove this email and its suggestions?' + (acc ? ' The ' + acc + ' thing' + (acc === 1 ? '' : 's') + ' already added from it stay.' : ''))) return;
@@ -722,11 +746,11 @@ async function load() {
   PROP = { of: {}, all: [] }; if (WA.has('properties') && D.messages.length) try {
     PROP.of = (await api('GET', '/v1/properties/of?ids=' + D.messages.map(x => x.id).join(','))).of; PROP.all = (await api('GET', '/v1/properties')).properties; } catch (e) {}
   RECIPE = {}; if (MODE === 'scans' && WA.has('recipes')) try { for (const d of (await api('GET', '/v1/recipes')).drafts) if (d.message_id && d.state !== 'failed' && !RECIPE[d.message_id]) RECIPE[d.message_id] = d; } catch (e) {}
-  const waiting = []; D.messages.forEach(m => m.proposals.filter(p => p.state === 'proposed').forEach(p => waiting.push([p, m])));
-  $('nwait').textContent = waiting.length ? '(' + waiting.length + ')' : '';
-  $('props').replaceChildren(...(waiting.length ? waiting.map(([p, m]) => { const v = propView(p, m);
-    if (m.hard && m.hard.length) { const w = el('div', 'small'); w.append(el('span', 'badge', 'hard to read'), ' From pages that were hard to read' + (m.hard.every(h => h.vision) ? ' (read by ' + m.hard[0].vision + ')' : '') + ': check it against the original under Recent.'); v.insertBefore(w, v.children[1] || null); }
-    return v; }) : [el('p', 'dim', D.queued ? D.queued + (MODE === 'scans' ? ' document' : ' email') + (D.queued === 1 ? ' is' : 's are') + ' waiting to be read.' : 'Nothing to review.')]));
+  const groups = D.messages.map(m => [m, m.proposals.filter(p => p.state === 'proposed')]).filter(([, ps]) => ps.length), n = groups.reduce((t, [, ps]) => t + ps.length, 0);
+  const what = MODE === 'scans' ? ' document' : ' email';
+  $('nwait').textContent = n ? '(' + n + ' from ' + groups.length + what + (groups.length === 1 ? '' : 's') + ')' : '';
+  $('props').replaceChildren(...(n ? groups.map(([m, ps], i) => groupView(m, ps, groups.length <= 3 || i === 0))
+    : [el('p', 'dim', D.queued ? D.queued + what + (D.queued === 1 ? ' is' : 's are') + ' waiting to be read.' : 'Nothing to review.')]));
   $('mails').replaceChildren(...(D.messages.length ? D.messages.map(mailView) : [el('p', 'dim', MODE === 'scans' ? 'Nothing scanned yet.' : 'None yet.')]));
   if (MODE === 'scans') { paintScanner(D.scanner || {}); return; }
   $('qcard').hidden = !D.quarantined.length;
