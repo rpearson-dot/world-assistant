@@ -931,4 +931,5 @@ async def logout(retailer: str) -> dict[str, Any]:
 async def apps(engine: Any) -> list[dict[str, Any]]:
     """The apps point: the family's KitchenOwl."""
     url = get_settings().kitchenowl_public_url
-    return [{"id": "kitchenowl", "name": "KitchenOwl", "about": "Shopping lists and recipes", "url": url, "who": "everyone"}] if url else []
+    return [{"id": "kitchenowl", "name": "KitchenOwl", "about": "Shopping lists and recipes", "url": url, "inner": get_settings().kitchenowl_url,
+             "who": "everyone"}] if url else []  # fmt: skip

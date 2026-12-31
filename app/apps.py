@@ -19,12 +19,12 @@ import time
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from app import pagestyle
+from app import applogo, pagestyle
 from app.auth import require_token
 from app.config import get_settings
 from app.people import Person, everyone, identify
@@ -84,7 +84,7 @@ async def _core(engine: Any) -> list[dict[str, Any]]:
     if issuer:
         out.append({"id": "pocketid", "name": "Pocket ID", "about": "Your passkeys and sign-in", "url": issuer, "who": "everyone"})
     if ntfy := get_settings().ntfy_public_url:
-        out.append({"id": "ntfy", "name": "ntfy", "about": "Notifications", "url": ntfy, "who": "everyone"})
+        out.append({"id": "ntfy", "name": "ntfy", "about": "Notifications", "url": ntfy, "inner": get_settings().ntfy_url, "who": "everyone"})
     if ha := await ha_api(engine):
         out.append({"id": "homeassistant", "name": "Home Assistant", "about": "The house's devices and dashboards", "url": ha[0], "who": "admins"})
     return out
@@ -153,11 +153,14 @@ async def _editor(request: Request) -> bool:
 async def list_apps(request: Request) -> dict[str, Any]:
     """Your other apps: the ones you may see. Whoever may change the list sees them all, with who each is for."""
     engine = request.app.state.engine
-    apps = await _all(engine)
+    async with engine.connect() as conn:
+        logos = await applogo.versions(conn)
+    apps = [{**{k: v for k, v in a.items() if k != "inner"}, "logo": logos.get(a["id"], {}).get("v", 0), "logo_chosen": logos.get(a["id"], {}).get("chosen", False)}
+            for a in await _all(engine)]  # fmt: skip
     if await _editor(request):
         return {"may_edit": True, "apps": apps, "people": [{"id": p.id, "name": p.name} for p in await everyone(engine)]}
     p = await identify(request)
-    return {"may_edit": False, "people": [], "apps": [{k: a[k] for k in ("id", "name", "about", "url", "home_only")} for a in apps if sees(a, p)]}
+    return {"may_edit": False, "people": [], "apps": [{k: a[k] for k in ("id", "name", "about", "url", "home_only", "logo")} for a in apps if sees(a, p)]}
 
 
 class AppIn(BaseModel):
@@ -199,6 +202,8 @@ async def _change(request: Request, app_id: str | None, body: AppIn | None, hidd
             saved["changed"][app_id] = {**was, **keep, **({"hidden": True} if hidden else {})}
         else:
             raise HTTPException(404, "no such app")
+        if mine is not None and hidden:
+            await applogo.forget(conn, mine["id"])
         await conn.execute(text(
             "INSERT INTO app_setting (key, value, updated_at) VALUES (:k, CAST(:v AS jsonb), now()) "
             "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"), {"k": KEY, "v": json.dumps(saved)})  # fmt: skip
@@ -224,6 +229,55 @@ async def remove_app(app_id: str, request: Request) -> dict[str, Any]:
     return await _change(request, app_id, None, hidden=True)
 
 
+@router.get("/{app_id}/logo")
+async def app_logo(app_id: str, request: Request, v: int = 0) -> Response:
+    """An app's logo: its own, or the picture chosen for it. The first time, World Assistant looks for it on the app's page."""
+    engine = request.app.state.engine
+    app = next((a for a in await _all(engine) if a["id"] == app_id), None)
+    if app is None or not (await _editor(request) or sees(app, await identify(request))):
+        raise HTTPException(404, "no such app")
+    got = await applogo.logo(engine, app)
+    if got is None:
+        raise HTTPException(404, "no logo was found for it")
+    return Response(got[1], media_type=got[0], headers={
+        "Cache-Control": "private, max-age=604800" if v else "no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"})  # fmt: skip
+
+
+async def _logo_change(request: Request, app_id: str) -> Any:
+    if not await _editor(request):
+        raise HTTPException(403, "only an administrator changes the apps")
+    engine = request.app.state.engine
+    if not any(a["id"] == app_id for a in await _all(engine)):
+        raise HTTPException(404, "no such app")
+    return engine
+
+
+@router.put("/{app_id}/logo")
+async def choose_logo(app_id: str, request: Request) -> dict[str, Any]:
+    """Choose a picture for an app: the PNG, JPEG or WebP itself as the request's body, up to 256 KB."""
+    engine = await _logo_change(request, app_id)
+    data = bytearray()
+    async for b in request.stream():
+        data += b
+        if len(data) > applogo.MAX_CHOSEN:
+            raise HTTPException(413, "that picture is too large: 256 KB at most")
+    try:
+        async with engine.begin() as conn:
+            await applogo.choose(conn, app_id, bytes(data))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return await list_apps(request)
+
+
+@router.delete("/{app_id}/logo")
+async def own_logo(app_id: str, request: Request) -> dict[str, Any]:
+    """Go back to the app's own logo, and look for it again."""
+    async with (await _logo_change(request, app_id)).begin() as conn:
+        await applogo.forget(conn, app_id)
+    return await list_apps(request)
+
+
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -238,6 +292,7 @@ PAGE = """<!doctype html>
 .pic.has { background: none; } .pic img { width: 100%; height: 100%; object-fit: contain; }
 .tile .dim { overflow-wrap: anywhere; } .tile .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .tile .acts button { min-height: 40px; padding: 6px 9px; flex: 1; }
 .off { opacity: .6; }
+#form .logo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; } #form .logo .pic { margin: 0; }
 #form label { display: grid; gap: 4px; margin-bottom: 12px; font-weight: 600; } #form input[type=text], #form select { width: 100%; box-sizing: border-box; min-height: 44px; }
 #form .picks label { display: flex; align-items: center; gap: 10px; font-weight: 400; margin: 0; padding: 8px 0; } #form .picks input { width: 20px; height: 20px; }
 </style></head><body><main>
@@ -250,6 +305,8 @@ PAGE = """<!doctype html>
   <label>Name <input id="name" type="text" maxlength="40" autocomplete="off"></label>
   <label>Who sees it <select id="who"><option value="everyone">Everyone</option><option value="admins">Administrators only</option><option value="some">Some people</option></select></label>
   <div id="picks" class="picks" hidden></div>
+  <div class="logo"><span id="fpic"></span> <button id="choose" type="button">Choose a picture</button> <button id="ownlogo" type="button">Find its logo again</button>
+    <input id="file" type="file" accept="image/*" hidden></div>
   <p><button class="primary" type="submit">Save</button> <button id="cancel" type="button">Cancel</button></p>
 </form>
 <div id="tiles" class="tiles"></div>
@@ -258,7 +315,8 @@ PAGE = """<!doctype html>
 <script>
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-let data = { apps: [], people: [] }, editing = false, current = null, named = false;
+let data = { apps: [], people: [] }, editing = false, current = null, named = false, chosen = null, chosenUrl = '';
+const kept = {};
 const token = () => { try { return sessionStorage.getItem('wa_token') || ''; } catch (e) { return ''; } };
 async function api(method, path, body) {
   const r = await fetch('/v1/apps' + (path || ''), { method, headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
@@ -272,9 +330,30 @@ function whoWords(a) {
 }
 function picture(a) {
   const box = el('span', (a.name[0] || '?').toUpperCase(), 'pic'); box.setAttribute('aria-hidden', 'true');
-  let src; try { const u = new URL(a.url); if (u.protocol === location.protocol || u.protocol === 'https:') src = u.origin + '/favicon.ico'; } catch (e) {}
-  if (src) { const i = new Image(); i.alt = ''; i.referrerPolicy = 'no-referrer'; i.onload = () => { if (i.naturalWidth > 1) { box.replaceChildren(i); box.classList.add('has'); } }; i.src = src; }
+  const put = (src, then) => { const i = new Image(); i.alt = ''; i.referrerPolicy = 'no-referrer'; i.onload = () => { if (i.naturalWidth !== 1) { box.replaceChildren(i); box.classList.add('has'); } }; i.onerror = then || null; i.src = src; };
+  const direct = () => { try { const u = new URL(a.url); if (u.protocol === location.protocol || u.protocol === 'https:') put(u.origin + '/favicon.ico'); } catch (e) {} };  // the server could not reach it: this browser may
+  const key = a.id + ':' + a.logo;
+  if (a.logo && kept[key]) put(kept[key]);
+  else if (a.id) fetch('/v1/apps/' + a.id + '/logo' + (a.logo ? '?v=' + a.logo : ''), { headers: { Authorization: 'Bearer ' + token() } })
+    .then(r => r.ok ? r.blob() : Promise.reject()).then(b => { kept[key] = URL.createObjectURL(b); put(kept[key], direct); }).catch(direct);
   return box;
+}
+// any picture, made a small square PNG here before it is sent
+async function small(file) {
+  const i = new Image(), u = URL.createObjectURL(file);
+  try { await new Promise((ok, no) => { i.onload = ok; i.onerror = () => no(new Error('That file is not a picture this browser can read.')); i.src = u; });
+    const c = document.createElement('canvas'), n = 192, w = i.naturalWidth || n, h = i.naturalHeight || n, k = n / Math.max(w, h); c.width = c.height = n;
+    c.getContext('2d').drawImage(i, (n - w * k) / 2, (n - h * k) / 2, w * k, h * k); return await new Promise(ok => c.toBlob(ok, 'image/png'));
+  } finally { URL.revokeObjectURL(u); }
+}
+async function sendLogo(id, blob) {
+  const r = await fetch('/v1/apps/' + id + '/logo', { method: 'PUT', headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'image/png' }, body: blob }), d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'The picture was not saved.'); return d;
+}
+function preview() {
+  const p = chosen ? el('span', null, 'pic has') : current ? picture(current) : el('span', ($('name').value.trim()[0] || '?').toUpperCase(), 'pic');
+  if (chosen) { const i = new Image(); i.alt = ''; i.src = chosenUrl; p.append(i); } p.id = 'fpic'; $('fpic').replaceWith(p);
+  $('ownlogo').hidden = !current || !!chosen; $('ownlogo').textContent = current && current.logo_chosen ? 'Use its own logo' : 'Find its logo again';
 }
 function render() {
   const box = $('tiles'), list = data.apps.filter(a => editing || !a.hidden); box.replaceChildren();
@@ -302,14 +381,17 @@ function suggest(raw) {  // revision.example.ts.net -> Revision; a bare number s
     const first = h.replace(/^www\\./, '').split('.')[0].replace(/[-_]+/g, ' '); return first.charAt(0).toUpperCase() + first.slice(1); } catch (e) { return ''; }
 }
 function open(a) {
-  current = a; named = !!a; $('form').hidden = false; $('ftitle').textContent = a ? 'Change ' + a.name : 'Add an app';
+  current = a; named = !!a; chosen = null; $('form').hidden = false; $('ftitle').textContent = a ? 'Change ' + a.name : 'Add an app';
   $('url').value = a ? a.url : ''; $('name').value = a ? a.name : ''; $('who').value = a ? (Array.isArray(a.who) ? 'some' : a.who) : 'everyone';
   $('picks').replaceChildren(...data.people.map(p => { const l = el('label'), c = el('input'); c.type = 'checkbox'; c.value = p.id; c.checked = !!a && Array.isArray(a.who) && a.who.includes(p.id); l.append(c, p.name); return l; }));
-  $('picks').hidden = $('who').value !== 'some'; $('form').scrollIntoView({ block: 'nearest' }); $('url').focus();
+  $('picks').hidden = $('who').value !== 'some'; preview(); $('form').scrollIntoView({ block: 'nearest' }); $('url').focus();
 }
 $('url').oninput = () => { if (!named) $('name').value = suggest($('url').value.trim()); };
 $('name').oninput = () => { named = !!$('name').value; };
 $('who').onchange = () => { $('picks').hidden = $('who').value !== 'some'; };
+$('choose').onclick = () => $('file').click();
+$('file').onchange = async () => { const f = $('file').files[0]; $('file').value = ''; if (!f) return; $('msg').textContent = ''; try { chosen = await small(f); chosenUrl = URL.createObjectURL(chosen); preview(); } catch (e) { $('msg').textContent = e.message; } };
+$('ownlogo').onclick = async () => { const id = current.id; if (await run(() => api('DELETE', '/' + id + '/logo'))) { for (const k in kept) if (k.startsWith(id + ':')) delete kept[k]; render(); current = data.apps.find(a => a.id === id); preview(); } };
 $('add').onclick = () => open(null); $('cancel').onclick = () => { $('form').hidden = true; };
 $('edit').onclick = () => { editing = !editing; $('form').hidden = true; render(); };
 $('form').onsubmit = async e => {
@@ -317,7 +399,10 @@ $('form').onsubmit = async e => {
   if (!$('url').value.trim() || !$('name').value.trim()) { $('msg').textContent = 'It needs an address and a name.'; return; }
   if ($('who').value === 'some' && !some.length) { $('msg').textContent = 'Tick who sees it.'; return; }
   const body = { name: $('name').value, url: $('url').value, who: $('who').value === 'some' ? some : $('who').value };
-  if (await run(() => current ? api('PUT', '/' + current.id, body) : api('POST', '', body))) $('form').hidden = true;
+  const had = new Set(data.apps.map(a => a.id)), pic = chosen;
+  if (!await run(() => current ? api('PUT', '/' + current.id, body) : api('POST', '', body))) return;
+  $('form').hidden = true; const it = current || data.apps.find(a => !had.has(a.id));
+  if (pic && it) await run(() => sendLogo(it.id, pic));
 };
 run(() => api('GET'));
 </script></main></body></html>"""
