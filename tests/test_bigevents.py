@@ -151,6 +151,13 @@ async def test_venues_fixtures_and_what_is_said_about_a_point(db: str) -> None:
     async with engine.begin() as c:
         await A._put_setting(c, A.FEEDS_KEY, [{"name": "Example Club", "url": "https://club.example.test/moved.ics", "follow": True},
                                               {"name": "Broken", "url": "https://club.example.test/missing.ics", "follow": False}])  # fmt: skip
+    # when the venues were last looked for is kept as text: read once more as JSON it crashed this page and the daily job, and
+    # one server error is enough to refuse an update (0.158.0 to 0.170.0)
+    from types import SimpleNamespace
+
+    page = await A.get_venues(SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=engine))))  # type: ignore[arg-type]
+    assert len(page["venues"]) == 3 and page["checked_at"].startswith("20")
+    assert "venues" not in await A.sync(engine)  # looked for a moment ago: not again
     got = await A.read_feeds(engine, force=True, client=client)
     assert got["read"] == 1 and got["fixtures"] == 3 and "Broken" in got["failed"]
     assert (await A.read_feeds(engine, client=client))["read"] == 0  # read today already: not again

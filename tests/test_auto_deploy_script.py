@@ -53,6 +53,7 @@ FAKE_DEPLOY = r"""#!/usr/bin/env bash
 if [ "${1:-}" = "--infra" ]; then echo "infra" >> "$T/infra"; [ -z "${FAKE_INFRA_FAIL:-}" ]; exit; fi
 echo "deploy WA_IMAGE=${WA_IMAGE:-} env=$(grep '^WA_IMAGE=' .env 2>/dev/null || true) $*" >> "$T/calls"
 n=$(cat "$T/deploy_n" 2>/dev/null || echo 0); echo $((n+1)) > "$T/deploy_n"
+[ -z "${FAKE_WHY:-}" ] || printf '%s' "$FAKE_WHY" > "$WA_WHY_FILE"
 case ",${DEPLOY_RESULTS:-0,0}," in *",$n:fail,"*) exit 1 ;; esac
 exit "$(echo "${DEPLOY_RESULTS:-0,0}" | cut -d, -f$((n+1)))"
 """
@@ -375,12 +376,13 @@ def test_a_staged_update_that_failed_its_checks_leaves_the_old_version_and_its_d
 ) -> None:
     sha = box.make_checkout()
     box.dot_env(f"WA_IMAGE={OLD}\n")
-    r = box.run(WA_IMAGE=OLD, DEPLOY_RESULTS="3", SCHEMA_BEFORE="0047", SCHEMA_AFTER="0048")
+    r = box.run(WA_IMAGE=OLD, DEPLOY_RESULTS="3", SCHEMA_BEFORE="0047", SCHEMA_AFTER="0048", FAKE_WHY="the new api failed: GET /v1/x")
     assert r.returncode == 1, r.stdout + r.stderr
     assert (
         box.reports[-1]["result"] == "rolled_back"
         and "answering throughout" in box.reports[-1]["message"]
     )
+    assert "Why: the new api failed: GET /v1/x" in box.reports[-1]["message"]
     assert not any(
         "alembic downgrade" in c for c in box.calls
     )  # the old version runs on the added parts
@@ -534,3 +536,51 @@ def test_compose_with_keeps_order_and_refuses_odd_names() -> None:
     assert cw("", "docker-compose.logging.yml", "off").stdout == "docker-compose.yml"
     for bad in ("../x.yml", "docker-compose.yml.bak", "evil", "docker-compose.a/b.yml"):
         assert cw("docker-compose.yml", bad, "on").returncode == 2
+
+
+FAKE_ROLL_DOCKER = r"""#!/usr/bin/env bash
+echo "docker $*" >> "$T/calls"
+case "$*" in
+  "exec wa-api-next python -m app.smoke") printf '%b' "$NEW_SMOKE"; ! printf '%b' "$NEW_SMOKE" | grep -q '^FAIL' ;;
+  "compose exec -T api python -m app.smoke") printf '%b' "$OLD_SMOKE"; ! printf '%b' "$OLD_SMOKE" | grep -q '^FAIL' ;;
+  "exec wa-api-next python -c import json"*) echo 0 ;;
+  "exec wa-api-next python -c"*) echo 0.6.0 ;;
+  "inspect"*) echo healthy ;;
+  "compose ps -q"*) echo abc ;;
+  "compose exec -T wa-proxy"*) cat > /dev/null ;;
+esac
+"""
+BAD = "FAIL GET /v1/bigevents/venues  (HTTP 500 Internal Server Error)\\n"
+
+
+def _roll(tmp_path: Path, new: str, old: str) -> tuple[int, str, str, str]:
+    """scripts/rollout.sh with a pretend docker: (exit code, output, why it went back, the docker calls)."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "bin").mkdir()
+    shutil.copy(ROOT / "scripts" / "rollout.sh", tmp_path / "scripts")
+    _exe(tmp_path / "bin" / "docker", FAKE_ROLL_DOCKER)
+    _exe(tmp_path / "bin" / "sleep", "#!/bin/sh\n")
+    why = tmp_path / "why"
+    env = {**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "T": str(tmp_path), "COMPOSE_PROJECT_NAME": "wa", "NEW_SMOKE": new, "OLD_SMOKE": old,
+           "WA_CANARY_S": "0", "WA_KEEP_S": "0", "WA_WHY_FILE": str(why)}  # fmt: skip
+    r = subprocess.run(["bash", "scripts/rollout.sh"], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60, check=False)
+    return r.returncode, r.stdout + r.stderr, why.read_text() if why.exists() else "", (tmp_path / "calls").read_text()
+
+
+def test_a_new_version_that_breaks_a_check_goes_back_and_says_which(tmp_path: Path) -> None:
+    code, _out, why, _calls = _roll(tmp_path, "ok   page /home\\n" + BAD, "ok   GET /v1/bigevents/venues  (HTTP 200)\\n")
+    assert code == 3 and why == "the new api failed: GET /v1/bigevents/venues"
+
+
+def test_a_fault_the_running_version_has_too_does_not_keep_the_update_out(tmp_path: Path) -> None:
+    code, out, why, calls = _roll(tmp_path, BAD, BAD)
+    assert code == 0 and "so they are not new: going on" in out and why == "" and "compose up -d --no-deps --no-build api worker" in calls
+    other = tmp_path / "other"
+    other.mkdir()
+    code, _out, why, _calls = _roll(other, BAD + "FAIL page /home  (HTTP 500)\\n", BAD)
+    assert code == 3 and why == "the new api failed: page /home"
+
+
+def test_the_running_version_is_not_checked_when_the_new_one_passes(tmp_path: Path) -> None:
+    code, _out, _why, calls = _roll(tmp_path, "ok   page /home\\n", "")
+    assert code == 0 and "compose exec -T api python -m app.smoke" not in calls

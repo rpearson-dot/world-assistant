@@ -63,8 +63,7 @@ async def get(engine: Any, key: str) -> Any:
         v = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": "house." + key})).scalar()
     if v is None:
         return h.default
-    v = json.loads(v) if isinstance(v, str) else v
-    try:
+    try:  # jsonb arrives decoded: a text answer is the text itself, not JSON to read again
         return clean(h, v)
     except ValueError:
         return h.default
