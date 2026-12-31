@@ -58,7 +58,7 @@ if ! restic "${ro[@]}" cat config >/dev/null 2>&1; then
   out="$(restic "${ro[@]}" init 2>&1)" || fail "the repository could not be made: $(why "$out")"
 fi
 # What happened in one restic backup: its summary is added up; 3 (some files could not be read) still made a snapshot
-snap=""; added=0; partial=false
+snap=""; added=0; partial=false; unread=""
 note() {  # output exit-code
   local summary s a
   summary="$(printf '%s\n' "$1" | grep '"message_type":"summary"' | tail -1)"
@@ -66,8 +66,16 @@ note() {  # output exit-code
   a="$(printf '%s' "$summary" | sed -n 's/.*"data_added":\([0-9]*\).*/\1/p')"
   [ -n "$s" ] && snap="$s"
   added=$(( added + ${a:-0} ))
-  [ "$2" -eq 3 ] && partial=true
+  if [ "$2" -eq 3 ]; then
+    partial=true
+    unread="$(printf '%s\n' "$1" | grep '"message_type":"error"' | sed -n 's/.*"item":"\([^"]*\)".*/\1/p' | sort -u)"
+  fi
   if [ "$2" -ne 0 ] && [ "$2" -ne 3 ]; then fail "the backup failed: $(why "$1")"; fi
+}
+unread_words() {  # how many files could not be read, and the first few by name
+  local n; n="$(printf '%s\n' "$unread" | grep -c .)"
+  if [ "$n" -eq 0 ]; then echo "some files could not be read"; return; fi
+  echo "$n file(s) could not be read: $(printf '%s\n' "$unread" | head -3 | sed 's#^/src/##' | paste -sd, - | sed 's/,/, /g')"
 }
 did=0
 # World Assistant's backups: only the newest, unpacked, as world-assistant.tar. restic keeps the history itself, and
@@ -113,5 +121,5 @@ fi
 held="$(restic "${ro[@]}" snapshots --json --path /world-assistant.tar 2>/dev/null | grep -o '"file=wa-[^"]*"' | sed 's/^"file=//; s/"$//' | sort -u)"
 { printf '['; first=1; for f in $held; do [ $first = 1 ] || printf ','; printf '"%s"' "$f"; first=0; done; printf ']\n'; } > "$STATUS/.$target.files.json" \
   && mv -f "$STATUS/.$target.files.json" "$STATUS/$target.files.json"
-write true "$($partial && echo 'some files could not be read' || true)" "$snap" "$added" "$checked"
+write true "$($partial && unread_words || true)" "$snap" "$added" "$checked"
 echo "offsite $target: snapshot $snap, $added bytes added"

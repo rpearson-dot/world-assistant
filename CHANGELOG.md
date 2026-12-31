@@ -15,6 +15,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 - **The charger's week counts what really happened.** A fault is counted once, when it begins, not each time the charger repeats it, and the page and the assistant say what the faults mostly were. Weak signal is counted apart from faults. On the ocpp2mqtt route, World Assistant or ocpp2mqtt restarting is no longer taken for the charger restarting or dropping off, and a real restart is no longer missed.
 
 ### Fixed
+- **Off-site backups to OneDrive and the PC had not run since 0.142.1 (17 December).** Each run first rebuilt its container, which the updater could not do: Docker's settings folder is read-only there. It failed before the backup began, so nothing was recorded. Building now has a folder of its own, a failed rebuild uses the container already there, and a run that cannot start is recorded as failed with its reason.
+- A night without an update copied the same old backup off-site again. A fresh one is taken first when the newest is more than 20 hours old.
+- "Some files could not be read" now says how many and names the first few, and `whats_wrong` covers the backups, here and off-site.
 - "The previous worker did not stop cleanly" was logged at nearly every update, because the new worker starts before the old one stops. It is now said only of one that was killed, and a worker that keeps stopping says so.
 - The assistant's log tools also blank Octopus account numbers, electricity meter points and meter serial numbers.
 

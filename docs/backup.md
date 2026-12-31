@@ -63,6 +63,8 @@ repositories, sent through [rclone](https://rclone.org); Microsoft and the PC on
 - **Watching:** Admin → Modules → System → Backups shows each: its last copy, copying now, and the next run. Its list of backups has a
   **Held on** column (🖥️ this server, ☁️ OneDrive, 💻 the PC), and lists backups kept only off-site too. If OneDrive fails or has not run for two days, or the
   PC has had nothing for two weeks, admins get a notification.
+- **A fresh one first:** World Assistant takes a backup before each off-site run when its newest is more than 20 hours old
+  (otherwise it only takes one before an update).
 - **World Assistant's backups:** only the newest goes, unpacked, as `world-assistant.tar`. restic keeps the history,
   and unpacked it can tell what is the same as the night before, so each night sends only what changed.
 - **Paperless:** its exporter writes the documents and their details to `paperless/export` at most every six hours;

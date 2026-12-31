@@ -20,7 +20,8 @@ step "the updater image builds and has the scripts' tools"
 docker build -q -t wa-updater:ci deploy/updater >/dev/null
 docker run --rm wa-updater:ci bash -c 'for t in bash curl git flock python3 sed grep find date timeout docker; do command -v $t >/dev/null || { echo "no $t"; exit 1; }; done; docker --version; docker compose version'
 
-mkdir -p "$WORK/p"
+mkdir -p "$WORK/p" "$WORK/cfg"; echo '{}' > "$WORK/cfg/config.json"
+ro=(-e DOCKER_CONFIG=/cfg -e BUILDX_CONFIG=/tmp/buildx -v "$WORK/cfg:/cfg:ro")  # as docker-compose.yml runs the updater
 cat > "$WORK/p/docker-compose.yml" <<'Y'
 services:
   a:
@@ -61,12 +62,12 @@ docker rmi side-b:local >/dev/null
 echo "every command worked"
 S
 step "the updater drives this machine's Docker"
-docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$WORK/p:/p" wa-updater:ci bash /p/drive.sh
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$WORK/p:/p" "${ro[@]}" wa-updater:ci bash /p/drive.sh
 for v in $SERVERS; do
   step "the updater drives a Docker $v server"
   docker run -d --privileged --name "wa-side-dind-$v" --network $NET -e DOCKER_TLS_CERTDIR= "docker:$v-dind" >/dev/null
   for _ in $(seq 1 40); do docker exec "wa-side-dind-$v" docker info >/dev/null 2>&1 && break; sleep 2; done
-  docker run --rm --network $NET -e "DOCKER_HOST=tcp://wa-side-dind-$v:2375" -v "$WORK/p:/p" wa-updater:ci bash /p/drive.sh \
+  docker run --rm --network $NET -e "DOCKER_HOST=tcp://wa-side-dind-$v:2375" -v "$WORK/p:/p" "${ro[@]}" wa-updater:ci bash /p/drive.sh \
     || { docker logs --tail 30 "wa-side-dind-$v"; fail "the updater image cannot drive Docker $v"; }
 done
 

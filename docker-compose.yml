@@ -439,6 +439,7 @@ services:
       WA_IN_UPDATER: "1"
       AUTO_DEPLOY_API: http://wa-proxy:8000
       DOCKER_CONFIG: ${WA_DOCKER_CONFIG:-/root/.docker}
+      BUILDX_CONFIG: /tmp/buildx  # building writes here: the folder above is read-only
     security_opt: ["no-new-privileges:true"]  # drives docker through its socket; never needs to gain privileges
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
