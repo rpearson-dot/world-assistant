@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.169.0] - 2026-12-31
+
+### Added
+- **Logos on the Apps page.** World Assistant finds each app's logo on the app's own page and keeps it, so apps on plain http and those that keep their icon somewhere unusual have one too, at home or away. For any other: Edit, Change, **Choose a picture**.
+
 ## [0.168.0] - 2026-12-31
 
 ### Added

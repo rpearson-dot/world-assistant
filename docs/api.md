@@ -49,6 +49,9 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/apps` | Add an app: a name, its address, and who sees it. |
 | DELETE | `/v1/apps/{app_id}` | Take an app off the list. One you added is gone; one World Assistant knows of by itself is hidden, and can come back. |
 | PUT | `/v1/apps/{app_id}` | Change an app's name, address or who sees it. Changing a hidden one shows it again. |
+| DELETE | `/v1/apps/{app_id}/logo` | Go back to the app's own logo, and look for it again. |
+| GET | `/v1/apps/{app_id}/logo` | An app's logo: its own, or the picture chosen for it. The first time, World Assistant looks for it on the app's page. |
+| PUT | `/v1/apps/{app_id}/logo` | Choose a picture for an app: the PNG, JPEG or WebP itself as the request's body, up to 256 KB. |
 
 ## ask
 

@@ -31,10 +31,13 @@ Paperless, Tariff Compare and Pi-hole appear by themselves once World Assistant 
 - **To add one** (an administrator): **Add an app**, paste its address, check the name, choose who sees it (everyone,
   administrators, or some people). **Edit** changes, hides or removes one.
 - An address that works only at home says so. Change it to the app's Tailscale address to use it away.
+- **Logos** are found by World Assistant itself on each app's own page, the first time the tile is shown, and kept for a
+  month, so they also show away from home. For one it cannot find: **Edit**, **Change**, **Choose a picture** (any picture;
+  it is made small for you). **Find its logo again** looks afresh. Without one, a tile shows its first letter.
 - A tile is a link: it signs nobody in and passes nothing on, and leaving someone off does not close the app to them.
 
 ## Your own menu
-Your name at the top right opens **Your menu** (`/menu`): add the pages you use (Inbox, Scans, Properties, Wishlist, Fuel,
+Your name at the top right opens **Your menu** (`/menu`): add the pages you use (Inbox, Scans, Properties, Nutrition, Wishlist, Fuel,
 Vehicles, Bikes, Graph) and choose how pages look on that device. An administrator starts with all of them, everyone else with
 none.
 

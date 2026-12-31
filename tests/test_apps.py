@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import os
 from collections.abc import Iterator
 from typing import Any
 
+import httpx
 import pytest
 import sqlalchemy as sa
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app import apps, pagestyle, view
+from app import applogo, apps, pagestyle, view
 from app.main import app
 from app.people import Person
 
@@ -80,7 +84,9 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     monkeypatch.setattr(apps, "known", known)
     sync = sa.create_engine(URL)
     with sync.begin() as c:
-        c.exec_driver_sql("DROP TABLE IF EXISTS app_setting CASCADE")
+        c.exec_driver_sql("DROP TABLE IF EXISTS app_setting, app_logo CASCADE")
+        with Operations.context(MigrationContext.configure(c)):
+            importlib.import_module("migrations.versions.0119_app_logo").upgrade()
         c.exec_driver_sql("CREATE TABLE app_setting (key text PRIMARY KEY, value jsonb, updated_at timestamptz)")
     app.state.engine = create_async_engine(URL, poolclass=NullPool)
     apps._any.clear()
@@ -90,7 +96,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
         asyncio.run(app.state.engine.dispose())
         del app.state.engine
         with sync.begin() as c:
-            c.exec_driver_sql("DROP TABLE app_setting")
+            c.exec_driver_sql("DROP TABLE app_setting, app_logo")
         sync.dispose()
 
 
@@ -162,3 +168,79 @@ def test_the_modules_that_bring_an_app() -> None:
     from app.modules import registry
 
     assert {m for m, _ in registry.provided("apps")} == {"shopping", "archive", "tariffs", "pihole"}
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 40
+SVG = b'<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>'
+
+
+def test_what_counts_as_a_picture() -> None:
+    assert applogo.picture_type(PNG) == "image/png" and applogo.picture_type(SVG) == "image/svg+xml" and applogo.picture_type(b"\x00\x00\x01\x00x") == "image/x-icon"
+    assert applogo.picture_type(b"<!doctype html><html><svg></svg></html>") is None and applogo.picture_type(b"") is None and applogo.picture_type(b"<!-- x --><p>") is None
+
+
+def test_the_icons_a_page_names_best_first_and_only_its_own() -> None:
+    page = """<base href="/app/"><link rel="mask-icon" href="/mask.svg"><link rel="shortcut icon" href="favicon.ico"><link rel="icon" sizes="16x16 256x256" href="/big.ico">
+      <link rel="apple-touch-icon" href="touch.png"><link rel="icon" type="image/svg+xml" href="/i.svg"><link rel="icon" href="https://elsewhere.example/x.png">
+      <link rel="icon" href="javascript:alert(1)"><link rel="stylesheet" href="/x.css">"""
+    assert applogo.icons(page, "http://tower:8000/login") == ["http://tower:8000/i.svg", "http://tower:8000/big.ico", "http://tower:8000/app/touch.png", "http://tower:8000/app/favicon.ico"]
+
+
+def _site(routes: dict[str, httpx.Response], asked: list[str]) -> httpx.AsyncClient:
+    def answer(req: httpx.Request) -> httpx.Response:
+        asked.append(str(req.url))
+        return routes.get(str(req.url), httpx.Response(404, text="no"))
+
+    return httpx.AsyncClient(transport=httpx.MockTransport(answer))
+
+
+def test_a_logo_is_found_through_a_sign_in_page_and_never_off_the_apps_host() -> None:
+    async def go() -> None:
+        asked: list[str] = []
+        home = httpx.Response(200, text='<link rel="icon" href="/static/i.svg"><link rel="icon" href="/static/i.png">')
+        async with _site({"http://tower:80/": httpx.Response(302, headers={"location": "/login"}), "http://tower/login": home, "http://tower:80/login": home,
+                          "http://tower/": httpx.Response(302, headers={"location": "/login"}),
+                          "http://tower/static/i.svg": httpx.Response(200, text="<html>signed out</html>"), "http://tower/static/i.png": httpx.Response(200, content=PNG)}, asked) as c:  # fmt: skip
+            assert await applogo.find(c, "http://tower/") == ("image/png", PNG)  # what said it was an SVG was a page
+        async with _site({"http://tower/": httpx.Response(302, headers={"location": "http://169.254.169.254/latest"}), "http://tower/favicon.ico": httpx.Response(200, content=SVG)}, asked) as c:
+            assert await applogo.find(c, "http://tower/") == ("image/svg+xml", SVG)
+        async with _site({"http://tower/": httpx.Response(200, text="<p>"), "http://tower/favicon.ico": httpx.Response(200, content=b"\x89PNG\r\n\x1a\n" + b"x" * applogo.MAX_PICTURE)}, asked) as c:
+            assert await applogo.find(c, "http://tower/") is None  # too large
+        assert not [u for u in asked if "169.254" in u]
+
+    asyncio.run(go())
+
+
+def test_logos_are_kept_shown_to_those_who_see_the_app_and_can_be_chosen(client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    c, who = client
+    looked: list[str] = []
+    there: dict[str, Any] = {"pic": ("image/svg+xml", SVG)}
+
+    async def look(app: dict[str, Any], _client: Any) -> Any:
+        looked.append(app["id"])
+        return there["pic"]
+
+    monkeypatch.setattr(applogo, "_look", look)
+    r = c.get("/v1/apps/files/logo")
+    assert r.status_code == 200 and r.content == SVG and "sandbox" in r.headers["content-security-policy"] and r.headers["x-content-type-options"] == "nosniff"
+    c.get("/v1/apps/files/logo")
+    assert looked == ["files"]  # kept
+    d = {a["id"]: a for a in c.get("/v1/apps").json()["apps"]}
+    assert d["files"]["logo"] > 0 and d["notes"]["logo"] == 0 and "inner" not in d["files"]
+    assert "max-age" in c.get(f"/v1/apps/files/logo?v={d['files']['logo']}").headers["cache-control"]
+
+    there["pic"] = None
+    assert c.get("/v1/apps/notes/logo").status_code == 404 and c.get("/v1/apps/notes/logo").status_code == 404
+    assert looked == ["files", "notes"]  # not asked again within the hour
+    assert c.put("/v1/apps/notes/logo", content=b"<html>").status_code == 422 and c.put("/v1/apps/notes/logo", content=SVG).status_code == 422
+    assert c.put("/v1/apps/notes/logo", content=PNG + b"x" * applogo.MAX_CHOSEN).status_code == 413
+    got = {a["id"]: a for a in c.put("/v1/apps/notes/logo", content=PNG).json()["apps"]}
+    assert got["notes"]["logo_chosen"] and c.get("/v1/apps/notes/logo").content == PNG and looked == ["files", "notes"]
+
+    who["p"] = B  # an ordinary person: only the apps they see, and no changes
+    assert c.get("/v1/apps/files/logo").status_code == 404 and c.get("/v1/apps/notes/logo").status_code == 200
+    assert c.put("/v1/apps/notes/logo", content=PNG).status_code == 403 and c.delete("/v1/apps/notes/logo").status_code == 403
+    who["p"] = A
+    assert not next(a for a in c.delete("/v1/apps/notes/logo").json()["apps"] if a["id"] == "notes")["logo"]
+    c.get("/v1/apps/notes/logo")
+    assert looked[-1] == "notes" and c.put("/v1/apps/nope/logo", content=PNG).status_code == 404

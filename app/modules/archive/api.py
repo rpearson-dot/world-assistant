@@ -101,4 +101,5 @@ async def archive_file(ctx: dict[str, Any]) -> Any:
 async def apps(engine: Any) -> list[dict[str, Any]]:
     """The apps point: Paperless, where the documents are."""
     url = get_settings().paperless_public_url
-    return [{"id": "paperless", "name": "Paperless", "about": "The document archive", "url": url, "who": "admins"}] if url else []
+    return [{"id": "paperless", "name": "Paperless", "about": "The document archive", "url": url, "inner": get_settings().paperless_url,
+             "who": "admins"}] if url else []  # fmt: skip
