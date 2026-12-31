@@ -30,6 +30,7 @@ details.group > summary { list-style: none; font-weight: 400; } details.group > 
 details.group > .row, details.group > .small { margin: 8px 0; } details.group .prop:first-of-type { border-top: 1px solid var(--line); }
 .mail { border-top: 1px solid var(--line); padding: 10px 0; }
 .mail:first-child { border-top: 0; }
+.mail .row > * { min-width: 0; max-width: 100%; }
 .mail .s { font-weight: 600; }
 .small { font-size: .88em; }
 .grid2 { display: grid; gap: 10px 14px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); align-items: end; }
@@ -88,7 +89,10 @@ who sent it and when.</p>
 
 <div class="card" data-in="inbox"><h2>Coming up</h2><div id="cal" class="small"></div></div>
 
-<div class="card" data-in="inbox scans"><h2 id="mhead">Recent emails</h2><div id="mails"><p class="dim">None yet.</p></div><div id="detail"></div></div>
+<div id="detail" data-in="inbox scans"></div>
+
+<details class="card" id="mcard" data-in="inbox scans"><summary><h2 id="mhead" style="display:inline">Processed emails</h2> <span id="nmail" class="dim small"></span></summary>
+<div id="mails"><p class="dim">None yet.</p></div></details>
 
 <div class="card" id="rcard" data-in="archive"><h2>Records <span id="ndue" class="dim"></span></h2><div id="recs"></div></div>
 
@@ -391,7 +395,8 @@ function groupView(m, ps, few) {
       msg.textContent = 'Added ' + r.added.length + (r.not_added.length ? '; not added: ' + r.not_added.map(x => x.why).join('; ') : '') + '.'; load(); } catch (e) { out.textContent = e.message; } }));
   if (n > 1) row.append(button('Ignore all ' + n, async () => { if (!confirm('Ignore all ' + n + ' suggestions from this?')) return;
     try { await api('POST', '/v1/inbox/messages/' + m.id + '/ignore'); load(); } catch (e) { out.textContent = e.message; } }));
-  row.append(out); box.append(row, ...ps.map(p => propView(p, m)));
+  const more = el('details', 'small'), inner = mailView(m); more.append(el('summary', 'dim', 'More: ' + (m.scanned ? '' : 'kind of sender, ') + 'read it again, remove it'), inner);
+  row.append(out); box.append(row, ...ps.map(p => propView(p, m)), more);
   return box;
 }
 
@@ -751,12 +756,15 @@ async function load() {
   $('nwait').textContent = n ? '(' + n + ' from ' + groups.length + what + (groups.length === 1 ? '' : 's') + ')' : '';
   $('props').replaceChildren(...(n ? groups.map(([m, ps], i) => groupView(m, ps, groups.length <= 3 || i === 0))
     : [el('p', 'dim', D.queued ? D.queued + what + (D.queued === 1 ? ' is' : 's are') + ' waiting to be read.' : 'Nothing to review.')]));
-  $('mails').replaceChildren(...(D.messages.length ? D.messages.map(mailView) : [el('p', 'dim', MODE === 'scans' ? 'Nothing scanned yet.' : 'None yet.')]));
+  // what still has something to review is above, with the same buttons under More
+  const rest = D.messages.filter(m => !m.proposals.some(p => p.state === 'proposed')), busy = rest.filter(m => ['queued', 'reading', 'looking'].includes(m.status)).length, bad = rest.filter(m => m.error).length;
+  $('nmail').textContent = [String(rest.length), busy ? busy + ' being read' : '', bad ? bad + ' could not be read' : ''].filter(Boolean).join(' · ');
+  $('mails').replaceChildren(...(rest.length ? rest.map(mailView) : [el('p', 'dim', D.messages.length ? 'All of them are under To review.' : MODE === 'scans' ? 'Nothing scanned yet.' : 'None yet.')]));
   if (MODE === 'scans') { paintScanner(D.scanner || {}); return; }
   $('qcard').hidden = !D.quarantined.length;
   $('quar').replaceChildren(...D.quarantined.map(q => { const d = el('div', null, when(q.collected_at) + ' · ' + (q.from_addr || '?') + ' · ' + (q.subject || '') + ' · ' + q.why + ' ');
     d.append(button('Read it', async () => { if (!confirm('Read this email? You vouch for it, as if you had pasted it.')) return; msg.textContent = 'Reading…';
-      try { await api('POST', '/v1/inbox/messages/' + q.id + '/approve'); msg.textContent = 'Read: it is in the list below.'; load(); } catch (e) { msg.textContent = e.message; } }), ' ');
+      try { await api('POST', '/v1/inbox/messages/' + q.id + '/approve'); msg.textContent = 'Read: see To review, or Processed emails.'; load(); } catch (e) { msg.textContent = e.message; } }), ' ');
     d.append(button('Remove', async () => { try { await api('DELETE', '/v1/inbox/messages/' + q.id); load(); } catch (e) { msg.textContent = e.message; } })); return d; }));
   paintSettings(D.settings); paintModel(D.model); paintModels();
   try { const c = await api('GET', '/v1/inbox/calendar?days=30'); const box = $('cal'); box.replaceChildren();
@@ -802,7 +810,7 @@ $('kind').onchange = shownKind; $('hosted').onchange = shownKind;
 $('aadd').onclick = () => { const a = $('aname').value.trim(); if (!a) return; aliases[a] = $('aperson').value; $('aname').value = ''; paintAliases(); };
 $('save').onclick = save;
 $('rsave').onclick = async () => { try { await api('PUT', '/v1/records/settings', { self_employed: $('selfemp').checked }); $('rmsg').textContent = 'Saved: new filing suggestions use it.'; } catch (e) { $('rmsg').textContent = e.message; } };
-$('mhead').textContent = MODE === 'scans' ? 'Scanned documents' : 'Recent emails';
+$('mhead').textContent = MODE === 'scans' ? 'Processed documents' : 'Processed emails';
 $('test').onclick = async () => { $('tmsg').textContent = 'Signing in…'; try { const r = await api('POST', '/v1/inbox/test'); $('tmsg').textContent = Object.values(r).map(x => (x.ok ? '✓ ' : '✗ ') + x.detail).join(' · '); } catch (e) { $('tmsg').textContent = e.message; } };
 $('now').onclick = async () => { $('tmsg').textContent = 'Collecting…'; try { const r = await api('POST', '/v1/inbox/collect'); $('tmsg').textContent = r.skipped || ((r.admitted || 0) + ' taken in, ' + (r.quarantined || 0) + ' set aside.'); load(); } catch (e) { $('tmsg').textContent = e.message; } };
 $('mtest').onclick = async () => { $('mmsg').textContent = 'Asking the model (a local one can take a minute or two)…'; try { const r = await api('POST', '/v1/inbox/model/test');

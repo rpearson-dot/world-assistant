@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ### Changed
 - **Suggestions to review are grouped by email** (and by document on Scans): the subject and who sent it once, everything suggested from it underneath, and Add all or Ignore all for the whole email. With more than three waiting, only the first starts open.
+- **Recent emails is now Processed emails**, and starts closed: only emails with nothing left to review, with how many are still being read or could not be. An email still to review has the same buttons under More.
 
 ## [0.172.0] - 2026-12-31
 
