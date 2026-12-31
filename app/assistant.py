@@ -50,9 +50,11 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
 
 # The tools in app/assistant_more.py (shopping, floods, roads, buses, stops, the graph, adding places and trips).
 from app.assistant_more import MORE
+from app.diagnose import TOOLS as DIAGNOSE
 from app.modules import registry as _registry
 
 TOOLS.update({t.name: t for t in MORE})
+TOOLS.update({t.name: t for t in DIAGNOSE})  # what is wrong with World Assistant itself (app/diagnose.py)
 # each module's own tools (provides "assistant.tools" on its declaration)
 for _module, _tools in _registry.provided("assistant.tools"):
     TOOLS.update({t.name: t for t in _tools})

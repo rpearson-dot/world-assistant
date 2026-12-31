@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 ### Added
 - **A new Home:** what needs you first (jobs due, emails and scans with suggestions, recipes to check, anything the self-check found), then today and tomorrow (weather, days off, school, meals, events), then a line on the house. Each person sees their own. Modules add to it through a new SDK point, `home.today` (SDK 22).
 - **A way back in from the server** when somebody has lost every sign-in method: `docker compose exec -it api python -m app.people.reset_cli`. It only clears that person's methods, is logged, and tells the administrators.
+- **The assistant can say what is wrong with World Assistant itself** (MCP and Siri). `whats_wrong`: the version, how the last update went and which check stopped it, the self-check, failing jobs, and errors grouped with their cause and where in the code. `read_logs`: the log by words, module, seriousness and time. Both only read, for administrators; secrets, private addresses and email addresses are blanked.
 
 ### Changed
 - Settings are off the last everyday pages: Vehicles, Inbox, Scans (the printer) and Archive. They are under Admin, Modules, "Its settings", or the link at the foot of the page.
