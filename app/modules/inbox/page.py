@@ -30,6 +30,8 @@ details.group > summary { list-style: none; font-weight: 400; } details.group > 
 details.group > .row, details.group > .small { margin: 8px 0; } details.group .prop:first-of-type { border-top: 1px solid var(--line); }
 .mail { border-top: 1px solid var(--line); padding: 10px 0; }
 .mail:first-child { border-top: 0; }
+.way { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); } .way > input { margin-top: 4px; flex: none; } .way > div { min-width: 0; }
+.ways { margin: 8px 0; }
 .mail .row > * { min-width: 0; max-width: 100%; }
 .mail .s { font-weight: 600; }
 .small { font-size: .88em; }
@@ -521,23 +523,24 @@ function paintScanner(s) {
       const r = await api('PUT', '/v1/scans/printer', { address: addr.value }); said.textContent = 'Saved: World Assistant moves to ' + ((r.scanner && r.scanner.chosen) || addr.value.trim()) + ' within a few seconds.'; setTimeout(load, 8000);
     } catch (e) { said.textContent = e.message; } }), said);
   set.append(pr, el('div', 'dim small', 'Give the printer a fixed address on your router, and switch on WSD in its Web Config.'));
-  // to archive: a name on the panel, scanning at one of the resolutions the printer says it offers
-  const offered = [...new Set(Object.values(s.resolutions || {}).flat())].filter(d => d >= 300 && d <= 1200).sort((x, y) => x - y);
-  const hr = el('div', 'row'), sel = el('select'), hsaid = el('span', 'dim small');
-  [[0, 'not offered']].concat((offered.length ? offered : [300]).map(d => [d, d + ' dpi'])).forEach(([v, t]) => { const o = el('option', null, t); o.value = v; if ((s.high_dpi || 0) === v) o.selected = true; sel.append(o); });
-  if (s.high_dpi && !offered.includes(s.high_dpi)) { const o = el('option', null, s.high_dpi + ' dpi'); o.value = s.high_dpi; o.selected = true; sel.append(o); }
-  sel.setAttribute('aria-label', 'Scanning to archive');
-  sel.onchange = async () => { try { await api('PUT', '/v1/scans/settings', { high_dpi: Number(sel.value) });
-    hsaid.textContent = Number(sel.value) ? 'Saved: "' + (s.name || 'World Assistant') + ' (archive)" appears on the printer\u2019s panel within a few seconds.' : 'Saved: no longer offered on the panel.'; setTimeout(load, 8000);
-  } catch (e) { hsaid.textContent = e.message; } };
-  hr.append(el('span', null, '"' + (s.name || 'World Assistant') + ' (archive)" on the printer, scanning at'), sel, hsaid);
-  set.append(hr, el('div', 'dim small', 'For certificates, warranties and keepsakes: only filed (no events or things to do from it) and kept for good, at that resolution.'
-    + (offered.length ? '' : ' The printer\u2019s higher resolutions show here once World Assistant is on its panel.')));
-  if (WA.has('recipes')) { const rr = el('label', 'row'), rc = el('input'), rsaid = el('span', 'dim small'); rc.type = 'checkbox'; rc.checked = !!s.recipe;
-    rc.onchange = async () => { try { await api('PUT', '/v1/scans/settings', { recipe: rc.checked });
-      rsaid.textContent = rc.checked ? 'Saved: "' + (s.name || 'World Assistant') + ' (recipe)" appears on the printer\u2019s panel within a few seconds.' : 'Saved: no longer offered on the panel.'; setTimeout(load, 8000);
-    } catch (e) { rsaid.textContent = e.message; } };
-    rr.append(rc, ' Offer "' + (s.name || 'World Assistant') + ' (recipe)" on the printer: what you scan to it goes straight to the Recipes page, not read as post', rsaid); set.append(rr); }
+  // the ways to scan: each is a name on the printer's panel, chosen here
+  const name = s.name || 'World Assistant', ways = el('div', 'ways'), can = WA.admin !== false, said2 = el('div', 'dim small');
+  const way = (box, title, what) => { const r = el('div', 'way'), t = el('div'); t.append(el('b', null, title), el('div', 'dim small', what)); r.append(box, t); ways.append(r); return t; };
+  const tick = (on, label, fn) => { const c = el('input'); c.type = 'checkbox'; c.checked = on; c.disabled = !fn || !can; c.setAttribute('aria-label', label); if (fn) c.onchange = () => fn(c); return c; };
+  const save = async (body, words) => { try { await api('PUT', '/v1/scans/settings', body); said2.textContent = words; setTimeout(load, 8000); } catch (e) { said2.textContent = e.message; load(); } };
+  way(tick(true, 'Standard', null), 'Standard: ' + name, (s.dpi || 300) + ' dpi. For letters and everyday post: read, with events and things to do suggested.');
+  if (WA.has('recipes')) way(tick(!!s.recipe, 'Recipe', c => save({ recipe: c.checked }, c.checked ? 'Saved: on the printer\u2019s panel within a few seconds.' : 'Saved: off the printer\u2019s panel.')),
+    'Recipe: ' + name + ' (recipe)', 'Goes straight to the Recipes page, not read as post.');
+  const offered = [...new Set(Object.values(s.resolutions || {}).flat())].filter(d => d >= 300 && d <= 1200).sort((x, y) => x - y), best = offered.includes(600) ? 600 : offered[offered.length - 1] || 300;
+  const at = way(tick(!!s.high_dpi, 'Archive', c => save({ high_dpi: c.checked ? best : 0 }, c.checked ? 'Saved: on the printer\u2019s panel within a few seconds, at ' + best + ' dpi.' : 'Saved: off the printer\u2019s panel.')),
+    'Archive: ' + name + ' (archive)', 'For certificates, deeds and keepsakes: filed at the higher resolution and kept for good, and read from a 300 dpi copy.');
+  const ar = el('div', 'row');
+  if (s.high_dpi) { const sel = el('select'); sel.disabled = !can; sel.setAttribute('aria-label', 'Archive resolution');
+    [...new Set([...(offered.length ? offered : [300]), s.high_dpi])].sort((x, y) => x - y).forEach(d => { const o = el('option', null, d + ' dpi'); o.value = d; o.selected = d === s.high_dpi; sel.append(o); });
+    sel.onchange = () => save({ high_dpi: Number(sel.value) }, 'Saved: the next archive scan is at ' + sel.value + ' dpi.'); ar.append(sel); }
+  if (can) ar.append(button('Check the printer\u2019s resolutions', async () => { try { await api('POST', '/v1/scans/look'); said2.textContent = 'Asking the printer\u2026'; setTimeout(load, 8000); } catch (e) { said2.textContent = e.message; } }));
+  at.append(ar, el('div', 'dim small', offered.length ? 'Your printer offers ' + offered.join(', ') + ' dpi' + (s.looked ? ' (checked ' + when(s.looked) + ')' : '') + '.' : 'The printer has not said which resolutions it offers.'));
+  b.append(ways, said2);
   b.append(el('div', 'dim', 'Put one page on the glass at a time; pages scanned within three minutes of each other are one document.' + (s.last_scan ? ' Last scan ' + when(s.last_scan) + '.' : '')));
   if (s.waiting_pages) { const r = el('div', 'row'); r.append(el('span', '', s.waiting_pages + ' page' + (s.waiting_pages === 1 ? '' : 's') + ' waiting' + (s.closes_in_s ? ' (put together in ' + Math.ceil(s.closes_in_s / 60) + ' min)' : '') + '. '),
     button('Finish now', async () => { try { await api('POST', '/v1/scans/finish'); load(); } catch (e) { msg.textContent = e.message; } })); b.append(r); }

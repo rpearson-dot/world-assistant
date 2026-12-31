@@ -78,9 +78,9 @@ def scan_settings() -> dict[str, Any]:
     return v if isinstance(v, dict) else {}
 
 
-def choose(high_dpi: int | None = None, recipe: bool | None = None) -> None:
+def choose(high_dpi: int | None = None, recipe: bool | None = None, look: bool = False) -> None:
     """The extra names on the printer's panel: "World Assistant (archive)", scanning at `high_dpi` (0: not offered), and
-    "World Assistant (recipe)". The listener follows within seconds."""
+    "World Assistant (recipe)"; `look` asks the printer again what resolutions it offers. The listener follows within seconds."""
     f = folder()
     if f is None:
         raise OSError("no scans folder")
@@ -89,6 +89,8 @@ def choose(high_dpi: int | None = None, recipe: bool | None = None) -> None:
         v["high_dpi"] = int(high_dpi)
     if recipe is not None:
         v["recipe"] = bool(recipe)
+    if look:
+        v["look"] = datetime.now(UTC).isoformat()
     tmp = f / ".scan-settings.json.part"
     tmp.write_text(json.dumps(v))
     os.replace(tmp, f / "scan-settings.json")
@@ -119,7 +121,7 @@ def status(now: datetime | None = None) -> dict[str, Any]:
         high = int(scan_settings().get("high_dpi") or 0)
     except (ValueError, TypeError):
         high = 0
-    return {"installed": True, **{k: st.get(k) for k in ("name", "printer", "subscribed", "error", "since", "renewed", "last_scan")},
+    return {"installed": True, **{k: st.get(k) for k in ("name", "printer", "subscribed", "error", "since", "renewed", "last_scan", "looked", "dpi")},
             "chosen": chosen or None, "high_dpi": high or None, "recipe": bool(scan_settings().get("recipe")), "resolutions": st.get("resolutions") or {},
             "waiting_pages": len(files),
             "closes_in_s": max(0, int(GAP_MINUTES * 60 - (now.timestamp() - newest))) if newest else None}  # fmt: skip
