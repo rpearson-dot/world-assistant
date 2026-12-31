@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.170.1] - 2026-12-31
+
+### Fixed
+- **Updates were refused from 0.165.0 on.** Once the big venues near home had been looked for, the page listing them crashed (a saved date was read as something else), and one crash is enough to refuse a new version. It also stopped the daily read of fixture calendars. Broken since 0.158.0.
+- Choosing a currency in the house settings would have done the same.
+- A new version is no longer refused over a check the running version fails as well: that kept out the release with the fix.
+- When an update is sent back, the Updates page says which check failed.
+
 ## [0.170.0] - 2026-12-31
 
 ### Added

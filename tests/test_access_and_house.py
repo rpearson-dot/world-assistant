@@ -1,5 +1,8 @@
 """View and change levels, what modules do on their own, and house settings (module SDK 8)."""
 
+import asyncio
+import os
+
 import pytest
 
 from app import access, house
@@ -61,3 +64,29 @@ def test_every_house_setting_has_valid_levels_and_a_default_of_its_own_type():
 def test_a_module_may_only_read_house_settings_that_exist():
     for m in registry.modules():
         assert set(m.house) <= set(house.BY_KEY), m.id
+
+
+@pytest.mark.skipif(not os.environ.get("WA_TEST_DATABASE_URL"), reason="WA_TEST_DATABASE_URL not set")
+def test_an_answer_that_is_text_can_be_read_back() -> None:
+    """It is kept as text in jsonb and arrives decoded: read once more as JSON, choosing a currency made /v1/house fail."""
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app import house
+
+    async def go() -> list[object]:
+        engine = create_async_engine(os.environ["WA_TEST_DATABASE_URL"])
+        try:
+            async with engine.begin() as c:
+                await c.execute(text("CREATE TABLE IF NOT EXISTS app_setting (key text primary key, value jsonb not null, updated_at timestamptz not null default now())"))
+            got = []
+            for key, value in (("currency", "EUR"), ("electric_only", True)):
+                await house.put(engine, key, value)
+                got.append(await house.get(engine, key))
+            return got
+        finally:
+            async with engine.begin() as c:
+                await c.execute(text("DELETE FROM app_setting WHERE key LIKE 'house.%'"))
+            await engine.dispose()
+
+    assert asyncio.run(go()) == ["EUR", True]

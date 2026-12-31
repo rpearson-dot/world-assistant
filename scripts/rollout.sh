@@ -54,10 +54,27 @@ send_to() {
 drop_next() { docker rm -f "$NEXT_API" "$NEXT_WORKER" >/dev/null 2>&1 || true; }
 back() { # why: everything to the old api, the new copies gone
   log "Going back: $1"
+  [ -z "${WA_WHY_FILE:-}" ] || printf '%s' "$1" > "$WA_WHY_FILE" 2>/dev/null || true  # for the report (auto-deploy.sh)
   send_to api || log "Could not switch the front door back to the running api!"
   docker logs --tail 30 "$NEXT_API" 2>&1 | sed 's/^/    new api: /' | tail -30
   drop_next
   exit 3
+}
+# The names of the checks that failed, from the check's own output on stdin
+failed_checks() { sed -n 's/^FAIL //p' | sed 's/  (.*//' | sort -u; }
+# The page and endpoint check on the new api. A check the running version fails as well is not the new version's fault, and
+# refusing over it would keep out the very release that fixes it: that is said, and the update goes on.
+check_new() {
+  local out new old only
+  out="$(docker exec "$NEXT_API" python -m app.smoke 2>&1)" && { printf '%s\n' "$out" | tail -1; return 0; }
+  printf '%s\n' "$out" | grep -v '^ok ' | tail -30
+  new="$(printf '%s\n' "$out" | failed_checks)"
+  [ -n "$new" ] || back "the new api failed the page and endpoint check without saying where"
+  log "The new version failed some checks: trying the same ones on the running version."
+  old="$(docker compose exec -T api python -m app.smoke 2>&1 | failed_checks)"
+  only="$(comm -23 <(printf '%s\n' "$new") <(printf '%s\n' "$old"))"
+  [ -z "$only" ] || back "the new api failed: $(printf '%s' "$only" | head -5 | tr '\n' ';' | sed 's/;$//; s/;/; /g')"
+  log "The running version fails the same checks, so they are not new: going on. $(printf '%s' "$new" | tr '\n' ';')"
 }
 # Watch the new api for a while: it must stay healthy and answer no server errors
 watch() { # seconds base_errors
@@ -83,7 +100,7 @@ fi
 log "Staged update 2/5: starting the new version beside the running one."
 docker compose run -d --no-deps --name "$NEXT_API" api >/dev/null || back "the new api would not start"
 wait_healthy "$NEXT_API" 150 || back "the new api did not become healthy"
-docker exec "$NEXT_API" python -m app.smoke || back "the new api failed the page and endpoint check"
+check_new
 base="$(errors_of "$NEXT_API")"
 [ -n "$base" ] || back "the new api does not report its errors"
 new_ver="$(docker exec "$NEXT_API" python -c 'from app.version import VERSION; print(VERSION)' 2>/dev/null | tr -d '\r')"

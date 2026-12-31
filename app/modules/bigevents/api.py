@@ -50,8 +50,7 @@ def _tz() -> ZoneInfo:
 
 async def _setting(conn: Any, key: str) -> Any:
     row = (await conn.execute(text("SELECT value FROM app_setting WHERE key = :k"), {"k": key})).first()
-    v = row[0] if row else None
-    return json.loads(v) if isinstance(v, str) else v
+    return row[0] if row else None  # jsonb arrives decoded: text is the text itself, not JSON to read again
 
 
 async def _put_setting(conn: Any, key: str, value: Any) -> None:

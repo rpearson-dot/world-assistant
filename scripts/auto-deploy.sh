@@ -343,7 +343,9 @@ auto_deploy_main() {
   log "Updating to $new_ver..."
   step deploy running
   set_image "$new_ref"
+  WA_WHY_FILE="$(mktemp)"; export WA_WHY_FILE  # scripts/rollout.sh writes here why it went back
   rc=0; bash scripts/deploy.sh --skip-backup || rc=$?
+  why="$(head -c 400 "$WA_WHY_FILE" 2>/dev/null || true)"; rm -f "$WA_WHY_FILE"; unset WA_WHY_FILE
   if [ "$rc" = 0 ]; then
     step deploy done "now running $new_ver"
     report updated "now running $new_ver" "$running" "$new_ver"
@@ -359,7 +361,8 @@ auto_deploy_main() {
       exit 1
     fi
     set_image "$prev_ref"
-    report rolled_back "$new_ver failed its checks before taking over, so ${running:-the previous version} kept answering throughout" "$running" "$new_ver"
+    [ -z "$why" ] || step deploy failed "$why"
+    report rolled_back "$new_ver failed its checks before taking over, so ${running:-the previous version} kept answering throughout${why:+. Why: $why}" "$running" "$new_ver"
     exit 1
   fi
   if [ "$rc" = 4 ]; then
