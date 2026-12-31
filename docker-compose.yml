@@ -140,6 +140,7 @@ x-app: &app
     WA_RAIL_CODES_URL:
     WA_TFL_NAIVE_TZ:
     WA_WHAT3WORDS_MONTHLY_LIMIT:
+    WA_WORKER_MAX_MB:
   secrets:
     - postgres_password
     - nh_subscription_key

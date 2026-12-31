@@ -58,6 +58,7 @@ class Link:
         self.opened = time.monotonic()
         self.booted = False
         self.status: str | None = None
+        self.codes: dict[Any, str] = {}  # connector -> the error code it last gave, to tell a new fault from the same one
         self.transaction: int | None = None
         self.waiting: dict[str, asyncio.Future[protocol.Frame]] = {}
         self.send_lock = asyncio.Lock()
@@ -155,10 +156,12 @@ class Hub:
             link.transaction = await store.open_transaction(conn, cid)
             row = (
                 await conn.execute(
-                    text("SELECT status FROM ocpp_charger WHERE id = :c"), {"c": cid}
+                    text("SELECT status, error_code FROM ocpp_charger WHERE id = :c"), {"c": cid}
                 )
-            ).scalar()
-        link.status = row
+            ).first()
+        link.status = row[0] if row else None
+        if row and row[1]:
+            link.codes[None] = row[1]  # from before it dropped off: whichever connector speaks first
         peer = ws.headers.get("x-wa-peer") or (ws.client.host if ws.client else "?")
         await self.keep(cid, events=[("connected", f"Connected from {peer}" + ("" if proto else " (no OCPP 1.6 subprotocol asked)"),
                                       {"peer": peer, "subprotocol": proto, "replaced": old is not None})],
@@ -233,7 +236,10 @@ class Hub:
             async with self.engine.connect() as conn:
                 tid = await store.next_transaction(conn, cid)
         eff = protocol.respond(f.action or "", f.payload, connected_s=time.monotonic() - link.opened,
-                               booted_before=link.booted, transaction_id=tid, last_status=link.status)  # fmt: skip
+                               booted_before=link.booted, transaction_id=tid, last_status=link.status,
+                               last_code=link.codes.get(f.payload.get("connectorId", 0), link.codes.get(None)))  # fmt: skip
+        if f.action == "StatusNotification":
+            link.codes[f.payload.get("connectorId", 0)] = f.payload.get("errorCode") or "NoError"
         if f.action == "BootNotification":
             link.booted = True
         if eff.error:

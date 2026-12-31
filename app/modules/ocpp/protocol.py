@@ -148,6 +148,34 @@ def meter(values: list[dict[str, Any]]) -> dict[str, Any]:
     return out
 
 
+# --- faults ------------------------------------------------------------------------------------------------------
+
+# OCPP 1.6's error codes, in words. WeakSignal is the charger's own Wi-Fi or mobile signal: a nuisance, not an electrical
+# fault, so it is counted apart.
+WEAK = "WeakSignal"
+FAULTS = {
+    "ConnectorLockFailure": "the connector would not lock or unlock", "EVCommunicationError": "trouble talking to the car",
+    "GroundFailure": "a ground (earth) fault", "HighTemperature": "it is too hot", "InternalError": "a fault inside the charger",
+    "LocalListConflict": "its list of cards", "OtherError": "a fault it does not name", "OverCurrentFailure": "too much current",
+    "OverVoltage": "the voltage is too high", "PowerMeterFailure": "its power meter", "PowerSwitchFailure": "its power switch",
+    "ReaderFailure": "its card reader", "ResetFailure": "it could not reset", "UnderVoltage": "the voltage is too low", WEAK: "weak signal",
+}  # fmt: skip
+
+
+def fault_events(code: str, was: str | None, detail: dict[str, Any] | None = None, extra: str = "") -> list[tuple[str, str, dict[str, Any]]]:
+    """What to note when the charger gives an error code: a fault once, when it begins, and once when it is over. A charger
+    repeats its code with every status it sends, which is the same fault still there, not another. Pure."""
+    was = was or "NoError"
+    if code == was:
+        return []
+    out: list[tuple[str, str, dict[str, Any]]] = []
+    if was != "NoError":
+        out.append(("status", f"Fault over: {was}", {"code": was}))
+    if code != "NoError":
+        out.append(("fault", f"Fault: {code}{extra}", {**(detail or {}), "code": code}))
+    return out
+
+
 # --- what the central system answers ------------------------------------------------------------------------------
 
 
@@ -175,12 +203,13 @@ def respond(
     transaction_id: int,
     now: datetime | None = None,
     last_status: str | None = None,
+    last_code: str | None = None,
 ) -> Effects:
     """The answer to one call from the charger.
 
     connected_s: how long this connection has been open; booted_before: whether this connection has already seen a
     BootNotification (a second one means the charger restarted without dropping the link); transaction_id: the id
-    to give a StartTransaction."""
+    to give a StartTransaction; last_code: the error code this connector last gave."""
     t = now or datetime.now(UTC)
     e = Effects()
     if action == "BootNotification":
@@ -210,13 +239,9 @@ def respond(
             extra = ", ".join(
                 str(p[k]) for k in ("info", "vendorErrorCode", "vendorId") if p.get(k)
             )
-            e.events.append(
-                (
-                    "fault",
-                    f"Fault: {code}" + (f" ({extra})" if extra else "") + f", status {status}",
-                    p,
-                )
-            )
+            e.events += fault_events(code, last_code, p, (f" ({extra})" if extra else "") + f", status {status}")
+        else:
+            e.events += fault_events(code, last_code)
         if status != last_status:
             e.events.append(
                 ("status", f"{'Charger' if conn == 0 else 'Connector ' + str(conn)}: {status}", p)

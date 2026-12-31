@@ -37,10 +37,14 @@ def test_secrets_and_addresses_are_blanked_and_the_rest_is_kept() -> None:
         ("http://user:pa55word@192.168.1.5/feed", "pa55word"),
         ("https://calendar.google.com/calendar/ical/x/private-0a1b2c3d4e5f/basic.ics", "0a1b2c3d4e5f"),
         ("could not send to a.person@example.test", "a.person"),
+        ("410 Gone for url 'https://api.octopus.energy/v1/accounts/A-1A2B3C4D/'", "1A2B3C4D"),
+        ("GET /electricity-meter-points/1200000000001/meters/Z99X000001/consumption/", "1200000000001"),
+        ("GET /electricity-meter-points/1200000000001/meters/Z99X000001/consumption/", "Z99X000001"),
         ("token was sk-ant-api03-abcdefghijklmnop", "abcdefghijklmnop"),
     ):  # fmt: skip
         assert gone not in D.clean(raw), raw
     assert "lat=51.5" in D.clean("https://api.example.test/x?api_key=s3cr3tvalue&lat=51.5")
+    assert D.clean("running: cron:graph_build:1798751280123 (61.9 s)") == "running: cron:graph_build:1798751280123 (61.9 s)"
     plain = "GET /v1/bigevents/venues failed: HTTP 500 after 0.3 s"
     assert D.clean(plain) == plain and D.clean(None) == ""
 

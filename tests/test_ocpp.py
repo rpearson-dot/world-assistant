@@ -915,3 +915,97 @@ def test_without_home_assistant_control_the_switch_is_removed_and_the_mode_stays
     assert sum(1 for b in topics.values() if b) == len(ha.SENSORS) + 2  # the sensors, "connected" and the select
     on = {t: body for t, body, _ in ha.discovery("U1HKP", control=True)}
     assert all(on.values()) and any("/switch/" in t for t in on)
+
+
+# --- what counts as a fault, a restart and a drop ----------------------------------------------------------------------------------
+
+
+def test_a_fault_is_noted_when_it_begins_and_when_it_is_over() -> None:
+    say = lambda code, was: [(k, t) for k, t, _ in protocol.fault_events(code, was)]
+    assert say("GroundFailure", None) == say("GroundFailure", "NoError") == [("fault", "Fault: GroundFailure")]
+    assert say("GroundFailure", "GroundFailure") == say("NoError", None) == []
+    assert say("NoError", "WeakSignal") == [("status", "Fault over: WeakSignal")]
+    assert [k for k, _ in say("WeakSignal", "GroundFailure")] == ["status", "fault"]
+    p = {"connectorId": 1, "status": "Faulted", "errorCode": "GroundFailure"}
+    again = protocol.respond("StatusNotification", p, connected_s=60, booted_before=True, transaction_id=0, last_status="Faulted", last_code="GroundFailure")
+    assert again.events == []  # the built-in server too
+
+
+@pytest.mark.skipif(not URL, reason="WA_TEST_DATABASE_URL not set")
+def test_world_assistant_restarting_is_not_the_charger_restarting(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The broker keeps the bridge's messages and gives them again to a World Assistant that has just started."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.ocpp import api, bridge
+
+    monkeypatch.setattr(ha, "changed", lambda hub, cid, with_discovery=False: None)
+
+    async def after(_self: object, _cid: str) -> None:
+        return None
+
+    monkeypatch.setattr(bridge.Bridge, "_apply_after_connect", after)
+    now = {"t": 1000.0}
+
+    async def go() -> list[list[tuple[str, str]]]:
+        engine = create_async_engine(URL)  # type: ignore[arg-type]
+        seen: list[list[tuple[str, str]]] = []
+
+        async def feed(b: bridge.Bridge, said: list[tuple[str, str]], old: bool) -> None:
+            for k, v in said:
+                await b._message("wa/ocpp", f"wa/ocpp/CP1/state/{k}", v.encode(), old)
+
+        async def new() -> list[tuple[str, str]]:
+            async with engine.begin() as c:
+                rows = (await c.execute(text("SELECT kind, text FROM ocpp_event ORDER BY id"))).all()
+                await c.execute(text("DELETE FROM ocpp_event"))
+            return [(r[0], r[1]) for r in rows]
+
+        def one() -> bridge.Bridge:
+            b = bridge.Bridge()
+            b.engine, b.redis = engine, FakeRedis()
+            return b
+
+        try:
+            monkeypatch.setattr(asyncio.get_running_loop(), "time", lambda: now["t"], raising=False)
+            who = [("charge_point_vendor", "SyncEV"), ("charge_point_model", "EVCP"), ("firmware_version", "1.6.2")]
+            b = one()
+            await feed(b, [*who, ("error_code", "GroundFailure"), ("connection_state", "CONNECTED")], False)
+            seen.append(await new())
+            now["t"] += 300
+            await feed(b, [("error_code", "GroundFailure"), ("connection_state", "CONNECTED")], False)  # its next status: nothing new
+            seen.append(await new())
+            b = one()  # World Assistant restarts, and is given all of it again
+            await feed(b, [*who, ("error_code", "GroundFailure"), ("connection_state", "CONNECTED")], True)
+            seen.append(await new())
+            now["t"] += 300
+            await feed(b, [*who, ("error_code", "NoError")], False)  # the charger really starts up, and the fault has gone
+            seen.append(await new())
+            b = one()  # it dropped off while World Assistant was away
+            await feed(b, [("connection_state", "DISCONNECTED")], True)
+            seen.append(await new())
+            await feed(b, [("connection_state", "CONNECTED"), ("connection_state", "DISCONNECTED"), ("service_started", "x")], False)
+            seen.append(await new())
+            async with engine.begin() as c:  # a week of old lines: the same fault every five minutes for an hour and a half, and later again
+                for mins, kind, words in [*((m, "fault", "Fault: GroundFailure") for m in range(600, 690, 5)), (100, "fault", "Fault: GroundFailure (x), status Faulted"),
+                                          (50, "fault", "Fault: WeakSignal"), (45, "fault", "Fault: InternalError"), (40, "boot", "Charger: SyncEV"), (30, "boot", "Charger started up")]:  # fmt: skip
+                    await c.execute(text("INSERT INTO ocpp_event (charger, kind, text, at) VALUES ('CP1', :k, :t, now() - make_interval(mins => :m))"), {"k": kind, "t": words, "m": mins})
+                week = (await api.the_week(c))["CP1"]
+            assert week == {"boots": 1, "drops": 0, "faults": 3, "weak_signal": 1, "main_fault": {"code": "GroundFailure", "words": "a ground (earth) fault", "times": 2}}
+            return seen
+        finally:
+            await engine.dispose()
+
+    first, same, restarted, real, away, bridge_restart = asyncio.run(go())
+    assert [k for k, _ in first] == ["boot", "fault", "connected"]
+    assert same == restarted == []
+    assert real == [("boot", "Charger started up (SyncEV EVCP, firmware 1.6.2)"), ("status", "Fault over: GroundFailure")]
+    assert [k for k, _ in away] == ["disconnected"]
+    assert [k for k, _ in bridge_restart] == ["connected", "status"] and "itself restarted" in bridge_restart[1][1]
+
+
+def test_the_week_in_words() -> None:
+    from app.modules.ocpp.tools import week_words
+
+    m = {"code": "GroundFailure", "words": "a ground (earth) fault", "times": 2}
+    assert week_words({"boots": 1, "drops": 8, "faults": 3, "weak_signal": 1, "main_fault": m}) == "1 restart, 8 drops, weak signal 1 time, 3 faults (mostly a ground (earth) fault, GroundFailure)"
+    assert week_words({"boots": 0, "drops": 0, "faults": 0, "weak_signal": 0, "main_fault": None}) == "0 restarts, 0 drops, 0 faults"

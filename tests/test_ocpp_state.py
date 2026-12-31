@@ -101,4 +101,4 @@ async def test_the_charger_tool_uses_the_same_words(monkeypatch: pytest.MonkeyPa
     assert out["text"].startswith(
         "The charger U1HKP: Ready to charge (waiting for World Assistant's charging plan"
     )
-    assert "1 restarts, 2 drops, 0 faults" in out["text"]
+    assert "1 restart, 2 drops, 0 faults" in out["text"]

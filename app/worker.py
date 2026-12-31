@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import time
+import uuid
 from datetime import UTC, datetime
 from typing import Any, ClassVar
 
@@ -13,7 +14,7 @@ from arq import cron
 from arq.connections import RedisSettings
 from sqlalchemy import text
 
-from app import applog, jobs, logship, loopwatch
+from app import applog, jobs, logship, loopwatch, workermem
 from app.config import get_settings
 from app.db import make_engine
 from app.logging import configure_logging
@@ -34,12 +35,15 @@ async def startup(ctx: dict[str, Any]) -> None:
     ctx["logship"] = logship.start(ctx["engine"], "wa-worker")  # to a syslog server, if chosen (app/logship.py)
     ctx["loopwatch"] = loopwatch.start()  # logs when the worker's event loop is held up, with the jobs running
     ctx["started"] = time.monotonic()
-    await _how_it_ended(ctx)
+    ctx["me"] = uuid.uuid4().hex[:8]
+    ctx["ended"] = await _how_it_ended(ctx)
     await jobs.mark_interrupted(ctx["engine"])
     # One shared budget for every National Highways call, across all processes.
     ctx["limiter"] = SlidingWindowLimiter(ctx["redis"], "nh", settings.nh_rate_limit_per_minute)
     # Fuel Finder allows 100 requests a minute and one at a time; stay well inside it.
     ctx["fuel_limiter"] = SlidingWindowLimiter(ctx["redis"], "fuel", 60)
+    workermem.WATCH = workermem.Watch()
+    ctx["memory"] = asyncio.create_task(workermem.run(ctx["redis"], settings.worker_max_mb, workermem.WATCH), name="memory")
     await heartbeat(ctx)  # alive from the first second, not after the next five-minute mark
     await first_loads(ctx)
     await resume_loads(ctx)
@@ -47,46 +51,51 @@ async def startup(ctx: dict[str, Any]) -> None:
     applog.event("worker started")
 
 
-def _rss_mb() -> int | None:
-    """This process's memory in use, in MB (Linux)."""
-    try:
-        with open("/proc/self/status") as f:
-            for line in f:
-                if line.startswith("VmRSS:"):
-                    return int(line.split()[1]) // 1024
-    except (OSError, ValueError):
-        pass
-    return None
+# An update starts the new worker before it stops the old one, which may then take minutes to finish its jobs. So how the last
+# one ended is asked this long after the start; a worker stopped for an update has said goodbye by then.
+VERDICT_S = 600.0
+MANY_STARTS, STARTS_S = 5, 1800  # this many starts in this time is a worker that keeps dying (an update makes two)
 
 
-async def _how_it_ended(ctx: dict[str, Any]) -> None:
-    """On start: did the last worker stop cleanly? If not, say when it was last seen, how much memory it held and which
-    jobs were running, so a worker that keeps being killed leaves its evidence."""
+def _text(v: Any) -> str:
+    return v.decode() if isinstance(v, bytes) else str(v)
+
+
+async def _how_it_ended(ctx: dict[str, Any], wait: float = VERDICT_S) -> asyncio.Task[None] | None:
+    """On start: note the last worker, and some minutes later whether it stopped cleanly. If not, say when it was last seen,
+    how much memory it held and which jobs were running, so a worker that keeps being killed leaves its evidence."""
     r = ctx["redis"]
     try:
         last = await r.get("wa:worker:last")
-        clean = await r.get("wa:worker:clean")
-        running = await r.hgetall("wa:worker:running")
-        await r.delete("wa:worker:clean", "wa:worker:running")
+        running = {_text(k) for k in await r.hgetall("wa:worker:running")}
+        starts = await r.incr("wa:worker:starts")
+        if starts == 1:
+            await r.expire("wa:worker:starts", STARTS_S)
     except Exception:  # noqa: BLE001
-        return
-    if not last or clean:
-        return
+        return None
+    if starts >= MANY_STARTS:
+        log.warning("the worker has started %s times in half an hour: it keeps stopping", starts)
+    if not last:
+        return None
     try:
         seen = json.loads(last)
     except ValueError:
         seen = {}
-    names = (
-        ", ".join(
-            sorted(
-                (k.decode() if isinstance(k, bytes) else k).split(":")[1]
-                if ":" in str(k)
-                else str(k)
-                for k in running
-            )
-        )
-        or "none"
-    )
+    return asyncio.create_task(_verdict(r, seen, running, wait), name="how-it-ended")
+
+
+async def _verdict(r: Any, seen: dict[str, Any], running: set[str], wait: float) -> None:
+    await asyncio.sleep(wait)
+    try:
+        clean = await r.get(f"wa:worker:clean:{seen.get('id')}")
+        left = sorted(running & {_text(k) for k in await r.hgetall("wa:worker:running")})
+        if left:
+            await r.hdel("wa:worker:running", *left)
+    except Exception:  # noqa: BLE001
+        return
+    if clean or not seen.get("id"):  # a version from before workers had an id cannot be judged
+        return
+    names = ", ".join(sorted(k.split(":")[1] if ":" in k else k for k in left)) or "none"
     log.warning(
         "the previous worker did not stop cleanly: last seen %s, up %s min, memory %s MB, jobs running then: %s",
         seen.get("at"), seen.get("up_min"), seen.get("rss_mb"), names,
@@ -95,6 +104,8 @@ async def _how_it_ended(ctx: dict[str, Any]) -> None:
 
 async def job_start(ctx: dict[str, Any]) -> None:
     ctx["loopwatch_key"] = loopwatch.begin(str(ctx.get("job_id") or "job"))
+    if workermem.WATCH:
+        workermem.WATCH.begin(str(ctx.get("job_id") or "job"))
     try:
         await ctx["redis"].hset("wa:worker:running", ctx["job_id"], int(time.time()))
     except Exception:
@@ -103,6 +114,8 @@ async def job_start(ctx: dict[str, Any]) -> None:
 
 async def job_end(ctx: dict[str, Any]) -> None:
     loopwatch.end(ctx.pop("loopwatch_key", 0))
+    if workermem.WATCH:
+        workermem.WATCH.end(str(ctx.get("job_id") or "job"))
     try:
         await ctx["redis"].hdel("wa:worker:running", ctx["job_id"])
     except Exception:
@@ -178,9 +191,12 @@ async def shutdown(ctx: dict[str, Any]) -> None:
     log.info("world-assistant worker stopping")
     applog.event("worker stopping")
     try:
-        await ctx["redis"].set("wa:worker:clean", "1", ex=3600)
+        await ctx["redis"].set(f"wa:worker:clean:{ctx.get('me')}", "1", ex=86400)
     except Exception:
         log.debug("worker bookkeeping failed", exc_info=True)
+    for t in (ctx.get("memory"), ctx.get("ended")):
+        if t is not None:
+            t.cancel()
     ctx["applog"].cancel()  # writes what is left before it ends
     await asyncio.gather(ctx["applog"], return_exceptions=True)
     await ctx["engine"].dispose()
@@ -191,9 +207,8 @@ async def heartbeat(ctx: dict[str, Any]) -> None:
     now = datetime.now(UTC).isoformat()
     await ctx["redis"].set("wa:worker:heartbeat", now, ex=600)
     up = round((time.monotonic() - ctx["started"]) / 60) if "started" in ctx else None
-    await ctx["redis"].set(
-        "wa:worker:last", json.dumps({"at": now, "up_min": up, "rss_mb": _rss_mb()}), ex=86400
-    )
+    rss = workermem.rss_mb()
+    await ctx["redis"].set("wa:worker:last", json.dumps({"id": ctx.get("me"), "at": now, "up_min": up, "rss_mb": round(rss) if rss else None}), ex=86400)
 
 
 def _jobs() -> tuple[list[Any], list[Any]]:

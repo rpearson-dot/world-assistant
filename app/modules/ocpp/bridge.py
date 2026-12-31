@@ -72,6 +72,9 @@ def status_due(connected: bool, last: float | None, now: float, every: int = pro
     return bool(connected and (last is None or now - last >= every))
 
 
+BOOT_GAP_S = 60.0  # one start-up sends its details a few times over
+
+
 class Bridge:
     """Subscribes to ocpp2mqtt's state topics and records them; one api process at a time (a Redis lease)."""
 
@@ -82,7 +85,6 @@ class Bridge:
         self.task: asyncio.Task[Any] | None = None
         self.status: dict[str, str] = {}  # station -> last status, to spot transitions and sessions
         self.boot: dict[str, dict[str, Any]] = {}  # station -> accumulated vendor/model/firmware
-        self.booted: set[str] = set()
         self.asked: dict[
             str, float
         ] = {}  # station -> when a meter reading was last asked for (monotonic seconds)
@@ -93,6 +95,10 @@ class Bridge:
         # station -> last connection state seen. ocpp2mqtt repeats "CONNECTED" (it did every 10 seconds, each answered
         # with the mode again, which made it say it again); only a change is a connection.
         self.connected: dict[str, bool] = {}
+        self.code: dict[str, str] = {}  # station -> the error code it last gave
+        self.began: dict[str, float] = {}  # station -> when its last start-up was noted (monotonic seconds)
+        self.was_up: dict[str, bool] = {}  # station -> whether it was connected when World Assistant last knew
+        self.known: set[str] = set()  # stations whose last state has been read back from the database
 
     async def start(self, app: Any) -> None:
         self.engine, self.redis = app.state.engine, app.state.redis
@@ -192,7 +198,7 @@ class Bridge:
                         if topic.startswith(ha_base + "/") and topic.endswith(("/charging/set", "/mode/set")):
                             await self._ha_command(topic[len(ha_base) + 1 :], msg.payload)
                             continue
-                        await self._message(base, topic, msg.payload)
+                        await self._message(base, topic, msg.payload, bool(getattr(msg, "retain", False)))
         finally:
             keep.cancel()
             poll.cancel()
@@ -203,7 +209,26 @@ class Bridge:
             with contextlib.suppress(Exception):
                 await self.redis.set(LEASE, self.me, ex=LEASE_S)
 
-    async def _message(self, base: str, topic: str, payload: Any) -> None:
+    async def _recall(self, cid: str) -> None:
+        """What was last known of a charger, once: World Assistant restarting (each update does) is not the charger
+        dropping off, starting up or finding a new fault."""
+        if cid in self.known:
+            return
+        try:
+            async with self.engine.connect() as conn:
+                row = (await conn.execute(text("SELECT connected, error_code, boot FROM ocpp_charger WHERE id = :c"), {"c": cid})).first()
+        except Exception:
+            log.debug("ocpp-mqtt: could not read what was known of %s", cid, exc_info=True)
+            return
+        self.known.add(cid)
+        if row:
+            self.code.setdefault(cid, row[1] or "NoError")
+            self.boot.setdefault(cid, dict(row[2] or {}))
+            self.was_up[cid] = bool(row[0])
+
+    async def _message(self, base: str, topic: str, payload: Any, old: bool = False) -> None:
+        """`old`: the broker kept this message and is giving it again because we have just joined (MQTT's retain flag), so
+        it says how things stand, not that something has just happened."""
         parts = topic.split("/")
         prefix = base.split("/")
         if parts[: len(prefix)] != prefix or len(parts) < len(prefix) + 3:
@@ -228,9 +253,10 @@ class Bridge:
             )
             return
         if section == "state":
-            await self._state(station, name, value)
+            await self._recall(station)
+            await self._state(station, name, value, old)
 
-    async def _state(self, cid: str, param: str, value: str) -> None:
+    async def _state(self, cid: str, param: str, value: str, old: bool = False) -> None:
         if param in _METER:
             n = _num(value)
             if n is not None:
@@ -248,10 +274,12 @@ class Bridge:
             if self.connected.get(cid) == up:  # said again, nothing changed
                 await self._record(cid, last_seen=_now())
                 return
+            first = cid not in self.connected
             self.connected[cid] = up
+            same = first and self.was_up.get(cid) == up  # as it was before World Assistant restarted: nothing happened
             await self._record(cid, connected=up, last_seen=_now(),
-                               events=[("connected" if up else "disconnected",
-                                        "Connected (ocpp2mqtt)" if up else "Disconnected (ocpp2mqtt)", {})])  # fmt: skip
+                               events=[] if same else [("connected" if up else "disconnected",
+                                                        "Connected (ocpp2mqtt)" if up else "Disconnected (ocpp2mqtt)", {})])  # fmt: skip
             if up:
                 self.status_asked.pop(cid, None)  # ask its status again soon after it comes back
                 ha.changed(self, cid, with_discovery=True)
@@ -261,22 +289,32 @@ class Bridge:
             await self._status(cid, value)
             return
         if param == "error_code":
-            ev = [("fault", f"Fault: {value}", {})] if value and value != "NoError" else []
-            await self._record(cid, error_code=value or "NoError", events=ev)
+            code = value or "NoError"
+            events = protocol.fault_events(code, self.code.get(cid))
+            self.code[cid] = code
+            await self._record(cid, error_code=code, events=events)
             return
         if param in ("charge_point_vendor", "charge_point_model", "firmware_version"):
-            self.boot.setdefault(cid, {})[param] = value
-            b = self.boot[cid]
-            if cid not in self.booted and b.get("charge_point_vendor"):
-                self.booted.add(cid)
-                what = " ".join(
-                    x for x in (b.get("charge_point_vendor"), b.get("charge_point_model")) if x
-                )
+            b = self.boot.setdefault(cid, {})
+            b[param] = value
+            now = asyncio.get_running_loop().time()
+            # ocpp2mqtt sends these from the charger's BootNotification, so a new one means it has just started up
+            if param == "charge_point_vendor" and not old and now - self.began.get(cid, -BOOT_GAP_S) >= BOOT_GAP_S:
+                self.began[cid] = now
+                what = " ".join(x for x in (b.get("charge_point_vendor"), b.get("charge_point_model")) if x)
                 fw = b.get("firmware_version")
                 await self._record(cid, boot=b, booted_at=_now(),
-                                   events=[("boot", f"Charger: {what}" + (f", firmware {fw}" if fw else ""), b)])  # fmt: skip
+                                   events=[("boot", "Charger started up" + (f" ({what}" + (f", firmware {fw}" if fw else "") + ")" if what else ""), dict(b))])  # fmt: skip
             else:
                 await self._record(cid, boot=b)
+            return
+        if param == "service_started":  # the bridge itself has just started, having first said the charger was gone
+            if not old:
+                with contextlib.suppress(Exception):
+                    async with self.engine.begin() as conn:
+                        await conn.execute(text(
+                            "UPDATE ocpp_event SET kind = 'status', text = 'Disconnected: ocpp2mqtt itself restarted' WHERE id = "
+                            "(SELECT max(id) FROM ocpp_event WHERE charger = :c AND kind = 'disconnected' AND at > now() - interval '15 seconds')"), {"c": cid})  # fmt: skip
             return
         if param == "last_seen":
             await self._record(cid, last_seen=_now())

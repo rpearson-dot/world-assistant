@@ -4,6 +4,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.172.0] - 2026-12-31
+
+### Added
+- **The worker watches its own memory**, which has been climbing by about half a gigabyte a day. It notes which job adds to it and which kinds of object pile up, hands free memory back every hour, and above 1,500 MB restarts itself between jobs (`WA_WORKER_MAX_MB`; 0 never). `whats_wrong` says what it has found.
+
+### Changed
+- **The charger's week counts what really happened.** A fault is counted once, when it begins, not each time the charger repeats it, and the page and the assistant say what the faults mostly were. Weak signal is counted apart from faults. On the ocpp2mqtt route, World Assistant or ocpp2mqtt restarting is no longer taken for the charger restarting or dropping off, and a real restart is no longer missed.
+
+### Fixed
+- "The previous worker did not stop cleanly" was logged at nearly every update, because the new worker starts before the old one stops. It is now said only of one that was killed, and a worker that keeps stopping says so.
+- The assistant's log tools also blank Octopus account numbers, electricity meter points and meter serial numbers.
+
 ## [0.171.0] - 2026-12-31
 
 ### Added

@@ -11,6 +11,17 @@ from fastapi import Request
 from app.assistant_base import Tool, _props, _wrap
 
 
+def week_words(w: dict[str, Any]) -> str:
+    """The week's restarts, drops, weak signal and faults, and what the faults mostly were. Pure."""
+    n = lambda k, one: f"{w[k]} {one}{'' if w[k] == 1 else 's'}"
+    out = [n("boots", "restart"), n("drops", "drop")]
+    if w.get("weak_signal"):
+        out.append(f"weak signal {w['weak_signal']} time{'' if w['weak_signal'] == 1 else 's'}")
+    m = w.get("main_fault")
+    out.append(n("faults", "fault") + (f" ({'mostly ' if w['faults'] > m['times'] else ''}{m['words']}, {m['code']})" if m else ""))
+    return ", ".join(out)
+
+
 async def charger(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     from app.modules.ocpp.api import overview
 
@@ -27,7 +38,7 @@ async def charger(request: Request, args: dict[str, Any]) -> dict[str, Any]:
         if c.get("error_code") and c["error_code"] != "NoError" and st.get("word") != "Fault":
             line += f", reporting {c['error_code']}"
         w = c["week"]
-        line += f". This week: {w['boots']} restarts, {w['drops']} drops, {w['faults']} faults."
+        line += f". This week: {week_words(w)}."
         if s and not s.get("stopped_at"):
             line += " A session is in progress."
         parts.append(line)
@@ -54,7 +65,7 @@ TOOLS: list[Tool] = [
     Tool(
         "charger",
         "The car charger: whether it is connected and charging, its power, and how often it has restarted, "
-        "dropped off or reported a fault this week (World Assistant's own OCPP server).",
+        "dropped off, had a weak signal or reported a fault this week, and what the faults mostly were (World Assistant's own OCPP server).",
         {"type": "object", "properties": _props()},
         charger,
         title="Car charger",

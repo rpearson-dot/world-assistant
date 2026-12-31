@@ -30,7 +30,7 @@ Connections are accepted only from the home network: never through Tailscale or 
 | | |
 |---|---|
 | Every message | Both ways, exactly as sent, kept two years (Settings → More → the last 100 messages) |
-| What happened | Connected and disconnected (with how, and how long it had been quiet), started up (a **restart** while still connected is told from a first start), faults with the charger's own codes, status changes, every command and its answer |
+| What happened | Connected and disconnected (with how, and how long it had been quiet), started up (a **restart** while still connected is told from a first start), faults with the charger's own codes (once when one begins and once when it is over, however often the charger repeats it), status changes, every command and its answer |
 | Sessions | Start and stop, meter readings, energy, and why each stopped |
 
 A notification ("Car, charger and home" in Admin → Modules → System → Notifications) goes out when the charger restarts, reports a
@@ -158,7 +158,7 @@ device of its own, "Car charging" ([planner](planner.md#in-home-assistant)), wit
 
 | | |
 |---|---|
-| `GET /v1/ocpp` | every charger, its state, the week's restarts, drops and faults, and its current session |
+| `GET /v1/ocpp` | every charger, its state, the week's restarts, drops, faults (and the commonest) and weak signal, and its current session |
 | `PUT /v1/ocpp/settings` | allowed chargers, meter reading interval, Home Assistant on or off |
 | `PUT /v1/ocpp/mode` | `{"mode": "off" \| "on" \| "auto"}`, applied to every connected charger |
 | `POST /v1/ocpp/charge-now`, `DELETE` | Charge now (On, no current limit, a charge started, until unplugged), or end it early |

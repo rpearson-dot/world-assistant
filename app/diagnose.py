@@ -29,6 +29,9 @@ _BLANK = (
     (re.compile(r"(?i)(https?://)[^\s/@:]{1,200}:[^\s/@]{1,200}@"), r"\1(hidden)@"),
     (re.compile(r"/private-[a-z0-9]{6,200}"), "/private-(hidden)"),  # a calendar's secret address
     (re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,5}"), "(email)"),
+    (re.compile(r"\bA-[0-9A-F]{8}\b"), "A-(hidden)"),  # an Octopus account number
+    (re.compile(r"(?<![:\d])\d{13}(?!\d)"), "(13 digits)"),  # an electricity meter point (not a job's own id, which follows a colon)
+    (re.compile(r"(/meters/)[^/\s'\"]{3,60}"), r"\1(hidden)"),
     (re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[abp]|eyJ)[A-Za-z0-9_-]{12,4000}(?:\.[A-Za-z0-9_-]{4,4000}){0,2}"), "(hidden)"),
 )
 
@@ -120,7 +123,13 @@ async def whats_wrong_tool(request: Request, args: dict[str, Any]) -> dict[str, 
                 "GROUP BY module, left(message, 160) ORDER BY max(at) DESC LIMIT 25"), {"h": hours})).all()  # fmt: skip
         return [{"module": r.module, "process": r.process, "what": clean(r.what, 200), "times": r.n, "first": _when(r.first), "last": _when(r.last), "cause": cause(r.exc)} for r in rows]
 
-    for name, fn in (("worker_heartbeat", beat), ("update", lambda: _update(engine)), ("self_check", checks), ("failing_jobs", jobs), ("errors", errors)):
+    async def memory() -> dict[str, Any]:
+        from app import workermem
+
+        raw, before = await redis.get(workermem.KEY), await redis.get(workermem.BEFORE)
+        return {**(json.loads(raw) if raw else {}), **({"last_worker": json.loads(before)} if before else {})}
+
+    for name, fn in (("worker_heartbeat", beat), ("worker_memory", memory), ("update", lambda: _update(engine)), ("self_check", checks), ("failing_jobs", jobs), ("errors", errors)):
         await part(name, fn)
 
     say = [f"World Assistant {VERSION}."]
@@ -130,6 +139,11 @@ async def whats_wrong_tool(request: Request, args: dict[str, Any]) -> dict[str, 
     say += [f"Update step failed: {x}" for x in up.get("failed_steps", [])]
     if out.get("worker_heartbeat") == "none":
         say.append("The worker has no heartbeat: jobs are not running.")
+    from app.workermem import words as memory_words
+
+    mem = out.get("worker_memory") or {}
+    # said, but not counted as something wrong; the last worker's too, while this one is too new to have shown much
+    memory_said = memory_words(mem) + (" Before it: " + memory_words(mem["last_worker"]) if mem.get("last_worker") and (mem.get("up_hours") or 0) < 6 else "")
     say += [f"Self-check: {x}" for x in out.get("self_check") or []]
     say += [f"Job failing: {j['job']} ({j['at']}): {j['error']}" for j in out.get("failing_jobs") or []]
     errs = out.get("errors") or []
@@ -137,6 +151,8 @@ async def whats_wrong_tool(request: Request, args: dict[str, Any]) -> dict[str, 
     say += [f"Could not be read: {x}" for x in out["could_not_read"]]
     if len(say) == 1:
         say.append(f"Nothing wrong found in the last {hours} hours.")
+    if memory_said:
+        say.append(memory_said)
     return {"text": "\n".join(say), "data": out}
 
 
