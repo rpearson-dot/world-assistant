@@ -57,12 +57,20 @@ async def state(request: Request) -> dict[str, Any]:
         cur = await latest(conn)
     out: dict[str, Any] = {"thermostats": cur, "configured": configured, "caps": await caps(request.app.state.engine), "main": await main_device(request.app.state.engine),
                            "commands": await commands(request.app.state.engine)}  # fmt: skip
+    out["sign_in_again"] = configured and await sign_in_ended(request.app.state.engine)
     if not configured:
         out["not_set_up"] = (
             "Add the Google SDM keys on the Modules page: nest_project_id, nest_client_id, "
             "nest_client_secret, nest_refresh_token"
         )
     return out
+
+
+async def sign_in_ended(engine: Any) -> bool:
+    """Whether Google refused the saved sign-in at the newest reading (it must be given again, on the Heating page)."""
+    async with engine.connect() as conn:
+        r = (await conn.execute(text("SELECT status, error FROM job_run WHERE job = 'nest_sync' AND status <> 'running' ORDER BY id DESC LIMIT 1"))).first()
+    return bool(r and r[0] == "error" and "invalid_grant" in (r[1] or ""))
 
 
 async def caps(engine: Any) -> dict[str, Any]:
@@ -249,19 +257,34 @@ async def warmup_estimate(
 
 
 class LinkIn(BaseModel):
-    project_id: str = Field(min_length=8, max_length=80)
-    client_id: str = Field(min_length=8, max_length=200)
+    """Left empty, the saved ones are used: signing in again needs no key typed twice."""
+
+    project_id: str = Field("", max_length=80)
+    client_id: str = Field("", max_length=200)
 
 
 class ConnectIn(LinkIn):
-    client_secret: str = Field(min_length=4, max_length=200)
+    client_secret: str = Field("", max_length=200)
     pasted: str = Field(min_length=4, max_length=3000)
+
+
+def _given(body: LinkIn) -> dict[str, str]:
+    """The keys to use: what was typed, else what is saved."""
+    saved = _creds()
+    out = {k: (getattr(body, k.removeprefix("nest_"), "") or "").strip() or saved[k] for k in KEYS[:3]}
+    need = KEYS[:3] if isinstance(body, ConnectIn) else KEYS[:2]
+    names = {"nest_project_id": "project ID", "nest_client_id": "OAuth client ID", "nest_client_secret": "OAuth client secret"}
+    missing = [names[k] for k in need if not out[k]]
+    if missing:
+        raise HTTPException(422, "Fill in the " + " and the ".join(missing) + ".")
+    return out
 
 
 @router.post("/connect/link")
 async def connect_link(body: LinkIn) -> dict[str, Any]:
     """The Google consent link for these two values (nothing is stored yet)."""
-    return {"url": sdm.auth_url(body.project_id.strip(), body.client_id.strip())}
+    k = _given(body)
+    return {"url": sdm.auth_url(k["nest_project_id"], k["nest_client_id"])}
 
 
 @router.post("/connect")
@@ -270,20 +293,19 @@ async def connect(body: ConnectIn) -> dict[str, Any]:
     is returned or logged."""
     from app.keys import write_key
 
+    k = _given(body)
     try:
         code = sdm.parse_code(body.pasted)
         async with httpx.AsyncClient() as client:
             refresh = await sdm.exchange_code(
-                client, body.client_id.strip(), body.client_secret.strip(), code
+                client, k["nest_client_id"], k["nest_client_secret"], code
             )
     except sdm.NestError as e:
         raise HTTPException(400, str(e)) from None
     except httpx.HTTPError:
         raise HTTPException(502, "Could not reach Google; try again") from None
-    for k, v in zip(
-        KEYS, (body.project_id, body.client_id, body.client_secret, refresh), strict=True
-    ):
-        write_key(k, v)
+    for name, v in {**k, "nest_refresh_token": refresh}.items():
+        write_key(name, v)
     clear_cache()
     sdm._token.update(value="", until=0.0)
     return {"connected": True, "next": "The thermostat is read within five minutes."}

@@ -111,6 +111,16 @@ async def settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     return {"scanner": scans.status()}
 
 
+@router.post("/look")
+async def look() -> dict[str, Any]:
+    """Ask the printer again which resolutions its scanner offers (the listener does it within seconds)."""
+    try:
+        scans.choose(look=True)
+    except OSError as exc:
+        raise HTTPException(503, "the scanner's folder could not be written: is the scanner overlay installed?") from exc
+    return {"asked": True}
+
+
 @router.post("/finish")
 async def finish(request: Request) -> dict[str, Any]:
     """Put the pages scanned so far together as a document now (rather than three minutes after the last one)."""

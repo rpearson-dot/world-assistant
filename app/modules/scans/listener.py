@@ -71,6 +71,14 @@ def recipe_offered(out: Path) -> bool:
         return False
 
 
+def look_asked(out: Path) -> str:
+    """When "Check the printer" was last pressed on the Scans page ("" if never)."""
+    try:
+        return str(json.loads((out / SETTINGS_FILE).read_text()).get("look") or "")
+    except (OSError, ValueError, AttributeError, TypeError):
+        return ""
+
+
 def high_dpi(out: Path) -> int:
     """The high-resolution choice set on the Scans page (0: not offered on the panel)."""
     try:
@@ -212,9 +220,10 @@ class Listener:
         self.printer_ips = _addresses(printer)
         self.check_peer = True
         self.high_dpi = high_dpi(out)
-        self.state["high_dpi"] = self.high_dpi or None
+        self.state.update(high_dpi=self.high_dpi or None, dpi=dpi)
         self.recipe = recipe_offered(out)
         self.state["recipe"] = self.recipe
+        self.looked = look_asked(out)
 
     def post(self, action: str, body: str, header: str = "") -> tuple[str, bytes]:
         r = self.http.post(self.url, content=envelope(self.url, action, body, header),
@@ -260,7 +269,7 @@ class Listener:
             if dpis:
                 found[src] = dpis
         if found:
-            self.state["resolutions"] = found
+            self.state.update(resolutions=found, looked=_now())
             self.save_state()
 
     def renew(self) -> bool:
@@ -315,6 +324,10 @@ class Listener:
                         self.sub_id, self.tokens = None, {}
                     return True
                 self.save_state()
+            ask = look_asked(self.out)
+            if ask != self.looked:  # "Check the printer" on the Scans page: what its scanner offers is asked again
+                self.looked = ask
+                self.capabilities()
             rec = recipe_offered(self.out)
             if rec != self.recipe:  # "World Assistant (recipe)" offered or taken off: the panel's names are set again
                 self.recipe = rec

@@ -63,7 +63,10 @@ async def exchange_code(
     r = await client.post(TOKEN_URL, params={"client_id": client_id, "client_secret": client_secret, "code": code,
                                              "grant_type": "authorization_code", "redirect_uri": REDIRECT}, timeout=20)  # fmt: skip
     if r.status_code >= 400:
-        raise NestError(_oauth_error(r))
+        why = _oauth_error(r)
+        if "invalid_grant" in why:  # the pasted code, not the saved sign-in: each works once and for a few minutes
+            why = "Google did not accept that address: each one works once, for a few minutes. Open the link again and paste the new one."
+        raise NestError(why)
     tok = r.json().get("refresh_token")
     if not tok:
         raise NestError(
@@ -85,7 +88,7 @@ def _oauth_error(r: httpx.Response) -> str:
     if err == "invalid_grant":
         return (
             "Google rejected the refresh token (invalid_grant). If the OAuth consent screen is still in 'Testing' "
-            "the token expires after 7 days — set it to 'In production' and re-authorise to get a fresh one."
+            "the token expires after 7 days — set it to 'In production', then sign in again on the Heating page."
         )
     return f"Google OAuth error: {err or r.status_code}{': ' + desc if desc else ''}"
 

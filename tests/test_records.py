@@ -596,6 +596,12 @@ def test_archive_is_a_name_on_the_panel_at_a_resolution_the_printer_offers(tmp_p
     # a different high resolution needs no new subscription
     c.put("/v1/scans/settings", json={"high_dpi": 600})
     assert lis._wait(threading.Event(), 0.1) is False and lis.high_dpi == 600
+    # "Check the printer's resolutions": the scanner is asked again, once, and the choices stay as they were
+    n = asked.count("GetScannerElements")
+    assert c.post("/v1/scans/look").json() == {"asked": True}
+    lis._wait(threading.Event(), 0.1)
+    lis._wait(threading.Event(), 0.1)
+    assert asked.count("GetScannerElements") == n + 1 and lis.high_dpi == 600
     # a scan from the high-resolution name asks for that resolution; one from a name never offered is ignored
     lis.tokens = {"glass": "t1", "glass:archive": "t2"}
     sent: list[str] = []

@@ -50,12 +50,12 @@ paper may be gone by then. If a scanned document has waited more than a week to 
 ### Setting it up
 
 - **Give the printer a fixed address** on your router (a DHCP reservation), and enter it on the **Scans** page
-  (**Printer address**, then Save). The listener leaves the old printer's panel and joins the new one's within a few
+  (**Settings**, then **Printer address**, then Save). The listener leaves the old printer's panel and joins the new one's within a few
   seconds: that is all a new printer needs. Only an address on your own network is taken (a private IPv4 address, or
   a name such as `epson.lan`). Setup asks for it too, as a starting point (the Scans page's choice wins), and for this
   server's address on your network.
-- **To archive.** On the Scans page, choose a resolution for **"World Assistant (archive)" on the printer** (the list is
-  what your printer says its scanner offers, 300 dpi up to 1200). That name then appears on the printer's panel: use it
+- **To archive.** On the Scans page, under Scanner, tick **Archive** and choose a resolution (the list is what your printer
+  says its scanner offers, 300 dpi up to 1200; **Check the printer's resolutions** asks it again). That name then appears on the printer's panel: use it
   for certificates, warranties, deeds and keepsakes. What is scanned to it is only filed: no events or things to do are
   taken from it, and its File card has **Keep for good** ticked. Its pages are archived at that resolution, as the
   scanner sent them (never compressed again), and read from a 300 dpi greyscale copy, which reads text best. An A4 page

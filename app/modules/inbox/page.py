@@ -23,8 +23,16 @@ PAGE = r"""<!doctype html>
 .prop .f { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .prop .f input[type=text] { min-width: 14em; flex: 1; }
 .prop .f input[type=date], .prop .f input[type=time] { width: auto; }
+details.group { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; }
+details.group > summary { list-style: none; font-weight: 400; } details.group > summary::-webkit-details-marker { display: none; }
+.gt { display: flex; gap: 4px 8px; flex-wrap: wrap; align-items: baseline; } .gt::before { content: '▸'; color: var(--dim); } details.group[open] .gt::before { content: '▾'; }
+.gt .s { font-weight: 600; min-width: 0; overflow-wrap: anywhere; } .gt .k { font-size: .8em; border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; }
+details.group > .row, details.group > .small { margin: 8px 0; } details.group .prop:first-of-type { border-top: 1px solid var(--line); }
 .mail { border-top: 1px solid var(--line); padding: 10px 0; }
 .mail:first-child { border-top: 0; }
+.way { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); } .way > input { margin-top: 4px; flex: none; } .way > div { min-width: 0; }
+.ways { margin: 8px 0; }
+.mail .row > * { min-width: 0; max-width: 100%; }
 .mail .s { font-weight: 600; }
 .small { font-size: .88em; }
 .grid2 { display: grid; gap: 10px 14px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); align-items: end; }
@@ -83,7 +91,10 @@ who sent it and when.</p>
 
 <div class="card" data-in="inbox"><h2>Coming up</h2><div id="cal" class="small"></div></div>
 
-<div class="card" data-in="inbox scans"><h2 id="mhead">Recent emails</h2><div id="mails"><p class="dim">None yet.</p></div><div id="detail"></div></div>
+<div id="detail" data-in="inbox scans"></div>
+
+<details class="card" id="mcard" data-in="inbox scans"><summary><h2 id="mhead" style="display:inline">Processed emails</h2> <span id="nmail" class="dim small"></span></summary>
+<div id="mails"><p class="dim">None yet.</p></div></details>
 
 <div class="card" id="rcard" data-in="archive"><h2>Records <span id="ndue" class="dim"></span></h2><div id="recs"></div></div>
 
@@ -215,9 +226,8 @@ function peopleBoxes(sel) { const w = el('span', 'checks'); D.people.forEach(p =
 
 function decisionView(p, m) {
   const d = p.data, box = el('div', 'prop'), h = el('div', 'h');
-  h.append(el('span', 'k', 'Your choice'), el('span', 'dim small', 'from ' + (m.orig_subject || m.subject)));
+  h.append(el('span', 'k', 'Your choice'));
   box.append(h, el('div', 's', d.question || 'Take part?'));
-  if (m.info) box.append(el('div', 'small', m.info));
   if (d.earlier) box.append(el('div', 'small', 'Earlier, on ' + day(d.earlier.on) + ', you said ' + (d.earlier.decision === 'yes' ? 'yes' : 'no') + ' to something like this.'));
   if (d.deadline) box.append(el('div', 'small', 'Reply by ' + day(d.deadline) + ' (on Home and life until then).'));
   if (d.link) { let host = ''; try { host = new URL(d.link).hostname; } catch (e) {}
@@ -245,9 +255,8 @@ function reviewFor(kind, dated) {
 
 function fileView(p, m) {
   const d = p.data, box = el('div', 'prop'), h = el('div', 'h');
-  h.append(el('span', 'k', 'File'), el('span', 'dim small', (d.source === 'post' ? 'post scanned ' + when(m.collected_at) + (d.pages ? ', ' + d.pages + ' page' + (d.pages === 1 ? '' : 's') : '') : 'from ' + (m.orig_subject || m.subject))));
+  h.append(el('span', 'k', 'File'));
   box.append(h);
-  if (m.info) box.append(el('div', 'small', m.info));
   const title = input('text', d.title, 'title'), type = el('select'), corr = input('text', d.correspondent, 'from'), dated = input('date', d.date),
     ref = input('text', d.reference, 'reference'), rev = input('date', d.review_on), keep = el('input'), hold = el('input');
   Object.entries(D.types).forEach(([k, v]) => type.append(Object.assign(el('option', null, v), { value: k }))); type.value = d.type;
@@ -278,7 +287,7 @@ function fileView(p, m) {
 // an order: what was swapped or left out first, then its slot, with a button for the calendar
 function orderView(p, m) {
   const d = p.data, box = el('div', 'prop'), h = el('div', 'h'), subs = d.substitutions || [], gone = d.missing || [], url = '/v1/inbox/proposals/' + p.id;
-  h.append(el('span', 'k', 'Order'), el('span', 'dim small', 'from ' + (m.orig_subject || m.subject)));
+  h.append(el('span', 'k', 'Order'));
   box.append(h, el('div', 's', (d.shop || 'Shop') + ' ' + (d.how || 'order') + (d.cancelled ? ': cancelled' : d.date ? ', ' + day(d.date) + (d.start_time ? ', ' + d.start_time + (d.end_time ? ' to ' + d.end_time : '') : '') : '')));
   const facts = [d.where, d.n_items ? d.n_items + ' items' : '', d.total, d.ref ? 'order ' + d.ref : ''].filter(Boolean); if (facts.length) box.append(el('div', 'dim small', facts.join(' · ')));
   if (subs.length) { box.append(el('div', 'small', subs.length === 1 ? 'Substituted:' : subs.length + ' substitutions:')); const ul = el('ul', 'small');
@@ -308,7 +317,7 @@ function propView(p, m) {
   if (p.kind === 'file') return fileView(p, m);
   if (p.kind === 'order' && 'order_key' in p.data) return orderView(p, m);
   const d = p.data, box = el('div', 'prop'), h = el('div', 'h');
-  h.append(el('span', 'k', KIND[p.kind] + (p.replaces ? ': change of date' : '')), el('span', 'dim small', 'from ' + (m.orig_subject || m.subject) + (p.source ? ' (' + p.source + ')' : '')));
+  h.append(el('span', 'k', KIND[p.kind] + (p.replaces ? ': change of date' : '')), el('span', 'dim small', p.source ? 'from ' + p.source : ''));
   if (d.change_of) h.append(el('span', 'err small', 'was ' + day(d.change_of)));
   box.append(h);
   const f = el('div', 'f'), what = input('text', d.what || (d.shop ? 'Order from ' + d.shop : 'Order'));
@@ -361,13 +370,43 @@ function hardView(m) {
   return box;
 }
 
+// what an email (or a scanned document) is, in a line under its subject
+function fromLine(m) {
+  const by = D.people.find(p => p.id === m.person_id);
+  return m.scanned ? 'Scanned at the printer · ' + m.n_parts + ' page' + (m.n_parts === 1 ? '' : 's') + ' · ' + when(m.collected_at)
+    : (m.orig_name || m.orig_from || '') + (m.orig_from && m.orig_name ? ' <' + m.orig_from + '>' : '') + (m.pasted ? ' · pasted by ' + (by ? by.name : 'someone') : ' · forwarded by ' + (by ? by.name : m.from_addr)) + ' · ' + when(m.collected_at);
+}
+
+// To review: one block for each email, with everything suggested from it. Which are open is remembered while the page is.
+const shut = {};
+function groupView(m, ps, few) {
+  const box = el('details', 'group'), sum = el('summary'), n = ps.length, t = el('div', 'gt');
+  box.open = m.id in shut ? !shut[m.id] : few;
+  box.ontoggle = () => { shut[m.id] = !box.open; };
+  t.append(el('span', 's', m.scanned ? (m.info || 'Scanned document') : m.orig_subject || m.subject || '(no subject)'), ' ', el('span', 'k', n + (n === 1 ? ' suggestion' : ' suggestions')));
+  if (m.hard && m.hard.length) t.append(' ', el('span', 'badge', 'hard to read'));
+  sum.append(t, el('div', 'dim small', fromLine(m))); box.append(sum);
+  if (m.info && !m.scanned) box.append(el('div', 'small', m.info));
+  if (m.hard && m.hard.length) box.append(el('div', 'small', 'From pages that were hard to read' + (m.hard.every(h => h.vision) ? ' (read by ' + m.hard[0].vision + ')' : '') + ': check it against the original.'));
+  const row = el('div', 'row small'), out = el('span', 'dim');
+  row.append(button('Show what was read', () => detail(m.id)));
+  const add = ps.filter(p => p.kind !== 'decision').length;
+  if (add > 1) row.append(button('Add all ' + add, async () => {
+    if (!confirm('Add all ' + add + ' suggestions from this as they are (events are sent as invitations, and anything to file is filed)?')) return;
+    try { const r = await api('POST', '/v1/inbox/messages/' + m.id + '/add');
+      msg.textContent = 'Added ' + r.added.length + (r.not_added.length ? '; not added: ' + r.not_added.map(x => x.why).join('; ') : '') + '.'; load(); } catch (e) { out.textContent = e.message; } }));
+  if (n > 1) row.append(button('Ignore all ' + n, async () => { if (!confirm('Ignore all ' + n + ' suggestions from this?')) return;
+    try { await api('POST', '/v1/inbox/messages/' + m.id + '/ignore'); load(); } catch (e) { out.textContent = e.message; } }));
+  const more = el('details', 'small'), inner = mailView(m); more.append(el('summary', 'dim', 'More: ' + (m.scanned ? '' : 'kind of sender, ') + 'read it again, remove it'), inner);
+  row.append(out); box.append(row, ...ps.map(p => propView(p, m)), more);
+  return box;
+}
+
 function mailView(m) {
   const box = el('div', 'mail'), s = el('div', 's', m.orig_subject || m.subject || '(no subject)');
   if (m.hard && m.hard.length) s.append(' ', el('span', 'badge', 'hard to read'));
   box.append(s);
-  const by = D.people.find(p => p.id === m.person_id);
-  box.append(el('div', 'dim small', m.scanned ? 'Scanned at the printer · ' + m.n_parts + ' page' + (m.n_parts === 1 ? '' : 's') + ' · ' + when(m.collected_at)
-    : (m.orig_name || m.orig_from || '') + (m.orig_from && m.orig_name ? ' <' + m.orig_from + '>' : '') + (m.pasted ? ' · pasted by ' + (by ? by.name : 'someone') : ' · forwarded by ' + (by ? by.name : m.from_addr)) + ' · ' + when(m.collected_at)));
+  box.append(el('div', 'dim small', fromLine(m)));
   if (m.record) { const r = el('div', 'small'); const st = { queued: 'Filing it…', uploading: 'Filing it…', filed: '✓ Filed in the archive', failed: 'Not filed', destroyed: 'Destroyed' }[m.record.state] || m.record.state;
     r.append(el('span', m.record.state === 'filed' ? 'ok' : '', st)); (m.record.links || []).forEach((u, i) => { const a = el('a', '', i ? ' (' + (i + 1) + ')' : ' (open)'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; r.append(a); });
     if (m.record.error) r.append(el('span', 'dim', ' · ' + m.record.error)); box.append(r); }
@@ -410,14 +449,6 @@ function mailView(m) {
   if (m.energy_bill && WA.has('tariffs')) { row.append(button(BILLS[m.id] ? 'Compare tariffs again' : 'Compare tariffs', () => compareBill(m.id, billOut)));
     if (BILLS[m.id]) paintBill(BILLS[m.id], billOut); }
   if (m.kept) row.append(button('Process',async () => { try { await api('POST', '/v1/inbox/messages/' + m.id + '/process'); load(); } catch (e) { msg.textContent = e.message; } }));
-  const waiting = m.proposals.filter(p => p.state === 'proposed' && p.kind !== 'decision').length;
-  if (waiting) row.append(button('Add all ' + waiting, async () => {
-    if (!confirm('Add all ' + waiting + ' suggestion' + (waiting === 1 ? '' : 's') + ' from this as they are (events are sent as invitations, and anything to file is filed)?')) return;
-    try { const r = await api('POST', '/v1/inbox/messages/' + m.id + '/add');
-      msg.textContent = 'Added ' + r.added.length + (r.not_added.length ? '; not added: ' + r.not_added.map(x => x.why).join('; ') : '') + '.'; load(); } catch (e) { msg.textContent = e.message; } }));
-  const open = m.proposals.filter(p => p.state === 'proposed').length;
-  if (open > 1) row.append(button('Ignore all ' + open, async () => { if (!confirm('Ignore all ' + open + ' suggestions from this?')) return;
-    try { await api('POST', '/v1/inbox/messages/' + m.id + '/ignore'); load(); } catch (e) { msg.textContent = e.message; } }));
   row.append(button('Remove', async () => {
     const acc = m.proposals.filter(p => p.state === 'accepted').length;
     if (!confirm('Remove this email and its suggestions?' + (acc ? ' The ' + acc + ' thing' + (acc === 1 ? '' : 's') + ' already added from it stay.' : ''))) return;
@@ -492,23 +523,24 @@ function paintScanner(s) {
       const r = await api('PUT', '/v1/scans/printer', { address: addr.value }); said.textContent = 'Saved: World Assistant moves to ' + ((r.scanner && r.scanner.chosen) || addr.value.trim()) + ' within a few seconds.'; setTimeout(load, 8000);
     } catch (e) { said.textContent = e.message; } }), said);
   set.append(pr, el('div', 'dim small', 'Give the printer a fixed address on your router, and switch on WSD in its Web Config.'));
-  // to archive: a name on the panel, scanning at one of the resolutions the printer says it offers
-  const offered = [...new Set(Object.values(s.resolutions || {}).flat())].filter(d => d >= 300 && d <= 1200).sort((x, y) => x - y);
-  const hr = el('div', 'row'), sel = el('select'), hsaid = el('span', 'dim small');
-  [[0, 'not offered']].concat((offered.length ? offered : [300]).map(d => [d, d + ' dpi'])).forEach(([v, t]) => { const o = el('option', null, t); o.value = v; if ((s.high_dpi || 0) === v) o.selected = true; sel.append(o); });
-  if (s.high_dpi && !offered.includes(s.high_dpi)) { const o = el('option', null, s.high_dpi + ' dpi'); o.value = s.high_dpi; o.selected = true; sel.append(o); }
-  sel.setAttribute('aria-label', 'Scanning to archive');
-  sel.onchange = async () => { try { await api('PUT', '/v1/scans/settings', { high_dpi: Number(sel.value) });
-    hsaid.textContent = Number(sel.value) ? 'Saved: "' + (s.name || 'World Assistant') + ' (archive)" appears on the printer\u2019s panel within a few seconds.' : 'Saved: no longer offered on the panel.'; setTimeout(load, 8000);
-  } catch (e) { hsaid.textContent = e.message; } };
-  hr.append(el('span', null, '"' + (s.name || 'World Assistant') + ' (archive)" on the printer, scanning at'), sel, hsaid);
-  set.append(hr, el('div', 'dim small', 'For certificates, warranties and keepsakes: only filed (no events or things to do from it) and kept for good, at that resolution.'
-    + (offered.length ? '' : ' The printer\u2019s higher resolutions show here once World Assistant is on its panel.')));
-  if (WA.has('recipes')) { const rr = el('label', 'row'), rc = el('input'), rsaid = el('span', 'dim small'); rc.type = 'checkbox'; rc.checked = !!s.recipe;
-    rc.onchange = async () => { try { await api('PUT', '/v1/scans/settings', { recipe: rc.checked });
-      rsaid.textContent = rc.checked ? 'Saved: "' + (s.name || 'World Assistant') + ' (recipe)" appears on the printer\u2019s panel within a few seconds.' : 'Saved: no longer offered on the panel.'; setTimeout(load, 8000);
-    } catch (e) { rsaid.textContent = e.message; } };
-    rr.append(rc, ' Offer "' + (s.name || 'World Assistant') + ' (recipe)" on the printer: what you scan to it goes straight to the Recipes page, not read as post', rsaid); set.append(rr); }
+  // the ways to scan: each is a name on the printer's panel, chosen here
+  const name = s.name || 'World Assistant', ways = el('div', 'ways'), can = WA.admin !== false, said2 = el('div', 'dim small');
+  const way = (box, title, what) => { const r = el('div', 'way'), t = el('div'); t.append(el('b', null, title), el('div', 'dim small', what)); r.append(box, t); ways.append(r); return t; };
+  const tick = (on, label, fn) => { const c = el('input'); c.type = 'checkbox'; c.checked = on; c.disabled = !fn || !can; c.setAttribute('aria-label', label); if (fn) c.onchange = () => fn(c); return c; };
+  const save = async (body, words) => { try { await api('PUT', '/v1/scans/settings', body); said2.textContent = words; setTimeout(load, 8000); } catch (e) { said2.textContent = e.message; load(); } };
+  way(tick(true, 'Standard', null), 'Standard: ' + name, (s.dpi || 300) + ' dpi. For letters and everyday post: read, with events and things to do suggested.');
+  if (WA.has('recipes')) way(tick(!!s.recipe, 'Recipe', c => save({ recipe: c.checked }, c.checked ? 'Saved: on the printer\u2019s panel within a few seconds.' : 'Saved: off the printer\u2019s panel.')),
+    'Recipe: ' + name + ' (recipe)', 'Goes straight to the Recipes page, not read as post.');
+  const offered = [...new Set(Object.values(s.resolutions || {}).flat())].filter(d => d >= 300 && d <= 1200).sort((x, y) => x - y), best = offered.includes(600) ? 600 : offered[offered.length - 1] || 300;
+  const at = way(tick(!!s.high_dpi, 'Archive', c => save({ high_dpi: c.checked ? best : 0 }, c.checked ? 'Saved: on the printer\u2019s panel within a few seconds, at ' + best + ' dpi.' : 'Saved: off the printer\u2019s panel.')),
+    'Archive: ' + name + ' (archive)', 'For certificates, deeds and keepsakes: filed at the higher resolution and kept for good, and read from a 300 dpi copy.');
+  const ar = el('div', 'row');
+  if (s.high_dpi) { const sel = el('select'); sel.disabled = !can; sel.setAttribute('aria-label', 'Archive resolution');
+    [...new Set([...(offered.length ? offered : [300]), s.high_dpi])].sort((x, y) => x - y).forEach(d => { const o = el('option', null, d + ' dpi'); o.value = d; o.selected = d === s.high_dpi; sel.append(o); });
+    sel.onchange = () => save({ high_dpi: Number(sel.value) }, 'Saved: the next archive scan is at ' + sel.value + ' dpi.'); ar.append(sel); }
+  if (can) ar.append(button('Check the printer\u2019s resolutions', async () => { try { await api('POST', '/v1/scans/look'); said2.textContent = 'Asking the printer\u2026'; setTimeout(load, 8000); } catch (e) { said2.textContent = e.message; } }));
+  at.append(ar, el('div', 'dim small', offered.length ? 'Your printer offers ' + offered.join(', ') + ' dpi' + (s.looked ? ' (checked ' + when(s.looked) + ')' : '') + '.' : 'The printer has not said which resolutions it offers.'));
+  b.append(ways, said2);
   b.append(el('div', 'dim', 'Put one page on the glass at a time; pages scanned within three minutes of each other are one document.' + (s.last_scan ? ' Last scan ' + when(s.last_scan) + '.' : '')));
   if (s.waiting_pages) { const r = el('div', 'row'); r.append(el('span', '', s.waiting_pages + ' page' + (s.waiting_pages === 1 ? '' : 's') + ' waiting' + (s.closes_in_s ? ' (put together in ' + Math.ceil(s.closes_in_s / 60) + ' min)' : '') + '. '),
     button('Finish now', async () => { try { await api('POST', '/v1/scans/finish'); load(); } catch (e) { msg.textContent = e.message; } })); b.append(r); }
@@ -722,17 +754,20 @@ async function load() {
   PROP = { of: {}, all: [] }; if (WA.has('properties') && D.messages.length) try {
     PROP.of = (await api('GET', '/v1/properties/of?ids=' + D.messages.map(x => x.id).join(','))).of; PROP.all = (await api('GET', '/v1/properties')).properties; } catch (e) {}
   RECIPE = {}; if (MODE === 'scans' && WA.has('recipes')) try { for (const d of (await api('GET', '/v1/recipes')).drafts) if (d.message_id && d.state !== 'failed' && !RECIPE[d.message_id]) RECIPE[d.message_id] = d; } catch (e) {}
-  const waiting = []; D.messages.forEach(m => m.proposals.filter(p => p.state === 'proposed').forEach(p => waiting.push([p, m])));
-  $('nwait').textContent = waiting.length ? '(' + waiting.length + ')' : '';
-  $('props').replaceChildren(...(waiting.length ? waiting.map(([p, m]) => { const v = propView(p, m);
-    if (m.hard && m.hard.length) { const w = el('div', 'small'); w.append(el('span', 'badge', 'hard to read'), ' From pages that were hard to read' + (m.hard.every(h => h.vision) ? ' (read by ' + m.hard[0].vision + ')' : '') + ': check it against the original under Recent.'); v.insertBefore(w, v.children[1] || null); }
-    return v; }) : [el('p', 'dim', D.queued ? D.queued + (MODE === 'scans' ? ' document' : ' email') + (D.queued === 1 ? ' is' : 's are') + ' waiting to be read.' : 'Nothing to review.')]));
-  $('mails').replaceChildren(...(D.messages.length ? D.messages.map(mailView) : [el('p', 'dim', MODE === 'scans' ? 'Nothing scanned yet.' : 'None yet.')]));
+  const groups = D.messages.map(m => [m, m.proposals.filter(p => p.state === 'proposed')]).filter(([, ps]) => ps.length), n = groups.reduce((t, [, ps]) => t + ps.length, 0);
+  const what = MODE === 'scans' ? ' document' : ' email';
+  $('nwait').textContent = n ? '(' + n + ' from ' + groups.length + what + (groups.length === 1 ? '' : 's') + ')' : '';
+  $('props').replaceChildren(...(n ? groups.map(([m, ps], i) => groupView(m, ps, groups.length <= 3 || i === 0))
+    : [el('p', 'dim', D.queued ? D.queued + what + (D.queued === 1 ? ' is' : 's are') + ' waiting to be read.' : 'Nothing to review.')]));
+  // what still has something to review is above, with the same buttons under More
+  const rest = D.messages.filter(m => !m.proposals.some(p => p.state === 'proposed')), busy = rest.filter(m => ['queued', 'reading', 'looking'].includes(m.status)).length, bad = rest.filter(m => m.error).length;
+  $('nmail').textContent = [String(rest.length), busy ? busy + ' being read' : '', bad ? bad + ' could not be read' : ''].filter(Boolean).join(' · ');
+  $('mails').replaceChildren(...(rest.length ? rest.map(mailView) : [el('p', 'dim', D.messages.length ? 'All of them are under To review.' : MODE === 'scans' ? 'Nothing scanned yet.' : 'None yet.')]));
   if (MODE === 'scans') { paintScanner(D.scanner || {}); return; }
   $('qcard').hidden = !D.quarantined.length;
   $('quar').replaceChildren(...D.quarantined.map(q => { const d = el('div', null, when(q.collected_at) + ' · ' + (q.from_addr || '?') + ' · ' + (q.subject || '') + ' · ' + q.why + ' ');
     d.append(button('Read it', async () => { if (!confirm('Read this email? You vouch for it, as if you had pasted it.')) return; msg.textContent = 'Reading…';
-      try { await api('POST', '/v1/inbox/messages/' + q.id + '/approve'); msg.textContent = 'Read: it is in the list below.'; load(); } catch (e) { msg.textContent = e.message; } }), ' ');
+      try { await api('POST', '/v1/inbox/messages/' + q.id + '/approve'); msg.textContent = 'Read: see To review, or Processed emails.'; load(); } catch (e) { msg.textContent = e.message; } }), ' ');
     d.append(button('Remove', async () => { try { await api('DELETE', '/v1/inbox/messages/' + q.id); load(); } catch (e) { msg.textContent = e.message; } })); return d; }));
   paintSettings(D.settings); paintModel(D.model); paintModels();
   try { const c = await api('GET', '/v1/inbox/calendar?days=30'); const box = $('cal'); box.replaceChildren();
@@ -778,7 +813,7 @@ $('kind').onchange = shownKind; $('hosted').onchange = shownKind;
 $('aadd').onclick = () => { const a = $('aname').value.trim(); if (!a) return; aliases[a] = $('aperson').value; $('aname').value = ''; paintAliases(); };
 $('save').onclick = save;
 $('rsave').onclick = async () => { try { await api('PUT', '/v1/records/settings', { self_employed: $('selfemp').checked }); $('rmsg').textContent = 'Saved: new filing suggestions use it.'; } catch (e) { $('rmsg').textContent = e.message; } };
-$('mhead').textContent = MODE === 'scans' ? 'Scanned documents' : 'Recent emails';
+$('mhead').textContent = MODE === 'scans' ? 'Processed documents' : 'Processed emails';
 $('test').onclick = async () => { $('tmsg').textContent = 'Signing in…'; try { const r = await api('POST', '/v1/inbox/test'); $('tmsg').textContent = Object.values(r).map(x => (x.ok ? '✓ ' : '✗ ') + x.detail).join(' · '); } catch (e) { $('tmsg').textContent = e.message; } };
 $('now').onclick = async () => { $('tmsg').textContent = 'Collecting…'; try { const r = await api('POST', '/v1/inbox/collect'); $('tmsg').textContent = r.skipped || ((r.admitted || 0) + ' taken in, ' + (r.quarantined || 0) + ' set aside.'); load(); } catch (e) { $('tmsg').textContent = e.message; } };
 $('mtest').onclick = async () => { $('mmsg').textContent = 'Asking the model (a local one can take a minute or two)…'; try { const r = await api('POST', '/v1/inbox/model/test');

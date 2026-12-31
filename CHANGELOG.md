@@ -4,6 +4,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.172.1] - 2026-12-31
+
+### Changed
+- **Suggestions to review are grouped by email** (and by document on Scans): the subject and who sent it once, everything suggested from it underneath, and Add all or Ignore all for the whole email. With more than three waiting, only the first starts open.
+- **Recent emails is now Processed emails**, and starts closed: only emails with nothing left to review, with how many are still being read or could not be. An email still to review has the same buttons under More.
+- **The ways to scan are back on the Scans page:** Standard, Recipe and Archive, each with a tick, and for Archive the resolution, from what the printer offers. They had moved out of sight, behind Settings, in 0.171.0. A button asks the printer again which resolutions it offers.
+
+### Fixed
+- **A Nest whose Google sign-in had ended could not be reconnected from its page:** the Connect box was hidden once keys were saved. It now comes back as "Sign in to Google again" and uses the saved project and client, so nothing is typed twice. An address pasted too late says so.
+
 ## [0.172.0] - 2026-12-31
 
 ### Added
