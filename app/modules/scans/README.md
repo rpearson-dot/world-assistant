@@ -14,7 +14,7 @@ Needs docker-compose.scanner.yml (setup offers it: the printer's address, and th
 | Endpoints | `/v1/scans`, `/scans` |
 | Scheduled jobs | `scans_take` |
 | Assistant tools | `scanner_status` |
-| Plugs into | `assistant.tools` |
+| Plugs into | `home.today`, `assistant.tools` |
 
 ## Files
 

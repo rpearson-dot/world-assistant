@@ -1,6 +1,5 @@
-"""In the home (/home): the hub for the house, in areas — Climate control (the thermostat, the heat pump and the
-air conditioning) and Networking (the devices, Pi-hole and the UniFi gateway). Each card links to its area and shows a
-one-line state. Holds no data; it reads each area's API and builds nothing from it but counts."""
+"""Home (/home): what needs you, then today and tomorrow (GET /v1/home, app/home_today.py), then one line on the house. The
+page holds no data itself."""
 
 from __future__ import annotations
 
@@ -11,23 +10,30 @@ from app.pagestyle import themed
 
 page_router = APIRouter()
 
-PAGE = """<!doctype html>
+PAGE = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>World Assistant in the home</title>
+<title>World Assistant: Home</title>
 <style>
 /*BASE_CSS*/
-.rooms { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
-.room { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; text-decoration: none; color: var(--ink); display: block; }
-.room b { display: block; font-size: 1.15em; } .room .now { font-size: 1.3em; font-weight: 650; margin-top: 4px; }
-.room.on { border-color: var(--accent); } .room .sub { color: var(--dim); font-size: .9em; margin-top: 4px; }
+.lines { list-style: none; margin: 0; padding: 0; }
+.lines > li { border-top: 1px solid var(--line); } .lines > li:first-child { border-top: 0; }
+.lines .l { display: flex; gap: 10px; align-items: baseline; padding: 10px 0; color: var(--ink); text-decoration: none; }
+.lines .t { color: var(--dim); font-variant-numeric: tabular-nums; } .lines .w { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lines .n { display: block; color: var(--dim); font-size: 13px; }
+.lines a.l::after { content: '\203A'; color: var(--dim); }
+.day { display: flex; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; align-items: baseline; }
+.day h2 { margin: 0; }
 </style></head><body><main>
 <!--NAV-->
-<h1>Home</h1>
-<div class="bar"><input id="t" type="password" placeholder="API token" autocomplete="current-password">
-<button id="go" class="primary" type="button">Load</button></div>
+<h1 id="hello">Home</h1>
+<form id="auth" class="bar"><input id="t" type="password" placeholder="API token" autocomplete="current-password">
+<button class="primary">Load</button></form>
 <p id="msg" class="err"></p>
-<div class="rooms" id="cards"></div>
+<div class="card" id="needcard" hidden><h2>Needs you</h2><ul class="lines" id="need"></ul></div>
+<div id="days"></div>
+<div class="card" id="housecard" hidden><h2>The house</h2><ul class="lines" id="house"></ul></div>
+<p id="missing" class="dim"></p>
 <p id="eplink" class="dim" hidden><a href="/epaper">E-paper screen</a>: what a screen on the wall shows, and how to point one here.</p>
 <script>
 const $ = id => document.getElementById(id), tok = $('t'), msg = $('msg');
@@ -36,50 +42,51 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 async function get(path) {
   const r = await fetch(path, { headers: { Authorization: 'Bearer ' + tok.value } });
   if (r.status === 404) return { off: true };
-  if (!r.ok) throw new Error(path + ': HTTP ' + r.status);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
 }
-function card(href, title, now, sub, on) {
-  const a = el('a', null, 'room' + (on ? ' on' : '')); a.href = href;
-  a.append(el('b', title), el('div', now, 'now'));
-  if (sub) a.append(el('div', sub, 'sub'));
-  return a;
+function line(x) {  // a link only to a page of our own, or a web address
+  const li = el('li'), safe = /^(\/(?!\/)|https?:\/\/)/.test(x.link || ''), a = el(safe ? 'a' : 'div', null, 'l'), w = el('span', x.what, 'w');
+  if (safe) { a.href = x.link; if (x.link[0] !== '/') { a.target = '_blank'; a.rel = 'noopener noreferrer'; } }
+  if (x.time) a.append(el('span', x.time, 't'));
+  if (x.note) w.append(el('span', x.note, 'n'));
+  a.append(w); li.append(a); return li;
+}
+const dayName = (iso, i) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : '') + ', ' + new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+function draw(d) {
+  $('hello').textContent = d.name ? 'Hello, ' + d.name : 'Home';
+  $('needcard').hidden = !d.need.length;
+  $('need').replaceChildren(...d.need.map(line));
+  if (d.more) $('need').append(line({ what: 'and ' + d.more + ' more', link: '/household' }));
+  $('days').replaceChildren(...d.days.map((x, i) => {
+    const c = el('div', null, 'card'), h = el('div', null, 'day'), ul = el('ul', null, 'lines');
+    h.append(el('h2', dayName(x.date, i))); if (x.weather) h.append(el('span', x.weather, 'dim'));
+    ul.append(...x.items.map(line)); c.append(h, x.items.length ? ul : el('p', 'Nothing planned.', 'dim')); return c; }));
+  $('missing').textContent = d.missing.length ? 'Could not be read just now: ' + d.missing.join(', ') + '.' : '';
+}
+async function house() {  // one line for heating and air conditioning, one for the car, from whichever are on
+  const off = () => ({ off: true }), ask = (m, p) => WA.has(m) ? get(p).catch(off) : off();
+  const [nest, eco, ac, ch] = await Promise.all([ask('nest', '/v1/nest'), ask('ecodan', '/v1/ecodan'), ask('airstage', '/v1/airstage'), ask('ocpp', '/v1/ocpp')]);
+  const rows = [], bits = [], t = (nest.thermostats || [])[0], u = (eco.units || [])[0], units = ac.units || [], running = units.filter(x => x.state && x.state.power).length;
+  if (t && t.ambient_c != null) bits.push('home ' + t.ambient_c.toFixed(1) + '\u00b0');
+  if (t && t.hvac === 'HEATING') bits.push('heating now');
+  if (u && u.tank_c != null) bits.push('hot water ' + u.tank_c.toFixed(0) + '\u00b0' + (u.forced_hot_water ? ' (boost)' : ''));
+  if (units.length) bits.push(running ? running + ' of ' + units.length + ' air conditioners on' : 'air conditioning off');
+  if (bits.length) rows.push({ what: bits.join(' \u00b7 '), link: '/rooms' });
+  for (const c of ch.chargers || []) if (c.state) rows.push({ what: 'Car charger: ' + c.state.word.toLowerCase(), note: c.state.why, link: '/charger' });
+  $('housecard').hidden = !rows.length; $('house').replaceChildren(...rows.map(line));
 }
 async function load() {
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   msg.textContent = '';
-  const box = $('cards'); box.replaceChildren();
-  // Climate control: the one-line state from whichever parts are on.
-  try {
-    const [nest, eco, ac] = await Promise.all([get('/v1/nest'), get('/v1/ecodan'), get('/v1/airstage')]);
-    const bits = [];
-    const t = !nest.off && !nest.not_set_up && (nest.thermostats || [])[0];
-    if (t) bits.push(t.hvac === 'HEATING' ? 'heating now' : (t.ambient_c != null ? 'home ' + t.ambient_c.toFixed(1) + '°' : 'thermostat on'));
-    const u = !eco.off && !eco.not_set_up && (eco.units || [])[0];
-    if (u && u.tank_c != null) bits.push('tank ' + u.tank_c.toFixed(0) + '°' + (u.forced_hot_water ? ' (boost)' : ''));
-    const units = !ac.off ? (ac.units || []) : [], running = units.filter(x => x.state && x.state.power);
-    if (units.length) bits.push(running.length ? running.length + ' of ' + units.length + ' AC on' : 'AC all off');
-    const anyOn = (t && t.hvac === 'HEATING') || (u && u.forced_hot_water) || running.length > 0;
-    box.append(card('/rooms', 'Climate control', bits.length ? (t && t.hvac === 'HEATING' ? 'Heating' : (running.length ? 'Cooling / on' : 'Idle')) : 'Set up',
-      bits.length ? bits.join(' · ') : 'Thermostat, heat pump and air conditioning', anyOn));
-  } catch (e) { box.append(card('/rooms', 'Climate control', '–', 'Thermostat, heat pump and air conditioning')); }
-  // Rooms
-  try {
-    const rr = (await get('/v1/rooms')).rooms || [], quiet = rr.filter(x => x.present && x.quiet && x.quiet.length).length;
-    box.append(card('/rooms', 'Rooms', rr.length ? rr.length + ' rooms' : 'Set up',
-      rr.length ? (quiet ? quiet + ' with quiet hours' : 'No quiet hours set') : 'Rooms from Home Assistant, with quiet hours', rr.length > 0));
-  } catch (e) { box.append(card('/rooms', 'Rooms', '–', 'Rooms from Home Assistant, with quiet hours')); }
-  // Networking: a page for whoever runs the house
-  if (window.WA && WA.admin) try {
-    const net = await get('/v1/network/devices'), devs = net.devices || [];
-    const fw = devs.reduce((s, d) => s + (Number(d.firewall_blocks) || 0), 0);
-    box.append(card('/networking', 'Networking', devs.length ? devs.length + ' devices' : 'Set up',
-      devs.length ? (devs.reduce((s, d) => s + (Number(d.lookups) || 0), 0)) + ' lookups today' + (fw ? ' · ' + fw + ' firewall blocks' : '') : 'Devices, Pi-hole and the UniFi gateway', devs.length > 0));
-  } catch (e) { box.append(card('/networking', 'Networking', '–', 'Devices, Pi-hole and the UniFi gateway')); }
+  try { draw(await get('/v1/home')); } catch (e) { msg.textContent = 'Home could not be read: ' + e.message; }
+  house().catch(() => {});
 }
-$('go').onclick = () => load().catch(e => msg.textContent = e.message);
-load().catch(e => msg.textContent = e.message);
-get('/v1/epaper/settings').then(d => { if (!d.off && window.WA && WA.admin) $('eplink').hidden = false; }).catch(() => {});
+$('auth').onsubmit = e => { e.preventDefault(); load(); };
+load();
+// a phone keeps the page open for days: read it again when it is looked at after a while
+let at = Date.now(); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - at > 300000) { at = Date.now(); load(); } });
+if (WA.admin && WA.has('epaper')) $('eplink').hidden = false;
 </script></main></body></html>"""
 
 

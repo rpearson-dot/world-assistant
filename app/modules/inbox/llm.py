@@ -196,7 +196,7 @@ async def ask(cfg: dict[str, Any], key: str, text: str, sent: str, client: httpx
     if kind == "none":
         raise LLMError("no model is chosen")
     if (kind == "anthropic" or (kind == "openai" and cfg.get("hosted"))) and not cfg.get("hosted_ok"):
-        raise LLMError("tick 'I accept that email text is sent to it' on the Inbox page first")
+        raise LLMError("tick 'I accept that email text is sent to it' in the Inbox's settings first")
     own = client is None
     client = client or httpx.AsyncClient(timeout=float(cfg.get("timeout") or (600 if kind == "ollama" else 180)))
     try:
@@ -222,9 +222,9 @@ async def answer(cfg: dict[str, Any], key: str, system: str, prompt: str, schema
     The same consent rule as for email: a hosted model only once its box is ticked."""
     kind = cfg.get("kind") or "none"
     if kind == "none":
-        raise LLMError("no model is chosen (choose one on the Inbox page)")
+        raise LLMError("no model is chosen (choose one in the Inbox's settings)")
     if (kind == "anthropic" or (kind == "openai" and cfg.get("hosted"))) and not cfg.get("hosted_ok"):
-        raise LLMError("tick 'I accept that email text is sent to it' on the Inbox page first")
+        raise LLMError("tick 'I accept that email text is sent to it' in the Inbox's settings first")
     own = client is None
     client = client or httpx.AsyncClient(timeout=float(cfg.get("timeout") or (900 if kind == "ollama" else 180)))
     spec = (system, prompt, schema, name)
@@ -255,7 +255,7 @@ async def answer(cfg: dict[str, Any], key: str, system: str, prompt: str, schema
 def _url(cfg: dict[str, Any], fallback: str = "") -> str:
     u = (cfg.get("url") or fallback or "").strip().rstrip("/")
     if not u.startswith(("http://", "https://")):
-        raise LLMError("set the model's address on the Inbox page")
+        raise LLMError("set the model's address in the Inbox's settings")
     return u
 
 
@@ -285,7 +285,7 @@ async def _openai(client: httpx.AsyncClient, cfg: dict[str, Any], key: str, text
     url = _url(cfg)
     url = url + ("/chat/completions" if url.endswith("/v1") else "/v1/chat/completions")
     if not cfg.get("model"):
-        raise LLMError("set the model's name on the Inbox page")
+        raise LLMError("set the model's name in the Inbox's settings")
     headers = {"Authorization": f"Bearer {key}"} if key else {}
     body: dict[str, Any] = {"model": cfg["model"], "temperature": 0,
                             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
@@ -306,7 +306,7 @@ async def _openai(client: httpx.AsyncClient, cfg: dict[str, Any], key: str, text
 async def _anthropic(client: httpx.AsyncClient, cfg: dict[str, Any], key: str, text: str, sent: str, source: str = "email",
                      own: tuple[str, str, dict[str, Any], str] | None = None) -> Any:  # fmt: skip
     if not key:
-        raise LLMError("add an Anthropic API key on the Inbox page")
+        raise LLMError("add an Anthropic API key in the Inbox's settings")
     system, prompt, schema, _ = own or (SYSTEM, _prompt(text, sent, source), SCHEMA, "")
     body = {"model": cfg.get("model") or DEFAULT_MODEL["anthropic"], "max_tokens": 4096, "temperature": 0, "system": system,
             "messages": [{"role": "user", "content": prompt}],
@@ -399,7 +399,7 @@ async def transcribe(cfg: dict[str, Any], key: str, png: bytes, client: httpx.As
     if kind == "none":
         raise LLMError("no vision model is chosen")
     if (kind == "anthropic" or (kind == "openai" and cfg.get("hosted"))) and not cfg.get("hosted_ok"):
-        raise LLMError("tick 'I accept that pages are sent to it' under Reading pictures on the Inbox page first")
+        raise LLMError("tick 'I accept that pages are sent to it' under Reading pictures in the Inbox's settings first")
     b64 = base64.b64encode(png).decode()
     own = client is None
     client = client or httpx.AsyncClient(timeout=float(cfg.get("timeout") or (900 if kind == "ollama" else 180)))
@@ -420,7 +420,7 @@ async def transcribe(cfg: dict[str, Any], key: str, png: bytes, client: httpx.As
             url = _url(cfg)
             url = url + ("/chat/completions" if url.endswith("/v1") else "/v1/chat/completions")
             if not cfg.get("model"):
-                raise LLMError("set the vision model's name on the Inbox page")
+                raise LLMError("set the vision model's name in the Inbox's settings")
             body = {"model": cfg["model"], "temperature": 0, "messages": [{"role": "user", "content": [
                 {"type": "text", "text": VISION_PROMPT}, {"type": "image_url", "image_url": {"url": "data:image/png;base64," + b64}}]}]}  # fmt: skip
             r = await client.post(url, json=body, headers={"Authorization": f"Bearer {key}"} if key else {})
@@ -429,7 +429,7 @@ async def transcribe(cfg: dict[str, Any], key: str, png: bytes, client: httpx.As
             out = (((r.json().get("choices") or [{}])[0] or {}).get("message") or {}).get("content") or ""
         elif kind == "anthropic":
             if not key:
-                raise LLMError("add an Anthropic API key on the Inbox page")
+                raise LLMError("add an Anthropic API key in the Inbox's settings")
             body = {"model": cfg.get("model") or VISION_DEFAULT["anthropic"], "max_tokens": 4096, "temperature": 0,
                     "messages": [{"role": "user", "content": [
                         {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": b64}},

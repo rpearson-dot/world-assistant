@@ -77,3 +77,11 @@ async def menu_planned(engine: Any, start: date, end: date) -> dict[str, Any]:
 
 
 CHECKS = {"menu": ("the menu is planned in KitchenOwl for the days until the next one", menu_planned)}
+
+
+async def home_today(engine: Any, who: str | None, start: date, days: int) -> list[dict[str, Any]]:
+    """For Home: the meals planned in KitchenOwl."""
+    if not get_settings().kitchenowl_url or not await _household(engine):
+        return []  # not set up: nothing is missing
+    d = await menu_days(engine, start, days)
+    return [{"day": x["date"], "what": r["name"], "note": "on the menu", "link": d["planner"]} for x in d["days"] for r in x["recipes"]]

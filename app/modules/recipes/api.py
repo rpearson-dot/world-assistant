@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -401,3 +401,13 @@ async def recipes_read(ctx: dict[str, Any]) -> Any:
     from app.jobs import QUIET, tracked
 
     return await tracked(ctx["engine"], "recipes_read", lambda: R.read_waiting(ctx["engine"], most=1), record_every=QUIET)
+
+
+async def home_today(engine: Any, who: str | None, start: date, days: int) -> list[dict[str, Any]]:
+    """For Home: scanned recipes read and ready to check, and any that could not be read."""
+    async with engine.connect() as conn:
+        rows = (await conn.execute(text("SELECT id, state, recipe->>'title' AS title FROM recipe_draft WHERE state IN ('draft', 'failed') ORDER BY id DESC LIMIT 20"))).mappings().all()
+    if len(rows) == 1:
+        r = rows[0]
+        return [{"day": None, "what": f"{r['title'] or 'A scanned recipe'}: " + ("check it" if r["state"] == "draft" else "could not be read"), "link": f"/recipes?id={r['id']}"}]
+    return [{"day": None, "what": f"{len(rows)} scanned recipes to check", "link": "/recipes"}] if rows else []

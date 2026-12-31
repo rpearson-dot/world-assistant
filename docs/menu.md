@@ -8,6 +8,17 @@ trains, the map, weather, events). An administrator has one more, **Admin**:
 - **Logs:** every log in one list. Choose how serious, where from, how far back, and words to find. It starts with warnings and
   errors; "with raw messages" adds the charger's protocol messages and network events.
 
+## Home
+What needs you comes first, then today and tomorrow, then a line on the house.
+
+- **Needs you:** jobs due or late on [Home and life](household.md) (yours, or nobody's in particular), emails and scanned
+  post with suggestions waiting, scanned recipes to check and, for an administrator, anything the self-check found. When
+  there is nothing, the box is not there. Inbox and Scans count only for someone who has those pages in their menu.
+- **Today and tomorrow:** the weather, bank holidays, a day off school (for a school a child here goes to), meals planned in
+  KitchenOwl, accepted events and the shared calendar.
+- **The house:** heating, hot water, air conditioning and the car charger.
+- Something that could not be read is named at the foot of the page, so a short list is never a silent gap.
+
 ## Settings are not on the everyday pages
 A page shows what you use it for. Its settings are on a page of their own, reached from **Admin, Modules**, the module's row,
 **Its settings**, or from the link at the foot of the page (administrators only). The address is the page's own with

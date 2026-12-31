@@ -33,6 +33,7 @@ PAGE = r"""<!doctype html>
 .veh .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .vform { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 6px 0; }
 .vform h3 { margin: 0 0 6px; font-size: 1em; }
+.vform .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 #addpane { padding-top: 10px; }
 </style></head><body><main>
 <!--NAV-->
@@ -42,14 +43,18 @@ PAGE = r"""<!doctype html>
 <p id="msg" class="err"></p>
 
 <div class="card"><h2>Your vehicles</h2>
-<p id="none" class="dim" hidden>No vehicles yet. Add one: the Fuel page then shows only the fuels you use.</p>
+<p id="none" class="dim" hidden>No vehicles yet.</p>
 <div id="vehicles"></div>
 <p id="cmsg" class="err"></p>
-<div id="addpane"><button id="addbtn" type="button" class="primary">Add a vehicle</button></div>
-<p class="dim" id="checksnote">Give a vehicle its registration: DVLA says its tax and MOT status, DVSA its MOT history, advisories and any
-outstanding recall. Checked every Monday, and with Check now. Needs the keys on Settings, Keys (DVLA, DVSA or both).</p>
 </div>
 
+<div class="card" data-setup><h2>Your vehicles</h2>
+<p class="dim">The Fuel page shows only the fuels these run on, and trips are costed on them.</p>
+<div id="vlist"></div>
+<p id="smsg" class="err"></p>
+<div id="addpane"><button id="addbtn" type="button" class="primary">Add a vehicle</button></div>
+<p class="dim" id="checksnote">Give a vehicle its registration: DVLA says its tax and MOT status, DVSA its MOT history, advisories and any
+outstanding recall. Checked every Monday, and with Check now on the Vehicles page. Needs the keys on the Tax and MOT module (DVLA, DVSA or both).</p>
 <div id="formhome" hidden>
 <form id="addveh" class="vform">
   <h3 id="formtitle">Add a vehicle</h3>
@@ -77,6 +82,7 @@ outstanding recall. Checked every Monday, and with Check now. Needs the keys on 
   <p id="vmsg" class="err"></p>
   <p id="hint" class="dim"></p>
 </form>
+</div>
 </div>
 
 <script>
@@ -202,27 +208,36 @@ function draw() {
       body.append(md);
     }
     if (checkData) {
-      const row = el('div', null, 'row');
-      const reg = el('input'); reg.maxLength = 12; reg.placeholder = 'Registration'; reg.value = c ? c.registration : ''; reg.size = 10;
-      reg.setAttribute('aria-label', 'Registration of ' + v.name);
-      row.append(el('span', 'Registration', 'dim'), reg, button('Save', () => run(() => api('PUT', '/v1/vehicle-checks/' + v.id + '/registration', { registration: reg.value }), $('cmsg'))));
-      if (c) row.append(button('Check now', () => run(() => api('POST', '/v1/vehicle-checks/' + v.id + '/check'), $('cmsg'))));
-      body.append(row);
-      if (c) body.append(el('p', c.text, c.warnings.length ? 'err' : 'dim'));
+      if (c) body.append(el('p', c.text, c.warnings.length ? 'err' : 'dim'),
+        button('Check tax and MOT now', () => run(() => api('POST', '/v1/vehicle-checks/' + v.id + '/check'), $('cmsg'))));
       if (c && c.last_mot && c.last_mot.advisories.length) {
         const d = el('details'); d.append(el('summary', 'Last MOT advisories (' + c.last_mot.advisories.length + ')'));
         const ul = el('ul'); for (const a of c.last_mot.advisories) ul.append(el('li', a)); d.append(ul); body.append(d);
       }
     }
-    const acts = el('div', null, 'acts');
-    acts.append(button('Edit', () => edit(v, body)), button('Remove', () => {
-      if (confirm('Remove ' + v.name + '? Its tax and MOT record goes too.')) run(() => api('DELETE', '/v1/vehicles/' + v.id));
-    }));
-    body.append(acts); det.append(body); box.append(det);
+    det.append(body); box.append(det);
   }
-  $('none').hidden = saved.length > 0;
+  drawSettings(by);
+  $('none').hidden = saved.length > 0; if (!saved.length && window.waSetup) waSetup(true);
   $('addbtn').textContent = saved.length ? 'Add another vehicle' : 'Add a vehicle';
   $('addbtn').hidden = false;
+}
+// its settings: what each vehicle is, its registration, and adding or removing one
+function drawSettings(by) {
+  $('vlist').replaceChildren(...saved.map(v => {
+    const c = by[v.id], box = el('div', null, 'vform'); box.append(el('h3', v.name), el('div', describe(v), 'dim'));
+    if (checkData) {
+      const row = el('div', null, 'row'), reg = el('input'); reg.maxLength = 12; reg.placeholder = 'Registration'; reg.value = c ? c.registration : ''; reg.size = 10;
+      reg.setAttribute('aria-label', 'Registration of ' + v.name);
+      row.append(el('span', 'Registration', 'dim'), reg, button('Save', () => run(() => api('PUT', '/v1/vehicle-checks/' + v.id + '/registration', { registration: reg.value }), $('smsg'))));
+      box.append(row);
+    }
+    const acts = el('div', null, 'acts');
+    acts.append(button('Edit', () => edit(v, box)), button('Remove', () => {
+      if (confirm('Remove ' + v.name + '? Its tax and MOT record goes too.')) run(() => api('DELETE', '/v1/vehicles/' + v.id), $('smsg'));
+    }));
+    box.append(acts); return box;
+  }));
 }
 function parkForm() { $('formhome').append($('addveh')); }
 function edit(v, where) {
@@ -251,7 +266,7 @@ const cmd = async (path, body, out) => {  // a car command: show what the car sa
   } catch (e) { out.className = 'err'; out.textContent = e.message; }
 };
 async function run(fn, out = msg) {
-  msg.textContent = ''; vmsg.textContent = ''; $('cmsg').textContent = ''; $('cmsg').className = 'err';
+  msg.textContent = ''; vmsg.textContent = ''; $('cmsg').textContent = $('smsg').textContent = ''; $('cmsg').className = 'err';
   try { await fn(); await load(); } catch (e) { out.textContent = e.message; }
 }
 const num = id => { const v = $(id).value; return v === '' ? null : Number(v); };

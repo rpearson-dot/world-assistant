@@ -4,6 +4,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.171.0] - 2026-12-31
+
+### Added
+- **A new Home:** what needs you first (jobs due, emails and scans with suggestions, recipes to check, anything the self-check found), then today and tomorrow (weather, days off, school, meals, events), then a line on the house. Each person sees their own. Modules add to it through a new SDK point, `home.today` (SDK 22).
+- **A way back in from the server** when somebody has lost every sign-in method: `docker compose exec -it api python -m app.people.reset_cli`. It only clears that person's methods, is logged, and tells the administrators.
+
+### Changed
+- Settings are off the last everyday pages: Vehicles, Inbox, Scans (the printer) and Archive. They are under Admin, Modules, "Its settings", or the link at the foot of the page.
+- Clearing somebody's sign-in methods also ends any admin mode they still hold.
+
+### Fixed
+- The Inbox's settings (the mailbox, the model, names, senders) could not be reached at all since 0.165.0: they were hidden with no link to them.
+- The Inbox and its settings were wider than a phone's screen.
+
 ## [0.170.1] - 2026-12-31
 
 ### Fixed

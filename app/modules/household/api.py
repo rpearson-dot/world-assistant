@@ -696,3 +696,17 @@ async def due_soon(engine: Any, person: str | None, days: int = 7, room: str | N
         out = [j for j in out if j.get("room") == room]
     return out
 
+
+async def home_today(engine: Any, who: str | None, start: date, days: int) -> list[dict[str, Any]]:
+    """For Home: the jobs due or overdue for this person (or for nobody in particular), and those due in the days shown."""
+    out = []
+    for j in (await overview(engine, start, refresh=False))["jobs"]:
+        mine = not who or not j["now_for"] or who in [p["id"] for p in j["now_for"]]
+        if not j["active"] or not mine or j["status"] == "done":
+            continue
+        link = j["link"] if str(j["link"] or "").startswith("/") else "/household"
+        if j["days"] <= 0:
+            out.append({"day": None, "what": j["title"], "note": "due today" if j["days"] == 0 else f"{-j['days']} day{'' if j['days'] == -1 else 's'} late", "link": link})
+        elif j["days"] < days:
+            out.append({"day": j["due"], "what": j["title"], "note": "to do", "link": link})
+    return out

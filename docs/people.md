@@ -16,11 +16,22 @@ because sign-in cannot depend on a module being on.
 - **System accounts.** The updater has its own token (an `api_client` row with `system = true`, made by the API at start, written to `updater_token.txt` in the keys folder). It can make only the updater's calls (`app/people/system.py`), so the updater's reports are not guarded by admin mode: the request to update is. It shows in the audit log as "Updater". The updater falls back to the main token if its own is missing or refused.
 - **Break-glass account** (`app/people/breakglass.py`; People and access page): a generated username and password, shown once with Copy buttons, a slow hash kept. One power: clear a person's sign-in methods, from the home network only, with a five-try lockout, an alert to every admin and a log line. Making a new one replaces the old.
 
+- **From the server itself** (`app/people/reset_cli.py`): when nobody can confirm it is them and there is no break-glass
+  password to hand, run this on the server:
+
+  ```bash
+  docker compose exec -it api python -m app.people.reset_cli
+  ```
+
+  It lists the people, asks whose sign-in methods were lost and has you type their name, then clears them so they can add new
+  ones. It gives nobody a role and signs nobody in. It works with the web pages and Tailscale down, asks at the keyboard only,
+  is in the audit log as "server console", and tells the administrators. Whoever can run it already controls the server.
+
 ## Pocket ID (on trial)
 An optional sign-in service on its own tailnet address (`docker-compose.pocketid.yml`). Each person can link their account there and test it; World Assistant records and compares, and grants nothing ([pocket-id.md](pocket-id.md)).
 
 ## What is planned
-Enforcing the rules once the shadow report reads right; per-person and per-item grants for a full user; a server console command to reset the owner's sign-in; the view levels (who may see what) applied at the data. The design lives outside this repository.
+Enforcing the rules once the shadow report reads right; per-person and per-item grants for a full user; the view levels (who may see what) applied at the data. The design lives outside this repository.
 
 ## For module authors
 A module may ask who is acting or not care, and never keeps user details of its own (see docs/module-sdk.md, rule 3).

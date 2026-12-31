@@ -8,7 +8,7 @@ the ones that change something but cannot use them. None of them spends money: `
 the list and never doubled, and you check out on the shop's own site or app.
 
 **The shared inbox, scanned post and the archive** are read only, and only when "Let the assistant read what the inbox
-added" is ticked on the Inbox page. The assistant is given what was recorded (titles, kinds, senders, dates, who it is for),
+added" is ticked in the Inbox's settings. The assistant is given what was recorded (titles, kinds, senders, dates, who it is for),
 never what an email or letter says. Accepting, filing, keeping and destroying stay on the pages.
 
 Anyone with the API token can use these, through MCP or `/v1/ask`, so keep the token to people and assistants

@@ -28,7 +28,7 @@ async def vehicle_checks_tool(request: Request, args: dict[str, Any]) -> dict[st
         ]
     if not vs:
         return {
-            "text": "No vehicle has a registration yet: add one on the Vehicles page.",
+            "text": "No vehicle has a registration yet: add one in the Vehicles page's settings.",
             "data": d,
         }
     return {"text": " ".join(words(v) for v in vs), "data": {"vehicles": vs}}

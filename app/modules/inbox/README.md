@@ -14,7 +14,7 @@ Needs the shared mailbox's app password (Gmail: 2-Step Verification, then an app
 | Endpoints | `/v1/inbox`, `/inbox` |
 | Scheduled jobs | `inbox_collect`, `inbox_read`, `inbox_daily`, `inbox_look` |
 | Assistant tools | `inbox_coming_up`, `inbox_to_review` |
-| Plugs into | `assistant.tools`, `household.due` |
+| Plugs into | `home.today`, `assistant.tools`, `household.due` |
 
 ## Files
 

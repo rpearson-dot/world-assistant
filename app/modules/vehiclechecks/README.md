@@ -2,7 +2,7 @@
 
 Each vehicle's tax and MOT status and due dates, its MOT history with advisories, and outstanding safety recalls (DVLA and DVSA), with reminders.
 
-DVLA: apply for a Vehicle Enquiry Service key. DVSA: register at documentation.history.mot.api.gov.uk; its email gives the API key, client id and secret, and the token URL. Either works alone. Give each vehicle its registration on the Vehicles page.
+DVLA: apply for a Vehicle Enquiry Service key. DVSA: register at documentation.history.mot.api.gov.uk; its email gives the API key, client id and secret, and the token URL. Either works alone. Give each vehicle its registration in the Vehicles page's settings.
 
 How to use it: [docs/data-sources.md](../../../docs/data-sources.md).
 

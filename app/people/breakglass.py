@@ -143,18 +143,17 @@ async def reset(request: Request, body: ResetIn) -> dict[str, Any]:
         uuid.UUID(body.person_id)
     except ValueError as exc:
         raise HTTPException(422, "not a person id") from exc
-    from app.people import store
+    from app.people import credentials, store
 
     async with request.app.state.engine.begin() as conn:
         if await store.get(conn, body.person_id) is None:
             raise HTTPException(404, "no such person")
-        r = await conn.execute(text("UPDATE person_credential SET disabled_at = now() WHERE person_id = CAST(:p AS uuid) AND disabled_at IS NULL"), {"p": body.person_id})
-        await conn.execute(text("DELETE FROM person_backup_code WHERE person_id = CAST(:p AS uuid)"), {"p": body.person_id})
+        cleared = await credentials.clear_all(conn, body.person_id)
         await conn.execute(text("UPDATE break_glass SET last_used_at = now() WHERE id = 1"))
     _fails.clear()
     log.warning("people: the break-glass account was used to clear a person's sign-in methods")
     await _tell(request, "The break-glass account was used to clear a person's sign-in methods. If that was not you, make a new one and check the audit log.")
-    return {"cleared": r.rowcount}
+    return {"cleared": cleared}
 
 
 async def _tell(request: Request, message: str) -> None:

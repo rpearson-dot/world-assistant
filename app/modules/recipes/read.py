@@ -150,7 +150,7 @@ async def page_texts(engine: Any, mid: int, handwritten: bool, part: int | None 
     st = await P.settings(engine)
     v = llm.vision_cfg(st["ai"])
     if v["kind"] == "none":
-        raise ValueError("handwriting needs a model that reads pictures: choose one on the Inbox page (Reading pictures)")
+        raise ValueError("handwriting needs a model that reads pictures: choose one in the Inbox's settings (Reading pictures)")
     out = []
     for n in mine:
         for page in range(1, int(parts[n].get("pages") or 1) + 1):

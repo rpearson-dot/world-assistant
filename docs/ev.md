@@ -17,7 +17,7 @@ Ask the assistant: "GRIDSERVE chargers on the way to Mum's with CHAdeMO", "is th
 
 ## Your car's connector
 
-Set the rapid-charging connector on the Vehicles page (CCS, CHAdeMO or Type 2). The assistant then counts only
+Set the rapid-charging connector in the Vehicles page's settings (CCS, CHAdeMO or Type 2). The assistant then counts only
 chargers your car can use ("for Leaf's CHAdeMO"); ask for any connector to see all. The API takes `vehicle=<id>` to
 do the same, and `connector=any` for all.
 

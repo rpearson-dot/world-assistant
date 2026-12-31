@@ -3,7 +3,7 @@
 A recipe scanned from a cookbook, a magazine or a handwritten card becomes a KitchenOwl recipe that scales: every
 amount in grams, oven temperatures in °C, kept as a draft beside the scan until you send it.
 
-Needs: the Scanned post module (or any scanned document in the inbox), a model chosen on the Inbox page (one that reads
+Needs: the Scanned post module (or any scanned document in the inbox), a model chosen in the Inbox's settings (one that reads
 pictures, for handwriting), and KitchenOwl set up on the Shopping page ([shopping.md](shopping.md)).
 
 ## 1. Scan it
