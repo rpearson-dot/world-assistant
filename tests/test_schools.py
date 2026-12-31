@@ -18,12 +18,12 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy import text
 
+from app import xlsx as X
 from app.modules.enrich.sources.planit import client as PI
 from app.modules.schools import ees as E
 from app.modules.schools import gias as G
 from app.modules.schools import nations as N
 from app.modules.schools import sync as SY
-from app.modules.schools import xlsx as X
 
 URL = os.environ.get("WA_TEST_DATABASE_URL")
 HEAD = ["URN", "LA (code)", "LA (name)", "EstablishmentName", "TypeOfEstablishment (name)", "EstablishmentTypeGroup (name)",

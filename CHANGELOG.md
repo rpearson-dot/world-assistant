@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.168.0] - 2026-12-31
+
+### Added
+- **Nutrition**, a module you can turn on or off: energy, fat, saturates, carbohydrate, sugars, fibre, protein and salt for a serving of each KitchenOwl recipe, and for the meals planned over the coming week beside an adult's daily guide. The figures are from the UK's food tables, fetched from GOV.UK and worked out on your server. Each recipe says which ingredients are not counted; choose the food, type the packet's figures or give a weight once, and every recipe with it is right.
+
+### Changed
+- The spreadsheet reader is part of the module interface (`app.xlsx`, SDK 20).
+
 ## [0.167.0] - 2026-12-31
 
 ### Changed

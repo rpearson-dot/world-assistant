@@ -316,6 +316,11 @@ FLOWS: dict[str, dict[str, Any]] = {
         "gives": ("menus of courses for a number of guests, a menu card and a cooking schedule to print",),
         "controls": ("KitchenOwl: the meal planner and shopping list, when you put a menu there",),
     },
+    "nutrition": {
+        "role": "processor",
+        "reads": ("GOV.UK: McCance and Widdowson's food tables (CoFID)", "KitchenOwl: your recipes and meal planner"),
+        "gives": ("the nutrition of a serving of each recipe, and of the coming week's planned meals",),
+    },
     "recipes": {
         "role": "processor",
         "reads": ("scanned pages you mark as a recipe", "a model, the one chosen on the Inbox page"),

@@ -22,7 +22,7 @@ from urllib.parse import urljoin
 
 import httpx
 
-from app.modules.schools import xlsx as X
+from app import xlsx as X
 from app.version import VERSION
 
 UA = f"WorldAssistant/{VERSION} (self-hosted home assistant; https://github.com/rpearson-dot/world-assistant)"

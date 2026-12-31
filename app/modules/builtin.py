@@ -1507,6 +1507,21 @@ BUILTIN: tuple[Module, ...] = (
         sdk=15,
     ),
     Module(
+        "nutrition",
+        "Nutrition",
+        "Energy, fat, saturates, carbohydrate, sugars, fibre, protein and salt for a serving of each KitchenOwl recipe, and for "
+        "the meals planned over the coming week, from the UK's food tables (McCance and Widdowson's), kept and worked out here",
+        category="meals",
+        note="Needs KitchenOwl set up on the Shopping page. The food tables are fetched from GOV.UK within a few minutes of turning it on.",
+        jobs=("nutrition_foods",),
+        routers=("app.modules.nutrition.api:router", "app.modules.nutrition.api:page_router"),
+        prefixes=("/v1/nutrition", "/nutrition"),
+        worker=(Job("app.modules.nutrition.api:nutrition_foods", {"minute": set(range(3, 60, 5)), "timeout": 300, "max_tries": 1}),),
+        needs=("shopping",),
+        uses=("recipes",),
+        sdk=20,
+    ),
+    Module(
         "properties",
         "Properties",
         "The houses whose post and energy World Assistant looks after, this one and any other: each with its address, "

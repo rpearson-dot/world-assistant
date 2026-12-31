@@ -27,6 +27,5 @@ No key. Open Government Licence v3.0. Each nation's list is fetched weekly; an E
 - `store.py`: The SQL for the schools module: the register from GIAS, and a small cache of what Explore Education Statistics said.
 - `sync.py`: Loading the UK's schools: England from GIAS, Wales, Scotland and Northern Ireland from their own lists, each in its own transaction so one nation failing...
 - `tools.py`: The assistant's tools for this module, served with the rest over MCP (/mcp) and to Siri (/v1/ask).
-- `xlsx.py`: Reading a spreadsheet (.xlsx) with the standard library alone: every sheet's cells as text, row by row.
 
 _Written by `scripts/module-readmes.py` from the module's declaration (app/modules/builtin.py) and its files; run it after changing either._
