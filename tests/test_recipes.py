@@ -36,6 +36,8 @@ def db(inbox_db: str) -> Any:  # noqa: F811
         with Operations.context(MigrationContext.configure(conn)):
             importlib.import_module("migrations.versions.0108_recipes").upgrade()
             importlib.import_module("migrations.versions.0111_recipe_parts").upgrade()
+            importlib.import_module("migrations.versions.0117_recipe_tries").upgrade()
+    R._started = False
     yield inbox_db
     with sync.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS recipe_draft, recipe_book CASCADE"))
@@ -464,3 +466,173 @@ def llm_mod() -> Any:
     from app.modules.inbox import llm
 
     return llm
+
+
+@pytest.mark.skipif(not os.environ.get("WA_TEST_DATABASE_URL"), reason="WA_TEST_DATABASE_URL not set")
+def test_a_reading_that_is_cut_off_is_never_left_being_read(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi import FastAPI
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app import notify
+    from app.auth import require_token
+    from app.modules.inbox import llm
+    from app.modules.inbox import pipeline as P
+    from app.modules.recipes import api as RA
+
+    told: list[tuple[str, str]] = []
+    how: dict[str, Any] = {"do": None}
+
+    async def answer(*a: Any, **k: Any) -> dict[str, Any]:
+        if how["do"] == "hang":
+            await asyncio.sleep(60)
+        if isinstance(how["do"], Exception):
+            raise how["do"]
+        return READ
+
+    async def send(_e: Any, _kind: str, _key: str, title: str, body: str, **k: Any) -> dict[str, Any]:
+        told.append((title, body))
+        return {"sent": True}
+
+    async def texts(*a: Any, **k: Any) -> str:
+        return "VICTORIA SPONGE  8oz caster sugar  4 eggs  Heat the oven to 350F and bake for 25 minutes, then cool on a rack"
+
+    monkeypatch.setattr(llm, "answer", answer)
+    monkeypatch.setattr(notify, "send", send)
+    monkeypatch.setattr(R, "page_texts", texts)
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        app = FastAPI()
+        app.state.engine = engine
+        app.include_router(RA.router)
+        app.dependency_overrides[require_token] = lambda: None
+
+        async def state(i: int) -> tuple[str, int, str | None]:
+            async with engine.connect() as conn:
+                return tuple((await conn.execute(text("SELECT state, tries, error FROM recipe_draft WHERE id = :i"), {"i": i})).one())  # type: ignore[return-value]
+
+        async def age(i: int, s: int) -> None:
+            async with engine.begin() as conn:
+                await conn.execute(text("UPDATE recipe_draft SET updated_at = now() - make_interval(secs => :s) WHERE id = :i"), {"s": s, "i": i})
+
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(_people)
+            await P.save_settings(engine, {**P.DEFAULTS})
+            mid = (await P.paste(engine, PA, "From: A <a@example.test>\nSubject: Sponge\n\nA recipe"))["id"]
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+                did = (await c.post(f"/v1/recipes/from-message/{mid}", json={})).json()["id"]
+                # the job runs out of time (or the worker stops): queued again, then given up, and said so
+                how["do"] = "hang"
+                for want in ("queued", "failed"):
+                    with pytest.raises(asyncio.TimeoutError):
+                        await asyncio.wait_for(R.read_waiting(engine), 1)
+                    assert (await state(did))[0] == want
+                assert "cut off twice" in str((await state(did))[2]) and told[-1][0] == "Recipe not read"
+
+                # one left "being read" by an update or a crash, however long ago
+                assert (await c.post(f"/v1/recipes/{did}/again", json={})).json()["state"] == "queued"
+                async with engine.begin() as conn:
+                    await conn.execute(text("UPDATE recipe_draft SET state = 'reading' WHERE id = :i"), {"i": did})
+                assert (await c.post(f"/v1/recipes/{did}/again", json={})).status_code == 409  # it may well be being read
+                how["do"] = None
+                assert await R.read_waiting(engine) == {"read": 0, "failed": 0}  # nothing else starts meanwhile
+                await age(did, R.STALE_S + 5)
+                d = (await c.get(f"/v1/recipes/{did}")).json()
+                assert d["seconds"] > R.STALE_S
+                assert (await R.read_waiting(engine))["read"] == 1 and (await state(did))[0] == "draft"
+                assert told[-1] == ("Recipe ready to check", "Victoria sponge")
+
+                # an unexpected error is a failure that says so, not a recipe stuck
+                await c.post(f"/v1/recipes/{did}/again", json={})
+                how["do"] = AttributeError("x")
+                assert (await R.read_waiting(engine))["failed"] == 1
+                assert "AttributeError" in str((await state(did))[2])
+
+                # typed in instead, with only its title so far
+                assert (await c.post(f"/v1/recipes/{did}/by-hand")).json()["state"] == "draft"
+                assert (await c.post(f"/v1/recipes/{did}/by-hand")).status_code == 409
+                got = (await c.put(f"/v1/recipes/{did}", json={"recipe": {"title": "Nan's sponge"}})).json()
+                assert got["recipe"]["title"] == "Nan's sponge"
+
+                # when the worker has just started nobody is reading: read again at once
+                await c.post(f"/v1/recipes/{did}/again", json={})
+                async with engine.begin() as conn:
+                    await conn.execute(text("UPDATE recipe_draft SET state = 'reading' WHERE id = :i"), {"i": did})
+                how["do"], R._started = None, False
+                assert (await R.read_waiting(engine))["read"] == 1
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
+
+
+def test_recipe_is_offered_on_the_printer_until_it_is_turned_off(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.modules import gate
+    from app.modules.scans import api as SA
+    from app.modules.scans import letters, listener
+
+    on = {"v": False}
+
+    async def enabled(_m: str, _e: Any) -> bool:
+        return on["v"]
+
+    async def tracked(*a: Any, **k: Any) -> str:
+        return "ok"
+
+    monkeypatch.setattr(letters, "folder", lambda: tmp_path)
+    monkeypatch.setattr(gate, "is_enabled", enabled)
+    monkeypatch.setattr(SA, "tracked", tracked, raising=False)
+    monkeypatch.setattr("app.jobs.tracked", tracked)
+    ctx = {"engine": None}
+    letters.choose(high_dpi=600)
+    asyncio.run(SA.scans_take(ctx))
+    assert not listener.recipe_offered(tmp_path)  # no Recipes page
+    on["v"] = True
+    asyncio.run(SA.scans_take(ctx))
+    assert listener.recipe_offered(tmp_path) and letters.scan_settings()["high_dpi"] == 600
+    letters.choose(recipe=False)
+    asyncio.run(SA.scans_take(ctx))
+    assert not listener.recipe_offered(tmp_path)  # your choice is kept
+
+
+def test_the_models_ingredients_are_checked_against_the_page() -> None:
+    page = """Test brownies
+Makes: 24
+neutral oil, for greasing the tin
+175g plain flour
+50g cocoa, plus extra for dusting
+% rounded tbsp baking powder
+% level tsp salt
+300g dark chocolate, with a minimum of 70% cocoa solids, broken into pieces
+4 medium eggs
+1 tsp vanilla extract or paste
+2 level tsp mixed spice
+
+Equipment
+3 kitchen rubbish bowls: 1 for recycling
+30cm x 21cm x 4cm deep baking tin
+
+2. Sieve the flour, cocoa, baking powder and salt into a bowl.
+6. Place the eggs and vanilla into the bowl and whisk for 3-5 minutes.
+"""
+    # what a small model made of it: two left out, a "%" for a fraction, amounts read into the estimate
+    got = R.from_answer({"title": "Test brownies", "steps": ["Mix."], "ingredients": [
+        {"name": "neutral oil"}, {"quantity": "175", "unit": "g", "name": "plain flour"}, {"quantity": "50", "unit": "g", "name": "cocoa"},
+        {"unit": "%", "name": "salt"}, {"quantity": "300", "unit": "g", "name": "dark chocolate"},
+        {"unit": "each", "name": "eggs", "grams_estimate": 4}, {"unit": "tsp", "name": "vanilla extract", "grams_estimate": 1}]})  # fmt: skip
+    r = R.convert_recipe({**got, "ingredients": K.against_page(got["ingredients"], page)})
+    by = {i["name"]: i for i in r["ingredients"]}
+    assert [i["name"] for i in r["ingredients"]] == ["neutral oil", "plain flour", "cocoa", "baking powder", "salt", "dark chocolate", "eggs", "vanilla extract", "mixed spice"]
+    assert by["eggs"]["amount"] == "4" and not by["eggs"]["estimated"]
+    assert by["vanilla extract"]["amount"] == "4.4 g" and not by["vanilla extract"]["estimated"]
+    assert by["salt"]["unit"] == "tsp" and by["salt"]["amount"] == "" and by["salt"]["how"] == K.UNCLEAR  # never guessed
+    assert by["baking powder"]["unit"] == "tbsp" and by["baking powder"]["note"] == "rounded" and by["baking powder"]["estimated"]
+    assert by["mixed spice"]["amount"] == "5 g" and by["mixed spice"]["how"] == K.ADDED
+    assert by["plain flour"]["amount"] == "175 g" and by["neutral oil"]["amount"] == ""
+
+
+def test_the_page_never_adds_what_is_not_in_the_list() -> None:
+    ings = [{"group": "", "quantity": "2", "unit": "", "name": "onions", "note": ""}]
+    assert K.against_page(ings, "2 onions\n3 bowls\n1 tsp of patience") == ings  # too little to know where the list is
+    assert K.against_page(ings, "") == ings

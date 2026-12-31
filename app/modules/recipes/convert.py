@@ -242,6 +242,98 @@ def parse_line(line: str) -> dict[str, Any]:
     return {"quantity": q, "unit": u, "name": name.strip()[:120], "note": note.strip()[:200], "optional": optional}
 
 
+# --- the model's list against the page ---------------------------------------------------------------------------------
+
+EACH = ("each", "whole", "piece", "pieces", "no", "no.", "count", "unit", "units", "item", "items")  # units that are only a count
+_MEASURED = re.compile(r"\b(level|rounded|heaped|scant|generous)\s+(?=(?:tsp|tbsp|tbs|dsp|cups?|teaspoons?|tablespoons?|dessertspoons?)\b)", re.IGNORECASE)
+_SPOON = r"(?:tsp|tbsp|tbs|dsp|cups?|teaspoons?|tablespoons?|dessertspoons?|fl oz|pints?|oz|lb)\b"
+# a fraction the scan did not show clearly: Tesseract writes a small ½ or ¾ as "%", so which it was is not known
+_SMUDGED = re.compile(rf"^\W*(?:\d\s?)?%\W*(?=(?:(?:level|rounded|heaped|scant|generous)\s+)?{_SPOON})", re.IGNORECASE)
+_NOT_ONE = re.compile(r"^\d+\s*(?:[.)]\s+[A-Z]|cm\b|mm\b|min|hour|hr|°|[x×]\s*\d+\s*cm|%\s)", re.IGNORECASE)
+UNCLEAR = "the amount could not be read: see the scan"
+ADDED = "added from the page: the model left it out"
+
+
+def page_line(line: str) -> dict[str, Any] | None:
+    """A line of the page as an ingredient ("1 level tbsp baking powder"), when it starts with an amount: `smudged`
+    when that amount is a fraction the scan did not show clearly."""
+    s = re.sub(r"\s+", " ", line).strip(" •*·-–|")
+    if not 4 <= len(s) <= 120 or _NOT_ONE.match(s):
+        return None
+    smudged = bool(_SMUDGED.match(s))
+    s = _SMUDGED.sub("", s)
+    how = _MEASURED.search(s)
+    p = parse_line(("1 " if smudged else "") + _MEASURED.sub("", s, count=1))
+    if not p["quantity"] or not re.search(r"[A-Za-z]{3}", p["name"]):
+        return None
+    if how:
+        p["note"] = ", ".join(x for x in (how.group(1).lower(), p["note"]) if x)
+    return {**p, "quantity": "" if smudged else p["quantity"], "smudged": smudged}
+
+
+def _stems(s: str) -> set[str]:
+    return {w[:-1] if w.endswith("s") and len(w) > 4 else w for w in re.findall(r"[a-zà-ÿ]{3,}", (s or "").lower())} - {"for", "and", "the", "with", "from"}
+
+
+def against_page(ings: list[dict[str, Any]], words: str) -> list[dict[str, Any]]:
+    """The model's ingredients checked against the page's own lines. An amount it left out, or put in the wrong place, is
+    taken from the line; a fraction that cannot be made out is left for you, never guessed; and a line of the list it
+    missed altogether is added. Only for print: lines with an amount in front, beside others that matched."""
+    lines = [(n, p) for n, ln in enumerate(x for x in (words or "").split("\n") if x.strip()) if (p := page_line(ln))]
+    found: dict[int, int] = {}  # ingredient -> index in lines
+    for need in (1.0, 0.5):
+        for k, i in enumerate(ings):
+            mine = _stems(i.get("name") or "")
+            if k in found or not mine:
+                continue
+            best = None
+            for j, (_, p) in enumerate(lines):
+                if j in found.values():
+                    continue
+                theirs = _stems(p["name"] + " " + p["note"])
+                share = len(mine & theirs) / len(mine)
+                if share >= need and (best is None or share > best[0]):
+                    best = (share, j)
+            if best:
+                found[k] = best[1]
+    out = [dict(i) for i in ings]
+    for k, j in found.items():
+        i, p = out[k], lines[j][1]
+        if p["smudged"]:
+            i.update(quantity="", unit=p["unit"], grams_estimate=None, flag=UNCLEAR)
+        elif not i.get("quantity"):
+            i.update(quantity=p["quantity"], unit=p["unit"], grams_estimate=None)
+        if p["note"] and not i.get("note") and p["note"].split(",")[0] in ("level", "rounded", "heaped", "scant", "generous"):
+            i["note"] = p["note"].split(",")[0]
+    # the list itself: the longest run of lines that matched, a few lines apart at most
+    runs: list[list[int]] = []
+    for j in sorted(found.values()):
+        if runs and lines[j][0] - lines[runs[-1][-1]][0] <= 4:
+            runs[-1].append(j)
+        else:
+            runs.append([j])
+    run = max(runs, key=len, default=[])
+    if len(run) < 3:
+        return out
+    first, last = run[0], run[-1]
+    while last + 1 < len(lines) and lines[last + 1][0] == lines[last][0] + 1 and lines[last + 1][1]["unit"]:
+        last += 1
+    while first > 0 and lines[first - 1][0] == lines[first][0] - 1 and lines[first - 1][1]["unit"]:
+        first -= 1
+    place = {j: k for k, j in found.items()}
+    add = []
+    for j in range(first, last + 1):
+        if j in place:
+            continue
+        p = lines[j][1]
+        after = next((place[b] for b in range(j - 1, -1, -1) if b in place), -1)
+        add.append((after, {"group": out[after]["group"] if after >= 0 else "", "quantity": p["quantity"], "unit": p["unit"], "name": p["name"], "note": p["note"],
+                            "optional": p["optional"], "grams_estimate": None, "flag": f"{ADDED}, and {UNCLEAR}" if p["smudged"] else ADDED}))  # fmt: skip
+    for after, i in reversed(add):
+        out.insert(after + 1, i)
+    return out
+
+
 def _minutes(v: Any) -> int | None:
     m = re.fullmatch(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:\d+S)?", str(v or "").strip(), re.IGNORECASE)
     if not m or not any(m.groups()):

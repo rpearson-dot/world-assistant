@@ -319,7 +319,8 @@ FLOWS: dict[str, dict[str, Any]] = {
     "recipes": {
         "role": "processor",
         "reads": ("scanned pages you mark as a recipe", "a model, the one chosen on the Inbox page"),
-        "gives": ("recipe drafts in grams and °C, with their book and pages, to check on the Recipes page",),
+        "gives": ("recipe drafts in grams and °C, with their book and pages, to check on the Recipes page",
+                  "notifications: a recipe ready to check, or not read"),
         "controls": ("KitchenOwl: recipes you send (private to your household)",),
     },
     "archive": {

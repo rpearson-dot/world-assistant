@@ -14,7 +14,7 @@ from app.smoke import PAGES
 
 WITH_SETUP = {
     "/bus", "/trains", "/events", "/shopping", "/bikes", "/aircon", "/charger", "/planner", "/energyflow", "/tariffs", "/solar",
-    "/sunsynk", "/ecodan",
+    "/sunsynk", "/ecodan", "/recipes",
 }  # fmt: skip
 
 

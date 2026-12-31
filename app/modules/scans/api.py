@@ -15,6 +15,7 @@ A scanned document is otherwise a message of the shared inbox: its text, pages (
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -28,6 +29,7 @@ from app.modules.inbox.page import page
 from app.modules.scans import letters as scans
 from app.pagestyle import themed
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/scans", tags=["scans"], dependencies=[Depends(require_token)])
 page_router = APIRouter()
 
@@ -162,4 +164,12 @@ async def scans_take(ctx: dict[str, Any]) -> Any:
     """Every minute: pages from the scan listener put together into documents once no page has come for three minutes."""
     if scans.folder() is None:
         return {"skipped": "no scan listener (docker-compose.scanner.yml)"}
+    if "recipe" not in scans.scan_settings():  # never chosen: offered on the panel when there is a Recipes page to go to
+        from app.modules.gate import is_enabled
+
+        if await is_enabled("recipes", ctx["engine"]):
+            try:
+                scans.choose(recipe=True)
+            except OSError as exc:
+                log.warning("the recipe name could not be offered on the printer: %s", exc)
     return await tracked(ctx["engine"], "inbox_scans", lambda: scans.take(ctx["engine"]), record_every=QUIET)

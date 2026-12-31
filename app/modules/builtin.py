@@ -1531,15 +1531,16 @@ BUILTIN: tuple[Module, ...] = (
         "too, by the book's UK, US or metric measures) so it scales, oven temperatures in °C, kept as a draft with its book "
         "and pages to check beside the scan before you send it",
         category="meals",
-        note="Mark a scan with This is a recipe on the Scans page. Needs a model chosen on the Inbox page (one that reads "
+        note="Scan to World Assistant (recipe) at the printer, or set What is this? to A recipe on the Scans page. Needs a model chosen on the Inbox page (one that reads "
         "pictures for handwriting) and KitchenOwl set up on the Shopping page.",
         jobs=("recipes_read",),
         routers=("app.modules.recipes.api:router", "app.modules.recipes.api:page_router"),
         prefixes=("/v1/recipes", "/recipes"),
-        worker=(Job("app.modules.recipes.api:recipes_read", {"minute": set(range(60)), "timeout": 950, "max_tries": 1}),),
+        worker=(Job("app.modules.recipes.api:recipes_read", {"minute": set(range(60)), "timeout": 1800, "max_tries": 1}),),
         needs=("inbox", "shopping"),
         uses=("scans",),
-        sdk=15,
+        sdk=19,
+        settings="/recipes",
     ),
     Module(
         "archive",

@@ -2,13 +2,13 @@
 
 A recipe scanned from a book or a handwritten card read into a KitchenOwl recipe: every amount in grams (liquids too, by the book's UK, US or metric measures) so it scales, oven temperatures in °C, kept as a draft with its book and pages to check beside the scan before you send it.
 
-Mark a scan with This is a recipe on the Scans page. Needs a model chosen on the Inbox page (one that reads pictures for handwriting) and KitchenOwl set up on the Shopping page.
+Scan to World Assistant (recipe) at the printer, or set What is this? to A recipe on the Scans page. Needs a model chosen on the Inbox page (one that reads pictures for handwriting) and KitchenOwl set up on the Shopping page.
 
 | | |
 |---|---|
 | Role | Processor: works from other data |
 | Reads | scanned pages you mark as a recipe; a model, the one chosen on the Inbox page |
-| Gives | recipe drafts in grams and °C, with their book and pages, to check on the Recipes page |
+| Gives | recipe drafts in grams and °C, with their book and pages, to check on the Recipes page; notifications: a recipe ready to check, or not read |
 | **Controls** | KitchenOwl: recipes you send (private to your household) |
 | Needs | [inbox](../inbox/), [shopping](../shopping/) |
 | Uses when there | [scans](../scans/) |
