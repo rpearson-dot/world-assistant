@@ -19,9 +19,9 @@ from typing import Any
 import httpx
 from sqlalchemy import text
 
+from app import xlsx as X
 from app.modules.schools import nations as N
 from app.modules.schools import store as S
-from app.modules.schools import xlsx as X
 
 GOVUK = "https://www.gov.uk/api/content/government/publications/pupil-premium-allocations-and-conditions-of-grant-{y}-to-{z}"
 WALES = "https://www.gov.wales/pupil-development-grant-allocations-{y}-{z}"

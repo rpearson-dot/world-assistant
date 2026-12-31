@@ -1,8 +1,8 @@
 """Reading a spreadsheet (.xlsx) with the standard library alone: every sheet's cells as text, row by row.
 
-Scotland's and Northern Ireland's school lists are published as spreadsheets. They are small (hundreds of KB), so the
-cells are read straight from the file's XML: shared strings, inline strings and numbers. Formatting, formulas and
-dates as numbers are not interpreted. Also finds a table's header row, and its columns by name.
+School lists and the UK's food tables are published as spreadsheets. They are small (a few MB at most), so the cells are
+read straight from the file's XML: shared strings, inline strings and numbers. Formatting, formulas and dates as numbers
+are not interpreted. Also finds a table's header row, and its columns by name.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def sheets(data: bytes) -> dict[str, list[list[str]]]:
     """{sheet name: rows of cell text}. Empty cells are empty strings."""
     z = zipfile.ZipFile(io.BytesIO(data))
     if any(i.file_size > MAX_PART for i in z.infolist()):
-        raise ValueError("a part of the spreadsheet is too large to be a school list")
+        raise ValueError("a part of the spreadsheet is larger than expected")
     names = set(z.namelist())
     shared = []
     if "xl/sharedStrings.xml" in names:

@@ -30,6 +30,7 @@ log says to update World Assistant. Additions raise the version; nothing is take
 | 17 | 0.161.0 | More groups for `category` (`GROUPS` in `app/modules/model.py`: the wizard, Setup and Modules all use the one set). Reading a declared module's tables is allowed, with the rule on its off switch below; `tests/test_module_tables.py` checks the declaration |
 | 18 | 0.164.0 | The `apps` point: a module that brings a web app of its own puts it on the Apps page |
 | 19 | 0.165.0 | `app.actions.did(engine, module, what, why, ...)`: a module that changes something in the house notes what and why where it sends the command, and it shows on Activity. `?settings` on a page shows only its `data-setup` blocks |
+| 20 | 0.168.0 | `app.xlsx`: reading a small published spreadsheet (.xlsx), moved from the schools module |
 | 13 | 0.108.0 | The `subject.sections` point: a module adds what it knows about a "Tell me about" subject (a company by its Companies House number, or a place by its position) as sections, shown as findings with their items under them |
 
 ## What a module does with data

@@ -170,6 +170,7 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
     ("wishlist", "/wishlist", "Wishlist", "wishlist", False),
     ("recipes", "/recipes", "Recipes", "shopping", False),
     ("menus", "/menus", "Menus", "shopping", False),
+    ("nutrition", "/nutrition", "Nutrition", "shopping", False),
     ("properties", "/properties", "Properties", "household", False),
     ("graph", "/graph", "Graph", "graph", False),
     ("ha", "/ha", "Home Assistant", "ha", False),
@@ -185,14 +186,14 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
 GROUPS = (  # (id, label, icon, page ids)
     ("home", "Home", "ha", ("home", "rooms", "energy", "activity", "apps")),
     ("tasks", "Tasks", "household", ("household", "inbox", "scans", "properties")),
-    ("food", "Food", "shopping", ("shopping", "menus", "recipes", "wishlist")),
+    ("food", "Food", "shopping", ("shopping", "menus", "recipes", "nutrition", "wishlist")),
     ("out", "Out", "places", ("here", "bus", "trains", "map", "environment", "events", "fuel", "vehicles", "bikes", "graph")),
     ("admin", "Admin", "settings", ("settings", "logs", "ha", "people", "notifications", "places", "networking")),
 )
 # Admin pages reached from Modules (its System tab, or the module's own row) rather than from the menu: Modules stays lit.
 UNDER_MODULES = ("ha", "people", "notifications", "places", "networking")
 # Pages a person may add to their own menu (/menu): not everyone uses them.
-EXTRAS = ("inbox", "scans", "properties", "wishlist", "fuel", "vehicles", "bikes", "graph")
+EXTRAS = ("inbox", "scans", "properties", "nutrition", "wishlist", "fuel", "vehicles", "bikes", "graph")
 # Tabs within a page that are for working out why, not for every day: only an administrator is shown them.
 ADMIN_TABS = frozenset({"buslog", "solar", "sunsynk", "energyflow", "planner", "tariffs", "roomplan", "env-overflows"})
 GROUP_OF = {pid: g[0] for g in GROUPS for pid in g[3]}
