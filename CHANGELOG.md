@@ -4,6 +4,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.167.0] - 2026-12-31
+
+### Changed
+- **A scanned recipe goes through three steps, one at a time: Reading, Check, Send.** While it is read, the page shows its pages and how long it has been, not an empty form, and a notification says when it is ready. Check puts anything doubtful at the top and folds the rest away. After sending there is a link to the recipe in KitchenOwl.
+- **Ingredients have room**: each is on its own block, with its name the full width.
+- **"World Assistant (recipe)" is on the printer's panel** whenever Recipes from scans is on. Untick it on the Scans page to take it off.
+- The Recipes settings are under Admin, like the other pages'.
+
+### Added
+- **Type it in myself**, beside the scan, instead of waiting for the model.
+- The model's ingredients are checked against the print on the page: an amount it left out is taken from there, and an ingredient it missed is added and marked. A fraction the scan did not show clearly is left for you, never guessed.
+
+### Fixed
+- A recipe whose reading was cut off stayed "being read" for good, and could not be read again. It now starts again by itself once, then says why it failed. The model has longer (25 minutes), one recipe is read at a time, and an answer that repeats itself is stopped.
+- "4 eggs" could become "4 g", and "1 tsp vanilla" "1 g".
+
 ## [0.166.0] - 2026-12-30
 
 ### Changed

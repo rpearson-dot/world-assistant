@@ -254,14 +254,15 @@ async def test_a_failed_poll_is_remembered_and_said(engine: AsyncEngine) -> None
 
 @needs_db
 async def test_repeat_polls_do_not_add_up_and_old_things_are_tidied(engine: AsyncEngine) -> None:
+    now = datetime.now(UTC)  # tidying goes by the database's clock
     async with engine.begin() as conn:
         await S.ensure_area(conn, "epsom", "Epsom", 0.0, 0.0)
-        slot = SP.slot_of(NOW)
+        slot = SP.slot_of(now)
         await S.save_slots(conn, "epsom", {slot: {"n": 3, "incident": 1, "positive": 0, "negative": 0}})
         await S.save_slots(conn, "epsom", {slot: {"n": 2, "incident": 1, "positive": 0, "negative": 0}})
-        await S.save_slots(conn, "epsom", {slot - timedelta(days=30): {"n": 5, "incident": 0, "positive": 0, "negative": 0}})
+        await S.save_slots(conn, "epsom", {slot - timedelta(days=40): {"n": 5, "incident": 0, "positive": 0, "negative": 0}})
         await S.tidy(conn)
-        got = await S.slots(conn, "epsom", NOW, days=60)
+        got = await S.slots(conn, "epsom", now, days=60)
     assert list(got) == [slot] and (got[slot]["n"], got[slot]["incident"]) == (3, 1)
 
 

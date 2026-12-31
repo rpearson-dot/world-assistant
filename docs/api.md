@@ -830,6 +830,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/recipes/{did}` | One |
 | PUT | `/v1/recipes/{did}` | Change a draft while it is a draft (or after sending, to send it again): converted again on saving. |
 | POST | `/v1/recipes/{did}/again` | Read the scan again (your changes to the recipe are replaced; the book and pages are kept). |
+| POST | `/v1/recipes/{did}/by-hand` | Stop waiting for the model: an empty recipe beside the scan, to type in. A reading that finishes later is dropped. |
 | POST | `/v1/recipes/{did}/send` | Make the draft a KitchenOwl recipe (private to your household), or update the one it made before. |
 
 ## records

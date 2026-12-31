@@ -7,6 +7,7 @@ check and change; Send to KitchenOwl then makes it a KitchenOwl recipe that scal
     GET    /v1/recipes/{id}                one draft, converted, with its scan's pages
     PUT    /v1/recipes/{id}                change a draft: the recipe, its book or its pages (converted again)
     POST   /v1/recipes/{id}/again          read the scan again (handwritten or not)
+    POST   /v1/recipes/{id}/by-hand        type it in instead of waiting for the model
     POST   /v1/recipes/{id}/send           make it a KitchenOwl recipe (or update the one made before)
     DELETE /v1/recipes/{id}                forget a draft (the scan and any KitchenOwl recipe stay)
     POST   /v1/recipes/books               a book {title, author, publisher, year, isbn, measures: uk|us|metric}
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -88,11 +90,23 @@ async def overview(request: Request) -> dict[str, Any]:
     engine = request.app.state.engine
     async with engine.connect() as conn:
         rows = (await conn.execute(text(
-            "SELECT d.id, d.state, d.handwritten, d.message_id, d.book_id, d.pages, d.error, d.kitchenowl_id, d.created_at, "
+            "SELECT d.id, d.state, d.handwritten, d.message_id, d.book_id, d.pages, d.error, d.kitchenowl_id, d.created_at, d.tries, "
             "d.sent_at, d.recipe->>'title' AS title, b.title AS book FROM recipe_draft d LEFT JOIN recipe_book b ON b.id = d.book_id "
             "ORDER BY d.id DESC LIMIT 200"))).mappings().all()  # fmt: skip
-    return {"drafts": [{**dict(r), "created_at": r["created_at"].isoformat(), "sent_at": r["sent_at"].isoformat() if r["sent_at"] else None}
+    return {"kitchenowl": await _ko_recipes(engine), "drafts": [{**dict(r), "created_at": r["created_at"].isoformat(), "sent_at": r["sent_at"].isoformat() if r["sent_at"] else None}
                        for r in rows], "books": await _books(engine), "settings": await R.settings(engine)}  # fmt: skip
+
+
+async def _ko_recipes(engine: Any) -> str | None:
+    """Where KitchenOwl shows a recipe (its id goes on the end), when its address and household are known."""
+    from app.config import get_settings
+    from app.modules.shopping import menu
+
+    base = get_settings().kitchenowl_public_url.rstrip("/")
+    if not base:
+        return None
+    hh = await menu._household(engine)
+    return f"{base}/household/{hh}/recipes/details/" if hh else None
 
 
 async def _draft(engine: Any, did: int) -> dict[str, Any]:
@@ -102,6 +116,8 @@ async def _draft(engine: Any, did: int) -> dict[str, Any]:
     if d is None:
         raise HTTPException(404, "no such recipe")
     out = {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in dict(d).items() if k not in ("scan_parts", "read")}
+    began = d["updated_at"]  # when it was queued, or its reading began
+    out["seconds"] = int((datetime.now(UTC) - began).total_seconds()) if d["state"] in ("queued", "reading") and began else None
     out["scan"] = [{"n": n, "name": p.get("name"), "pages": int(p.get("pages") or 1)} for n, p in enumerate(d["scan_parts"] or [])]
     return out
 
@@ -150,7 +166,7 @@ async def _reconvert(engine: Any, did: int, recipe: dict[str, Any] | None = None
     if d is None:
         raise HTTPException(404, "no such recipe")
     r = recipe if recipe is not None else dict(d["recipe"] or {})
-    if not r.get("ingredients") and not r.get("steps"):
+    if recipe is None and not r.get("ingredients") and not r.get("steps"):
         return
     r = R.convert_recipe(r, await R._measures(engine, d["book_id"]), (await R.settings(engine))["fan"])
     async with engine.begin() as conn:
@@ -194,11 +210,23 @@ async def again(request: Request, did: int, body: AgainIn) -> dict[str, Any]:
     engine = request.app.state.engine
     async with engine.begin() as conn:
         n = (await conn.execute(text("UPDATE recipe_draft SET state = 'queued', error = NULL, handwritten = COALESCE(:h, handwritten), "
-                                     "updated_at = now() WHERE id = :i AND state NOT IN ('queued', 'reading') AND message_id IS NOT NULL"),
-                                {"h": body.handwritten, "i": did})).rowcount  # fmt: skip
+                                     "tries = 0, updated_at = now() WHERE id = :i AND (message_id IS NOT NULL OR url IS NOT NULL) "
+                                     "AND (state NOT IN ('queued', 'reading') OR (state = 'reading' AND updated_at < now() - make_interval(secs => :s)))"),
+                                {"h": body.handwritten, "i": did, "s": R.STALE_S})).rowcount  # fmt: skip
     if not n:
         raise HTTPException(409, "it is being read, or its scan is no longer there")
     return {"id": did, "state": "queued"}
+
+
+@router.post("/{did:int}/by-hand")
+async def by_hand(request: Request, did: int) -> dict[str, Any]:
+    """Stop waiting for the model: an empty recipe beside the scan, to type in. A reading that finishes later is dropped."""
+    async with request.app.state.engine.begin() as conn:
+        n = (await conn.execute(text("UPDATE recipe_draft SET state = 'draft', error = NULL, recipe = COALESCE(recipe, '{}'::jsonb), updated_at = now() "
+                                     "WHERE id = :i AND state IN ('queued', 'reading', 'failed')"), {"i": did})).rowcount  # fmt: skip
+    if not n:
+        raise HTTPException(409, "it has been read already")
+    return await _draft(request.app.state.engine, did)
 
 
 @router.delete("/{did:int}")

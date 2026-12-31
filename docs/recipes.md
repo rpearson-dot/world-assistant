@@ -8,8 +8,9 @@ pictures, for handwriting), and KitchenOwl set up on the Shopping page ([shoppin
 
 ## 1. Scan it
 
-The quickest way: tick **Offer "World Assistant (recipe)" on the printer** on the Scans page once, then scan recipes to
-that name on the printer's panel (Scan, then Computer (WSD)). They go straight to the Recipes page: never read as post,
+The quickest way: at the printer choose Scan, Computer (WSD), then **World Assistant (recipe)**, one page after another.
+It is on the panel whenever Recipes from scans is on; untick it in the scanner's settings on the Scans page if you do not
+want it. They go straight to the Recipes page: never read as post,
 no File card. A page with hardly any print (a handwritten card) is read by the picture-reading model, if one is chosen.
 
 By email: send or forward it to the shared address with **Recipe:** at the start of the subject ("Recipe: Fox sauce"),
@@ -29,22 +30,30 @@ Or scan or email it as post and change it afterwards: on the **Scans** or **Inbo
 recipe** on its File suggestion. It then belongs to the Recipes page: it leaves the list, its post suggestions are set
 aside, and its pages are kept while a draft is there. **Forget** puts it back. A page with hardly any print is read as
 handwriting by the picture-reading model, if one is chosen; or tick **Handwritten** on the draft and **Read the scan
-again**. A page takes a minute or several on a CPU; the draft appears on the **Recipes** page (Home and life) when it is
-read.
+again**.
+
+The **Recipes** page (Food) then shows one step at a time: **Reading**, **Check**, **Send**.
+
+Reading takes a minute or several a page on a CPU, one recipe at a time. A notification says when it is ready to check.
+A reading that is cut off (a restart, or too slow) starts again by itself once; if that fails too, the page says why and
+offers **Try again** or **Type it in myself**.
 
 ## 2. Check the draft
 
-The scan is on the left, the recipe on the right:
+The scan is beside the recipe (folded away on a phone). **Things to check** come first: a weight that is a guess, an amount
+that could not be read, a missing number of servings, and amounts that differ between the method and the list.
 
-- **Ingredients**: the amount and unit as written, and what goes to KitchenOwl. Type your own amount (e.g. `7 g`) to keep
-  it; clear it to convert again. **Check** marks a weight that came from the model's estimate, or from water's density,
-  because the ingredient is not in the table.
-- **Where it is from**: the book and pages. The page's own running head or footer is read where it shows them
-  ("The page says"); choose the book, or add it (title, author, publisher, year, ISBN and its **measures**).
-- **Method**: one step a line as written; oven temperatures are converted on saving. **As KitchenOwl will show it** is
-  below.
+- **Ingredients**: as written, then what goes to KitchenOwl. Type your own amount there (e.g. `7 g`) to keep it; clear it
+  to convert again.
+- The list is compared with the print on the page. An amount the model left out is taken from there, and an ingredient it
+  missed is added and marked. A fraction the scan did not show clearly (a small ½ can look like "%") is left for you to
+  type: it is never guessed.
+- **Method**: one step a line; oven temperatures are converted on saving.
+- **Book, introduction, notes and tags** are folded away. The page's own running head or footer is read where it shows
+  the book ("The page says"); choose the book, or add it with its **measures**.
 
-**Read the scan again** replaces the recipe (the book and pages stay). **Forget** drops the draft, not the scan.
+**It was read badly** has **Read the scan again** (which replaces the recipe; the book and pages stay) and **Not a
+recipe** (the scan goes back to the Scans page).
 
 ## 3. Send it
 
@@ -71,6 +80,8 @@ A book's measures decide what its cups, pints and spoons weigh. A recipe from no
 change it). Changing either converts the drafts again.
 
 ## Settings
+
+Under Admin, Modules, Recipes from scans, or the link at the foot of the page.
 
 - **Measures for a recipe from no book**: UK, US or metric.
 - **Fan oven**: take 20 °C off oven temperatures where the recipe does not give one for a fan oven (off by default).
