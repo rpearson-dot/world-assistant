@@ -52,7 +52,8 @@ Two more kinds of email from the household are read:
   **Offer Apple Calendar invitations from the household as events** to be offered them.
 
 **Read it** on an email set aside fetches it from the mailbox again and reads it: you vouch for it, as if you had
-pasted it, and it counts as yours. Nothing is sent to its sender.
+pasted it, and it counts as yours. Nothing is sent to its sender. **Read it** and **Remove** both take it off the list at
+once. An Apple invitation that is set aside says who organised it: if that is one of you, add that address on the People page.
 
 An address two people share (one has it in Pocket ID, another added it) belongs to neither until it is fixed; the People
 page shows the clash. If Pocket ID lets people edit their own details, turn that off, so nobody can put someone else's

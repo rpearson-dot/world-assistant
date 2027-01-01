@@ -443,14 +443,16 @@ async def read_one(engine: Any, mid: int, client: Any = None) -> dict[str, Any]:
                             [{"name": p["name"], "pages": p.get("texts") or []} for p in parts if p.get("texts")], [])  # fmt: skip
     cal_events = [e for p in parts for e in p.get("events_list") or []]
     cal = extract.from_calendar(cal_events, tz())
+    links_, ai = m["links"] or [], st["ai"]
+    if cal_events and apple_sent(m):  # an Apple Calendar invitation is its event: the rest is Accept/Decline buttons and small print
+        secs, links_, ai = [], [], {**ai, "kind": "none"}
     dues = sorted({a for _, t in secs for a in [f.day.isoformat() for f in extract.D.dates(t, sent.date()) if extract.DUE.search(t)]})
-    linked = extract.link_actions(m["links"] or [], dues)
-    ai = st["ai"]
+    linked = extract.link_actions(links_, dues)
     if not scanned and m.get("kind") != "archive" and orders.is_order(m["category"], m["orig_from"] or "", m["orig_subject"] or m["subject"] or "",
                                                                        m["body_text"] or ""):  # fmt: skip
         return await _read_order(engine, st, m, "\n".join(t for _, t in secs), sent, client)
     use = (m["extracted"] or {}).get("use") or {}
-    if use.get("text"):  # read again with another of Ollama's models (the How it was read panel)
+    if use.get("text") and ai["kind"] != "none":  # read again with another of Ollama's models (the How it was read panel)
         ai = {**ai, "kind": "ollama", "url": llm.ollama_at(ai), "model": use["text"]}
     attempts = (m["extracted"] or {}).get("attempts") or []
     used, error = "rules", None
@@ -486,7 +488,7 @@ async def read_one(engine: Any, mid: int, client: Any = None) -> dict[str, Any]:
     rule_decisions = []
     if not any(a.get("due") for a in found.get("actions", [])):  # an optional request, not a letter with things to do
         rule_decisions = extract.decisions_by_rules("\n".join(t for _, t in secs), m["orig_subject"] or m["subject"] or "",
-                                                    m["links"] or [], sent.date())  # fmt: skip
+                                                    links_, sent.date())  # fmt: skip
     merged = extract.merge(found, cal, linked, rule_decisions)
     if found.get("document"):
         merged["document"] = {**found["document"], "date": extract.valid_date(found["document"].get("date"))}
@@ -662,6 +664,12 @@ def _words(s: str) -> set[str]:
 def similar(a: str, b: str) -> float:
     x, y = _words(a), _words(b)
     return len(x & y) / len(x | y) if x and y else 0.0
+
+
+def apple_sent(m: dict[str, Any]) -> bool:
+    """Sent by Apple itself (its calendar invitations come from noreply@email.apple.com)."""
+    dom = (m.get("orig_from") or m.get("from_addr") or "").rsplit("@", 1)[-1].lower()
+    return dom == "apple.com" or dom.endswith(".apple.com")
 
 
 def noted_invite(m: dict[str, Any], st: dict[str, Any]) -> bool:

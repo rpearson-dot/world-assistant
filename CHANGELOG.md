@@ -4,6 +4,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.172.3] - 2027-01-01
+
+### Fixed
+- **Read it and Remove take an email off Set aside at once,** and say what happened. The row used to stay until the rest of the page had been fetched again, and the message vanished.
+- **Apple Calendar invitations from the household are recognised when Apple gives a stand-in organiser** (an imip.me.com address): the person's own address beside it is used. One that is still set aside says who organised it.
+- **An Apple Calendar invitation suggests only its event,** not "accept or decline" or Apple's small print.
+
 ## [0.172.2] - 2027-01-01
 
 ### Added
