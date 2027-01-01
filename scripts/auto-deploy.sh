@@ -114,11 +114,12 @@ auto_deploy_main() {
     return 0
   }
 
-  # Check for updates: say what the newest release is and what changed since this one. Installs nothing. The change
+  # What the newest release is and what changed since this one, kept by World Assistant: after every look for a release
+  # (a check, Update now, the nightly run), so "the newest release" is never older than the last look. The change
   # log comes from the release's tag when this folder is a git checkout, else from the image itself (releases from
   # 0.82 carry it); where neither has it the page says so.
-  check_main() {
-    step notes running
+  keep_newest() {
+    [ "$DRY_RUN" = 1 ] && return 0
     local tmp body="" newer=false
     tmp="$(mktemp)"
     if [ -d .git ] && command -v wa_git >/dev/null 2>&1; then
@@ -133,6 +134,12 @@ auto_deploy_main() {
       body="{\"version\":\"$new_ver\",\"newer\":$newer,\"notes\":[],\"notes_missing\":\"could not work out what changed\"}"
     fi
     call -X POST "$API/v1/auto-deploy/available" -d "$body" >/dev/null 2>&1 || log "Could not post the result to the api."
+    return 0
+  }
+  # Check for updates: installs nothing.
+  check_main() {
+    step notes running
+    keep_newest
     step notes done
     finish "newest is $new_ver"
     log "Check: running ${running:-unknown}, newest $new_ver."
@@ -268,6 +275,7 @@ auto_deploy_main() {
   fi
   step pull done "newest is $new_ver"
   if [ "$CHECK" = 1 ]; then check_main; exit $?; fi
+  keep_newest
 
   semver='^[0-9]+\.[0-9]+\.[0-9]+$'
   newest_of() { printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1; }

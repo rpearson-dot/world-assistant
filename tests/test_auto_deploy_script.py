@@ -439,6 +439,15 @@ def test_check_for_updates_installs_nothing_and_posts_what_is_newer(box: Box) ->
     assert box.reports == []  # a check is not an update: it leaves the last-update record alone
 
 
+def test_update_now_and_the_nightly_run_also_keep_what_the_newest_release_is(box: Box) -> None:
+    for args in (["--now"], []):
+        box.run(*args)
+        assert [p["version"] for p in box.progress if "version" in p][-1] == "0.6.0"
+    n = len(box.progress)
+    box.run("--dry-run")
+    assert len(box.progress) == n
+
+
 def test_check_when_up_to_date_says_nothing_is_newer(box: Box) -> None:
     box.run("--check", RUNNING="0.6.0")
     assert next(p for p in box.progress if "version" in p)["newer"] is False

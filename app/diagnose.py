@@ -218,6 +218,10 @@ async def read_logs_tool(request: Request, args: dict[str, Any]) -> dict[str, An
     return {"text": "\n".join(said), "data": {"lines": lines}}
 
 
+def _vnum(v: Any) -> tuple[int, ...]:
+    return tuple(int(x) for x in re.findall(r"\d+", str(v or ""))[:3])
+
+
 async def update_status_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     from app import autodeploy
 
@@ -235,8 +239,13 @@ async def update_status_tool(request: Request, args: dict[str, Any]) -> dict[str
     if last.get("result"):
         say.append(f"The last one: {last['result'].replace('_', ' ')} ({str(last.get('reported') or last.get('at') or '')[:16]}). {clean(last.get('message'), 900)}")
     new = s["available"] or {}
-    if new.get("newer") and new.get("version") and new["version"] != s["running"]["version"]:
-        say.append(f"The newest release at the last check ({str(new.get('at') or '')[:16]}) was {new['version']}.")
+    if new.get("version"):
+        # the look for a release is a snapshot: judged against the version running now, and never told as newer when it is not
+        seen = str(new.get("at") or "")[:16]
+        if _vnum(new["version"]) > _vnum(s["running"]["version"]):
+            say.append(f"{new['version']} is out (looked {seen}).")
+        elif _vnum(new["version"]) == _vnum(s["running"]["version"]):
+            say.append(f"That is the newest release (looked {seen}).")
     return {"text": " ".join(say), "data": {"running": s["running"]["version"], "request": ask, "steps": steps, "last": last, "takes_minutes": s["update_takes"]["minutes"]}}
 
 

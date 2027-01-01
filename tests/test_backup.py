@@ -1,5 +1,6 @@
 import os
 import tarfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 import psycopg
@@ -91,7 +92,7 @@ def test_retention_keeps_newest(db, tmp_path: Path, monkeypatch: pytest.MonkeyPa
     monkeypatch.setenv("WA_BACKUP_KEEP", "3")
     backup.create(tmp_path, schema=SCHEMA, conninfo=_conninfo())
     names = [b["name"] for b in backup.list_backups(tmp_path)]
-    assert len(names) == 3 and names[0].startswith("wa-2026") and (tmp_path / "notes.txt").exists()
+    assert len(names) == 3 and names[0].startswith(f"wa-{datetime.now(UTC).year}") and (tmp_path / "notes.txt").exists()
 
 
 def test_unwritable_folder_gives_a_clear_error(db, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
