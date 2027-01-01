@@ -213,3 +213,27 @@ def test_a_client_that_may_only_read_cannot_start_one(monkeypatch: pytest.Monkey
     with pytest.raises(ToolError, match="may only read"):
         asyncio.run(assistant.run_tool(req, "start_update", {"confirm": True}))
     assert assistant.tool_hints(TOOLS["start_update"])["destructiveHint"]  # so an assistant asks the person first
+
+
+@pytest.mark.asyncio
+async def test_the_newest_release_is_judged_against_the_version_running_now(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An old look must not be told as the newest release, and 0.9 is older than 0.172."""
+    from app import autodeploy, diagnose
+
+    async def yes(request: Any) -> None:
+        return None
+
+    monkeypatch.setattr(diagnose, "_admins_only", yes)
+
+    async def said(newest: str) -> str:
+        async def state(request: Any) -> dict[str, Any]:
+            return {"running": {"version": "0.172.1"}, "request": None, "progress": None, "last_run": None, "update_takes": {"minutes": 25},
+                    "available": {"version": newest, "newer": True, "notes": [], "at": "2027-01-01T04:00:00"}}  # fmt: skip
+
+        monkeypatch.setattr(autodeploy, "state", state)
+        return str((await diagnose.update_status_tool(None, {}))["text"])  # type: ignore[arg-type]
+
+    assert await said("0.172.2") == "Running 0.172.1. 0.172.2 is out (looked 2027-01-01T04:00)."
+    assert "That is the newest release" in await said("0.172.1")
+    for old in ("0.155.1", "0.9.0"):
+        assert await said(old) == "Running 0.172.1."
