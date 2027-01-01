@@ -448,7 +448,7 @@ def test_a_garage_from_riders_to_due_parts(garage: Any) -> None:
     # running cost: the fitted spare's price, on the gravel bike in 2026
     cost = c.get("/v1/bikes/costs", params={"rider": "rob"}).json()
     gc = next(b for b in cost["bikes"] if b["label"] == "Gravel")
-    assert gc["total"] == 13.0 and gc["years"]["2026"]["cost"] == 13.0
+    assert gc["total"] == 13.0 and gc["years"][str(datetime.now(UTC).year)]["cost"] == 13.0
 
     # Garmin Connect's CSV: cycling rows only, indoor marked, already-imported skipped
     csv_text = ("Activity Type,Date,Favorite,Title,Distance,Calories,Time,Moving Time\n"
