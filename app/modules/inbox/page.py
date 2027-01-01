@@ -108,7 +108,7 @@ receipts 2 years; certificates, pensions and medical letters kept for good. Each
 <div class="card" id="qcard" data-in="inbox" hidden><h2>Set aside, unread</h2>
 <p class="dim">From addresses not allowed to email Home and life, or whose signature did not check out. Only who, when and the
 subject are kept, for 30 days. To allow someone, add their address on the People page and tick "May email Home and life":
-it applies to their next email.</p><div id="quar" class="small"></div></div>
+it applies to their next email.</p><div id="quar" class="small"></div><p id="quarmsg" class="dim small" role="status"></p></div>
 
 <div class="card" id="inboxset" data-setup data-in="inbox">
 <h3>The shared mailbox</h3>
@@ -764,11 +764,14 @@ async function load() {
   $('nmail').textContent = [String(rest.length), busy ? busy + ' being read' : '', bad ? bad + ' could not be read' : ''].filter(Boolean).join(' · ');
   $('mails').replaceChildren(...(rest.length ? rest.map(mailView) : [el('p', 'dim', D.messages.length ? 'All of them are under To review.' : MODE === 'scans' ? 'Nothing scanned yet.' : 'None yet.')]));
   if (MODE === 'scans') { paintScanner(D.scanner || {}); return; }
-  $('qcard').hidden = !D.quarantined.length;
-  $('quar').replaceChildren(...D.quarantined.map(q => { const d = el('div', null, when(q.collected_at) + ' · ' + (q.from_addr || '?') + ' · ' + (q.subject || '') + ' · ' + q.why + ' ');
-    d.append(button('Read it', async () => { if (!confirm('Read this email? You vouch for it, as if you had pasted it.')) return; msg.textContent = 'Reading…';
-      try { await api('POST', '/v1/inbox/messages/' + q.id + '/approve'); msg.textContent = 'Read: see To review, or Processed emails.'; load(); } catch (e) { msg.textContent = e.message; } }), ' ');
-    d.append(button('Remove', async () => { try { await api('DELETE', '/v1/inbox/messages/' + q.id); load(); } catch (e) { msg.textContent = e.message; } })); return d; }));
+  $('qcard').hidden = !D.quarantined.length && !$('quarmsg').textContent;
+  $('quar').replaceChildren(...D.quarantined.map(q => { const said = el('span', 'dim small');
+    // the row goes as soon as the server has done it, not when the rest of the page has been fetched again
+    const done = (b, words) => { b.closest('#quar > div').remove(); D.quarantined = D.quarantined.filter(x => x.id !== q.id); $('quarmsg').textContent = words; load(); }; const d = el('div', null, when(q.collected_at) + ' · ' + (q.from_addr || '?') + ' · ' + (q.subject || '') + ' · ' + q.why + ' ');
+    d.append(button('Read it', async () => { if (!confirm('Read this email? You vouch for it, as if you had pasted it.')) return; d.querySelectorAll('button').forEach(x => x.disabled = true); said.textContent = ' Reading…';
+      try { await api('POST', '/v1/inbox/messages/' + q.id + '/approve'); done(said, 'Taken in: "' + (q.subject || 'no subject') + '". What it suggests appears under To review within a few minutes; the email is under Processed emails.'); } catch (e) { said.textContent = ' ' + e.message; d.querySelectorAll('button').forEach(x => x.disabled = false); } }), ' ');
+    d.append(button('Remove', async () => { d.querySelectorAll('button').forEach(x => x.disabled = true);
+      try { await api('DELETE', '/v1/inbox/messages/' + q.id); done(said, 'Removed: "' + (q.subject || 'no subject') + '".'); } catch (e) { said.textContent = ' ' + e.message; d.querySelectorAll('button').forEach(x => x.disabled = false); } }), said); return d; }));
   paintSettings(D.settings); paintModel(D.model); paintModels();
   try { const c = await api('GET', '/v1/inbox/calendar?days=30'); const box = $('cal'); box.replaceChildren();
     if (!c.added.length && !c.shared.length) box.append(el('p', 'dim', 'Nothing in the next 30 days.'));

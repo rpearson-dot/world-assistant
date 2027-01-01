@@ -186,6 +186,28 @@ def _invite(organiser: str, ar: str) -> EmailMessage:
     return m
 
 
+def test_apples_stand_in_organiser_is_read_as_the_persons_own_address() -> None:
+    """Apple may give a made-up address as the organiser and the person's own in EMAIL; a chosen name is never taken for it."""
+    from app.people import Person
+
+    who = {"a.person@icloud.com": Person("pa", "Person A", "user")}
+    signed = "mx.google.com; dkim=pass header.i=@email.apple.com; dmarc=pass header.from=email.apple.com"
+
+    def sent(line: str) -> tuple[Any, str]:
+        m = EmailMessage()
+        m["From"], m["Authentication-Results"] = "noreply@email.apple.com", signed
+        m.set_content("You are invited")
+        m.add_attachment(f"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n{line}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n".encode(), maintype="text", subtype="calendar", filename="i.ics")
+        return admit.check(m, "noreply@email.apple.com", who)
+
+    for ok in ("ORGANIZER;CN=Person A;EMAIL=A.Person@icloud.com:mailto:2_gezd@imip.me.com", 'ORGANIZER;EMAIL="a.person@icloud.com";CN="A: the person":mailto:2_gezd@imip.me.com',
+               "ORGANIZER;CN=Person A;EMAIL=a.person@icloud.com:/abc/principal/"):  # fmt: skip
+        assert sent(ok)[0] is not None and sent(ok)[1].startswith(admit.APPLE_INVITE), ok
+    for no in ('ORGANIZER;CN="x;EMAIL=a.person@icloud.com";EMAIL=stranger@icloud.com:mailto:2_gezd@imip.me.com', "ORGANIZER;CN=Person A:mailto:2_gezd@imip.me.com",
+               'ORGANIZER;CN="x;EMAIL=a.person@icloud.com":mailto:2_gezd@imip.me.com', "ORGANIZER;EMAIL=a.person@icloud.com:mailto:stranger@other.example"):  # fmt: skip
+        assert sent(no)[0] is None and "organised by" in sent(no)[1], no
+
+
 def test_an_apple_invitation_from_one_of_the_household_is_read_and_noted_unless_offered() -> None:
     from app.modules.inbox import pipeline as P
     from app.people import Person
@@ -965,6 +987,49 @@ def test_something_to_archive_is_only_filed(db: str, monkeypatch: pytest.MonkeyP
             assert (await P.set_kind(engine, kept["id"], "post"))["kind"] == "post"
             async with engine.connect() as conn:
                 assert (await count(kept["id"])).scalar() > 0
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
+
+
+def test_an_apple_invitation_read_by_hand_gives_its_event_and_nothing_from_the_small_print(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.inbox import pipeline as P
+
+    async def tell(*a: Any) -> None:
+        return None
+
+    async def ask(*a: Any, **k: Any) -> Any:
+        raise AssertionError("the model is not needed for an invitation")
+
+    monkeypatch.setattr(P, "_tell", tell)
+    monkeypatch.setattr(P.llm, "ask", ask)
+    m = EmailMessage()
+    m["From"], m["Subject"] = "Person A <noreply@email.apple.com>", "Person A invited you to Swimming"
+    m["Authentication-Results"] = "mx.google.com; dkim=pass header.i=@email.apple.com"
+    m.set_content("Person A invited you to Swimming.\nPlease accept or decline by 9 January: https://www.icloud.com/calendar/x\nIf you would like to, read our privacy update.")
+    m.add_attachment(b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Swimming\r\nDTSTART:20270116T100000Z\r\nDTEND:20270116T110000Z\r\n"
+                     b"ORGANIZER;CN=Person A:mailto:2_gezd@imip.me.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", maintype="text", subtype="calendar", filename="i.ics")  # fmt: skip
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(_people)
+            st = {**P.DEFAULTS, "enabled": True, "address": "family@example.test"}
+            await P.save_settings(engine, {**st, "ai": {**st["ai"], "kind": "ollama", "url": "http://ollama.test:11434"}})
+            assert (await P.collect(engine, fetched={"uidvalidity": 7, "messages": [(1, bytes(m), None)]}))["quarantined"] == 1
+            async with engine.connect() as conn:
+                mid, why = (await conn.execute(text("SELECT id, why FROM inbox_message"))).one()
+            assert "2_gezd@imip.me.com" in why
+            new = await P.approve(engine, mid, PA, raw=bytes(m))
+            await P.read_one(engine, new["id"])
+            async with engine.connect() as conn:
+                got = (await conn.execute(text("SELECT kind, data->>'what' FROM inbox_proposal"))).all()
+                left = (await conn.execute(text("SELECT count(*) FROM inbox_message WHERE status = 'quarantined'"))).scalar()
+            assert [tuple(x) for x in got] == [("event", "Swimming")] and left == 0
         finally:
             await engine.dispose()
 

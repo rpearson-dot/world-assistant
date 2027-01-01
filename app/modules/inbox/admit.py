@@ -88,8 +88,15 @@ def forwarder(v: dict[str, Any]) -> str:
     return local.split("+", 1)[0] + "@" + dom
 
 
+_ORGANIZER = re.compile(r'^ORGANIZER((?:;[\w-]+=(?:"[^"\n]*"|[^";:,\n]*)(?:,(?:"[^"\n]*"|[^";:,\n]*))*)*):(?:mailto:)?(\S+)$', re.IGNORECASE | re.MULTILINE)
+_EMAIL = re.compile(r';([\w-]+)=("[^"\n]*"|[^";:\n]*)')
+_STAND_IN = ("imip.me.com", "imip.icloud.com")  # Apple's made-up addresses, which take the replies
+
+
 def organiser(msg: Message) -> str:
-    """The ORGANIZER address of a calendar invitation in the message, if there is one."""
+    """The ORGANIZER address of a calendar invitation in the message, if there is one. Apple may put a stand-in address
+    there (2_abc@imip.me.com) and the person's own in its EMAIL parameter. Parameters are read with their quotes, so a
+    name someone chose ("x;EMAIL=you@...") is never taken for one."""
     for part in msg.walk():
         if part.get_content_type() in ("text/calendar", "application/ics"):
             try:
@@ -99,9 +106,11 @@ def organiser(msg: Message) -> str:
             if isinstance(body, bytes):
                 body = body.decode("utf-8", "replace")
             unfolded = re.sub(r"\n[ \t]", "", str(body).replace("\r\n", "\n"))
-            m = re.search(r"^ORGANIZER[^:\n]*:mailto:(\S+)$", unfolded, re.IGNORECASE | re.MULTILINE)
+            m = _ORGANIZER.search(unfolded)
             if m:
-                return m.group(1).strip().lower()
+                addr = m.group(2).strip().lower()
+                own = next((v.strip('"').strip().lower() for k, v in _EMAIL.findall(m.group(1)) if k.upper() == "EMAIL"), "")
+                return own if own and ("@" not in addr or addr.rsplit("@", 1)[-1] in _STAND_IN) else addr
     return ""
 
 
@@ -120,6 +129,8 @@ def _on_behalf(msg: Message, dom: str, senders: dict[str, Any], trusted: tuple[s
         org = organiser(msg)
         if org and senders.get(org) is not None:
             return senders[org], f"{APPLE_INVITE} from {org}"
+        return None, (f"an Apple invitation organised by {org[:120]}, which is not an address of anyone allowed to email Home and life (add it on the People page)"
+                      if org else "an Apple invitation that does not say who organised it")  # fmt: skip
     return None, "not from an address allowed to email Home and life"
 
 
