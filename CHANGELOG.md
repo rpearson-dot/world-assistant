@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.173.1] - 2027-01-02
+
+### Fixed
+- **Cards takes an iPhone's photos (HEIC) from a computer.** A phone converts them as they are chosen; a PC does not, and they were refused. They are read in a limited process of their own.
+- **A picture can be dropped on the Cards page or pasted,** as well as chosen. One that is still in OneDrive or iCloud and cannot be opened says so.
+
 ## [0.173.0] - 2027-01-02
 
 ### Added

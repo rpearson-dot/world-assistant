@@ -18,7 +18,7 @@ someone's contacts are not seen: put them in the shared calendar, or use **Make 
 
 ## Making it
 
-- **Front:** a picture (JPEG, PNG or WebP; an iPhone's photos are converted as you choose them), filling the front or with a white border and the words beneath.
+- **Front:** a picture (JPEG, PNG, WebP or an iPhone's HEIC: chosen, dropped on the page or pasted), filling the front or with a white border and the words beneath.
   Move it with the sliders, and choose the words, lettering, size and colour. Emoji cannot be printed in these letterings;
   the page says what is left out.
 - **Inside**, one of:

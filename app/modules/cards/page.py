@@ -9,7 +9,7 @@ PAGE = r"""<!doctype html>
 /*BASE_CSS*/
 .it { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line); } .it:first-child { border-top: 0; } .it > div { flex: 1 1 180px; min-width: 0; }
 .make { display: grid; gap: 18px; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); align-items: start; } @media (max-width: 760px) { .make { grid-template-columns: minmax(0, 1fr); } }
-.see { text-align: center; } .see img { max-width: 100%; max-height: 52vh; box-shadow: 0 2px 14px var(--shadow); } .see .seg { justify-content: center; margin-bottom: 10px; }
+#one.over .card:first-of-type { outline: 3px dashed var(--accent); } .see { text-align: center; } .see img { max-width: 100%; max-height: 52vh; box-shadow: 0 2px 14px var(--shadow); } .see .seg { justify-content: center; margin-bottom: 10px; }
 .seg { display: flex; gap: 6px; flex-wrap: wrap; } .seg button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
 .ed { display: grid; gap: 12px; } .ed label.f { display: grid; gap: 4px; font-weight: 600; font-size: 14px; min-width: 0; } .ed textarea, .ed input[type=range] { width: 100%; box-sizing: border-box; } .ed textarea { min-height: 84px; }
 .pair { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); } .pair > * { min-width: 0; align-content: end; } .pair input:not([type=color]):not([type=range]) { width: 100%; min-width: 0; box-sizing: border-box; } .pair select { width: 100%; min-width: 0; } .pair input[type=color] { width: 100%; height: 42px; padding: 3px; box-sizing: border-box; }
@@ -101,12 +101,11 @@ function slide(o, k, label, min, max) { const i = el('input'); i.type = 'range';
 const SIZES = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']], pair = (...x) => { const d = el('div', 'pair'); d.append(...x); return d; };
 function paintEditor() { const e = $('ed'), d = C.design, fonts = Object.entries(D.fonts); e.replaceChildren(); say();
   if (face === 'front') {
-    const f = el('input'); f.type = 'file'; f.accept = 'image/jpeg,image/png,image/webp'; f.hidden = true;
-    f.onchange = async () => { const x = f.files[0]; f.value = ''; if (!x) return; msg.textContent = 'Adding the picture…';
-      try { await settle(); const c = await (await raw('POST', '/v1/cards/' + C.id + '/picture', x, x.type || 'application/octet-stream')).json(); C.has_picture = c.has_picture; Object.assign(d.picture, { zoom: 1, x: 0, y: 0 }); await save(); msg.textContent = ''; paintEditor(); } catch (er) { msg.textContent = er.message; } };
+    const f = el('input'); f.type = 'file'; f.accept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif'; f.hidden = true;
+    f.onchange = () => { const x = f.files[0]; f.value = ''; addPicture(x); };
     const r = el('div', 'row'); r.append(f, button(C.has_picture ? 'Another picture' : 'Choose a picture', () => f.click(), C.has_picture ? null : 'primary'));
     if (C.has_picture) r.append(button('Take it off', async () => { try { await settle(); await api('DELETE', '/v1/cards/' + C.id + '/picture'); C.has_picture = false; paintEditor(); look(); } catch (er) { msg.textContent = er.message; } }));
-    e.append(r);
+    e.append(r, el('p', 'dim small', 'Or drop a picture here, or paste one. An iPhone\u2019s photos (HEIC) are fine.'));
     if (C.has_picture) e.append(choose(d.picture, 'fill', 'The picture', [['full', 'Fills the front'], ['frame', 'White border, words beneath']], paintEditor), pair(slide(d.picture, 'zoom', 'Closer', 1, 4), slide(d.picture, 'x', 'Left or right', -1, 1), slide(d.picture, 'y', 'Up or down', -1, 1)));
     else e.append(colour(d, 'background', 'Colour of the front'));
     e.append(area(d.front, 'text', 'Words on the front', 300), pair(choose(d.front, 'font', 'Lettering', fonts), choose(d.front, 'size', 'Size', SIZES), colour(d.front, 'colour', 'Colour')));
@@ -124,6 +123,15 @@ function paintEditor() { const e = $('ed'), d = C.design, fonts = Object.entries
   } else e.append(area(d, 'back', 'A few small words on the back (optional)', 200));
   if (face === 'front') { const t = el('input'); t.value = C.title; t.maxLength = 120; t.oninput = () => { if (t.value.trim()) { C.title = t.value; change(); } }; e.append(pair(field('Name of this card', t), choose(d, 'size', 'Card size', Object.entries(D.sizes)))); }
 }
+
+async function addPicture(x) { if (!x || !C) return; msg.textContent = 'Adding the picture…'; let data;
+  try { data = await x.arrayBuffer(); if (!data.byteLength) throw new Error(); } catch (e) { msg.textContent = 'That file could not be opened. If it is kept in OneDrive or iCloud, open it once so it is on this computer, then try again.'; return; }
+  try { await settle(); const c = await (await raw('POST', '/v1/cards/' + C.id + '/picture', data, 'application/octet-stream')).json(); C.has_picture = c.has_picture; Object.assign(C.design.picture, { zoom: 1, x: 0, y: 0 }); await save(); msg.textContent = ''; pick('front'); } catch (e) { msg.textContent = e.message; } }
+const hasFile = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+document.addEventListener('dragover', e => { if (C && hasFile(e)) { e.preventDefault(); $('one').classList.add('over'); } });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('one').classList.remove('over'); });
+document.addEventListener('drop', e => { if (C && hasFile(e)) { e.preventDefault(); $('one').classList.remove('over'); addPicture(e.dataTransfer.files[0]); } });
+document.addEventListener('paste', e => { const f = C && e.clipboardData && e.clipboardData.files[0]; if (f) { e.preventDefault(); addPicture(f); } });
 
 /* ---- printing ---- */
 function turning() { // the sheet turned over like a page of a book

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import io
+import shutil
 import struct
 from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -112,6 +114,21 @@ def test_a_kept_picture_says_nothing_of_where_it_was_taken_and_is_the_right_way_
         with pytest.raises(draw.PictureError):
             draw.keep(bad)
     assert max(Image.open(io.BytesIO(draw.keep(picture(5000, 4000)))).size) == draw.KEEP
+
+
+def test_an_iphones_photo_is_read_once_the_right_way_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A made-up HEIC, 96 by 64 with a blue band along its top, turned a quarter clockwise by what the phone wrote in it."""
+    heic = (Path(__file__).parent / "phone.heic").read_bytes()
+    assert draw.is_heic(heic) and not draw.is_heic(picture()) and not draw.is_heic(b"")
+    if shutil.which("heif-dec") or shutil.which("heif-convert"):
+        im = Image.open(io.BytesIO(draw.keep(heic)))
+        assert im.format == "JPEG" and im.size == (64, 96) and not im.getexif()
+        assert im.getpixel((60, 48))[2] > 120 > im.getpixel((4, 48))[2]  # the band is down the right
+        with pytest.raises(draw.PictureError, match="HEIC"):
+            draw.keep(heic[:200])
+    monkeypatch.setattr(shutil, "which", lambda *a, **k: None)
+    with pytest.raises(draw.PictureError, match="cannot be read here"):
+        draw.keep(heic)
 
 
 def test_the_inside_can_be_turned_and_moved_for_the_printer() -> None:

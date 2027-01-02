@@ -6,7 +6,7 @@ another day for one is coming, and printed on A4 with lines to cut and fold on: 
     GET    /v1/cards/{id}               one card
     PUT    /v1/cards/{id}               change it {title, design}
     DELETE /v1/cards/{id}               remove it
-    POST   /v1/cards/{id}/picture       its picture (the JPEG, PNG or WebP itself as the body); DELETE takes it off
+    POST   /v1/cards/{id}/picture       its picture (the JPEG, PNG, WebP or HEIC itself as the body); DELETE takes it off
     GET    /v1/cards/{id}/preview       what the finished card looks like: ?face=front, inside, back or envelope (a JPEG)
     GET    /v1/cards/{id}/pdf           to print: ?part=all, outside, inside, insert or envelope
     POST   /v1/cards/{id}/print         one side to the printer {part, paper, source}

@@ -46,9 +46,9 @@ RUN /usr/local/bin/python -m pip uninstall -y -q pip \
 # Unprivileged user with no home and no shell
 # Security fixes published since the base image was built (a fixable finding fails the release scan)
 # poppler-utils and Tesseract read the shared inbox's PDFs and scanned letters (app/modules/inbox/docs.py), each in its own
-# limited process
+# limited process; libheif reads an iPhone's photos for cards the same way (app/modules/cards/draw.py)
 RUN apt-get update && apt-get -y upgrade \
- && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng \
+ && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng libheif-examples libheif-plugin-libde265 \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin wa
