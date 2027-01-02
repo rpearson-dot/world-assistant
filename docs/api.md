@@ -9,7 +9,7 @@ and for the web app in a browser on your tailnet, no token is needed ([security]
 pages themselves hold no data: each one calls these endpoints.
 
 
-**Areas:** [access](#access) · [actions](#actions) · [airstage](#airstage) · [apps](#apps) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bigevents](#bigevents) · [bikes](#bikes) · [break-glass](#break-glass) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [buzz](#buzz) · [capabilities](#capabilities) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [devices](#devices) · [discovery](#discovery) · [ecodan](#ecodan) · [elevate](#elevate) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [epaper](#epaper) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [gazette](#gazette) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [home](#home) · [house](#house) · [household](#household) · [inbox](#inbox) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [me](#me) · [menus](#menus) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [nutrition](#nutrition) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [people](#people) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [properties](#properties) · [recipes](#recipes) · [records](#records) · [roads](#roads) · [rooms](#rooms) · [scans](#scans) · [schools](#schools) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [subject](#subject) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
+**Areas:** [access](#access) · [actions](#actions) · [airstage](#airstage) · [apps](#apps) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bigevents](#bigevents) · [bikes](#bikes) · [break-glass](#break-glass) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [buzz](#buzz) · [capabilities](#capabilities) · [cards](#cards) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [devices](#devices) · [discovery](#discovery) · [ecodan](#ecodan) · [elevate](#elevate) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [epaper](#epaper) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [gazette](#gazette) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [home](#home) · [house](#house) · [household](#household) · [inbox](#inbox) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [me](#me) · [menus](#menus) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [nutrition](#nutrition) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [people](#people) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [properties](#properties) · [recipes](#recipes) · [records](#records) · [roads](#roads) · [rooms](#rooms) · [scans](#scans) · [schools](#schools) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [subject](#subject) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
 
 
 ## access
@@ -243,6 +243,27 @@ pages themselves hold no data: each one calls these endpoints.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/v1/capabilities` | Capabilities |
+
+## cards
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/v1/cards` | Overview |
+| POST | `/v1/cards` | A new card. For an occasion that has one already, it is that one again. |
+| POST | `/v1/cards/occasion` | Occasion |
+| GET | `/v1/cards/printer` | Printer |
+| GET | `/v1/cards/printing/{job}` | Printing |
+| PUT | `/v1/cards/settings` | Change any of the settings; the ones left out stay as they are. |
+| GET | `/v1/cards/test` | The test sheet: two sides to print on one plain sheet, to see which way up the second comes out and how far out it is. |
+| POST | `/v1/cards/test` | Test Print |
+| DELETE | `/v1/cards/{cid}` | Remove |
+| GET | `/v1/cards/{cid}` | One |
+| PUT | `/v1/cards/{cid}` | Change |
+| GET | `/v1/cards/{cid}/pdf` | A4 pages at actual size. all: the outside, then whatever the inside needs. |
+| DELETE | `/v1/cards/{cid}/picture` | No Picture |
+| POST | `/v1/cards/{cid}/picture` | The picture for the front: the file itself as the body. It is turned the right way up, made no larger than a card needs, and kept without what the camera wrote in it (where it was taken, say). |
+| GET | `/v1/cards/{cid}/preview` | Preview |
+| POST | `/v1/cards/{cid}/print` | Print one side, at actual size. Only ever when someone presses it. |
 
 ## clients
 

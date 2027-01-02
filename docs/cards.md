@@ -1,0 +1,57 @@
+# Cards
+
+Greetings cards from your own picture and words, on A4 paper you cut and fold. Under **Tasks, Cards** (add it to your menu
+with **Your menu** if it is not there).
+
+## When one is offered
+
+Home says "Make a card: Person A's birthday" two weeks before (Cards settings: 1 to 60 days), until the card is printed or
+you press **Not this one**. Days come from:
+
+- **dates of birth** on the People page;
+- **the shared calendar**, when its private address is set on the Inbox page. Yearly events come round each year;
+- **events accepted** from emails and scans.
+
+An event counts by what it is called: a birthday, anniversary, wedding, christening, new baby, engagement, retirement or
+graduation. "Buy a birthday present" does not. Nobody is offered a card for their own birthday. Birthdays that are only in
+someone's contacts are not seen: put them in the shared calendar, or use **Make another card**.
+
+## Making it
+
+- **Front:** a picture (JPEG, PNG or WebP; an iPhone's photos are converted as you choose them), filling the front or with a white border and the words beneath.
+  Move it with the sliders, and choose the words, lettering, size and colour. Emoji cannot be printed in these letterings;
+  the page says what is left out.
+- **Inside**, one of:
+  - **blank**, to write in by hand;
+  - **a plain-paper insert**: the words on ordinary paper, cut 3 mm smaller on each open side and glued in at the fold.
+    It works with any photo paper;
+  - **printed on the back.** Only for paper made for it, such as double-sided matte. Glossy photo paper takes ink on one side.
+- **Back:** a few small words, if you like.
+
+The picture is kept no larger than a card needs, without what the camera wrote in it (where it was taken, say).
+
+## Size
+
+Folded, a card is **110 × 158 mm**: 2 mm to spare on every side of a C6 envelope (114 × 162 mm). Or 5 × 7 inches
+(127 × 178 mm), for the envelopes sold for that size. The picture runs 3 mm past the cut, so a cut a little out leaves no white edge.
+
+## Printing
+
+**Get the PDF** and print it from any device. Choose **actual size** or 100%, never "fit to page": the card would come out small.
+On a phone, **Share or print the PDF** opens the usual share sheet.
+
+**Print from here** sends each side to your printer at its exact size, using the printer on the Scans page or the address in
+the Cards settings. It works with printers that take AirPrint or Mopria jobs (IPP on port 631) and nothing else: no driver. Choose the
+paper and tray as the printer names them; they are remembered. Nothing prints until you press it. An A4 page is sent to
+that printer on your own network, and nowhere else.
+
+**Two sides.** Print the outside, let it dry, turn the sheet over sideways like a page of a book, and print the inside. Printers
+differ in which way up that comes out, so the first time open **First time? Try it on plain paper**: print both sides of the
+test sheet and hold it up to the light. If "TOP" is at opposite ends, say so and the inside is turned from then on. If the small
+rulers do not line up, move the inside by the difference.
+
+## For the technically minded
+
+`draw.py` draws a side at the printer's own resolution (300 dpi for the PDF); `ipp.py` sends it as PWG raster, or Apple raster, or a
+JPEG when a printer takes neither (then the printer sets the size, and the page says to check it). The letterings are EB Garamond,
+Nunito, Caveat, Great Vibes and Fredoka, under the SIL Open Font License (`app/modules/cards/fonts/LICENSE.txt`).

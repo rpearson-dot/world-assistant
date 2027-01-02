@@ -24,7 +24,7 @@ you would let do them.
 ## The tools
 
 <!-- tools: written by scripts/tools-doc.py -->
-108 tools. An argument with a ? can be left out.
+109 tools. An argument with a ? can be left out.
 
 ### Always there
 
@@ -145,6 +145,7 @@ you would let do them.
 
 | Tool | What it does | Arguments |
 |---|---|---|
+| `cards_coming` | Birthdays and other days coming up that want a card | `days`? |
 | `household_add` | **Changes something.** Put a new chore, bill or renewal on the household's list | `title`, `often`?, `date`?, `room`?, `anyone`?, `area`?, `notes`?, `lead_days`?, `for`? |
 | `household_done` | **Changes something.** Mark a chore or bill as done | `job`, `room`?, `by`?, `note`? |
 | `household_due` | What needs doing at home soon, and whose turn it is | `person`?, `everyone`?, `room`?, `days`? |

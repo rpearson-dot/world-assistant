@@ -142,6 +142,7 @@ ICONS = {
     "inbox": '<path d="M3 13l3-8h12l3 8v6H3v-6z"/><path d="M3 13h5l1 3h6l1-3h5"/>',
     "scan": '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M3 12h18"/>',
     "life": '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M12 18s-3-1.8-3-4a1.7 1.7 0 0 1 3-1 1.7 1.7 0 0 1 3 1c0 2.2-3 4-3 4z"/>',
+    "card": '<path d="M4 6.5 12 4v16l-8-2.5z"/><path d="M12 4h8v16h-8"/><path d="M16 14s-2-1.3-2-2.8a1.1 1.1 0 0 1 2-.6 1.1 1.1 0 0 1 2 .6c0 1.5-2 2.8-2 2.8z"/>',
     "bell": '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2z"/><path d="M10 21h4"/>',
     "logs": '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
 }  # fmt: skip
@@ -163,6 +164,7 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
     ("household", "/household", "Tasks", "household", False),
     ("inbox", "/inbox", "Inbox", "inbox", False),
     ("scans", "/scans", "Scans", "scan", False),
+    ("cards", "/cards", "Cards", "card", False),
     ("rooms", "/rooms", "Rooms", "aircon", False),
     ("networking", "/networking", "Networking", "network", False),
     ("bikes", "/bikes", "Bikes", "bikes", False),
@@ -185,7 +187,7 @@ PAGES = (  # (id, path, label, icon, on the phone's tab bar)
 # administrator (app/view.py).
 GROUPS = (  # (id, label, icon, page ids)
     ("home", "Home", "ha", ("home", "rooms", "energy", "activity", "apps")),
-    ("tasks", "Tasks", "household", ("household", "inbox", "scans", "properties")),
+    ("tasks", "Tasks", "household", ("household", "inbox", "scans", "cards", "properties")),
     ("food", "Food", "shopping", ("shopping", "menus", "recipes", "nutrition", "wishlist")),
     ("out", "Out", "places", ("here", "bus", "trains", "map", "environment", "events", "fuel", "vehicles", "bikes", "graph")),
     ("admin", "Admin", "settings", ("settings", "logs", "ha", "people", "notifications", "places", "networking")),
@@ -193,7 +195,7 @@ GROUPS = (  # (id, label, icon, page ids)
 # Admin pages reached from Modules (its System tab, or the module's own row) rather than from the menu: Modules stays lit.
 UNDER_MODULES = ("ha", "people", "notifications", "places", "networking")
 # Pages a person may add to their own menu (/menu): not everyone uses them.
-EXTRAS = ("inbox", "scans", "properties", "nutrition", "wishlist", "fuel", "vehicles", "bikes", "graph")
+EXTRAS = ("inbox", "scans", "cards", "properties", "nutrition", "wishlist", "fuel", "vehicles", "bikes", "graph")
 # Tabs within a page that are for working out why, not for every day: only an administrator is shown them.
 ADMIN_TABS = frozenset({"buslog", "solar", "sunsynk", "energyflow", "planner", "tariffs", "roomplan", "env-overflows"})
 GROUP_OF = {pid: g[0] for g in GROUPS for pid in g[3]}

@@ -316,6 +316,13 @@ FLOWS: dict[str, dict[str, Any]] = {
         "gives": ("menus of courses for a number of guests, a menu card and a cooking schedule to print",),
         "controls": ("KitchenOwl: the meal planner and shopping list, when you put a menu there",),
     },
+    "cards": {
+        "role": "processor",
+        "reads": ("dates of birth on the People page", "the shared calendar, and events accepted from emails and scans (Inbox)", "pictures you upload",
+                  "your printer: its papers and trays (IPP)"),
+        "gives": ("an offer on Home to make a card for a day coming up", "greetings cards to print on A4, as a PDF with lines to cut and fold on"),
+        "controls": ("your printer, when you press Print (on your own network)",),
+    },
     "nutrition": {
         "role": "processor",
         "reads": ("GOV.UK: McCance and Widdowson's food tables (CoFID)", "KitchenOwl: your recipes and meal planner"),
