@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 import struct
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import httpx
@@ -137,7 +137,7 @@ def test_which_events_are_for_a_card_and_whose(what: str, kind: str | None, name
 def test_yearly_events_come_round_again() -> None:
     nxt = lambda d, rule="FREQ=YEARLY", start=START: occasions.when_next({"start": d, "rrule": rule}, start)
     assert nxt(date(2011, 1, 14)) == date(2027, 1, 14) and nxt(date(2011, 1, 1)) == date(2028, 1, 1)
-    assert nxt(datetime(2020, 1, 2, 9, 0)) == START
+    assert nxt(datetime(2020, 1, 2, 9, 0, tzinfo=UTC)) == START
     assert nxt(date(2012, 2, 29)) == date(2027, 2, 28) and nxt(date(2012, 2, 29), start=date(2028, 2, 1)) == date(2028, 2, 29)
     assert nxt(date(2011, 1, 14), "FREQ=YEARLY;UNTIL=20200101T000000Z") is None and nxt(date(2011, 1, 14), "FREQ=YEARLY;COUNT=3") is None
     assert nxt(date(2011, 1, 14), "FREQ=WEEKLY") is None and nxt(date(2027, 1, 14), "") == date(2027, 1, 14)
