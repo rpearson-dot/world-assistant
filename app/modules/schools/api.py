@@ -309,7 +309,7 @@ async def boards_for(engine: Any, s: dict[str, Any], refresh: bool = False, *, o
     or two days when none were found. `s`: an id (or none, for an address not on the register) and a website."""
     from app.modules.schools import boards as B
 
-    key = f"boards:2:{s['id']}" if s.get("id") else _url_key("boards", s["website"])
+    key = f"boards:3:{s['id']}" if s.get("id") else _url_key("boards", s["website"])
     if not refresh:
         got = await _kept(engine, key, lambda at, b: (B.fresh(at, datetime.now(UTC)) and not b.get("partial")) if b.get("summary") and s.get("id") else _younger(at, KEPT_S["nothing" if s.get("id") else "url"]))
         if got is not None:
@@ -358,7 +358,7 @@ async def refresh_boards(engine: Any) -> dict[str, Any]:
     if now.month not in B.REFRESH_MONTHS:
         return {"exam boards": "not the season (July to October)"}
     async with engine.connect() as conn:
-        keys = await S.stale_keys(conn, "boards:2:", B.checkpoint(now), B.REFRESH_PER_DAY)
+        keys = await S.stale_keys(conn, "boards:3:", B.checkpoint(now), B.REFRESH_PER_DAY)
     done, problems = 0, 0
     for k in keys:
         async with engine.connect() as conn:

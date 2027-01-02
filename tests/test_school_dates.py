@@ -48,6 +48,14 @@ def test_a_label_with_its_date_on_the_next_line() -> None:
     assert g["terms"][0]["page"] == "https://school.example.test/term-dates"
 
 
+def test_a_label_and_its_date_in_one_list_item() -> None:
+    g = got(P.read_html("""<label for="id_7"><i></i>2026/27</label><ul><li><h2>Autumn Term</h2><ul><li><span>First day of term</span> <div>7th Sep 2026</div></li>
+      <li><span>Half Term</span> <div>26th Oct 2026 - 4th Nov 2026</div></li><li><span>Last day of term</span> <div>18th Dec 2026</div></li>
+      <li><span>Further Information</span> <div>Thursday 3rd September 2026 - INSED Day, Staff only<br> Monday 7th September 2026 - Year 7 and Year 12 only</div></li></ul></li></ul>"""))
+    assert spans(g["terms"]) == [("Autumn term", "2026-09-07", "2026-12-18")] and spans(g["breaks"]) == [("Autumn half term", "2026-10-26", "2026-11-04")]
+    assert [x["date"] for x in g["inset"]] == ["2026-09-03"] and not g["unsure"]
+
+
 def test_a_table_is_read_by_row_and_column() -> None:
     across = """<h2>Term dates 2026-27</h2><table><tr><th></th><th>Autumn</th><th>Spring</th><th>Summer</th></tr>
       <tr><td>Term starts</td><td>2 Sep</td><td>5 Jan</td><td>12 Apr</td></tr><tr><td>Half term</td><td>26 - 30 Oct</td><td>15 - 19 Feb</td><td>31 May - 4 Jun</td></tr>
@@ -224,6 +232,27 @@ def test_exam_boards_and_codes_in_a_pdf_and_a_google_sheet() -> None:
     assert by[("Mathematics", "GCSE")] == (["AQA"], ["8300"]) and by[("Mathematics", "A level")] == (["Pearson Edexcel"], ["9MA0"])
     with pytest.raises(BoardError, match="asks not to be read"):  # the job that reads again by itself keeps to robots.txt
         asyncio.run(go(True))
+
+
+@pytest.mark.skipif(not shutil.which("pdftotext"), reason="needs poppler")
+def test_the_exams_offices_list_is_believed_over_passing_mentions(monkeypatch: pytest.MonkeyPatch) -> None:
+    subjects = ["Biology", "Chemistry", "Physics", "Geography", "French", "Spanish", "Sociology", "Business"]
+    monkeypatch.setitem(FILES, "big.example.test/", ("text/html", "<style>" + "x" * 600_000 + """</style><a href="/exams">Exams</a><a href="/sixth-form">Sixth form</a>"""))
+    monkeypatch.setitem(FILES, "big.example.test/exams", ("text/html", '<a href="https://files.example.test/SUBJECT-CODES.pdf">Subject codes</a><a href="https://files.example.test/GCSE-Timetable.pdf">GCSE timetable</a>'))
+    monkeypatch.setitem(FILES, "big.example.test/sixth-form", ("text/html", "<p>In 2019 GCSE Biology was OCR</p>"))
+    monkeypatch.setitem(FILES, "files.example.test/SUBJECT-CODES.pdf", ("application/pdf", pdf([f"{s:<16}GCSE    AQA" for s in subjects])))
+    asked: list[str] = []
+
+    async def go() -> dict[str, Any]:
+        r = B.Reader(transport=serve(asked), resolve=public, pause=0)
+        try:
+            return await r.read("https://big.example.test/")
+        finally:
+            await r.aclose()
+
+    got_ = asyncio.run(go())["summary"]
+    assert "big.example.test/sixth-form" in asked and not any("Timetable" in a for a in asked)
+    assert [(x["subject"], x["boards"]) for x in got_] == [(s, ["AQA"]) for s in sorted(subjects)]
 
 
 def test_gcse_and_a_level_boards_side_by_side() -> None:

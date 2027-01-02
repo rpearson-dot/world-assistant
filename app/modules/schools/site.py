@@ -2,7 +2,7 @@
 from it that are about what was asked.
 
 Care taken: public addresses only (each redirect checked, and the address that was checked is the one connected to), a
-page a second, at most 12 pages and 4 documents, 300 KB a page and 8 MB a document, and about 45 seconds in all. It says
+page a second, at most 12 pages and 4 documents, 2 MB a page and 8 MB a document, and about 45 seconds in all. It says
 who it is, and a page that is refused is left alone. robots.txt is a request to programs that gather pages by themselves:
 a lookup someone has asked for, of one school, once in a while, is not held to it, as a browser is not; a job that reads
 schools again by itself is (`obey`).
@@ -31,7 +31,7 @@ from app.modules.schools.pages import Page, read_html, read_layout, read_rows
 from app.version import VERSION
 
 UA = f"WorldAssistant/{VERSION} (self-hosted home assistant; https://github.com/rpearson-dot/world-assistant)"
-MAX_BYTES = 300_000
+MAX_BYTES = 2_000_000  # some put half a megabyte of styling before their menu
 MAX_DOC = 8_000_000
 MAX_PAGES = 12
 MAX_DOCS = 4
