@@ -191,7 +191,7 @@ try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
 const hdr = (json) => Object.assign({ Authorization: 'Bearer ' + tok.value }, json ? { 'Content-Type': 'application/json' } : {});
 async function api(path, opts) {
   const r = await fetch(path, Object.assign({ headers: hdr(opts && opts.body) }, opts || {}));
-  if (!r.ok) { let d = r.status; try { d = (await r.json()).detail || d; } catch (e) {} throw new Error(d); }
+  if (!r.ok) { let d = WA.words(r.status); try { d = (await r.json()).detail || d; } catch (e) {} throw new Error(WA.said(d, r.status)); }
   return r.status === 204 ? null : r.json();
 }
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -609,7 +609,7 @@ function bkRestore(b) {
 }
 async function bkDownload(name) {
   const r = await fetch('/v1/backups/' + encodeURIComponent(name), { headers: hdr() });
-  if (!r.ok) { $('bkmsg').textContent = 'Download failed: ' + r.status; return; }
+  if (!r.ok) { $('bkmsg').textContent = 'Not downloaded. ' + WA.words(r.status); return; }
   const url = URL.createObjectURL(await r.blob()), a = document.createElement('a');
   a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(url);
 }

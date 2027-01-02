@@ -53,7 +53,7 @@ try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
 const auth = () => ({ Authorization: 'Bearer ' + tok.value });
 async function raw(method, path, body, type) {
   const r = await fetch(path, { method, headers: { ...auth(), ...(type ? { 'Content-Type': type } : {}) }, body });
-  if (!r.ok) { let m = null; try { m = (await r.json()).detail; } catch (e) {} if (Array.isArray(m)) m = m.map(x => x.msg).join('; '); throw new Error(m || ('HTTP ' + r.status)); }
+  if (!r.ok) { let m = null; try { m = (await r.json()).detail; } catch (e) {} if (Array.isArray(m)) m = m.map(x => x.msg).join('; '); throw new Error(m || WA.words(r.status)); }
   return r;
 }
 const api = async (method, path, body) => (await raw(method, path, body ? JSON.stringify(body) : undefined, 'application/json')).json();

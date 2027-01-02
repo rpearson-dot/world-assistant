@@ -82,13 +82,13 @@ async function api(method, path, body) {
   const r = await fetch(path, { method, headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined });
   let d = null; try { d = await r.json(); } catch (e) {}
-  if (!r.ok) { let m = d && d.detail; if (Array.isArray(m)) m = m.map(x => x.msg).join('; '); throw new Error(m || ('HTTP ' + r.status)); }
+  if (!r.ok) { let m = d && d.detail; if (Array.isArray(m)) m = m.map(x => x.msg).join('; '); throw new Error(m || WA.words(r.status)); }
   return d;
 }
 async function shot() {
   try {
     const r = await fetch('/v1/epaper/screen.png', { headers: { Authorization: 'Bearer ' + tok.value }, cache: 'no-store' });
-    if (!r.ok) throw new Error('The picture: HTTP ' + r.status);
+    if (!r.ok) throw new Error('The picture: ' + WA.words(r.status));
     const old = $('shot').src; $('shot').src = URL.createObjectURL(await r.blob()); if (old.startsWith('blob:')) URL.revokeObjectURL(old);
     $('when').textContent = 'Drawn at ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' (the page the screen is on).';
   } catch (e) { $('msg').textContent = e.message; }

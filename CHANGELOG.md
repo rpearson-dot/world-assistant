@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 ## [0.173.1] - 2027-01-02
 
 ### Fixed
+- **Cards prints to a printer that accepts only encrypted connections.** It answered "HTTP 426"; World Assistant now asks again, encrypted.
+- **Plain words in place of codes.** Across the pages, "HTTP 502" and "Failed to fetch" now say what happened and what to do, and so does everything a printer refuses.
 - **Cards takes an iPhone's photos (HEIC) from a computer.** A phone converts them as they are chosen; a PC does not, and they were refused. They are read in a limited process of their own.
 - **A picture can be dropped on the Cards page or pasted,** as well as chosen. One that is still in OneDrive or iCloud and cannot be opened says so.
 

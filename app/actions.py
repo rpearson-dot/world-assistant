@@ -126,7 +126,7 @@ async function load(append) {
   const me = ++run, p = new URLSearchParams(); if ($('self').checked) p.set('by_itself', 'true'); if (append && next) p.set('before', next);
   try {
     const r = await fetch('/v1/actions?' + p, { headers: { Authorization: 'Bearer ' + token() } }), d = await r.json();
-    if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'HTTP ' + r.status); if (me !== run) return;
+    if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : WA.words(r.status)); if (me !== run) return;
     $('msg').textContent = ''; paged = !!append; if (!append) { $('days').replaceChildren(); day = ''; }
     d.actions.forEach(row); next = d.next; $('more').hidden = !next;
     $('none').hidden = $('days').childElementCount > 0; $('none').textContent = 'Nothing yet. Each thing it does from now on is listed here.';

@@ -54,7 +54,7 @@ async function api(path) {
   const r = await fetch(path, { headers: { Authorization: 'Bearer ' + tok.value } });
   const at = r.headers.get('X-Data-As-Of'); if (at && (!OLDEST || at < OLDEST)) OLDEST = at;
   let d = null; try { d = await r.json(); } catch (e) {}
-  if (!r.ok) { let m = d && d.detail; if (Array.isArray(m)) m = m.map(x => x.msg).join('; '); throw new Error(m || ('HTTP ' + r.status)); }
+  if (!r.ok) { let m = d && d.detail; if (Array.isArray(m)) m = m.map(x => x.msg).join('; '); throw new Error(m || WA.words(r.status)); }
   return d;
 }
 const TAB = (location.pathname.split('/')[2] || 'air');

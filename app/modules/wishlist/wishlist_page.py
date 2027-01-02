@@ -77,7 +77,7 @@ async function api(method, path, body) {
     body: body ? JSON.stringify(body) : undefined });
   if (r.status === 204) return null;
   let d = null; try { d = await r.json(); } catch (e) {}
-  if (!r.ok) { let m = d && d.detail; if (Array.isArray(m)) m = m.map(x => x.msg).join('; '); throw new Error(m || ('HTTP ' + r.status)); }
+  if (!r.ok) { let m = d && d.detail; if (Array.isArray(m)) m = m.map(x => x.msg).join('; '); throw new Error(m || WA.words(r.status)); }
   return d;
 }
 async function guard(fn, out) { out.textContent = ''; try { await fn(); } catch (e) { out.textContent = e.message; } }

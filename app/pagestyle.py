@@ -482,12 +482,27 @@ def modules_on() -> list[str] | None:
         return None
 
 
+# What went wrong, in words, where the server gave no reason of its own; and for a request that never got an answer, in place
+# of the browser's "Failed to fetch". One being stopped on purpose (AbortError) is left as it is.
+WORDS_JS = (
+    "WA.words=function(n){return({401:'World Assistant does not know you here. Open it from its Tailscale address.',"
+    "403:'You can look at this, but not change it.',404:'That is no longer there. Reload the page.',409:'Something else is being done to this just now. Try again in a moment.',"
+    "413:'That is too large.',422:'Something there was not filled in as expected. Check it and try again.',429:'That was asked for too often. Wait a minute and try again.',"
+    "502:'Something World Assistant relies on did not answer. Try again in a minute.',503:'World Assistant is not ready. Try again in a minute.',504:'That took too long. Try again in a minute.'"
+    "})[n]||'Something went wrong in World Assistant. Try again; if it keeps happening, the reason is under Admin, Logs.'};"
+    # a reason the server gave, as it gave it; its list of what was filled in wrongly; else what the number means
+    "WA.said=function(d,n){return typeof d==='string'&&d?d:Array.isArray(d)&&d.length?d.map(function(x){return x.msg||''}).filter(Boolean).join('; ')||WA.words(n):WA.words(n)};"
+    "if(!WA.fetch){WA.fetch=window.fetch;window.fetch=function(){return WA.fetch.apply(window,arguments).catch(function(e){"
+    "throw e&&e.name==='TypeError'?new Error('World Assistant did not answer. Check your connection (Tailscale, if you are out) and try again.'):e})}}"
+)
+
+
 def on_script(admin: bool = True) -> str:
     """window.WA_ON (the modules switched on) and WA.has(id): true when the module is on, or when it cannot be told."""
     on = modules_on()
     return ("<script>window.WA_ON=" + json.dumps(on) + ";window.WA=window.WA||{};"
             "WA.has=function(m){return !window.WA_ON||window.WA_ON.indexOf(m)>=0};"
-            "WA.admin=" + ("true" if admin else "false") + ";</script>")  # fmt: skip
+            "WA.admin=" + ("true" if admin else "false") + ";" + WORDS_JS + "</script>")  # fmt: skip
 
 
 def themed(page: str, here: str, request: HTTPConnection | None = None) -> str:

@@ -254,6 +254,31 @@ def test_a_page_reaches_the_printer_dot_for_dot_on_the_paper_chosen() -> None:
         assert got.size == (2480, 3508) and ImageChops.difference(got, draw.outside(d, pic, 300).rotate(90, expand=True)).getbbox() is None
 
 
+def test_a_printer_that_insists_on_encryption_gets_it() -> None:
+    """HTTP 426 to a plain request: everything from then on is asked again, encrypted."""
+    fake, seen = Fake(), []
+
+    def strict(r: httpx.Request) -> httpx.Response:
+        seen.append((r.url.scheme, b"ipps://" in r.content[:300]))
+        return fake(r) if r.url.scheme == "https" else httpx.Response(426)
+
+    _, n, _ = _print(strict, lambda dpi: draw.inside(design(), dpi))  # type: ignore[arg-type]
+    assert n == 42 and seen == [("http", False)] + [("https", True)] * 3
+    import ssl
+
+    c = ipp.secure()
+    assert c.minimum_version == ssl.TLSVersion.TLSv1_2
+
+
+def test_a_refusal_is_said_in_words_with_something_to_do() -> None:
+    for code in (401, 403, 404, 426, 500):
+        with pytest.raises(ipp.PrintError) as e:
+            _print(lambda r, code=code: httpx.Response(code), lambda dpi: draw.inside(design(), dpi))  # type: ignore[arg-type]
+        assert "HTTP" not in str(e.value) and ("PDF" in str(e.value) or "address" in str(e.value)), code
+    for words in (*ipp.WEB.values(), *ipp.IPP.values()):
+        assert ":" in words and "IPP 0x" not in words  # what happened, then what to do
+
+
 def test_what_a_printer_cannot_do_is_said() -> None:
     d = design()
     fake = Fake(**{"document-format-supported": ["image/jpeg"]})
@@ -264,7 +289,7 @@ def test_what_a_printer_cannot_do_is_said() -> None:
     def off(r: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("no")
 
-    with pytest.raises(ipp.PrintError, match="is it on"):
+    with pytest.raises(ipp.PrintError, match="switched on"):
         _print(off, lambda dpi: draw.inside(d, dpi))  # type: ignore[arg-type]
     for junk in (b"", b"\x02\x00\x00\x00\x00\x00\x00\x01\x04\x44\xff", b"<html>not a printer</html>"):
         try:

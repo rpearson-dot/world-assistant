@@ -53,7 +53,7 @@ async function api(path, method, body) {
   const opts = { headers: { Authorization: 'Bearer ' + tok.value } };
   if (method) { opts.method = method; opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body || {}); }
   const r = await fetch(path, opts);
-  if (!r.ok) { let d = r.status; try { d = (await r.json()).detail; } catch (e) {} throw new Error(typeof d === 'string' ? d : JSON.stringify(d)); }
+  if (!r.ok) { let d = WA.words(r.status); try { d = (await r.json()).detail; } catch (e) {} throw new Error(WA.said(d, r.status)); }
   return r.json();
 }
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };

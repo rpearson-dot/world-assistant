@@ -551,7 +551,7 @@ const csv = v => v.split(',').map(x => x.trim()).filter(Boolean);
 async function api(method, path, body) {
   const r = await fetch(path, { method, headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined });
-  if (!r.ok) { let d = r.status; try { d = (await r.json()).detail; } catch (e) {} throw new Error(typeof d === 'string' ? d : JSON.stringify(d)); }
+  if (!r.ok) { let d = WA.words(r.status); try { d = (await r.json()).detail; } catch (e) {} throw new Error(WA.said(d, r.status)); }
   return r.status === 204 ? null : r.json();
 }
 const openSvc = new Set();  // services the person has expanded; kept across the 30-second refresh

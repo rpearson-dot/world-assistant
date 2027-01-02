@@ -227,7 +227,7 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
 
 
 def _client() -> httpx.AsyncClient:
-    return httpx.AsyncClient(timeout=httpx.Timeout(120, connect=8), follow_redirects=False, trust_env=False)
+    return httpx.AsyncClient(timeout=httpx.Timeout(120, connect=8), follow_redirects=False, trust_env=False, verify=ipp.secure())
 
 
 async def _printer(engine: Any, c: httpx.AsyncClient) -> ipp.Printer:
@@ -235,7 +235,7 @@ async def _printer(engine: Any, c: httpx.AsyncClient) -> ipp.Printer:
 
     a = (await settings(engine))["printer"] or await asyncio.to_thread(_scanner)
     if not a:
-        raise HTTPException(409, "no printer is set: give its address in the Cards settings, or use the PDF")
+        raise HTTPException(409, "World Assistant does not know your printer yet: give its address in the Cards settings, or use the PDF")
     try:
         return ipp.Printer(local_address(a), c)
     except ValueError as exc:

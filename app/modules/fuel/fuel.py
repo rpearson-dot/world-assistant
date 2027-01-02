@@ -329,7 +329,7 @@ function drawCompare(c) {
 const auth = () => ({ headers: { Authorization: 'Bearer ' + tok.value } });
 async function get(url) {
   const r = await fetch(url, auth());
-  if (!r.ok) throw new Error(url.split('?')[0] + ' returned ' + r.status);
+  if (!r.ok) throw new Error(WA.words(r.status));
   return r.json();
 }
 async function fillWhere() {

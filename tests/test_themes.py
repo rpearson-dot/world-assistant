@@ -202,3 +202,19 @@ def test_the_phone_menu_is_a_few_tabs_with_nothing_hidden_behind_another_button(
         for pid in pids:
             path = next(p[1] for p in PS.PAGES if p[0] == pid)
             assert f'href="{path}"' in PS.NAV or pid in PS.UNDER_MODULES, pid
+
+
+def test_a_page_that_says_what_went_wrong_has_the_words_for_it() -> None:
+    """WA.words and WA.said come with the shared head: a page that uses them without it would fail on the failure."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.smoke import PAGES
+
+    c = TestClient(app, headers={"Authorization": "Bearer t"}, raise_server_exceptions=False)
+    asked = {p: c.get(p).text for p in PAGES}
+    use = {p for p, html in asked.items() if "WA.words(" in html.replace("WA.words(n)", "") or "WA.said(" in html}
+    assert len(use) > 15 and all("WA.words=function" in asked[p] for p in use)
+    raw = [f"{p}:{n}" for p in _sources() for n, line in enumerate(p.read_text().splitlines(), 1)
+           if "r.ok" in line and re.search(r"'HTTP ' *\+|Error\(r\.status\)|JSON\.stringify\(d\)", line)]  # fmt: skip
+    assert not raw, "say it in words (WA.said, WA.words): " + ", ".join(raw)

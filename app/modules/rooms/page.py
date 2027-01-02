@@ -82,13 +82,13 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 async function call(method, path, body) {
   const r = await fetch(path, { method, headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   let d = {}; try { d = await r.json(); } catch (e) {}
-  if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Could not do that (' + r.status + ')');
+  if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : WA.words(r.status));
   return d;
 }
 async function get(path) {
   const r = await fetch(path, { headers: { Authorization: 'Bearer ' + tok.value } });
   if (r.status === 404) return { off: true };
-  if (!r.ok) throw new Error(path + ': HTTP ' + r.status);
+  if (!r.ok) throw new Error(WA.words(r.status));
   return r.json();
 }
 // An "Automation" slider: on = World Assistant may act on its own here. save(on) stores it; a failure puts it back.
