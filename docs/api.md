@@ -251,6 +251,9 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/cards` | Overview |
 | POST | `/v1/cards` | A new card. For an occasion that has one already, it is that one again. |
 | POST | `/v1/cards/occasion` | Occasion |
+| GET | `/v1/cards/photoprism` | Does PhotoPrism answer, with the address and app password saved? |
+| GET | `/v1/cards/photos` | Photos to choose from. With a card and nothing else asked, they are of whoever's day it is: the person chosen for that name before, else the one in PhotoPrism it can only be. `maybe` lists who it could be when that is not clear. |
+| GET | `/v1/cards/photos/{hash_}` | Small Photo |
 | GET | `/v1/cards/printer` | Printer |
 | GET | `/v1/cards/printing/{job}` | Printing |
 | PUT | `/v1/cards/settings` | Change any of the settings; the ones left out stay as they are. |
@@ -260,6 +263,7 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/cards/{cid}` | One |
 | PUT | `/v1/cards/{cid}` | Change |
 | GET | `/v1/cards/{cid}/pdf` | A4 pages at actual size. all: the outside, then whatever the inside needs, then the envelope if one is wanted. |
+| POST | `/v1/cards/{cid}/photo` | Copy one photo from PhotoPrism into the card. Nothing there is changed. |
 | DELETE | `/v1/cards/{cid}/picture` | No Picture |
 | POST | `/v1/cards/{cid}/picture` | The picture for the front: the file itself as the body. It is turned the right way up, made no larger than a card needs, and kept without what the camera wrote in it (where it was taken, say). |
 | GET | `/v1/cards/{cid}/preview` | Preview |

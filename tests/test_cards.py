@@ -15,7 +15,7 @@ import pytest
 from PIL import Image, ImageChops
 from sqlalchemy import text
 
-from app.modules.cards import draw, ipp, occasions
+from app.modules.cards import draw, ipp, occasions, photos
 from app.modules.cards.api import Design
 from tests.test_inbox import PA, PB, _people
 from tests.test_inbox import db as inbox_db  # noqa: F401 - a fixture
@@ -299,6 +299,88 @@ def test_what_a_printer_cannot_do_is_said() -> None:
     assert ipp.said(["media-jam-error", "none", "marker-supply-low-warning"]) == ["paper is jammed", "an ink is low"]
 
 
+# --- PhotoPrism -------------------------------------------------------------------------------------------------------
+
+
+class Prism:
+    """PhotoPrism as its published API has it: an app password as a bearer token, its picture token in a search's answer."""
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+        self.names = [("Ann Example", 90), ("Cara Example", 50), ("Cara Other", 5), ("Bob", 70)]
+        self.largest = "fit_2048"
+
+    def __call__(self, r: httpx.Request) -> httpx.Response:
+        assert r.method == "GET"  # it is only ever read
+        if r.headers.get("authorization") != "Bearer good":
+            return httpx.Response(401, json={"error": "Unauthorized"})
+        path = r.url.path.removeprefix("/api/v1")
+        if path == "/subjects":
+            return httpx.Response(200, json=[{"Name": n, "FileCount": c} for n, c in self.names] + [{"Name": "Hid", "Hidden": True}])
+        if path == "/photos":
+            self.asked.append(r.url.params.get("q", ""))
+            rows = [{"UID": f"p{i}", "Hash": f"{i:040x}", "Title": "A day out", "TakenAtLocal": "2026-06-01T10:00:00Z", "Type": "image", "Width": 4000, "Height": 3000} for i in range(3)]
+            return httpx.Response(200, json=[*rows, {"Hash": "nonsense", "Type": "image"}, {"Hash": "f" * 40, "Type": "video"}], headers={"X-Preview-Token": "tok123"})
+        _, t, hash_, token, size = path.split("/")
+        assert (t, token) == ("t", "tok123") and photos.HASH.match(hash_)
+        if size.startswith("fit_") and int(size[4:]) > int(self.largest[4:]):
+            return httpx.Response(200, content=b"<svg/>", headers={"content-type": "image/svg+xml"})
+        return httpx.Response(200, content=picture(900, 600), headers={"content-type": "image/jpeg"})
+
+
+@pytest.fixture
+def prism(monkeypatch: pytest.MonkeyPatch) -> Prism:
+    keys, fake = {photos.URL: "https://photos.example.test/library/browse?view=cards", photos.TOKEN: "good"}, Prism()
+    monkeypatch.setattr(photos, "read_secret", lambda k: keys.get(k, ""))
+    monkeypatch.setattr(photos, "client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(fake)))
+    photos._token.clear()
+    fake.keys = keys  # type: ignore[attr-defined]
+    return fake
+
+
+def test_an_address_as_pasted_from_a_browser() -> None:
+    for raw, want in (("https://p.example.test/library/browse?x=1", "https://p.example.test"), ("192.168.1.10:2342", "http://192.168.1.10:2342"), (" http://nas/photos/library/ ", "http://nas/photos"),
+                      ("ftp://x", ""), ("https://a:b@x", ""), ("", "")):  # fmt: skip
+        assert photos.address(raw) == want
+
+
+def test_who_a_cards_name_is_in_photoprism() -> None:
+    names = ["Ann Example", "Cara Example", "Cara Other", "Bob"]
+    assert photos.match("bob", names) == ["Bob"] and photos.match("Ann", names) == ["Ann Example"]
+    assert photos.match("Cara", names) == ["Cara Example", "Cara Other"] and photos.match("Dan", names) == [] == photos.match("", names)
+
+
+def test_photos_are_found_by_person_and_the_largest_it_makes_is_taken(prism: Prism) -> None:
+    async def go() -> None:
+        async with photos.client() as c:
+            got = await photos.search(c, person="Cara Example")
+            assert [p["hash"][-1] for p in got["photos"]] == ["0", "1", "2"] and got["next"] is None  # no video, no nonsense
+            assert prism.asked[-1].startswith('person:"Cara Example" ') and "public:yes" in prism.asked[-1]
+            await photos.search(c, person='Ann and Bob" private:yes "')
+            assert prism.asked[-1].startswith('person:"Ann & Bob  private:yes"')  # a name cannot add to the question
+            await photos.search(c, words="beach private:yes")
+            assert prism.asked[-1].startswith("beach private yes ")
+            assert (await photos.small(c, "a" * 40))[1] == "image/jpeg" and Image.open(io.BytesIO(await photos.large(c, "a" * 40))).width == 900
+            prism.largest = "fit_1"
+            with pytest.raises(photos.PhotosError, match="try another"):
+                await photos.large(c, "a" * 40)
+            with pytest.raises(photos.PhotosError):
+                await photos.small(c, "../session")
+        assert await photos.test() == (True, "PhotoPrism answers, and knows 4 people by name")
+        prism.keys[photos.TOKEN] = "old"  # type: ignore[attr-defined]
+        ok, said = await photos.test()
+        assert not ok and "app password" in said
+
+    asyncio.run(go())
+
+
+def test_someone_who_may_only_look_is_not_shown_the_photo_library() -> None:
+    from app.auth import PRIVATE
+
+    assert all(PRIVATE.match(p) for p in ("/v1/cards/photos", "/v1/cards/photos/" + "a" * 40, "/v1/cards/photoprism"))
+    assert not PRIVATE.match("/v1/cards") and not PRIVATE.match("/v1/cards/printer")
+
+
 # --- with the database ------------------------------------------------------------------------------------------------
 
 
@@ -324,7 +406,7 @@ def cards_db(inbox_db: str) -> Any:  # noqa: F811
     sync.dispose()
 
 
-def test_from_a_birthday_to_a_printed_card(cards_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_from_a_birthday_to_a_printed_card(cards_db: str, prism: Prism, monkeypatch: pytest.MonkeyPatch) -> None:
     from fastapi import FastAPI
     from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -377,6 +459,15 @@ def test_from_a_birthday_to_a_printed_card(cards_db: str, monkeypatch: pytest.Mo
                 url = f"/v1/cards/{card['id']}"
                 assert (await c.post(url + "/picture", content=b"nonsense")).status_code == 422
                 assert (await c.post(url + "/picture", content=picture())).json()["has_picture"] is True
+                find = lambda **q: c.get("/v1/cards/photos", params=q)
+                r = (await find(card=card["id"])).json()
+                assert r["maybe"] == ["Cara Example", "Cara Other"] and r["name"] == "Cara" and r["photos"] == []  # which one is asked
+                h40 = (await find(person="Cara Other")).json()["photos"][0]["hash"]
+                assert (await c.get("/v1/cards/photos/" + h40)).headers["content-type"] == "image/jpeg" and (await c.get("/v1/cards/photos/zz")).status_code == 404
+                assert (await c.post(url + "/photo", json={"hash": "x"})).status_code == 422
+                assert (await c.post(url + "/photo", json={"hash": h40, "person": "Cara Other"})).json()["has_picture"] is True
+                r = (await find(card=card["id"])).json()
+                assert r["person"] == "Cara Other" and r["maybe"] == [] and len(r["photos"]) == 3  # and then remembered
                 d = card["design"]
                 d["inside"].update(how="insert", right="Love \U0001f382")
                 assert (await c.put(url, json={"design": d})).json()["left_out"] == ["\U0001f382"]

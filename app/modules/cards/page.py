@@ -11,11 +11,13 @@ PAGE = r"""<!doctype html>
 .make { display: grid; gap: 18px; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); align-items: start; } @media (max-width: 760px) { .make { grid-template-columns: minmax(0, 1fr); } }
 #one.over .card:first-of-type { outline: 3px dashed var(--accent); } .see { text-align: center; } .see img { max-width: 100%; max-height: 52vh; box-shadow: 0 2px 14px var(--shadow); } .see .seg { justify-content: center; margin-bottom: 10px; }
 .seg { display: flex; gap: 6px; flex-wrap: wrap; } .seg button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
-.ed { display: grid; gap: 12px; } .ed label.f { display: grid; gap: 4px; font-weight: 600; font-size: 14px; min-width: 0; } .ed textarea, .ed input[type=range] { width: 100%; box-sizing: border-box; } .ed textarea { min-height: 84px; }
+.ed { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); min-width: 0; } .ed label.f { display: grid; gap: 4px; font-weight: 600; font-size: 14px; min-width: 0; } .ed textarea, .ed input[type=range] { width: 100%; box-sizing: border-box; } .ed textarea { min-height: 84px; }
 .pair { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); } .pair > * { min-width: 0; align-content: end; } .pair input:not([type=color]):not([type=range]) { width: 100%; min-width: 0; box-sizing: border-box; } .pair select { width: 100%; min-width: 0; } .pair input[type=color] { width: 100%; height: 42px; padding: 3px; box-sizing: border-box; }
 .cutby { display: grid; gap: 4px; margin: 10px 0; font-weight: 600; font-size: 14px; } .cutby select { width: 100%; max-width: 420px; }
 .how { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; } .how input { margin-top: 4px; flex: none; }
 ol.steps { padding-left: 1.3em; display: grid; gap: 14px; margin: 10px 0; } .turn { display: block; margin: 8px 0; max-width: 100%; }
+.pick { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); margin: 10px 0; } .pick button { padding: 0; border-radius: 8px; overflow: hidden; aspect-ratio: 1; } .pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.find { border: 1px solid var(--line); border-radius: 10px; padding: 10px; } .find form { display: flex; gap: 8px; } .find input { flex: 1 1 0; width: 0; min-width: 0; }
 #cset label { display: grid; gap: 4px; font-size: 14px; margin: 8px 0; } #cset input[type=number] { width: 6em; }
 </style></head><body><main>
 <!--NAV-->
@@ -43,6 +45,11 @@ ol.steps { padding-left: 1.3em; display: grid; gap: 14px; margin: 10px 0; } .tur
   <label>Size <select id="size"></select></label>
   <label>Printer's address (empty: the one on the Scans page) <input id="printer" placeholder="192.168.1.40" maxlength="63" autocapitalize="off" autocorrect="off"></label>
   <div class="row"><button id="ssave" class="primary" type="button">Save</button><button id="ptest" type="button">Ask the printer</button><span id="smsg" class="dim" role="status"></span></div>
+  <h4>PhotoPrism</h4>
+  <p class="dim small">To choose photos from your own PhotoPrism. In PhotoPrism, make an app password under Settings, Account, Apps and Devices. World Assistant only reads, and keeps the password on your server.</p>
+  <label>Its address <input id="ppurl" placeholder="http://192.168.1.10:2342" autocapitalize="off" autocorrect="off" autocomplete="off"></label>
+  <label>App password <input id="pptok" type="password" autocomplete="off"></label>
+  <div class="row"><button id="ppsave" type="button">Save and test</button><span id="ppmsg" class="dim" role="status"></span></div>
 </div>
 </main>
 <script>
@@ -105,7 +112,8 @@ function paintEditor() { const e = $('ed'), d = C.design, fonts = Object.entries
     f.onchange = () => { const x = f.files[0]; f.value = ''; addPicture(x); };
     const r = el('div', 'row'); r.append(f, button(C.has_picture ? 'Another picture' : 'Choose a picture', () => f.click(), C.has_picture ? null : 'primary'));
     if (C.has_picture) r.append(button('Take it off', async () => { try { await settle(); await api('DELETE', '/v1/cards/' + C.id + '/picture'); C.has_picture = false; paintEditor(); look(); } catch (er) { msg.textContent = er.message; } }));
-    e.append(r, el('p', 'dim small', 'Or drop a picture here, or paste one. An iPhone\u2019s photos (HEIC) are fine.'));
+    const found = el('div'); if (D.photos) r.append(button('From PhotoPrism', () => photoprism(found)));
+    e.append(r, found, el('p', 'dim small', 'Or drop a picture here, or paste one. An iPhone\u2019s photos (HEIC) are fine.'));
     if (C.has_picture) e.append(choose(d.picture, 'fill', 'The picture', [['full', 'Fills the front'], ['frame', 'White border, words beneath']], paintEditor), pair(slide(d.picture, 'zoom', 'Closer', 1, 4), slide(d.picture, 'x', 'Left or right', -1, 1), slide(d.picture, 'y', 'Up or down', -1, 1)));
     else e.append(colour(d, 'background', 'Colour of the front'));
     e.append(area(d.front, 'text', 'Words on the front', 300), pair(choose(d.front, 'font', 'Lettering', fonts), choose(d.front, 'size', 'Size', SIZES), colour(d.front, 'colour', 'Colour')));
@@ -124,6 +132,25 @@ function paintEditor() { const e = $('ed'), d = C.design, fonts = Object.entries
   if (face === 'front') { const t = el('input'); t.value = C.title; t.maxLength = 120; t.oninput = () => { if (t.value.trim()) { C.title = t.value; change(); } }; e.append(pair(field('Name of this card', t), choose(d, 'size', 'Card size', Object.entries(D.sizes)))); }
 }
 
+// photos from PhotoPrism: of whoever's card it is to start with, then of anyone, or by any words
+async function photoprism(box) { const id = C.id, w = el('div', 'find'), f = el('form'), q = el('input'), dl = el('datalist'), say = el('p', 'dim small'), pick_ = el('div', 'pick'), more = el('div', 'row');
+  let people = [], person = '', words = '', next = 0, n = 0;
+  q.placeholder = 'A name, or words such as beach'; q.setAttribute('aria-label', 'Search PhotoPrism'); q.setAttribute('list', 'ppeople'); q.autocomplete = 'off'; dl.id = 'ppeople'; say.setAttribute('role', 'status');
+  const b = el('button', null, 'Search'); f.append(q, b, dl); w.append(f, say, pick_, more); box.replaceChildren(w);
+  f.onsubmit = e => { e.preventDefault(); const t = q.value.trim(); person = people.find(p => p.toLowerCase() === t.toLowerCase()) || ''; words = person ? '' : t; go(0, false); };
+  async function go(offset, first) { const mine = ++n; say.textContent = 'Looking in PhotoPrism…'; if (!offset) pick_.replaceChildren(); more.replaceChildren();
+    let r; try { r = await api('GET', '/v1/cards/photos?offset=' + offset + '&person=' + encodeURIComponent(person) + '&words=' + encodeURIComponent(words) + (first ? '&card=' + id : '')); } catch (e) { if (mine === n) say.textContent = e.message; return; }
+    if (mine !== n || !C || C.id !== id) return;
+    if (r.people.length) { people = r.people; dl.replaceChildren(...people.map(p => { const o = el('option'); o.value = p; return o; })); }
+    if (first) { person = r.person; if (person) q.value = person; }
+    if (r.maybe.length) { say.textContent = 'Which ' + r.name + '?'; const c = el('div', 'row'); c.append(...r.maybe.map(p => button(p, () => { c.remove(); person = p; words = ''; q.value = p; go(0, false); }))); say.after(c); return; }
+    for (const p of r.photos) { const t = el('button'), i = el('img'); t.type = 'button'; t.title = [p.title, p.taken].filter(Boolean).join(', '); i.alt = t.title || 'A photo'; t.append(i); t.onclick = () => take(p, t); pick_.append(t); thumb(p.hash, i); }
+    say.textContent = pick_.children.length ? (person ? 'Photos of ' + person + ', newest first. ' : 'Newest first. ') + 'Choose one.' : person || words ? 'Nothing found. PhotoPrism knows people only by the names given to their faces there.'
+      : first && r.name ? 'PhotoPrism has nobody called ' + r.name + '. Search for another name or some words.' : 'Nothing found.';
+    next = r.next; if (next != null) more.append(button('More', () => go(next, false))); }
+  async function thumb(h, i) { try { const u = URL.createObjectURL(await (await raw('GET', '/v1/cards/photos/' + h)).blob()); i.onload = () => URL.revokeObjectURL(u); i.src = u; } catch (e) { i.parentNode.remove(); } }
+  async function take(p, t) { t.disabled = true; say.textContent = 'Adding it…'; try { await settle(); const c = await api('POST', '/v1/cards/' + id + '/photo', { hash: p.hash, person }); if (!C || C.id !== id) return; C.has_picture = c.has_picture; Object.assign(C.design.picture, { zoom: 1, x: 0, y: 0 }); await save(); pick('front'); } catch (e) { t.disabled = false; say.textContent = e.message; } }
+  go(0, true); }
 async function addPicture(x) { if (!x || !C) return; msg.textContent = 'Adding the picture…'; let data;
   try { data = await x.arrayBuffer(); if (!data.byteLength) throw new Error(); } catch (e) { msg.textContent = 'That file could not be opened. If it is kept in OneDrive or iCloud, open it once so it is on this computer, then try again.'; return; }
   try { await settle(); const c = await (await raw('POST', '/v1/cards/' + C.id + '/picture', data, 'application/octet-stream')).json(); C.has_picture = c.has_picture; Object.assign(C.design.picture, { zoom: 1, x: 0, y: 0 }); await save(); msg.textContent = ''; pick('front'); } catch (e) { msg.textContent = e.message; } }
@@ -192,6 +219,9 @@ $('back').onclick = async () => { await settle(); C = null; history.replaceState
 $('blank').onclick = () => start(null);
 $('ssave').onclick = async () => { try { D.settings = (await api('PUT', '/v1/cards/settings', { days: Number($('days').value), size: $('size').value, printer: $('printer').value.trim() })).settings; $('smsg').textContent = 'Saved.'; } catch (e) { $('smsg').textContent = e.message; } };
 $('ptest').onclick = async () => { $('smsg').textContent = 'Asking…'; try { const p = await api('GET', '/v1/cards/printer'); $('smsg').textContent = p.name + ' at ' + p.address + ': ' + p.state + (p.why.length ? ' (' + p.why.join(', ') + ')' : '') + '.'; } catch (e) { $('smsg').textContent = e.message; } };
+$('ppsave').onclick = async () => { const u = $('ppurl').value.trim(), t = $('pptok').value.trim(), m = $('ppmsg'); m.textContent = 'Asking PhotoPrism…';
+  try { if (u) await api('PUT', '/v1/settings/keys/photoprism_url', { value: u }); if (t) await api('PUT', '/v1/settings/keys/photoprism_token', { value: t }); $('pptok').value = '';
+    const r = await api('GET', '/v1/cards/photoprism'); m.textContent = r.message + '.'; } catch (e) { m.textContent = e.message; } };
 $('auth').onsubmit = e => { e.preventDefault(); try { sessionStorage.setItem('wa_token', tok.value); } catch (x) {} go(); };
 async function go() { await load(); const id = Number(new URLSearchParams(location.search).get('id')); if (D && id) open_(id); }
 go();

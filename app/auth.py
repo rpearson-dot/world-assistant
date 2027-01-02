@@ -17,8 +17,9 @@ from app.config import get_settings
 from app.localnet import is_local, tailnet_page_fetch
 
 READ_ONLY = "Read only here: World Assistant cannot tell who you are at this address. Open it on its Tailscale address to make changes."
-# Looking at these would give away more than a look: the main token, a whole copy of the data, a shop's sign-in page
-PRIVATE = re.compile(r"^/v1/(ha/token|backups/.+|shopping/login/.+)$")
+# Looking at these would give away more than a look: the main token, a whole copy of the data, a shop's sign-in page, a
+# family's photo library
+PRIVATE = re.compile(r"^/v1/(ha/token|backups/.+|shopping/login/.+|cards/photos(/.*)?|cards/photoprism)$")
 # Lookups that are a POST only because of what they carry
 LOOKUPS = frozenset({("POST", "/v1/graph/query"), ("POST", "/v1/subject/email-check")})
 # What a screen on the wall sends: a thing with nobody signed in, doing only what you set its buttons to do

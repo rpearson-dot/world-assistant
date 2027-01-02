@@ -10,6 +10,10 @@ another day for one is coming, and printed on A4 with lines to cut and fold on: 
     GET    /v1/cards/{id}/preview       what the finished card looks like: ?face=front, inside, back or envelope (a JPEG)
     GET    /v1/cards/{id}/pdf           to print: ?part=all, outside, inside, insert or envelope
     POST   /v1/cards/{id}/print         one side to the printer {part, paper, source}
+    GET    /v1/cards/photos             photos in your PhotoPrism: ?person=, ?words=, ?card= (whose day it is), ?offset=
+    GET    /v1/cards/photos/{hash}      a small one, to choose from
+    GET    /v1/cards/photoprism         whether it answers
+    POST   /v1/cards/{id}/photo         take one for the card {hash, person}
     GET    /v1/cards/printer            the printer: its name, state, papers and trays
     GET    /v1/cards/printing/{job}     how a print is going
     GET    /v1/cards/test               the two-sided test sheet as a PDF; POST prints one side of it {side}
@@ -26,14 +30,14 @@ from datetime import date, timedelta
 from typing import Any, Literal
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app import clock
 from app.auth import require_token
-from app.modules.cards import draw, ink, ipp, occasions
+from app.modules.cards import draw, ink, ipp, occasions, photos
 from app.modules.cards.page import PAGE
 from app.pagestyle import themed
 
@@ -41,7 +45,7 @@ log = logging.getLogger("wa.cards")
 router = APIRouter(prefix="/v1/cards", tags=["cards"], dependencies=[Depends(require_token)])
 page_router = APIRouter()
 SETTINGS_KEY = "cards.settings"
-DEFAULTS: dict[str, Any] = {"days": 14, "size": "c6", "printer": "", "paper": "", "insert_paper": "", "source": "", "cut": "hand", "turn": False, "dx": 0.0, "dy": 0.0}
+DEFAULTS: dict[str, Any] = {"days": 14, "size": "c6", "printer": "", "paper": "", "insert_paper": "", "source": "", "cut": "hand", "names": {}, "turn": False, "dx": 0.0, "dy": 0.0}
 MOST_BYTES = 30_000_000
 _printing = asyncio.Lock()  # one page at a time: a page is 8 MB or so, and a home printer takes one job
 Colour = Field(ink.WORDS, pattern=r"^#[0-9a-fA-F]{6}$")
@@ -148,7 +152,7 @@ async def overview(request: Request) -> dict[str, Any]:
         made = [dict(r) for r in (await conn.execute(text(
             "SELECT id, title, on_date, printed_at, picture IS NOT NULL AS has_picture FROM card ORDER BY updated_at DESC LIMIT 60"))).mappings()]  # fmt: skip
     return {"coming": await occasions.coming(engine, clock.today(), st["days"], await _who(request)), "cards": made, "settings": st, "printer": st["printer"] or await asyncio.to_thread(_scanner),
-            "sizes": {k: v[2] for k, v in draw.SIZES.items()}, "fonts": draw.FONTS}  # fmt: skip
+            "photos": photos.configured(), "sizes": {k: v[2] for k, v in draw.SIZES.items()}, "fonts": draw.FONTS}  # fmt: skip
 
 
 class NewIn(BaseModel):
@@ -217,10 +221,14 @@ async def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
             raise HTTPException(422, str(exc)) from exc
     engine = request.app.state.engine
     v = {**await settings(engine), **new_}
+    await _save(engine, v)
+    return {"settings": v}
+
+
+async def _save(engine: Any, v: dict[str, Any]) -> None:
     async with engine.begin() as conn:
         await conn.execute(text("INSERT INTO app_setting (key, value) VALUES (:k, CAST(:v AS jsonb)) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"),
                            {"k": SETTINGS_KEY, "v": json.dumps(v)})  # fmt: skip
-    return {"settings": v}
 
 
 # --- printing ---------------------------------------------------------------------------------------------------------
@@ -280,6 +288,78 @@ async def printing(request: Request, job: int) -> dict[str, Any]:
             return await p.job(max(0, min(job, 2**31 - 1)))
         except ipp.PrintError as exc:
             raise HTTPException(502, str(exc)) from exc
+
+
+# --- PhotoPrism -------------------------------------------------------------------------------------------------------
+
+
+async def _whose(engine: Any, cid: int) -> str:
+    """The name on the day a card is for; "" when it is for none."""
+    async with engine.connect() as conn:
+        return (await conn.execute(text("SELECT o.name FROM card c JOIN card_occasion o ON o.key = c.occasion WHERE c.id = :i"), {"i": cid})).scalar() or ""
+
+
+@router.get("/photos")
+async def find_photos(request: Request, person: str = Query("", max_length=120), words: str = Query("", max_length=120), card: int | None = None,
+                      offset: int = Query(0, ge=0, le=100_000)) -> dict[str, Any]:  # fmt: skip
+    """Photos to choose from. With a card and nothing else asked, they are of whoever's day it is: the person chosen for
+    that name before, else the one in PhotoPrism it can only be. `maybe` lists who it could be when that is not clear."""
+    engine = request.app.state.engine
+    async with photos.client() as c:
+        try:
+            names, maybe, name = [], [], ""
+            if offset == 0:
+                names = await photos.people(c)
+            if card and not person and not words:
+                name = await _whose(engine, card)
+                known = (await settings(engine))["names"].get(name.casefold(), "")
+                fits = [known] if known in names else photos.match(name, names)
+                person, maybe = (fits[0], []) if len(fits) == 1 else ("", fits)
+            got = await photos.search(c, person, words, offset) if not maybe else {"photos": [], "next": None}
+        except photos.PhotosError as exc:
+            raise HTTPException(502, str(exc)) from exc
+    return {**got, "person": person, "maybe": maybe, "name": name, "people": names}
+
+
+@router.get("/photoprism")
+async def photoprism() -> dict[str, Any]:
+    """Does PhotoPrism answer, with the address and app password saved?"""
+    ok, said = await photos.test()
+    return {"ok": ok, "message": said}
+
+
+@router.get("/photos/{hash_}")
+async def small_photo(hash_: str) -> Response:
+    async with photos.client() as c:
+        try:
+            data, kind = await photos.small(c, hash_)
+        except photos.PhotosError as exc:
+            raise HTTPException(404, str(exc)) from exc
+    return Response(data, media_type=kind, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
+
+class PhotoIn(BaseModel):
+    hash: str = Field(pattern=r"^[0-9a-f]{40}$")
+    person: str = Field("", max_length=120, description="who was searched for: remembered for the name on this card")
+
+
+@router.post("/{cid}/photo")
+async def take_photo(request: Request, cid: int, body: PhotoIn) -> dict[str, Any]:
+    """Copy one photo from PhotoPrism into the card. Nothing there is changed."""
+    engine = request.app.state.engine
+    await _card(engine, cid)
+    async with photos.client() as c:
+        try:
+            data = await photos.large(c, body.hash)
+        except photos.PhotosError as exc:
+            raise HTTPException(502, str(exc)) from exc
+    out = await _keep(engine, cid, data)
+    name = (await _whose(engine, cid)).casefold()
+    if name and body.person and set(name.split()) != set(body.person.casefold().split()):
+        st = await settings(engine)
+        if st["names"].get(name) != body.person:
+            await _save(engine, {**st, "names": {**dict(list(st["names"].items())[-199:]), name: body.person}})
+    return out
 
 
 def _pdf(data: bytes, name: str) -> Response:
@@ -349,8 +429,12 @@ async def set_picture(request: Request, cid: int) -> dict[str, Any]:
         data += part
         if len(data) > MOST_BYTES:
             raise HTTPException(413, "that picture is too large: 30 MB at most")
+    return await _keep(engine, cid, bytes(data))
+
+
+async def _keep(engine: Any, cid: int, data: bytes) -> dict[str, Any]:
     try:
-        kept = await asyncio.to_thread(draw.keep, bytes(data))
+        kept = await asyncio.to_thread(draw.keep, data)
     except draw.PictureError as exc:
         raise HTTPException(422, str(exc)) from exc
     async with engine.begin() as conn:

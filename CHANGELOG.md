@@ -6,6 +6,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [0.173.1] - 2027-01-02
 
+### Added
+- **Photos for a card from your own PhotoPrism,** found by the person whose birthday it is, by anyone else named there, or by words. Give its address and an app password in the Cards settings. Only read; private photos and videos are left out.
+
 ### Fixed
 - **Cards prints to a printer that accepts only encrypted connections.** It answered "HTTP 426"; World Assistant now asks again, encrypted.
 - **Plain words in place of codes.** Across the pages, "HTTP 502" and "Failed to fetch" now say what happened and what to do, and so does everything a printer refuses.
