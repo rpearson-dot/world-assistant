@@ -38,6 +38,7 @@ No official source says which board a school uses for each subject: the Departme
 
 - A board (AQA, Pearson Edexcel, Pearson BTEC, OCR, WJEC, Eduqas, CCEA, SQA, Cambridge International, IB) named in the same line or row as a subject, or just after a subject heading, is given with its page.
 - The board's own code for the subject is given where the school says it (`codes`: AQA 8461, Edexcel 9MA0). It also tells a GCSE from an A level where the school does not.
+- Where the exams office publishes one list of subjects and boards, that list is the answer, and passing mentions on other pages are left out.
 - A sixth form with its own website: `GET /v1/schools/boards?url=`.
 - An answer is kept until the next 1 July to 1 October: monthly from July to October (when a school may change a board for the new school year, `schools_sync` reads again the schools already asked about, 20 a day), then until the next July. When nothing was found it is kept two days. `?refresh=1` reads again.
 - A site that does not say is reported as such; nothing is guessed.

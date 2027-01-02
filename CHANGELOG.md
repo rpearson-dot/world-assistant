@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.174.1] - 2027-01-02
+
+### Fixed
+- **Exam boards: the exams office's own list is believed** over passing mentions on a school's other pages, which added boards it does not use. Exam timetables are no longer read for them.
+- **School websites with very large pages are read.** Some put half a megabyte of styling before their menu, so no links were found.
+
 ## [0.174.0] - 2027-01-02
 
 ### Added

@@ -60,6 +60,8 @@ LEVELS = [(r"\bgcses?\b|\bigcse\b", "GCSE"), (r"\ba[\s-]?levels?\b|\bas[\s-]leve
 LINK_WORDS = re.compile(r"curriculum|subject|option|exam|gcse|a[\s_-]?level|sixth|post[\s_-]?16|key[\s_-]?stage|ks4|ks5|specification|qualification|department|faculty|courses?", re.IGNORECASE)  # fmt: skip
 SAYS = re.compile(r"exam(?:ination|ining)?\s*boards?|\bboards?\b|subject\s*codes?|specifications?", re.IGNORECASE)  # a link that is about just this
 DOCS = re.compile(r"curriculum|subject|options|course|gcse|a[\s_-]?level|sixth", re.IGNORECASE)
+NOT_LISTS = re.compile(r"time\s*table|past\s*papers?|handbook|polic(?:y|ies)|\bjcq\b|results|newsletter", re.IGNORECASE)
+LIST = 8  # a document naming this many subjects with their boards is the school's list of them
 _EXAM_SITE = re.compile(r"^https://sites\.google\.com/.*exam", re.IGNORECASE)
 # The boards' own codes say which qualification it is: AQA 8300 is a GCSE and 7357 an A level, Edexcel 1MA1 and 9MA0, OCR J560
 # and H240, Eduqas C660QS and A660PA.
@@ -173,6 +175,8 @@ def _rank(ln: Link) -> int | None:
     old = [int(y) for y in re.findall(r"(?<!\d)20\d\d(?!\d)", about)]
     late = 3 if old and max(old) < datetime.now(UTC).year - 1 else 0  # a file from years ago: only if there is room
     if ln.kind != "page":
+        if NOT_LISTS.search(about):
+            return None
         return 0 + late if SAYS.search(about) else 2 + late if DOCS.search(about) or ln.kind == "sheet" else None
     if not ln.near:  # the exams pages some schools keep on Google Sites, and a sixth form's own site
         if _EXAM_SITE.search(ln.url):
@@ -187,7 +191,10 @@ class Reader(Site):
     async def read(self, home: str, *, obey: bool = False) -> dict[str, Any]:
         """Boards by subject from the school's site: {summary, pages}."""
         got, _, late = await self.walk(home, _rank, obey=obey)
-        found: list[dict[str, Any]] = []
-        for g in got:
-            found += find(board_lines(g.page, g.kind == "pdf"), g.url, under=g.kind != "page", level=level_of(g.words))
+        each = [(g, find(board_lines(g.page, g.kind == "pdf"), g.url, under=g.kind != "page", level=level_of(g.words))) for g in got]
+        # The exams office's own list says it all. Beside it, a passing mention elsewhere (a past year's page, a past paper,
+        # an entry requirement) would only add boards the school does not use.
+        lists = [(g, f) for g, f in each if g.kind != "page" and len({(x["subject"], x["level"]) for x in f}) >= LIST]
+        named = [(g, f) for g, f in lists if SAYS.search(f"{g.words} {g.url}")]
+        found = [x for _, f in named or lists or each for x in f]
         return {"summary": summarise(found), "pages": [g.url for g in got], **({"partial": True} if late else {})}
