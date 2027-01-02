@@ -7,7 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 ## [0.173.0] - 2027-01-02
 
 ### Added
-- **Cards** (module `cards`, docs/cards.md): greetings cards from your own picture and words. Home offers one two weeks (or as long as you choose) before a birthday, anniversary, wedding and the like, found in dates of birth, the shared calendar and events accepted from emails and scans; never to the person whose day it is. Printed on A4 with marks to cut and fold on, 2 mm inside a C6 envelope all round, with the inside left blank, printed on the back, or on a plain-paper insert.
+- **Cards** (module `cards`, docs/cards.md): greetings cards from your own picture and words. Home offers one two weeks (or as long as you choose) before a birthday, anniversary, wedding and the like, found in dates of birth, the shared calendar and events accepted from emails and scans; never to the person whose day it is. Printed on A4 with marks to cut and fold on, 2 mm inside a C6 envelope all round, with the inside left blank, printed on the back, or on a plain-paper insert. An envelope to cut, fold and glue from a sheet of A4 can be printed too, with the address and who it is from.
 - **Printing straight to your printer** from the Cards page, as well as a PDF: a side at a time, with how to turn the paper, and a plain-paper test sheet that sets which way up the second side goes. Any AirPrint or Mopria printer on the home network; the Scans page's printer unless another is set.
 - The assistant can say what cards are coming up (`cards_coming`).
 

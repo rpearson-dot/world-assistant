@@ -259,7 +259,7 @@ pages themselves hold no data: each one calls these endpoints.
 | DELETE | `/v1/cards/{cid}` | Remove |
 | GET | `/v1/cards/{cid}` | One |
 | PUT | `/v1/cards/{cid}` | Change |
-| GET | `/v1/cards/{cid}/pdf` | A4 pages at actual size. all: the outside, then whatever the inside needs. |
+| GET | `/v1/cards/{cid}/pdf` | A4 pages at actual size. all: the outside, then whatever the inside needs, then the envelope if one is wanted. |
 | DELETE | `/v1/cards/{cid}/picture` | No Picture |
 | POST | `/v1/cards/{cid}/picture` | The picture for the front: the file itself as the body. It is turned the right way up, made no larger than a card needs, and kept without what the camera wrote in it (where it was taken, say). |
 | GET | `/v1/cards/{cid}/preview` | Preview |

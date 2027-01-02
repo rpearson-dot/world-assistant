@@ -58,6 +58,24 @@ def test_the_picture_runs_past_the_cut_and_stops_at_the_fold() -> None:
     assert red[0] > 150 and red[1] < 90  # a cut mark, in line with the edge
 
 
+def test_the_envelope_fits_the_card_and_the_sheet_and_reads_along_its_long_side() -> None:
+    for size, (w, h, _) in draw.SIZES.items():
+        x0, y0, x1, y1 = draw.envelope_box(size)
+        tab = draw.ENVELOPES[size][2]
+        assert x1 - x0 >= w + 4 and y1 - y0 >= h + 4
+        assert min(x0 - draw.FLAP, draw.W - x1 - draw.BACK, y0 - tab, draw.H - y1 - tab) >= 3  # all of it where a printer can print
+        assert draw.BACK < x1 - x0 < draw.BACK + draw.FLAP - 10  # the flap reaches well over the back
+    d = design()
+    d["envelope"].update(to="Person A\n1 Any Street\nAnytown", sender="Person B")
+    full, none = draw.envelope(d, 100), draw.envelope({**d, "envelope": {**d["envelope"], "to": "", "sender": ""}}, 100)
+    px = lambda v: round(v * 100 / 25.4)
+    x0, y0, x1, y1 = draw.envelope_box("c6")
+    front = ImageChops.difference(full, none).crop((px(x0), px(y0), px(x1), px(y1))).getbbox()
+    assert front[3] - front[1] > front[2] - front[0]  # along the long side
+    assert front[0] > px((x1 - x0) * 0.3) and front[1] > px(5)  # below the top, which is the flap's side: room for a stamp
+    assert front[3] < px((y1 - y0) * 0.75)  # to the right of the middle
+
+
 def test_words_shrink_to_fit_and_what_cannot_be_printed_is_said() -> None:
     d = design(right="word " * 300)
     im = draw.inside(d, 100)
@@ -308,7 +326,7 @@ def test_from_a_birthday_to_a_printed_card(cards_db: str, monkeypatch: pytest.Mo
                 assert (await c.put(url, json={"design": d})).json()["left_out"] == ["\U0001f382"]
                 for bad in ({"size": "a3"}, {"front": {"colour": "red"}}, {"picture": {"zoom": 90}}):
                     assert (await c.put(url, json={"design": bad})).status_code == 422
-                for f in ("front", "inside", "back"):
+                for f in ("front", "inside", "back", "envelope"):
                     r = await c.get(url + "/preview", params={"face": f})
                     assert r.status_code == 200 and Image.open(io.BytesIO(r.content)).format == "JPEG"
                 assert [h["what"] for h in await api.home_today(engine, PA, START, 2)] == ["Finish the card: Cara's birthday"]
@@ -319,6 +337,10 @@ def test_from_a_birthday_to_a_printed_card(cards_db: str, monkeypatch: pytest.Mo
                 assert (await c.post(url + "/print", json={"part": "outside"})).json() == {"job": 42, "paper": "photographic-glossy", "exact": True}
                 assert await api.home_today(engine, PA, START, 2) == []  # printed: no longer offered
                 assert (await occasions.collect(engine, START))["coming"] == 3 and await api.home_today(engine, PA, START, 2) == []
+                d["envelope"].update(want=True, to="Cara")
+                await c.put(url, json={"design": d})
+                assert (await c.post(url + "/print", json={"part": "envelope"})).json()["paper"] == "stationery"
+                assert len((await c.get(url + "/pdf", params={"part": "envelope"})).content) < len((await c.get(url + "/pdf")).content)
                 r = await c.get(url + "/pdf")
                 assert r.content.startswith(b"%PDF") and 'filename="Caras birthday.pdf"' in r.headers["content-disposition"]
                 assert (await c.get("/v1/cards/test")).content.startswith(b"%PDF") and (await c.post("/v1/cards/test", json={"side": 2})).json()["job"] == 42

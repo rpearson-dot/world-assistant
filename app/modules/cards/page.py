@@ -78,7 +78,7 @@ async function open_(id) {
   $('list').hidden = true; $('one').hidden = false; P = null; history.replaceState(null, '', '/cards?id=' + id); pick('front'); paintPrint(); window.scrollTo(0, 0);
 }
 function pick(f) { face = f;
-  $('faces').replaceChildren(...[['front', 'Front'], ['inside', 'Inside'], ['back', 'Back']].map(([k, w]) => { const b = button(w, () => pick(k)); b.setAttribute('aria-pressed', String(k === f)); return b; }));
+  $('faces').replaceChildren(...[['front', 'Front'], ['inside', 'Inside'], ['back', 'Back'], ['envelope', 'Envelope']].map(([k, w]) => { const b = button(w, () => pick(k)); b.setAttribute('aria-pressed', String(k === f)); return b; }));
   paintEditor(); look(); }
 async function look() { const n = ++shown;
   try { const r = await raw('GET', '/v1/cards/' + C.id + '/preview?face=' + face), u = URL.createObjectURL(await r.blob()); if (n !== shown) { URL.revokeObjectURL(u); return; }
@@ -117,6 +117,9 @@ function paintEditor() { const e = $('ed'), d = C.design, fonts = Object.entries
       const l = el('label', 'how'), r = el('input'), b = el('div'); r.type = 'radio'; r.name = 'how'; r.checked = i.how === v; r.onchange = () => { i.how = v; change(); paintEditor(); paintPrint(); }; b.append(el('b', null, t), el('div', 'dim small', w)); l.append(r, b); set.append(l); }
     e.append(set);
     if (i.how !== 'blank') e.append(area(i, 'right', 'Words on the right', 1500), area(i, 'left', 'Words on the left (optional)', 1500), pair(choose(i, 'font', 'Lettering', fonts), choose(i, 'size', 'Size', SIZES), colour(i, 'colour', 'Colour')));
+  } else if (face === 'envelope') { const v = d.envelope, l = el('label', 'how'), c = el('input'), t = el('div'); c.type = 'checkbox'; c.checked = v.want; c.onchange = () => { v.want = c.checked; change(); paintPrint(); };
+    t.append(el('b', null, 'Print an envelope too'), el('div', 'dim small', 'One sheet of ordinary A4 paper, cut, folded and glued to fit this card.')); l.append(c, t);
+    e.append(l, area(v, 'to', 'Name and address (empty: to write by hand)', 300), area(v, 'sender', 'From, small on the back (optional)', 200), pair(choose(v, 'font', 'Lettering', fonts), colour(v, 'colour', 'Colour')));
   } else e.append(area(d, 'back', 'A few small words on the back (optional)', 200));
   if (face === 'front') { const t = el('input'); t.value = C.title; t.maxLength = 120; t.oninput = () => { if (t.value.trim()) { C.title = t.value; change(); } }; e.append(pair(field('Name of this card', t), choose(d, 'size', 'Card size', Object.entries(D.sizes)))); }
 }
@@ -150,6 +153,7 @@ function keepSet(k, label, opts, names) { const s = el('select'); s.append(new O
 function paintPrint() { const b = $('print'), how = C.design.inside.how, out = el('div', 'dim small'); b.replaceChildren(); out.setAttribute('role', 'status');
   const r = el('div', 'row'); r.append(button('Get the PDF', () => pdf('/v1/cards/' + C.id + '/pdf', C.title, out), 'primary'));
   if (D.printer) r.append(button('Print from here', async () => { out.textContent = 'Asking the printer…'; try { P = await api('GET', '/v1/cards/printer'); out.textContent = ''; here(); } catch (e) { out.textContent = e.message; } }));
+  if (!C.design.envelope.want) r.append(button('Add an envelope', () => { C.design.envelope.want = true; save(); paintPrint(); pick('envelope'); $('one').scrollIntoView(); }));
   b.append(el('p', 'dim', 'A4, at actual size. The red marks show where to cut; the dashed mark is the fold.' + (D.printer ? '' : ' To print from here, give the printer\u2019s address in Settings.')), r, out);
   const h = el('div'); h.id = 'here'; b.append(h); if (P) here();
   function here() { h.replaceChildren(); const why = P.why.length ? ' (' + P.why.join(', ') + ')' : ''; h.append(el('p', null, P.name + ': ' + P.state + why + '.'));
@@ -158,7 +162,9 @@ function paintPrint() { const b = $('print'), how = C.design.inside.how, out = e
     steps.append(step('Load one sheet of the card\u2019s paper, printing side as your printer needs it.', 'Print the outside', { part: 'outside' }));
     if (how === 'insert') steps.append(step('Load a sheet of plain paper.', 'Print the insert', { part: 'insert' }));
     if (how === 'print') steps.append(step('Let the ink dry for a few minutes. Turn the sheet over sideways, like a page of a book, and load it again.', 'Print the inside', { part: 'inside' }, true));
-    steps.append(el('li', null, 'Cut at the red marks with a ruler and a craft knife, score the fold with a blunt edge, then fold.' + (how === 'insert' ? ' Cut and fold the insert, and glue it in along the fold.' : ''))); h.append(steps);
+    steps.append(el('li', null, 'Cut at the red marks with a ruler and a craft knife, score the fold with a blunt edge, then fold.' + (how === 'insert' ? ' Cut and fold the insert, and glue it in along the fold.' : '')));
+    if (C.design.envelope.want) { steps.append(step('For the envelope, load a sheet of plain paper.', 'Print the envelope', { part: 'envelope' }), el('li', null, 'Cut along the solid line. Fold back along the dashes so the words stay outside: the two tabs first, then the back. Glue the tabs to the back. The flap closes it.')); }
+    h.append(steps);
     if (how === 'print') h.append(testing(step)); }
 }
 function testing(step) { // once for a printer: which way up its second side comes out, and how far out

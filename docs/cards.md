@@ -27,6 +27,9 @@ someone's contacts are not seen: put them in the shared calendar, or use **Make 
     It works with any photo paper;
   - **printed on the back.** Only for paper made for it, such as double-sided matte. Glossy photo paper takes ink on one side.
 - **Back:** a few small words, if you like.
+- **Envelope:** tick **Print an envelope too** for one that fits the card, from a sheet of ordinary A4 paper (100 gsm or more is
+  sturdier). Give a name and address, and who it is from, or leave them empty to write by hand. Cut along the solid line, fold back along the
+  dashes so the words stay outside (the two tabs first, then the back), glue the tabs to the back, and close it with the flap.
 
 The picture is kept no larger than a card needs, without what the camera wrote in it (where it was taken, say).
 
@@ -51,6 +54,8 @@ test sheet and hold it up to the light. If "TOP" is at opposite ends, say so and
 rulers do not line up, move the inside by the difference.
 
 ## For the technically minded
+
+The envelope is World Assistant's own shape: the card and 5 to 6 mm of room (4 mm for 5 × 7 inches).
 
 `draw.py` draws a side at the printer's own resolution (300 dpi for the PDF); `ipp.py` sends it as PWG raster, or Apple raster, or a
 JPEG when a printer takes neither (then the printer sets the size, and the page says to check it). The letterings are EB Garamond,

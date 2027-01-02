@@ -1,4 +1,4 @@
-"""A card drawn for A4: its outside, its inside, a plain-paper insert and the test sheet, each with lines to cut and fold on.
+"""A card drawn for A4: its outside, its inside, a plain-paper insert, an envelope and the test sheet, each with lines to cut and fold on.
 
 The card lies in the middle of a landscape sheet, so the two sides of a sheet line up however it is turned. Looking at the
 outside, the back is on the left and the front on the right. The picture runs 3 mm past the cut (the bleed), so a cut a
@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -154,8 +155,8 @@ def lines_of(words: str, f: ImageFont.FreeTypeFont, width: float) -> list[str]:
     return out
 
 
-def write(s: Sheet, area: tuple[float, float, float, float], words: str, name: str, pt: float, colour: str, where: str = "middle", look: str = "plain") -> None:
-    """Words centred in an area (mm), made smaller until they fit. look: plain, outline, or panel (a pale box behind)."""
+def write(s: Sheet, area: tuple[float, float, float, float], words: str, name: str, pt: float, colour: str, where: str = "middle", look: str = "plain", left: bool = False) -> None:
+    """Words centred in an area (mm), made smaller until they fit. left: the block is centred, its lines start together. look: plain, outline, or panel (a pale box behind)."""
     words, _ = printable(words, name)
     if not words.strip():
         return
@@ -179,8 +180,9 @@ def write(s: Sheet, area: tuple[float, float, float, float], words: str, name: s
         ImageDraw.Draw(lay).rounded_rectangle([cx - wide, top - pad, cx + wide, top + tall + pad], radius=s.px(2.5), fill=215)
         s.im.paste("white" if _dark(colour) else (30, 34, 42), mask=lay)
     edge = max(1, round(size / 16)) if look == "outline" else 0
+    x = cx - max(f.getlength(ln) for ln in ls) / 2 if left else cx
     for i, ln in enumerate(ls):
-        s.d.text((cx, top + step * i + up), ln, font=f, fill=colour, anchor="ms", stroke_width=edge, stroke_fill="white" if _dark(colour) else (20, 24, 32))
+        s.d.text((x, top + step * i + up), ln, font=f, fill=colour, anchor="ls" if left else "ms", stroke_width=edge, stroke_fill="white" if _dark(colour) else (20, 24, 32))
 
 
 def _dark(colour: str) -> bool:
@@ -238,6 +240,51 @@ def inside(c: dict[str, Any], dpi: int = 300, insert: bool = False, turn: bool =
     return _for_back(s, turn, dx, dy)
 
 
+# An envelope from one sheet: its front in the middle, tabs above and below to glue, the back on the right, and the flap that
+# closes it on the left. (room beside the card, room above and below it together, a tab's height)
+ENVELOPES = {"c6": (5.0, 6.0, 16.0), "5x7": (4.0, 4.0, 10.0)}
+BACK, FLAP = 98.0, 48.0
+
+
+def envelope_box(size: str) -> tuple[float, float, float, float]:
+    """The envelope's front on the sheet: left, top, right, bottom."""
+    w, h, _ = SIZES.get(size, SIZES["c6"])
+    more_w, more_h, _ = ENVELOPES.get(size, ENVELOPES["c6"])
+    w, h = w + more_w, h + more_h
+    x0 = (W - FLAP - w - BACK) / 2 + FLAP
+    return x0, (H - h) / 2, x0 + w, (H + h) / 2
+
+
+def envelope(c: dict[str, Any], dpi: int = 300) -> Image.Image:
+    """Cut, folded back along the dashes with the words outside, and glued. It opens along a long side, so its words run
+    along the long way: the flap is the top, seen from the front and from the back."""
+    s, e = blank(dpi), c["envelope"]
+    x0, y0, x1, y1 = envelope_box(c["size"])
+    tab = ENVELOPES.get(c["size"], ENVELOPES["c6"])[2]
+    for words, area, turn, pt, where in ((e["to"], (x0, y0, x1, y1), 90, 20, "middle"), (e["sender"], (x1 + 4, y0 + 12, x1 + 44, y1 - 12), -90, 10, "middle")):
+        if not words.strip():
+            continue
+        wide, tall = area[3] - area[1], area[2] - area[0]
+        im = Image.new("RGB", (s.px(wide), s.px(tall)), "white")
+        t = Sheet(im, ImageDraw.Draw(im), dpi)
+        if turn == 90:  # the front: the address below the middle and to the right, clear of the stamp
+            write(t, (wide * 0.28, tall * 0.36, wide - 10, tall - 10), words, e["font"], pt, e["colour"], where, left=True)
+        else:
+            write(t, (4, 4, wide - 4, tall - 4), words, e["font"], pt, e["colour"], where)
+        s.im.paste(im.rotate(turn, expand=True), (s.px(area[0]), s.px(area[1])))
+    for a, b in (((x0, y0), (x0, y1)), ((x1, y0), (x1, y1)), ((x0, y0), (x1, y0)), ((x0, y1), (x1, y1))):
+        s.dashes(*a, *b, (170, 170, 170), 3, 2)
+    cut = [(x0, y0), (x0 + 6, y0 - tab), (x1 - 6, y0 - tab), (x1, y0), (x1 + 8, y0 + 2), (x1 + BACK, y0 + 2), (x1 + BACK, y1 - 2), (x1 + 8, y1 - 2), (x1, y1),
+           (x1 - 6, y1 + tab), (x0 + 6, y1 + tab), (x0, y1), (x0 - FLAP * 0.55, y1 - 10), (x0 - FLAP, y1 - 46), (x0 - FLAP, y0 + 46), (x0 - FLAP * 0.55, y0 + 10), (x0, y0)]  # fmt: skip
+    for a, b in pairwise(cut):
+        s.line(*a, *b, (120, 120, 120), 0.25)
+    for y in (y0 - tab / 2, y1 + tab / 2):
+        s.say((x0 + x1) / 2, y, "glue", 7, "mm", (170, 170, 170))
+    s.say(x1 + 10, y0 - 7, "Print at actual size (100%). Cut along the solid line. Fold back along the", 6.5, "ls")
+    s.say(x1 + 10, y0 - 3.5, "dashes, words outside: tabs first, then the back, glued to the tabs. The flap closes it.", 6.5, "ls")
+    return s.im
+
+
 def _for_back(s: Sheet, turn: bool, dx: float, dy: float) -> Image.Image:
     im = s.im
     if dx or dy:
@@ -266,7 +313,9 @@ def tests(size: str, dpi: int = 300, turn: bool = False, dx: float = 0, dy: floa
 
 
 def face(c: dict[str, Any], picture: bytes | None, which: str, dpi: int = 110) -> Image.Image:
-    """What the finished card looks like: its front, its back or the inside, cut to size."""
+    """What the finished card looks like: its front, its back or the inside, cut to size. The envelope is shown flat."""
+    if which == "envelope":
+        return envelope(c, dpi)
     insert = which == "inside" and c["inside"]["how"] == "insert"
     im = inside(c, dpi, insert) if which == "inside" else outside(c, picture, dpi)
     x0, y0, x1, y1 = box(c["size"], insert)

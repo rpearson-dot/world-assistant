@@ -7,8 +7,8 @@ another day for one is coming, and printed on A4 with lines to cut and fold on: 
     PUT    /v1/cards/{id}               change it {title, design}
     DELETE /v1/cards/{id}               remove it
     POST   /v1/cards/{id}/picture       its picture (the JPEG, PNG or WebP itself as the body); DELETE takes it off
-    GET    /v1/cards/{id}/preview       what the finished card looks like: ?face=front, inside or back (a JPEG)
-    GET    /v1/cards/{id}/pdf           to print: ?part=all, outside, inside or insert
+    GET    /v1/cards/{id}/preview       what the finished card looks like: ?face=front, inside, back or envelope (a JPEG)
+    GET    /v1/cards/{id}/pdf           to print: ?part=all, outside, inside, insert or envelope
     POST   /v1/cards/{id}/print         one side to the printer {part, paper, source}
     GET    /v1/cards/printer            the printer: its name, state, papers and trays
     GET    /v1/cards/printing/{job}     how a print is going
@@ -72,6 +72,14 @@ class Inside(BaseModel):
     colour: str = Colour
 
 
+class Envelope(BaseModel):
+    want: bool = Field(False, description="print an envelope too")
+    to: str = Field("", max_length=300, description="the name and address on its front; empty: to write by hand")
+    sender: str = Field("", max_length=200, description="small, on its back")
+    font: Literal["serif", "plain", "hand", "script", "fun"] = "plain"
+    colour: str = Field(ink.WORDS, pattern=r"^#[0-9a-fA-F]{6}$")
+
+
 class Design(BaseModel):
     size: Literal["c6", "5x7"] = "c6"
     background: str = Field(ink.GROUND, pattern=r"^#[0-9a-fA-F]{6}$", description="the front's colour when it has no picture")
@@ -79,6 +87,7 @@ class Design(BaseModel):
     front: Front = Front()
     back: str = Field("", max_length=200, description="a few small words on the back")
     inside: Inside = Inside()
+    envelope: Envelope = Envelope()
 
 
 @page_router.get("/cards", response_class=HTMLResponse, include_in_schema=False)
@@ -122,7 +131,7 @@ def _left_out(d: dict[str, Any]) -> list[str]:
     """What the chosen fonts cannot print (emoji, say): left out of the card, and said."""
     f, i = d["front"], d["inside"]
     out: set[str] = set()
-    for words, font in ((f["text"], f["font"]), (i["left"], i["font"]), (i["right"], i["font"]), (d["back"], "plain")):
+    for words, font in ((f["text"], f["font"]), (i["left"], i["font"]), (i["right"], i["font"]), (d["back"], "plain"), (d["envelope"]["to"], d["envelope"]["font"]), (d["envelope"]["sender"], d["envelope"]["font"])):
         out |= set(draw.printable(words, font)[1])
     return sorted(out)
 
@@ -357,17 +366,19 @@ async def no_picture(request: Request, cid: int) -> dict[str, Any]:
 
 
 @router.get("/{cid}/preview")
-async def preview(request: Request, cid: int, face: Literal["front", "inside", "back"] = "front") -> Response:
+async def preview(request: Request, cid: int, face: Literal["front", "inside", "back", "envelope"] = "front") -> Response:
     c = await _card(request.app.state.engine, cid, picture=True)
     return Response(await asyncio.to_thread(lambda: draw.jpeg(draw.face(c["design"], c["picture"], face))), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
-Part = Literal["outside", "inside", "insert"]
+Part = Literal["outside", "inside", "insert", "envelope"]
 
 
 def _side(c: dict[str, Any], part: str, st: dict[str, Any], dpi: int) -> Any:
     if part == "outside":
         return draw.outside(c["design"], c["picture"], dpi)
+    if part == "envelope":
+        return draw.envelope(c["design"], dpi)
     return draw.inside(c["design"], dpi, insert=part == "insert", turn=st["turn"], dx=st["dx"], dy=st["dy"])
 
 
@@ -379,12 +390,12 @@ async def _printed(engine: Any, c: dict[str, Any]) -> None:
 
 
 @router.get("/{cid}/pdf")
-async def card_pdf(request: Request, cid: int, part: Literal["all", "outside", "inside", "insert"] = "all") -> Response:
-    """A4 pages at actual size. all: the outside, then whatever the inside needs."""
+async def card_pdf(request: Request, cid: int, part: Literal["all", "outside", "inside", "insert", "envelope"] = "all") -> Response:
+    """A4 pages at actual size. all: the outside, then whatever the inside needs, then the envelope if one is wanted."""
     engine = request.app.state.engine
     c, st = await _card(engine, cid, picture=True), await settings(engine)
     how = {"print": ["inside"], "insert": ["insert"]}.get(c["design"]["inside"]["how"], [])
-    parts = ["outside", *how] if part == "all" else [part]
+    parts = ["outside", *how, *(["envelope"] if c["design"]["envelope"]["want"] else [])] if part == "all" else [part]
     data = await asyncio.to_thread(lambda: draw.pdf([_side(c, p, st, 300) for p in parts], 300, c["title"]))
     if "outside" in parts:
         await _printed(engine, c)
@@ -402,8 +413,8 @@ async def print_card(request: Request, cid: int, body: PrintIn) -> dict[str, Any
     """Print one side, at actual size. Only ever when someone presses it."""
     engine = request.app.state.engine
     c, st = await _card(engine, cid, picture=True), await settings(engine)
-    paper = body.paper or (st["insert_paper"] or "stationery" if body.part == "insert" else st["paper"])
-    out = await _send(engine, lambda dpi: _side(c, body.part, st, dpi), f"{c['title']}: {body.part}", paper, body.source or ("" if body.part == "insert" else st["source"]))
+    paper = body.paper or (st["insert_paper"] or "stationery" if body.part in ("insert", "envelope") else st["paper"])
+    out = await _send(engine, lambda dpi: _side(c, body.part, st, dpi), f"{c['title']}: {body.part}", paper, body.source or ("" if body.part in ("insert", "envelope") else st["source"]))
     if body.part == "outside":
         await _printed(engine, c)
     return out
