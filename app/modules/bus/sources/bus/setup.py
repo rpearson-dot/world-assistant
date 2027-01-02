@@ -46,6 +46,22 @@ def _find(seqs: Seqs, sid: str) -> tuple[str, int]:
     raise SetupError(f"stop {sid} is not on this line")
 
 
+def _pair(seqs: Seqs, board_sid: str, target_sid: str) -> tuple[str, int, int]:
+    """The direction that goes from one stop to the other, and where each is in it. A stop can serve both directions (a
+    bus station, a hospital turning loop) or come twice in one, so every place it appears is tried; the shortest ride wins."""
+    b_dir, _ = _find(seqs, board_sid)
+    _find(seqs, target_sid)
+    at = {d: ([i for i, s in enumerate(ss) if s["id"] == board_sid], [i for i, s in enumerate(ss) if s["id"] == target_sid]) for d, ss in seqs.items()}
+    rides = [(t - b, d, b, t) for d, (bs, ts) in at.items() for b in bs for t in ts if t > b]
+    if rides:
+        _, d, b, t = min(rides, key=lambda r: r[0])
+        return d, b, t
+    if any(bs and ts for bs, ts in at.values()):
+        raise SetupError("the stop you need to reach comes before the stop you get on at in that direction")
+    raise SetupError("the two stops are on opposite sides of the road: no bus goes from "
+                     f"{seqs[b_dir][at[b_dir][0][0]]['name']} to the stop chosen. Pick the stop across the road for one of them")  # fmt: skip
+
+
 def _opposite_same_name(seqs: Seqs, direction: str, name: str) -> dict[str, str] | None:
     for d, stops in seqs.items():
         if d != direction:
@@ -67,16 +83,7 @@ def build_config(
     poll_start: str = "06:30",
     poll_end: str = "09:30",
 ) -> dict[str, Any]:
-    b_dir, b_pos = _find(seqs, board_sid)
-    t_dir, t_pos = _find(seqs, target_sid)
-    if b_dir != t_dir:
-        raise SetupError(
-            "the two stops are on opposite sides of the road; pick the stop you get off at in the same direction"
-        )
-    if t_pos <= b_pos:
-        raise SetupError(
-            "the stop you need to reach comes before the stop you get on at in that direction"
-        )
+    b_dir, b_pos, t_pos = _pair(seqs, board_sid, target_sid)
     route = seqs[b_dir]
     board, target = route[b_pos], route[t_pos]
     used: set[str] = set()
@@ -96,18 +103,21 @@ def build_config(
     k_board = add("board", board, board["name"])
     watched: list[tuple[int, str]] = []
     for sid in watch_sids or []:
-        d, pos = _find(seqs, sid)
+        on_way = next((i for i in range(b_pos + 1, t_pos) if route[i]["id"] == sid), None)
+        d, pos = (b_dir, on_way) if on_way is not None else _find(seqs, sid)
         s = seqs[d][pos]
         if sid in (board_sid, target_sid) or any(x["sid"] == sid for x in stops):
             continue
         place = slug(s["name"])
         other = _opposite_same_name(seqs, d, s["name"])
+        if other and other["id"] == sid:  # one stop for both directions: there is no other side to watch
+            other = None
         side = "towards " + (seqs[d][-1]["name"] if seqs[d] else d)
         key = add(
             slug(s["name"]) + "_" + d[:3], s, f"{s['name']} ({side})", place if other else None
         )
         if other and not any(x["sid"] == other["id"] for x in stops):
-            od = next(dd for dd, ss in seqs.items() if other in ss)
+            od = next(dd for dd, ss in seqs.items() if dd != d and other in ss)
             add(
                 slug(s["name"]) + "_" + od[:3],
                 other,
@@ -116,13 +126,14 @@ def build_config(
             )
         if d == b_dir and b_pos < pos < t_pos:
             watched.append((pos, key))
-    k_before = (
-        add("before_target", route[t_pos - 1], route[t_pos - 1]["name"])
-        if t_pos - 1 > b_pos
-        else None
-    )
+    k_before = None
+    if t_pos - 1 > b_pos:  # a stop already watched is not followed twice
+        before = route[t_pos - 1]
+        k_before = next((x["key"] for x in stops if x["sid"] == before["id"]), None) or add("before_target", before, before["name"])
     k_target = add("target", target, target["name"])
     ret = _opposite_same_name(seqs, b_dir, target["name"])
+    if ret and any(x["sid"] == ret["id"] for x in stops):  # the same stop serves both directions
+        ret = None
     k_ret = add("target_return", ret, f"{ret['name']} (return side)") if ret else None
     chain = [k_board, *[k for _, k in sorted(watched)], k_target]
     cfg: dict[str, Any] = {
@@ -153,8 +164,8 @@ def _shift(hhmm: str, minutes: int) -> str:
 def return_stops(seqs: Seqs, board_sid: str, target_sid: str) -> dict[str, Any]:
     """The way back's stops as found by name (the other side of the road usually has the same name), or None for the
     one not found; and every stop of the other direction, to choose from when a name differs."""
-    b_dir, b_pos = _find(seqs, board_sid)
-    t_dir, t_pos = _find(seqs, target_sid)
+    b_dir, b_pos, t_pos = _pair(seqs, board_sid, target_sid)
+    t_dir = b_dir
     start = _opposite_same_name(seqs, t_dir, seqs[t_dir][t_pos]["name"])
     end = _opposite_same_name(seqs, b_dir, seqs[b_dir][b_pos]["name"])
     other = next((d for d in seqs if d != b_dir), None)
