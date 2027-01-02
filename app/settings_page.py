@@ -201,6 +201,7 @@ const LABELS = { nh_subscription_key: 'Primary key', nh_subscription_key_seconda
   fuel_finder_client_id: 'Client ID', fuel_finder_client_secret: 'Client secret', skiddle_api_key: 'Skiddle API key',
   ticketmaster_api_key: 'Ticketmaster consumer key', datathistle_token: 'Data Thistle access token', datathistle_refresh_token: 'Data Thistle refresh token', what3words_api_key: 'what3words API key', tfl_app_key: 'App key', nr_access_token: 'Consumer key',
   bods_api_key: 'API key', pollen_api_key: 'API key', octopus_api_key: 'API key', octopus_account: 'Account number (A-1234ABCD)', pihole_app_password: 'Pi-hole app password',
+  photoprism_url: 'Address, with its port, e.g. 192.168.1.10:2342', photoprism_token: 'App password',
   // as DVSA's MOT History email names them
   dvsa_mot_client_id: 'Client ID', dvsa_mot_client_secret: 'Client Secret', dvsa_mot_api_key: 'API Key',
   dvsa_mot_scope_url: 'ScopeURL (optional)', dvsa_mot_token_url: 'TokenURL', dvla_api_key: 'DVLA API key (tax)' };

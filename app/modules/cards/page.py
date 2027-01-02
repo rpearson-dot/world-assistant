@@ -45,11 +45,7 @@ ol.steps { padding-left: 1.3em; display: grid; gap: 14px; margin: 10px 0; } .tur
   <label>Size <select id="size"></select></label>
   <label>Printer's address (empty: the one on the Scans page) <input id="printer" placeholder="192.168.1.40" maxlength="63" autocapitalize="off" autocorrect="off"></label>
   <div class="row"><button id="ssave" class="primary" type="button">Save</button><button id="ptest" type="button">Ask the printer</button><span id="smsg" class="dim" role="status"></span></div>
-  <h4>PhotoPrism</h4>
-  <p class="dim small">To choose photos from your own PhotoPrism. In PhotoPrism, make an app password under Settings, Account, Apps and Devices. World Assistant only reads, and keeps the password on your server.</p>
-  <label>Its address <input id="ppurl" placeholder="http://192.168.1.10:2342" autocapitalize="off" autocorrect="off" autocomplete="off"></label>
-  <label>App password <input id="pptok" type="password" autocomplete="off"></label>
-  <div class="row"><button id="ppsave" type="button">Save and test</button><span id="ppmsg" class="dim" role="status"></span></div>
+  <p class="dim small">Photos from your own PhotoPrism: turn on its module and give its address and an app password, under <a href="/settings#modules">Modules</a>.</p>
 </div>
 </main>
 <script>
@@ -112,7 +108,7 @@ function paintEditor() { const e = $('ed'), d = C.design, fonts = Object.entries
     f.onchange = () => { const x = f.files[0]; f.value = ''; addPicture(x); };
     const r = el('div', 'row'); r.append(f, button(C.has_picture ? 'Another picture' : 'Choose a picture', () => f.click(), C.has_picture ? null : 'primary'));
     if (C.has_picture) r.append(button('Take it off', async () => { try { await settle(); await api('DELETE', '/v1/cards/' + C.id + '/picture'); C.has_picture = false; paintEditor(); look(); } catch (er) { msg.textContent = er.message; } }));
-    const found = el('div'); if (D.photos) r.append(button('From PhotoPrism', () => photoprism(found)));
+    const found = el('div'); if (D.photos && WA.has('photoprism')) r.append(button('From PhotoPrism', () => photoprism(found)));
     e.append(r, found, el('p', 'dim small', 'Or drop a picture here, or paste one. An iPhone\u2019s photos (HEIC) are fine.'));
     if (C.has_picture) e.append(choose(d.picture, 'fill', 'The picture', [['full', 'Fills the front'], ['frame', 'White border, words beneath']], paintEditor), pair(slide(d.picture, 'zoom', 'Closer', 1, 4), slide(d.picture, 'x', 'Left or right', -1, 1), slide(d.picture, 'y', 'Up or down', -1, 1)));
     else e.append(colour(d, 'background', 'Colour of the front'));
@@ -139,16 +135,16 @@ async function photoprism(box) { const id = C.id, w = el('div', 'find'), f = el(
   const b = el('button', null, 'Search'); f.append(q, b, dl); w.append(f, say, pick_, more); box.replaceChildren(w);
   f.onsubmit = e => { e.preventDefault(); const t = q.value.trim(); person = people.find(p => p.toLowerCase() === t.toLowerCase()) || ''; words = person ? '' : t; go(0, false); };
   async function go(offset, first) { const mine = ++n; say.textContent = 'Looking in PhotoPrism…'; if (!offset) pick_.replaceChildren(); more.replaceChildren();
-    let r; try { r = await api('GET', '/v1/cards/photos?offset=' + offset + '&person=' + encodeURIComponent(person) + '&words=' + encodeURIComponent(words) + (first ? '&card=' + id : '')); } catch (e) { if (mine === n) say.textContent = e.message; return; }
+    let r; try { r = await api('GET', first ? '/v1/cards/' + id + '/photos' : '/v1/photoprism/photos?offset=' + offset + '&person=' + encodeURIComponent(person) + '&words=' + encodeURIComponent(words)); } catch (e) { if (mine === n) say.textContent = e.message; return; }
     if (mine !== n || !C || C.id !== id) return;
     if (r.people.length) { people = r.people; dl.replaceChildren(...people.map(p => { const o = el('option'); o.value = p; return o; })); }
     if (first) { person = r.person; if (person) q.value = person; }
-    if (r.maybe.length) { say.textContent = 'Which ' + r.name + '?'; const c = el('div', 'row'); c.append(...r.maybe.map(p => button(p, () => { c.remove(); person = p; words = ''; q.value = p; go(0, false); }))); say.after(c); return; }
+    if (first && r.maybe.length) { say.textContent = 'Which ' + r.name + '?'; const c = el('div', 'row'); c.append(...r.maybe.map(p => button(p, () => { c.remove(); person = p; words = ''; q.value = p; go(0, false); }))); say.after(c); return; }
     for (const p of r.photos) { const t = el('button'), i = el('img'); t.type = 'button'; t.title = [p.title, p.taken].filter(Boolean).join(', '); i.alt = t.title || 'A photo'; t.append(i); t.onclick = () => take(p, t); pick_.append(t); thumb(p.hash, i); }
     say.textContent = pick_.children.length ? (person ? 'Photos of ' + person + ', newest first. ' : 'Newest first. ') + 'Choose one.' : person || words ? 'Nothing found. PhotoPrism knows people only by the names given to their faces there.'
       : first && r.name ? 'PhotoPrism has nobody called ' + r.name + '. Search for another name or some words.' : 'Nothing found.';
     next = r.next; if (next != null) more.append(button('More', () => go(next, false))); }
-  async function thumb(h, i) { try { const u = URL.createObjectURL(await (await raw('GET', '/v1/cards/photos/' + h)).blob()); i.onload = () => URL.revokeObjectURL(u); i.src = u; } catch (e) { i.parentNode.remove(); } }
+  async function thumb(h, i) { try { const u = URL.createObjectURL(await (await raw('GET', '/v1/photoprism/photos/' + h)).blob()); i.onload = () => URL.revokeObjectURL(u); i.src = u; } catch (e) { i.parentNode.remove(); } }
   async function take(p, t) { t.disabled = true; say.textContent = 'Adding it…'; try { await settle(); const c = await api('POST', '/v1/cards/' + id + '/photo', { hash: p.hash, person }); if (!C || C.id !== id) return; C.has_picture = c.has_picture; Object.assign(C.design.picture, { zoom: 1, x: 0, y: 0 }); await save(); pick('front'); } catch (e) { t.disabled = false; say.textContent = e.message; } }
   go(0, true); }
 async function addPicture(x) { if (!x || !C) return; msg.textContent = 'Adding the picture…'; let data;
@@ -219,9 +215,6 @@ $('back').onclick = async () => { await settle(); C = null; history.replaceState
 $('blank').onclick = () => start(null);
 $('ssave').onclick = async () => { try { D.settings = (await api('PUT', '/v1/cards/settings', { days: Number($('days').value), size: $('size').value, printer: $('printer').value.trim() })).settings; $('smsg').textContent = 'Saved.'; } catch (e) { $('smsg').textContent = e.message; } };
 $('ptest').onclick = async () => { $('smsg').textContent = 'Asking…'; try { const p = await api('GET', '/v1/cards/printer'); $('smsg').textContent = p.name + ' at ' + p.address + ': ' + p.state + (p.why.length ? ' (' + p.why.join(', ') + ')' : '') + '.'; } catch (e) { $('smsg').textContent = e.message; } };
-$('ppsave').onclick = async () => { const u = $('ppurl').value.trim(), t = $('pptok').value.trim(), m = $('ppmsg'); m.textContent = 'Asking PhotoPrism…';
-  try { if (u) await api('PUT', '/v1/settings/keys/photoprism_url', { value: u }); if (t) await api('PUT', '/v1/settings/keys/photoprism_token', { value: t }); $('pptok').value = '';
-    const r = await api('GET', '/v1/cards/photoprism'); m.textContent = r.message + '.'; } catch (e) { m.textContent = e.message; } };
 $('auth').onsubmit = e => { e.preventDefault(); try { sessionStorage.setItem('wa_token', tok.value); } catch (x) {} go(); };
 async function go() { await load(); const id = Number(new URLSearchParams(location.search).get('id')); if (D && id) open_(id); }
 go();

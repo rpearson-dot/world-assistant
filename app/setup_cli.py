@@ -37,6 +37,14 @@ def todo(setup: dict[str, Any]) -> list[dict[str, Any]]:
     return sorted(rows, key=lambda x: (x.get("category") or "", x["name"]))
 
 
+def asking(name: str) -> tuple[str, bool]:
+    """(what to ask for, in words, and whether to hide what is typed). An address is shown as it is typed. Pure."""
+    from app.secretstore import KNOWN
+
+    said = next((k.used_for for k in KNOWN if k.name == name), "") or name
+    return said, not name.endswith("_url")
+
+
 def questions(house: dict[str, Any]) -> list[dict[str, Any]]:
     """The house settings nobody has answered yet, which this walk asks once. Pure."""
     return [s for s in house.get("settings", []) if not s.get("answered")]
@@ -94,13 +102,14 @@ def main(argv: list[str] | None = None) -> int:
         if x.get("link"):
             print(f"  Get a key: {x['link']}")
         for name in x["missing_keys"]:
-            v = getpass.getpass(f"  {name} (hidden): ").strip()
+            what, hide = asking(name)
+            v = (getpass.getpass(f"  {what} (not shown as you type): ") if hide else input(f"  {what}: ")).strip()
             if v.lower() == "q":
                 return 0
             if not v:
                 continue
             r = c.put(f"/v1/settings/keys/{name}", json={"value": v})
-            print("  saved." if r.is_success else f"  not saved: {r.text[:120]}")
+            print("    saved." if r.is_success else f"  not saved: {r.text[:120]}")
     print("\nDone. The rest (places, switching modules on and off) is on the web pages.")
     return 0
 

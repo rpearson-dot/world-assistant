@@ -33,14 +33,9 @@ someone's contacts are not seen: put them in the shared calendar, or use **Make 
 
 ### From your own PhotoPrism
 
-In the Cards settings give PhotoPrism's address and an app password (made in PhotoPrism under Settings, Account, Apps and Devices), then **Save and
-test**. A card's front then has **From PhotoPrism**: it opens on photos of whoever's birthday it is, and you can search for anyone else, or by words.
-
-- People are found by the **names given to faces in PhotoPrism**. "Ann" finds Ann Example if she is the only Ann there; if there are several, you
-  choose, and it is remembered for next time.
-- Photos marked private, and videos, are left out. What the app password cannot see is not found.
-- World Assistant only reads. The photo you choose is copied into the card (up to 3840 dots, whatever PhotoPrism is set to make); the rest stay where they are.
-- The password stays on your server, and someone World Assistant does not recognise cannot look through the photos.
+With the [PhotoPrism](photoprism.md) module set up, a card's front has **From PhotoPrism**. It opens on photos of whoever's birthday it is, and you
+can search for anyone else, or by words. "Ann" finds Ann Example if she is the only Ann there; if there are several you choose, and that is remembered.
+The photo is copied into the card.
 
 The picture is kept no larger than a card needs, without what the camera wrote in it (where it was taken, say).
 

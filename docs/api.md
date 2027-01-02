@@ -9,7 +9,7 @@ and for the web app in a browser on your tailnet, no token is needed ([security]
 pages themselves hold no data: each one calls these endpoints.
 
 
-**Areas:** [access](#access) · [actions](#actions) · [airstage](#airstage) · [apps](#apps) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bigevents](#bigevents) · [bikes](#bikes) · [break-glass](#break-glass) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [buzz](#buzz) · [capabilities](#capabilities) · [cards](#cards) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [devices](#devices) · [discovery](#discovery) · [ecodan](#ecodan) · [elevate](#elevate) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [epaper](#epaper) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [gazette](#gazette) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [home](#home) · [house](#house) · [household](#household) · [inbox](#inbox) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [me](#me) · [menus](#menus) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [nutrition](#nutrition) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [people](#people) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [properties](#properties) · [recipes](#recipes) · [records](#records) · [roads](#roads) · [rooms](#rooms) · [scans](#scans) · [schools](#schools) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [subject](#subject) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
+**Areas:** [access](#access) · [actions](#actions) · [airstage](#airstage) · [apps](#apps) · [ask](#ask) · [audit](#audit) · [auto-deploy](#auto-deploy) · [backups](#backups) · [bank-holidays](#bank-holidays) · [bigevents](#bigevents) · [bikes](#bikes) · [break-glass](#break-glass) · [bus](#bus) · [bus-disruptions](#bus-disruptions) · [buslog](#buslog) · [buzz](#buzz) · [capabilities](#capabilities) · [cards](#cards) · [clients](#clients) · [conditions](#conditions) · [crime](#crime) · [devices](#devices) · [discovery](#discovery) · [ecodan](#ecodan) · [elevate](#elevate) · [energy](#energy) · [energyflow](#energyflow) · [enrich](#enrich) · [environment](#environment) · [epaper](#epaper) · [ev](#ev) · [events](#events) · [floods](#floods) · [food](#food) · [fuel](#fuel) · [gazette](#gazette) · [graph](#graph) · [ha](#ha) · [health](#health) · [here](#here) · [home](#home) · [house](#house) · [household](#household) · [inbox](#inbox) · [live-buses](#live-buses) · [logs](#logs) · [map](#map) · [me](#me) · [menus](#menus) · [modules](#modules) · [nest](#nest) · [network](#network) · [notify](#notify) · [nutrition](#nutrition) · [ocpp](#ocpp) · [outdoors](#outdoors) · [outside](#outside) · [ovms](#ovms) · [people](#people) · [photoprism](#photoprism) · [pihole](#pihole) · [places](#places) · [planner](#planner) · [pollen](#pollen) · [postcodes](#postcodes) · [power](#power) · [properties](#properties) · [recipes](#recipes) · [records](#records) · [roads](#roads) · [rooms](#rooms) · [scans](#scans) · [schools](#schools) · [settings](#settings) · [setup](#setup) · [shopping](#shopping) · [solar](#solar) · [stations](#stations) · [status](#status) · [stops](#stops) · [subject](#subject) · [sunsynk](#sunsynk) · [tariffs](#tariffs) · [tfl](#tfl) · [trips](#trips) · [vehicle-checks](#vehicle-checks) · [vehicles](#vehicles) · [weather](#weather) · [wishlist](#wishlist) · [Other](#other)
 
 
 ## access
@@ -251,9 +251,6 @@ pages themselves hold no data: each one calls these endpoints.
 | GET | `/v1/cards` | Overview |
 | POST | `/v1/cards` | A new card. For an occasion that has one already, it is that one again. |
 | POST | `/v1/cards/occasion` | Occasion |
-| GET | `/v1/cards/photoprism` | Does PhotoPrism answer, with the address and app password saved? |
-| GET | `/v1/cards/photos` | Photos to choose from. With a card and nothing else asked, they are of whoever's day it is: the person chosen for that name before, else the one in PhotoPrism it can only be. `maybe` lists who it could be when that is not clear. |
-| GET | `/v1/cards/photos/{hash_}` | Small Photo |
 | GET | `/v1/cards/printer` | Printer |
 | GET | `/v1/cards/printing/{job}` | Printing |
 | PUT | `/v1/cards/settings` | Change any of the settings; the ones left out stay as they are. |
@@ -264,6 +261,7 @@ pages themselves hold no data: each one calls these endpoints.
 | PUT | `/v1/cards/{cid}` | Change |
 | GET | `/v1/cards/{cid}/pdf` | A4 pages at actual size. all: the outside, then whatever the inside needs, then the envelope if one is wanted. |
 | POST | `/v1/cards/{cid}/photo` | Copy one photo from PhotoPrism into the card. Nothing there is changed. |
+| GET | `/v1/cards/{cid}/photos` | Photos of whoever's day it is: the person chosen for that name before, else the one in PhotoPrism it can only be. `maybe` lists who it could be when that is not clear; with no name, the newest photos. |
 | DELETE | `/v1/cards/{cid}/picture` | No Picture |
 | POST | `/v1/cards/{cid}/picture` | The picture for the front: the file itself as the body. It is turned the right way up, made no larger than a card needs, and kept without what the camera wrote in it (where it was taken, say). |
 | GET | `/v1/cards/{cid}/preview` | Preview |
@@ -790,6 +788,14 @@ pages themselves hold no data: each one calls these endpoints.
 | POST | `/v1/people/{pid}/emails` | An email address of theirs that Pocket ID does not give (or keep the one it gives, should Pocket ID go). |
 | DELETE | `/v1/people/{pid}/emails/{address}` | Forget an address added here (one from Pocket ID goes when they are unlinked or change it there). |
 | PUT | `/v1/people/{pid}/profile` | A person's profile: adult or child is required, the rest is optional. |
+
+## photoprism
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/v1/photoprism` | Answers |
+| GET | `/v1/photoprism/photos` | Of a person, by the exact name given to their face there, or matching some words. |
+| GET | `/v1/photoprism/photos/{hash_}` | Small Photo |
 
 ## pihole
 

@@ -10,9 +10,7 @@ another day for one is coming, and printed on A4 with lines to cut and fold on: 
     GET    /v1/cards/{id}/preview       what the finished card looks like: ?face=front, inside, back or envelope (a JPEG)
     GET    /v1/cards/{id}/pdf           to print: ?part=all, outside, inside, insert or envelope
     POST   /v1/cards/{id}/print         one side to the printer {part, paper, source}
-    GET    /v1/cards/photos             photos in your PhotoPrism: ?person=, ?words=, ?card= (whose day it is), ?offset=
-    GET    /v1/cards/photos/{hash}      a small one, to choose from
-    GET    /v1/cards/photoprism         whether it answers
+    GET    /v1/cards/{id}/photos        photos in your PhotoPrism of whoever's day it is (module photoprism)
     POST   /v1/cards/{id}/photo         take one for the card {hash, person}
     GET    /v1/cards/printer            the printer: its name, state, papers and trays
     GET    /v1/cards/printing/{job}     how a print is going
@@ -30,14 +28,14 @@ from datetime import date, timedelta
 from typing import Any, Literal
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app import clock
 from app.auth import require_token
-from app.modules.cards import draw, ink, ipp, occasions, photos
+from app.modules.cards import draw, ink, ipp, occasions
 from app.modules.cards.page import PAGE
 from app.pagestyle import themed
 
@@ -152,7 +150,7 @@ async def overview(request: Request) -> dict[str, Any]:
         made = [dict(r) for r in (await conn.execute(text(
             "SELECT id, title, on_date, printed_at, picture IS NOT NULL AS has_picture FROM card ORDER BY updated_at DESC LIMIT 60"))).mappings()]  # fmt: skip
     return {"coming": await occasions.coming(engine, clock.today(), st["days"], await _who(request)), "cards": made, "settings": st, "printer": st["printer"] or await asyncio.to_thread(_scanner),
-            "photos": photos.configured(), "sizes": {k: v[2] for k, v in draw.SIZES.items()}, "fonts": draw.FONTS}  # fmt: skip
+            "photos": await _library(engine) is not None, "sizes": {k: v[2] for k, v in draw.SIZES.items()}, "fonts": draw.FONTS}  # fmt: skip
 
 
 class NewIn(BaseModel):
@@ -299,43 +297,39 @@ async def _whose(engine: Any, cid: int) -> str:
         return (await conn.execute(text("SELECT o.name FROM card c JOIN card_occasion o ON o.key = c.occasion WHERE c.id = :i"), {"i": cid})).scalar() or ""
 
 
-@router.get("/photos")
-async def find_photos(request: Request, person: str = Query("", max_length=120), words: str = Query("", max_length=120), card: int | None = None,
-                      offset: int = Query(0, ge=0, le=100_000)) -> dict[str, Any]:  # fmt: skip
-    """Photos to choose from. With a card and nothing else asked, they are of whoever's day it is: the person chosen for
-    that name before, else the one in PhotoPrism it can only be. `maybe` lists who it could be when that is not clear."""
+async def _library(engine: Any) -> Any:
+    """The PhotoPrism module, when it is on and set up; None when it is not."""
+    from app.modules.gate import is_enabled
+    from app.modules.photoprism import library
+
+    return library if library.configured() and await is_enabled("photoprism", engine) else None
+
+
+async def _need_library(engine: Any) -> Any:
+    lib = await _library(engine)
+    if lib is None:
+        raise HTTPException(409, "PhotoPrism is not set up: turn it on and give its address and an app password under Admin, Modules")
+    return lib
+
+
+@router.get("/{cid}/photos")
+async def photos_for(request: Request, cid: int) -> dict[str, Any]:
+    """Photos of whoever's day it is: the person chosen for that name before, else the one in PhotoPrism it can only be.
+    `maybe` lists who it could be when that is not clear; with no name, the newest photos."""
     engine = request.app.state.engine
-    async with photos.client() as c:
+    await _card(engine, cid)
+    lib = await _need_library(engine)
+    name = await _whose(engine, cid)
+    async with lib.client() as c:
         try:
-            names, maybe, name = [], [], ""
-            if offset == 0:
-                names = await photos.people(c)
-            if card and not person and not words:
-                name = await _whose(engine, card)
-                known = (await settings(engine))["names"].get(name.casefold(), "")
-                fits = [known] if known in names else photos.match(name, names)
-                person, maybe = (fits[0], []) if len(fits) == 1 else ("", fits)
-            got = await photos.search(c, person, words, offset) if not maybe else {"photos": [], "next": None}
-        except photos.PhotosError as exc:
+            names = await lib.people(c)
+            known = (await settings(engine))["names"].get(name.casefold(), "")
+            fits = [known] if known in names else lib.match(name, names)
+            person = fits[0] if len(fits) == 1 else ""
+            got = {"photos": [], "next": None} if len(fits) > 1 else await lib.search(c, person)
+        except lib.PhotosError as exc:
             raise HTTPException(502, str(exc)) from exc
-    return {**got, "person": person, "maybe": maybe, "name": name, "people": names}
-
-
-@router.get("/photoprism")
-async def photoprism() -> dict[str, Any]:
-    """Does PhotoPrism answer, with the address and app password saved?"""
-    ok, said = await photos.test()
-    return {"ok": ok, "message": said}
-
-
-@router.get("/photos/{hash_}")
-async def small_photo(hash_: str) -> Response:
-    async with photos.client() as c:
-        try:
-            data, kind = await photos.small(c, hash_)
-        except photos.PhotosError as exc:
-            raise HTTPException(404, str(exc)) from exc
-    return Response(data, media_type=kind, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+    return {**got, "person": person, "maybe": fits if len(fits) > 1 else [], "name": name, "people": names}
 
 
 class PhotoIn(BaseModel):
@@ -348,10 +342,11 @@ async def take_photo(request: Request, cid: int, body: PhotoIn) -> dict[str, Any
     """Copy one photo from PhotoPrism into the card. Nothing there is changed."""
     engine = request.app.state.engine
     await _card(engine, cid)
-    async with photos.client() as c:
+    lib = await _need_library(engine)
+    async with lib.client() as c:
         try:
-            data = await photos.large(c, body.hash)
-        except photos.PhotosError as exc:
+            data = await lib.large(c, body.hash)
+        except lib.PhotosError as exc:
             raise HTTPException(502, str(exc)) from exc
     out = await _keep(engine, cid, data)
     name = (await _whose(engine, cid)).casefold()

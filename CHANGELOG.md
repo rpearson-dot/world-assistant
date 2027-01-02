@@ -7,7 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 ## [0.173.1] - 2027-01-02
 
 ### Added
-- **Photos for a card from your own PhotoPrism,** found by the person whose birthday it is, by anyone else named there, or by words. Give its address and an app password in the Cards settings. Only read; private photos and videos are left out.
+- **PhotoPrism** (module `photoprism`, docs/photoprism.md): your own photo library, looked through by person or by words. Cards opens on photos of whoever's birthday it is. Give its address and an app password under Modules. It only reads; private photos and videos are left out, and someone who may only look is not shown it.
+
+### Changed
+- **The setup walk asks for each key in words,** and shows an address as you type it. PhotoPrism is among them.
 
 ### Fixed
 - **Cards prints to a printer that accepts only encrypted connections.** It answered "HTTP 426"; World Assistant now asks again, encrypted.

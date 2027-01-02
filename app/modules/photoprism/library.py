@@ -1,4 +1,4 @@
-"""Pictures for a card from your own PhotoPrism: found by who is in them (the names given to faces there), or by any words.
+"""Your own PhotoPrism: photos found by who is in them (the names given to faces there), or by any words.
 
 Only reads, with an app password made in PhotoPrism for this (key photoprism_token) and its address (photoprism_url). The
 browser never talks to PhotoPrism: small pictures come through World Assistant, so its password and picture token stay here.
@@ -18,7 +18,7 @@ from app.config import get_settings, read_secret
 URL, TOKEN = "photoprism_url", "photoprism_token"  # nosec B105 - the names of the keys
 HASH = re.compile(r"^[0-9a-f]{40}$")
 PAGE = 48
-BIG = ("fit_3840", "fit_2560", "fit_2048", "fit_1920", "fit_1280")  # the largest it will make; a card needs about 1900 dots
+BIG = ("fit_3840", "fit_2560", "fit_2048", "fit_1920", "fit_1280")  # the largest it will make
 MOST_BYTES = 40_000_000
 _token: dict[str, str] = {}  # its picture token, as the last answer gave it
 
@@ -46,15 +46,15 @@ def client() -> httpx.AsyncClient:
 async def _get(c: httpx.AsyncClient, path: str, params: dict[str, Any] | None = None, url: str = "", token: str = "") -> httpx.Response:
     base, token = address(url or read_secret(URL)), token or read_secret(TOKEN)
     if not base or not token:
-        raise PhotosError("PhotoPrism is not set up yet: give its address and an app password in the Cards settings")
+        raise PhotosError("PhotoPrism is not set up yet: give its address and an app password under Admin, Modules, PhotoPrism")
     try:
         r = await c.get(f"{base}/api/v1{path}", params=params, headers={"Authorization": f"Bearer {token}"})
     except httpx.TimeoutException as exc:
         raise PhotosError("PhotoPrism took too long to answer: try again in a minute") from exc
     except httpx.HTTPError as exc:
-        raise PhotosError("PhotoPrism could not be reached: check its address in the Cards settings, and that it is running") from exc
+        raise PhotosError("PhotoPrism could not be reached: check its address under Admin, Modules, PhotoPrism, and that it is running") from exc
     if r.status_code in (401, 403):
-        raise PhotosError("PhotoPrism did not accept the app password: make a new one there (Settings, Account, Apps and Devices) and save it in the Cards settings")
+        raise PhotosError("PhotoPrism did not accept the app password: make a new one there (Settings, Account, Apps and Devices) and save it under Admin, Modules, PhotoPrism")
     if r.status_code == 429:
         raise PhotosError("PhotoPrism wants a rest: try again in a few minutes")
     if r.headers.get("x-preview-token"):
@@ -68,7 +68,7 @@ def _rows(r: httpx.Response) -> list[dict[str, Any]]:
     except ValueError:
         v = None
     if not isinstance(v, list):
-        raise PhotosError("that address answered, but not as PhotoPrism does: check it in the Cards settings")
+        raise PhotosError("that address answered, but not as PhotoPrism does: check it under Admin, Modules, PhotoPrism")
     return [x for x in v if isinstance(x, dict)]
 
 
@@ -83,7 +83,7 @@ async def people(c: httpx.AsyncClient) -> list[str]:
 
 
 def match(name: str, names: list[str]) -> list[str]:
-    """Who in PhotoPrism a card's name could be: the same name, else those with every word of it ("Ann" is Ann Example)."""
+    """Who in PhotoPrism a name could be: the same name, else those with every word of it ("Ann" is Ann Example)."""
     want = name.casefold().split()
     if not want:
         return []
@@ -129,7 +129,7 @@ async def large(c: httpx.AsyncClient, hash_: str) -> bytes:
 
 
 async def test(s: Any = None) -> tuple[bool, str]:
-    """For the key's own row, and the Cards settings: does it answer, and does it know people?"""
+    """For the key's own row: does it answer, and does it know people?"""
     get_settings()
     async with client() as c:
         try:

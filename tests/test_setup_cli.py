@@ -25,3 +25,11 @@ def test_the_walk_asks_only_the_house_settings_nobody_has_answered():
     got = setup_cli.questions({"settings": [{"key": "a", "answered": True}, {"key": "b", "answered": False}]})
     assert [s["key"] for s in got] == ["b"]
     assert setup_cli.questions({}) == []
+
+
+def test_a_key_is_asked_for_in_words_and_an_address_is_shown_as_it_is_typed():
+    what, hide = setup_cli.asking("photoprism_url")
+    assert "address" in what and "http://" in what and not hide
+    what, hide = setup_cli.asking("photoprism_token")
+    assert "app password" in what and hide and "photoprism_" not in what
+    assert setup_cli.asking("not_known") == ("not_known", True)
