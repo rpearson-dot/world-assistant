@@ -939,10 +939,13 @@ pages themselves hold no data: each one calls these endpoints.
 
 | Method | Path | What it does |
 |---|---|---|
+| GET | `/v1/schools/boards` | The same as /{id}/boards for a web address: a sixth form with its own site, or a school not in the lists. Kept a day. |
+| GET | `/v1/schools/calendar` | The same as /{id}/calendar for a web address: a college, or a school not in the lists. Kept a day. |
 | GET | `/v1/schools/near` | Open schools around a point, as Here shows them: {text, blank, sections, schools}. |
 | GET | `/v1/schools/search` | Get Search |
 | GET | `/v1/schools/{key}` | One school by its id: a URN in England, or the nation and its reference elsewhere (wal-6622001, sco-5244439, ni-1234567). |
-| GET | `/v1/schools/{key}/boards` | Which exam boards the school says it uses, read from its own website (no official source says). Kept until the next 1 July to 1 October, when boards may change for a new school year. |
+| GET | `/v1/schools/{key}/boards` | Which exam boards the school says it uses, and their codes, read from its own website (no official source says). Kept until the next 1 July to 1 October, when boards may change for a new school year; ?refresh=1 reads again. |
+| GET | `/v1/schools/{key}/calendar` | The school's term dates, holidays, INSET days and exam dates, read from its own website (no official source publishes them), each with its page and the line it came from; what could not be read safely is under `unsure`. Kept 30 days; ?refresh=1 reads again. |
 
 ## settings
 

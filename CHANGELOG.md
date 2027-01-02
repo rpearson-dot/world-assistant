@@ -4,6 +4,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.174.0] - 2027-01-02
+
+### Added
+- **A school's term dates,** read from its own website when asked: terms, holidays, INSET days and exam dates, each with the page and line it came from. Lines that cannot be read safely are listed apart, never guessed, and mock timetables are given as links. On a school's card, for the assistant (`school_calendar`), and for Revision Assistant (`/v1/schools/{id}/calendar`, or `/v1/schools/calendar?url=` for a college or a school not in the lists). It does not find dates in pictures or behind a sign-in.
+- **Exam boards from PDFs and shared Google Sheets,** where many schools list them, with the boards' codes and whether each is the GCSE or the A level. A sixth form with its own website can be asked by address (`/v1/schools/boards?url=`).
+
+### Changed
+- **A school lookup that someone asks for no longer stops at robots.txt,** which is for programs that gather pages by themselves. The yearly reading again still keeps to it.
+
+### Fixed
+- **A robots.txt that names World Assistant is kept to** by the jobs that read by themselves. It was passed over when everyone else was allowed.
+- A school's website is connected to at the very address that was checked to be public.
+
 ## [0.173.1] - 2027-01-02
 
 ### Added

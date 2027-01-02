@@ -11,31 +11,22 @@ Boards change for a new school year, if at all, so an answer is kept until the n
 1 October: monthly from July to October, then until the next July. In those months schools_sync reads again, a few a
 day, the schools already asked about.
 
-Care taken: public addresses only (each redirect checked), the site's robots.txt obeyed, web pages only (no PDFs),
-at most 300 KB a page, one page a second, at most 13 pages a school.
+Many schools put this in a PDF or a shared Google Sheet of subjects, boards and codes, so those are read too, and the codes
+given: they also say whether it is the GCSE or the A level. How a site is read, and the care taken: site.py.
 """
 
 from __future__ import annotations
 
-import asyncio
 import html as H
-import ipaddress
 import re
-import socket
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urljoin, urlparse
-from urllib.robotparser import RobotFileParser
+from urllib.parse import urlparse
 
-import httpx
+from app.modules.schools.pages import GAP, Page, squash
+from app.modules.schools.site import BoardError, Link, Site
 
-from app.version import VERSION
-
-UA = f"WorldAssistant/{VERSION} (self-hosted home assistant; https://github.com/rpearson-dot/world-assistant)"
-MAX_BYTES = 300_000
-MAX_PAGES = 12
-MAX_HOPS = 4
-PAUSE_S = 1.0
+__all__ = ["BoardError", "Reader"]
 REFRESH_MONTHS = (7, 8, 9, 10)  # schools change a subject's board for the new school year: looked at again on the 1st of July to October
 REFRESH_PER_DAY = 20  # schools already looked at, read again by schools_sync in those months, this many a day
 
@@ -52,21 +43,27 @@ BOARDS = [  # (pattern, name as shown)
     (r"\binternational\s+baccalaureate\b|\bib\s+diploma\b", "International Baccalaureate"),
 ]  # fmt: skip
 SUBJECTS = [
-    "English Language", "English Literature", "English", "Further Mathematics", "Further Maths", "Mathematics", "Maths", "Statistics",
+    "English Language and Literature", "English Lang and Lit", "English Language", "English Literature", "English", "Further Mathematics", "Further Maths", "Core Mathematics", "Core Maths", "Mathematics", "Maths", "Statistics",
     "Combined Science", "Biology", "Chemistry", "Physics", "Computer Science", "Computing", "Geography", "History",
     "Religious Studies", "Religious Education", "French", "Spanish", "German", "Latin", "Italian", "Mandarin", "Chinese",
-    "Arabic", "Urdu", "Polish", "Welsh", "Irish", "Gaelic", "Art and Design", "Fine Art", "Photography", "Textiles",
+    "Arabic", "Urdu", "Polish", "Welsh", "Irish", "Gaelic", "Fine Art", "Photography", "Textiles", "Art and Design", "Art, Craft and Design",
     "Graphic", "Design and Technology", "Food Preparation", "Drama", "Music", "Dance", "Physical Education", "Sport",
-    "Business", "Economics", "Psychology", "Sociology", "Politics", "Government and Politics", "Law", "Media Studies",
+    "Business", "Economics", "Psychology", "Sociology", "Politics", "Government and Politics", "Law", "Media Studies", "Media",
     "Film Studies", "Classical Civilisation", "Philosophy", "Citizenship", "Engineering", "Health and Social Care",
     "Child Development", "Electronics", "Astronomy", "Geology", "Environmental Science", "Accounting", "Criminology",
-    "Extended Project",
+    "Extended Project", "Medical Science",
 ]  # fmt: skip
 LEVELS = [(r"\bgcses?\b|\bigcse\b", "GCSE"), (r"\ba[\s-]?levels?\b|\bas[\s-]level\b|\bgce\b", "A level"),
-          (r"\bbtec\b|\bcambridge\s+national|\bcambridge\s+technical|\bt[\s-]?level", "Vocational"),
-          (r"\bnational\s+5\b|\bhighers?\b|\badvanced\s+higher\b", "SQA")]  # fmt: skip
+          (r"\bbtec\b|\baaq\b|\bapplied\s+diploma\b|\bcambridge\s+national|\bcambridge\s+technical|\bt[\s-]?level", "Vocational"),
+          (r"\bnational\s+5\b|\bhighers?\b|\badvanced\s+higher\b", "SQA"),
+          (r"\blevel\s+2\b", "Level 2"), (r"\blevel\s+3\b", "Level 3")]  # fmt: skip
 LINK_WORDS = re.compile(r"curriculum|subject|option|exam|gcse|a[\s_-]?level|sixth|post[\s_-]?16|key[\s_-]?stage|ks4|ks5|specification|qualification|department|faculty|courses?", re.IGNORECASE)  # fmt: skip
-SKIP = re.compile(r"\.(pdf|docx?|xlsx?|pptx?|zip|jpe?g|png|gif|mp4|mp3)(\?|$)|mailto:|tel:|javascript:|#", re.IGNORECASE)
+SAYS = re.compile(r"exam(?:ination|ining)?\s*boards?|\bboards?\b|subject\s*codes?|specifications?", re.IGNORECASE)  # a link that is about just this
+DOCS = re.compile(r"curriculum|subject|options|course|gcse|a[\s_-]?level|sixth", re.IGNORECASE)
+_EXAM_SITE = re.compile(r"^https://sites\.google\.com/.*exam", re.IGNORECASE)
+# The boards' own codes say which qualification it is: AQA 8300 is a GCSE and 7357 an A level, Edexcel 1MA1 and 9MA0, OCR J560
+# and H240, Eduqas C660QS and A660PA.
+CODE = re.compile(r"(?<![\d/])\b(?:[78]\d{3}|[1489][A-Z]{2}[01]|[JH]\d{3}|C\d{3}QS|A\d{3}PA)(?=[A-Z]{0,2}\b(?!/\d))")
 BLOCK = re.compile(r"<(?:/?(?:p|li|tr|td|th|h[1-6]|div|section|article|br|dt|dd|option)\b)[^>]*>", re.IGNORECASE)
 
 
@@ -80,10 +77,6 @@ def fresh(fetched: datetime | None, now: datetime) -> bool:
     return fetched is not None and fetched >= checkpoint(now)
 
 
-class BoardError(Exception):
-    pass
-
-
 def text_lines(page: str) -> list[str]:
     """A page's visible text, one line per paragraph, list item, heading or table cell."""
     page = re.sub(r"(?is)<(script|style|noscript|svg)\b.*?</\1>", " ", page)
@@ -92,125 +85,109 @@ def text_lines(page: str) -> list[str]:
     return [x for x in (" ".join(H.unescape(line).split()) for line in page.split("\n")) if 3 <= len(x) <= 600]
 
 
-def find(lines: list[str], url: str) -> list[dict[str, Any]]:
-    """(subject, board, level) wherever a board and a subject are named in the same line, or a subject heading is
-    followed within two lines by a board."""
+def level_of(line: str) -> str | None:
+    return next((name for rx, name in LEVELS if re.search(rx, line, re.IGNORECASE)), None)
+
+
+def code_level(code: str) -> str | None:
+    if code[0] in "14JC" or (code[0] == "8" and code[1].isdigit()):
+        return "GCSE"
+    return "A level"  # 7, H and A, and Edexcel's 8 (AS) and 9
+
+
+def _boards(line: str) -> list[str]:
+    got = [name for rx, name in BOARDS if re.search(rx, line, re.IGNORECASE)]
+    return [b for b in got if not (b == "Pearson Edexcel" and "Pearson (BTEC)" in got and "edexcel" not in line.lower())]
+
+
+_SUBJECTS = [(s, re.compile(r"\b" + re.escape(s) + r"\b", re.IGNORECASE)) for s in SUBJECTS]
+
+
+def _subject(line: str) -> str | None:
+    t = re.sub(r"\s*&\s*", " and ", line)
+    return next((s for s, rx in _SUBJECTS if rx.search(t)), None)
+
+
+def board_lines(page: Page, pdf: bool) -> list[str]:
+    """A page's lines for find(). In a PDF, a row of several columns is matched to its headings ("Subject, GCSE, A level"),
+    and a row holding two subjects side by side is two lines."""
+    out: list[str] = []
+    head: list[str] = []
+    for x in page.lines:
+        cells = [squash(c) for c in x.text.split(GAP.strip())]
+        if not pdf or len(cells) < 2:
+            out.append(x.text)
+            continue
+        if not _boards(x.text) and sum(1 for c in cells if level_of(c)) >= 2:
+            head = cells
+            continue
+        if head and len(cells) == len(head) and _subject(cells[0]):
+            out.extend(f"{cells[0]}, {h}: {c}" for h, c in zip(head[1:], cells[1:], strict=True))
+            continue
+        part: list[str] = []
+        for c in cells:
+            if part and _subject(c) and _boards(GAP.join(part)):
+                out.append(GAP.join(part))
+                part = []
+            part.append(c)
+        out.append(GAP.join(part))
+    return out
+
+
+def find(lines: list[str], url: str, *, under: bool = False, level: str | None = None) -> list[dict[str, Any]]:
+    """(subject, board, level, codes) wherever a board and a subject are named in the same line, or a subject heading is
+    followed within two lines by a board. `under`: in a document, a heading such as "GCSE" holds for the rows below it."""
     out: list[dict[str, Any]] = []
-    subj_re = [(s, re.compile(r"\b" + re.escape(s) + r"\b", re.IGNORECASE)) for s in SUBJECTS]
-    last_subject: tuple[str, int] | None = None
+    last: tuple[str, int] | None = None
     for i, line in enumerate(lines):
-        subj = next((s for s, rx in subj_re if rx.search(line)), None)
-        boards = [name for rx, name in BOARDS if re.search(rx, line, re.IGNORECASE)]
-        level = next((name for rx, name in LEVELS if re.search(rx, line, re.IGNORECASE)), None)
+        subj, boards, own = _subject(line), _boards(line), level_of(line)
+        if under and own and not boards and not subj and len(line) <= 80:
+            level = own
         if subj and len(line) <= 160 and not boards:
-            last_subject = (subj, i)
-        if boards:
-            target = subj or (last_subject[0] if last_subject and i - last_subject[1] <= 2 else None)
-            if target:
-                for b in dict.fromkeys(boards):
-                    if b == "Pearson Edexcel" and "Pearson (BTEC)" in boards and "edexcel" not in line.lower():
-                        continue
-                    out.append({"subject": {"Maths": "Mathematics", "Further Maths": "Further Mathematics"}.get(target, target), "board": b, "level": level, "page": url})
+            last = (subj, i)
+        target = subj or (last[0] if last and i - last[1] <= 2 else None)
+        if not boards or not target:
+            continue
+        codes = list(dict.fromkeys(m.group(0) for m in CODE.finditer(line))) if len(boards) == 1 else []
+        lv = own or next((code_level(c) for c in codes if code_level(c)), None) or (level if under else None)
+        for b in dict.fromkeys(boards):
+            out.append({"subject": {"Maths": "Mathematics", "Further Maths": "Further Mathematics", "Media": "Media Studies", "Core Maths": "Core Mathematics", "English Lang and Lit": "English Language and Literature", "Art, Craft and Design": "Art and Design"}.get(target, target), "board": b, "level": lv, "codes": codes, "page": url})
     return out
 
 
 def summarise(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One entry per subject and level: its board(s) and where it was said."""
+    """One entry per subject and level: its board(s), their codes for it, and where it was said."""
     by: dict[tuple[str, str | None], dict[str, Any]] = {}
     for f in found:
         k = (f["subject"], f["level"])
-        e = by.setdefault(k, {"subject": f["subject"], "level": f["level"], "boards": [], "page": f["page"]})
+        e = by.setdefault(k, {"subject": f["subject"], "level": f["level"], "boards": [], "codes": [], "page": f["page"]})
         if f["board"] not in e["boards"]:
             e["boards"].append(f["board"])
+        e["codes"] += [c for c in f.get("codes") or [] if c not in e["codes"]]
     return sorted(by.values(), key=lambda e: (e["level"] or "~", e["subject"]))
 
 
-async def _resolve(host: str) -> list[str]:
-    infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
-    return sorted({str(i[4][0]) for i in infos})
+def _rank(ln: Link) -> int | None:
+    """Which links may say the boards, and which first."""
+    about = ln.about
+    old = [int(y) for y in re.findall(r"(?<!\d)20\d\d(?!\d)", about)]
+    late = 3 if old and max(old) < datetime.now(UTC).year - 1 else 0  # a file from years ago: only if there is room
+    if ln.kind != "page":
+        return 0 + late if SAYS.search(about) else 2 + late if DOCS.search(about) or ln.kind == "sheet" else None
+    if not ln.near:  # the exams pages some schools keep on Google Sites, and a sixth form's own site
+        if _EXAM_SITE.search(ln.url):
+            return 1
+        return 2 if re.search(r"sixth|6th", ln.url, re.IGNORECASE) and re.search(r"curriculum|course|subject", about, re.IGNORECASE) else None
+    if SAYS.search(about) or re.search(r"exams?\b(?!\W*results)", about, re.IGNORECASE):
+        return 1
+    return 2 if LINK_WORDS.search(ln.words) or LINK_WORDS.search(urlparse(ln.url).path) else None
 
 
-class Reader:
-    def __init__(self, *, transport: httpx.AsyncBaseTransport | None = None, resolve: Any = _resolve, pause: float = PAUSE_S) -> None:
-        self._resolve, self._pause = resolve, pause
-        self._c = httpx.AsyncClient(timeout=15.0, transport=transport, follow_redirects=False,
-                                    headers={"User-Agent": UA, "Accept": "text/html,application/xhtml+xml"})  # fmt: skip
-
-    async def aclose(self) -> None:
-        await self._c.aclose()
-
-    async def _check(self, url: str) -> None:
-        u = urlparse(url)
-        if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password or u.port not in (None, 80, 443):
-            raise BoardError("not a plain web address")
-        try:
-            addrs = [u.hostname] if ipaddress.ip_address(u.hostname) else []
-        except ValueError:
-            try:
-                addrs = await self._resolve(u.hostname)
-            except OSError as exc:
-                raise BoardError("the school's web address did not resolve") from exc
-        if not addrs or not all(ipaddress.ip_address(a).is_global for a in addrs):
-            raise BoardError("the school's web address is not a public address")
-
-    async def get(self, url: str, limit: int = MAX_BYTES) -> tuple[int, str, str]:
-        for _ in range(MAX_HOPS + 1):
-            await self._check(url)
-            try:
-                async with self._c.stream("GET", url) as r:
-                    if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("location"):
-                        url = urljoin(url, r.headers["location"])
-                        continue
-                    ctype = r.headers.get("content-type", "").lower()
-                    if r.status_code == 200 and "html" not in ctype and "text/plain" not in ctype:
-                        return 415, "", url
-                    body = b""
-                    async for chunk in r.aiter_bytes():
-                        body += chunk
-                        if len(body) >= limit:
-                            break
-                    return r.status_code, body[:limit].decode(r.encoding or "utf-8", errors="replace"), url
-            except httpx.HTTPError as exc:
-                raise BoardError(f"the school's website could not be read ({type(exc).__name__})") from exc
-        raise BoardError("too many redirects")
-
-    async def read(self, home: str) -> dict[str, Any]:
-        """Boards by subject from the school's site: {found, pages, summary}."""
-        status, page, final = await self.get(home)
-        if status != 200:
-            raise BoardError(f"the school's website answered HTTP {status}")
-        base = urlparse(final)
-        rules: RobotFileParser | None = RobotFileParser()
-        st, robots, _ = await self.get(f"{base.scheme}://{base.netloc}/robots.txt", 100_000)
-        if 400 <= st < 500:
-            rules = None
-        elif st == 200:
-            rules.parse(robots.splitlines())  # type: ignore[union-attr]
-        else:
-            raise BoardError("the school's robots.txt could not be read, so its site was not read")
-        allowed = (lambda u: rules is None or rules.can_fetch(UA, u) or rules.can_fetch("*", u))
-        if not allowed(final):
-            raise BoardError("the school's robots.txt asks not to be read")
-        host = base.hostname or ""
-        found = find(text_lines(page), final)
-        todo: list[str] = []
-        for m in re.finditer(r'<a\b[^>]*href="([^"]+)"[^>]*>(.*?)</a>', page, re.IGNORECASE | re.DOTALL):
-            href, label = m.group(1), re.sub(r"<[^>]+>", " ", m.group(2))
-            u = urljoin(final, H.unescape(href)).split("#")[0]
-            if SKIP.search(href) or urlparse(u).hostname != host or u in todo or u == final:
-                continue
-            if LINK_WORDS.search(label) or LINK_WORDS.search(urlparse(u).path):
-                todo.append(u)
-        pages = [final]
-        for u in todo[:MAX_PAGES]:
-            if not allowed(u):
-                continue
-            await asyncio.sleep(self._pause)
-            try:
-                st, body, got = await self.get(u)
-            except BoardError:
-                continue
-            if st == 200 and body:
-                pages.append(got)
-                found += find(text_lines(body), got)
-        return {"summary": summarise(found), "pages": pages}
+class Reader(Site):
+    async def read(self, home: str, *, obey: bool = False) -> dict[str, Any]:
+        """Boards by subject from the school's site: {summary, pages}."""
+        got, _, late = await self.walk(home, _rank, obey=obey)
+        found: list[dict[str, Any]] = []
+        for g in got:
+            found += find(board_lines(g.page, g.kind == "pdf"), g.url, under=g.kind != "page", level=level_of(g.words))
+        return {"summary": summarise(found), "pages": [g.url for g in got], **({"partial": True} if late else {})}

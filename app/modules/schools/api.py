@@ -4,6 +4,8 @@ from Explore Education Statistics (EES); Wales, Scotland and Northern Ireland fr
     GET /v1/schools/near?lat=&lon=&km=&phase=   open schools around a point, nearest first (a Here part)
     GET /v1/schools/search?q=                   by name, town, postcode, URN or reference
     GET /v1/schools/{id}                        one school: its entry, its latest results (England) and links
+    GET /v1/schools/{id}/boards                 its exam boards, from its own website (or /boards?url=)
+    GET /v1/schools/{id}/calendar               its term dates, INSET days and exam dates, likewise (or /calendar?url=)
 
 The lists are fetched weekly (schools_sync, a daily job that acts on each nation only when a week has passed). Results
 are asked of EES when an English school is first looked at and kept for 30 days: they are published once a year.
@@ -12,10 +14,11 @@ are asked of EES when an English school is first looked at and kept for 30 days:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
@@ -208,6 +211,23 @@ async def performance(request: Request, s: dict[str, Any], client: Any = None) -
     return blocks, problems
 
 
+def _by_address(url: str) -> dict[str, Any]:
+    u = _plain_url(url)
+    return {"id": None, "name": (urlparse(u).hostname or "").removeprefix("www."), "website": u}
+
+
+@router.get("/boards")
+async def get_boards_by_address(request: Request, url: str = Query(..., min_length=4, max_length=300), refresh: int = Query(0, ge=0, le=1)) -> dict[str, Any]:
+    """The same as /{id}/boards for a web address: a sixth form with its own site, or a school not in the lists. Kept a day."""
+    return await _boards_answer(request, _by_address(url), bool(refresh))
+
+
+@router.get("/calendar")
+async def get_calendar_by_address(request: Request, url: str = Query(..., min_length=4, max_length=300), refresh: int = Query(0, ge=0, le=1)) -> dict[str, Any]:
+    """The same as /{id}/calendar for a web address: a college, or a school not in the lists. Kept a day."""
+    return await _calendar_answer(request, _by_address(url), bool(refresh))
+
+
 @router.get("/{key}")
 async def get_school(request: Request, key: str) -> dict[str, Any]:
     """One school by its id: a URN in England, or the nation and its reference elsewhere (wal-6622001, sco-5244439, ni-1234567)."""
@@ -235,91 +255,222 @@ async def get_school(request: Request, key: str) -> dict[str, Any]:
     if s.get("website"):
         secs.append({"title": "Exam boards", "text": "Which boards it uses for each subject, from its own website (asked when you tap).",
                      "items": [{"label": "Look on the school's website", "text": "", "more": f"/v1/schools/{s['id']}/boards"}]})  # fmt: skip
+        secs.append({"title": "Term dates", "text": "Terms, holidays, INSET days and exam dates, from its own website (asked when you tap).",
+                     "items": [{"label": "Look on the school's website", "text": "", "more": f"/v1/schools/{s['id']}/calendar"}]})  # fmt: skip
     secs.append({"title": "More about it", "text": addr, "items": [{"label": x["label"], "text": "", "url": x["url"]} for x in links(s)]})
     return {"school": s, "summary": describe(s), "address": addr, "performance": perf, "links": links(s), "sections": secs,
             "problems": problems, "text": " ".join(lines),
             "attribution": f"{G.ATTRIBUTION}; {E.ATTRIBUTION}" if s.get("nation") == "eng" else N.ATTRIBUTION.get(s.get("nation") or "", "")}  # fmt: skip
 
 
-async def boards_for(engine: Any, s: dict[str, Any], refresh: bool = False) -> dict[str, Any]:
-    """The school's boards from its website: kept until the next 1 July to 1 October (boards change for a new school year)."""
-    from datetime import UTC, datetime
+KEPT_S = {"found": 30 * 86400, "nothing": 2 * 86400, "url": 86400}  # a calendar; an answer with nothing in it; an address not on the register
+SLOW = "The school's website took too long to read. Try again later, or look at it yourself."
 
+
+async def _may_read(request: Request) -> None:
+    """At most 30 school sites an hour: this is for one family's schools, not for gathering many."""
+    from app.modules.schools.site import BoardError
+    from app.ratelimit import SlidingWindowLimiter
+
+    redis = getattr(request.app.state, "redis", None)
+    if redis is not None and await SlidingWindowLimiter(redis, "schools-sites", 30, 3600.0).try_acquire() > 0:
+        raise BoardError("too many schools' websites have been read in the last hour: try again later")
+
+
+def _plain_url(url: str) -> str:
+    u = url.strip()
+    u = u if "://" in u else "https://" + u
+    try:
+        p = urlparse(u)
+        ok = p.scheme in ("http", "https") and "." in (p.hostname or "") and not p.username and not p.password
+    except ValueError:
+        ok = False
+    if not ok or len(u) > 300:
+        raise HTTPException(422, "Give the school's web address, such as https://www.school.example.")
+    return u
+
+
+def _url_key(kind: str, url: str) -> str:
+    return f"{kind}:url:{hashlib.sha256(url.encode()).hexdigest()[:32]}"
+
+
+async def _kept(engine: Any, key: str, good: Any) -> Any:
+    async with engine.connect() as conn:
+        at, body = await S.cache_row(conn, key)
+    return dict(body) if body is not None and good(at, body) else None
+
+
+def _younger(at: Any, seconds: float) -> bool:
+    return at is not None and (datetime.now(UTC) - at).total_seconds() < seconds
+
+
+async def boards_for(engine: Any, s: dict[str, Any], refresh: bool = False, *, obey: bool = False, before: Any = None) -> dict[str, Any]:
+    """The school's boards from its website: kept until the next 1 July to 1 October (boards change for a new school year),
+    or two days when none were found. `s`: an id (or none, for an address not on the register) and a website."""
     from app.modules.schools import boards as B
 
-    key = f"boards:{s['id']}"
+    key = f"boards:2:{s['id']}" if s.get("id") else _url_key("boards", s["website"])
     if not refresh:
-        async with engine.connect() as conn:
-            at, body = await S.cache_row(conn, key)
-        if body is not None and B.fresh(at, datetime.now(UTC)):
-            return dict(body)
+        got = await _kept(engine, key, lambda at, b: (B.fresh(at, datetime.now(UTC)) and not b.get("partial")) if b.get("summary") and s.get("id") else _younger(at, KEPT_S["nothing" if s.get("id") else "url"]))
+        if got is not None:
+            return got  # type: ignore[no-any-return]
+    if before is not None:
+        await before()
     r = B.Reader()
     try:
-        got = await r.read(s["website"])
+        got = await r.read(s["website"], obey=obey)
     finally:
         await r.aclose()
     async with engine.begin() as conn:
         await S.cache_put(conn, key, got)
-    return got
+    return got  # type: ignore[no-any-return]
+
+
+async def calendar_for(engine: Any, s: dict[str, Any], refresh: bool = False, *, before: Any = None) -> dict[str, Any]:
+    """The school's term dates from its website: kept 30 days, two when there were none, one for an address not on the register."""
+    from app.modules.schools import calendar as C
+    from app.modules.schools.site import Site
+
+    key = f"calendar:{s['id']}" if s.get("id") else _url_key("calendar", s["website"])
+    if not refresh:
+        got = await _kept(engine, key, lambda at, b: _younger(at, KEPT_S["url" if not s.get("id") else "found" if b.get("terms") and not b.get("partial") else "nothing"]))
+        if got is not None:
+            return got  # type: ignore[no-any-return]
+    if before is not None:
+        await before()
+    site = Site()
+    try:
+        # Numbers alone (03/04/2027) are read day first for a school on a UK register or with a .uk address.
+        british = bool(s.get("id")) or (urlparse(s["website"]).hostname or "").endswith(".uk")
+        got = await C.look(site, s["website"], datetime.now(UTC).date(), british=british)
+    finally:
+        await site.aclose()
+    async with engine.begin() as conn:
+        await S.cache_put(conn, key, got)
+    return got  # type: ignore[no-any-return]
 
 
 async def refresh_boards(engine: Any) -> dict[str, Any]:
     """In July to October, read again (a few a day) the schools whose boards were asked about before this month's 1st."""
-    from datetime import UTC, datetime
-
     from app.modules.schools import boards as B
 
     now = datetime.now(UTC)
     if now.month not in B.REFRESH_MONTHS:
         return {"exam boards": "not the season (July to October)"}
     async with engine.connect() as conn:
-        keys = await S.stale_keys(conn, "boards:", B.checkpoint(now), B.REFRESH_PER_DAY)
+        keys = await S.stale_keys(conn, "boards:2:", B.checkpoint(now), B.REFRESH_PER_DAY)
     done, problems = 0, 0
     for k in keys:
         async with engine.connect() as conn:
-            s = await S.one(conn, k.split(":", 1)[1])
+            s = await S.one(conn, k.split(":", 2)[2])
         if not s or not s.get("website"):
             continue
         try:
-            await asyncio.wait_for(boards_for(engine, s, refresh=True), 90)
+            await asyncio.wait_for(boards_for(engine, s, refresh=True, obey=True), 90)
             done += 1
         except (B.BoardError, TimeoutError):
             problems += 1
     return {"exam boards": {"read again": done, "could not read": problems, "waiting": max(0, len(keys) - done - problems)}}
 
 
-@router.get("/{key}/boards")
-async def get_boards(request: Request, key: str) -> dict[str, Any]:
-    """Which exam boards the school says it uses, read from its own website (no official source says). Kept until the next
-    1 July to 1 October, when boards may change for a new school year."""
-    from app.modules.schools import boards as B
-
+async def _the_school(request: Request, key: str) -> dict[str, Any]:
     if len(key) > 24:
         raise HTTPException(422, "That is not a school id.")
-    engine = request.app.state.engine
-    async with engine.connect() as conn:
+    async with request.app.state.engine.connect() as conn:
         s = await S.one(conn, key)
     if s is None:
         raise HTTPException(404, "No school with that id in the lists (they may not be loaded yet).")
+    return s  # type: ignore[no-any-return]
+
+
+@router.get("/{key}/boards")
+async def get_boards(request: Request, key: str, refresh: int = Query(0, ge=0, le=1)) -> dict[str, Any]:
+    """Which exam boards the school says it uses, and their codes, read from its own website (no official source says). Kept
+    until the next 1 July to 1 October, when boards may change for a new school year; ?refresh=1 reads again."""
+    return await _boards_answer(request, await _the_school(request, key), bool(refresh))
+
+
+async def _boards_answer(request: Request, s: dict[str, Any], refresh: bool) -> dict[str, Any]:
+    from app.modules.schools import boards as B
+
     if not s.get("website"):
         return {"school": s["name"], "boards": [], "text": f"{s['name']} has no website in its government's list, so its exam boards could not be looked up."}
-
     try:
-        got = await asyncio.wait_for(boards_for(engine, s), 60)
+        got = await asyncio.wait_for(boards_for(request.app.state.engine, s, refresh, before=lambda: _may_read(request)), 65)
     except TimeoutError:
-        return {"school": s["name"], "boards": [], "problem": "The school's website took too long to read.", "text": "The school's website took too long to read."}
+        return {"school": s["name"], "boards": [], "problem": SLOW, "text": SLOW}
     except B.BoardError as exc:
         return {"school": s["name"], "boards": [], "problem": str(exc), "text": f"{s['name']}: {exc}."}
     found = got.get("summary") or []
+
+    def label(f: dict[str, Any]) -> str:
+        return f"{f['subject']}{' (' + f['level'] + ')' if f['level'] else ''}"
+
+    def said(f: dict[str, Any]) -> str:
+        return ", ".join(f["boards"]) + (f" {'/'.join(f['codes'])}" if f.get("codes") else "")
+
     if not found:
         textv = (f"{s['name']}'s website ({len(got.get('pages') or [])} pages read) does not name its exam boards for its subjects. "
                  "Its exams officer or the subject pages' specifications would say.")  # fmt: skip
     else:
-        textv = f"Found on {s['name']}'s own website (not an official source; check with the school): " + "; ".join(
-            f"{f['subject']}{' (' + f['level'] + ')' if f['level'] else ''}: {', '.join(f['boards'])}" for f in found) + "."
+        textv = f"Found on {s['name']}'s own website (not an official source; check with the school): " + "; ".join(f"{label(f)}: {said(f)}" for f in found) + "."
     return {"school": s["name"], "boards": found, "pages": got.get("pages") or [], "text": textv,
             "sections": [{"title": "Exam boards, from the school's website", "text": "Not an official source: what the school's own pages say.",
-                          "items": [{"label": f"{f['subject']}{' (' + f['level'] + ')' if f['level'] else ''}", "text": ", ".join(f["boards"]), "url": f["page"]} for f in found]}] if found else []}  # fmt: skip
+                          "items": [{"label": label(f), "text": said(f), "url": f["page"]} for f in found]}] if found else []}  # fmt: skip
+
+
+EMPTY: dict[str, Any] = {"terms": [], "breaks": [], "inset": [], "notes": [], "unsure": [], "years": [], "pages": [], "documents": []}
+
+
+@router.get("/{key}/calendar")
+async def get_calendar(request: Request, key: str, refresh: int = Query(0, ge=0, le=1)) -> dict[str, Any]:
+    """The school's term dates, holidays, INSET days and exam dates, read from its own website (no official source publishes
+    them), each with its page and the line it came from; what could not be read safely is under `unsure`. Kept 30 days;
+    ?refresh=1 reads again."""
+    return await _calendar_answer(request, await _the_school(request, key), bool(refresh))
+
+
+def _days(r: dict[str, Any]) -> str:
+    a = date.fromisoformat(r.get("from") or r["date"])
+    b = date.fromisoformat(r.get("to") or a.isoformat())
+    return f"{a:%-d %b %Y}" if a == b else f"{a:%-d %b} to {b:%-d %b %Y}"
+
+
+async def _calendar_answer(request: Request, s: dict[str, Any], refresh: bool) -> dict[str, Any]:
+    from app.modules.schools import calendar as C
+    from app.modules.schools.site import BoardError
+
+    def no(why: str, problem: bool = True) -> dict[str, Any]:
+        return {"school": s["name"], **EMPTY, "calendar": C.plain(EMPTY), "partial": False, "problem": why if problem else None, "text": why, "sections": []}
+
+    if not s.get("website"):
+        return no(f"{s['name']} has no website in its government's list, so its term dates could not be looked up.", False)
+    try:
+        got = await asyncio.wait_for(calendar_for(request.app.state.engine, s, refresh, before=lambda: _may_read(request)), 65)
+    except TimeoutError:
+        return no(SLOW)
+    except BoardError as exc:
+        return no(f"{s['name']}: {exc}.")
+    parts = [("Terms", [f"{r['name']}: {_days(r)}" for r in got["terms"]]), ("Holidays", [f"{r['name']}: {_days(r)}" for r in got["breaks"]]),
+             ("INSET days", [_days(r) for r in got["inset"]]), ("Exams", [f"{r['note']}: {_days(r)}" for r in got["notes"]])]  # fmt: skip
+    words = ". ".join(f"{t}: {'; '.join(x)}" for t, x in parts if x)
+    papers = got.get("documents") or []
+    textv = (f"Found on {s['name']}'s own website (not an official source; check with the school): {words}." if words
+             else f"{s['name']}'s website ({len(got['pages'])} pages read) does not give term dates in a way that could be read.")  # fmt: skip
+    if got["unsure"]:
+        textv += f" {len(got['unsure'])} more could not be read safely."
+    if papers:
+        textv += " To read yourself: " + ", ".join(p["label"] for p in papers[:6]) + "."
+    if got.get("partial"):
+        textv += " The site was slow, so not every page was read."
+    secs = [{"title": t, "text": "From the school's own pages: check with the school.",
+             "items": [{"label": r.get("name") or r.get("note"), "text": _days(r), "url": r["page"]} for r in got[k]]}
+            for t, k in (("Terms", "terms"), ("Holidays", "breaks"), ("INSET days", "inset"), ("Exams", "notes")) if got[k]]  # fmt: skip
+    if got["unsure"]:
+        secs.append({"title": "Not sure", "text": "These look like dates but could not be read safely.", "items": [{"label": u["line"], "text": u["why"], "url": u["page"]} for u in got["unsure"]]})
+    if papers:
+        secs.append({"title": "To read yourself", "text": "", "items": [{"label": p["label"], "text": p["kind"], "url": p["url"]} for p in papers]})
+    return {"school": s["name"], **{k: got[k] for k in EMPTY}, "calendar": C.plain(got), "partial": bool(got.get("partial")), "problem": None, "text": textv, "sections": secs}
 
 
 # --- Tell me about (the subject.sections point) --------------------------------------------------------------------

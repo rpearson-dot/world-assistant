@@ -393,18 +393,20 @@ def test_exam_boards_read_politely_from_public_addresses_only() -> None:
         return ["93.184.216.34"]
 
     async def private(host: str) -> list[str]:
-        return ["10.0.2.49"]
+        return ["10.0.0.5"]
 
-    async def go(resolve: Any) -> Any:
+    async def go(resolve: Any, obey: bool = True) -> Any:
         r = B.Reader(transport=httpx.MockTransport(answer), resolve=resolve, pause=0)
         try:
-            return await r.read("https://school.example.test/")
+            return await r.read("https://school.example.test/", obey=obey)
         finally:
             await r.aclose()
 
     got = asyncio.run(go(public))
     assert [(g["subject"], g["boards"]) for g in got["summary"]] == [("Chemistry", ["OCR"])]
     assert "/private/exams" not in asked and "/news" not in asked  # robots.txt obeyed; only curriculum-like links
+    asyncio.run(go(public, obey=False))
+    assert "/private/exams" in asked and "/news" not in asked  # when a person asks about this one school
     asked.clear()
     with pytest.raises(B.BoardError, match="not a public address"):
         asyncio.run(go(private))
@@ -426,3 +428,45 @@ def test_exam_boards_are_kept_until_the_next_summer_window() -> None:
     assert not B.fresh(at(2026, 10, 5), at(2027, 7, 1))  # July: read again
     assert not B.fresh(at(2027, 7, 20), at(2027, 8, 2))  # and each month to October
     assert not B.fresh(None, at(2027, 1, 1))
+
+
+@pytest.mark.skipif(not URL, reason="needs WA_TEST_DATABASE_URL")
+def test_term_dates_are_kept_and_an_unknown_school_is_not_found(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi import HTTPException
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.modules.schools import api as A
+    from app.modules.schools import calendar as C
+
+    asked: list[str] = []
+
+    async def look(site: Any, home: str, today: Any, *, british: bool = True) -> dict[str, Any]:
+        asked.append(home)
+        term = {"name": "Autumn term", "from": "2026-09-02", "to": "2026-12-18", "page": home, "line": "x", "year": "2026-27"}
+        return {**A.EMPTY, "terms": [term], "pages": [home], "partial": False}
+
+    monkeypatch.setattr(C, "look", look)
+
+    async def go() -> None:
+        engine = create_async_engine(db)
+        req: Any = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=engine, redis=None)))
+        try:
+            await SY.load(engine, "eng", G.read_text(gias_csv({**PRIMARY, "SchoolWebsite": ""}, {**SECONDARY, "SchoolWebsite": "www.school.example.test"})), 30_000)
+            with pytest.raises(HTTPException) as e:
+                await A.get_calendar(req, "999999", 0)
+            assert e.value.status_code == 404 and "No school with that id" in str(e.value.detail)
+            none = await A.get_calendar(req, "100001", 0)
+            assert none["terms"] == [] and none["problem"] is None and "has no website" in none["text"]
+            d = await A.get_calendar(req, "100002", 0)
+            assert d["calendar"]["terms"] == [{"name": "Autumn term", "from": "2026-09-02", "to": "2026-12-18"}]
+            await A.get_calendar(req, "100002", 0)
+            assert len(asked) == 1  # kept
+            await A.get_calendar(req, "100002", 1)
+            assert len(asked) == 2
+            for _ in range(2):
+                await A.get_calendar_by_address(req, "sixth.example.test", 0)
+            assert asked[2:] == ["https://sixth.example.test"]
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())
