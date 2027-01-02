@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+## [0.172.4] - 2027-01-02
+
+### Fixed
+- **Buses: a stop used in both directions no longer stops a tracker being set up.** A bus station or a hospital can be one stop for both ways; World Assistant took it for the other side of the road and refused two stops its own page had offered.
+- **The bus set-up form fits a phone.** A long stop name pushed the page wider than the screen.
+
 ## [0.172.3] - 2027-01-01
 
 ### Fixed

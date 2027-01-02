@@ -16,6 +16,7 @@ PAGE = """<!doctype html>
 <title>World Assistant buses</title>
 <style>
 /*BASE_CSS*/
+.form>*,.form label,.form .row>*{min-width:0;max-width:100%}.form{grid-template-columns:minmax(0,1fr)}.form input,.form select{width:100%;box-sizing:border-box;min-width:0;max-width:100%}.form .row>label{flex:1 1 130px}#watch{flex:1 1 160px;width:auto}
 .why .small{font-size:.85em;margin-top:3px;max-width:30em;white-space:normal}</style></head><body><main>
 <!--NAV-->
 <h1>Buses</h1>
@@ -55,8 +56,8 @@ PAGE = """<!doctype html>
         <label>I must arrive by <input id="deadline" type="time" value="08:10"></label>
         <label>Tracker name <input id="name" placeholder="the route number" maxlength="40"></label>
       </div>
-      <label style="flex-direction:row;align-items:center;gap:8px"><input id="back" type="checkbox" style="width:auto">
-        Also track the way back <span class="hint">the other side of each stop, from where you got off to where you got on</span></label>
+      <label style="display:flex;align-items:flex-start;gap:8px"><input id="back" type="checkbox" style="width:auto;flex:none;margin-top:3px">
+        <span>Also track the way back <span class="hint">from where you got off to where you got on, using the other side of each stop</span></span></label>
       <div class="row hidden" id="backtimes">
         <label>Earliest bus back <input id="bearliest" type="time" value="15:00"></label>
         <label>I must be back by <input id="bdeadline" type="time" value="17:30"></label>

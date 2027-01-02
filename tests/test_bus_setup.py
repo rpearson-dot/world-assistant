@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.modules.bus import bus
 from app.modules.bus.sources.bus.config import TrackerConfig
-from app.modules.bus.sources.bus.setup import SetupError, build_config, describe
+from app.modules.bus.sources.bus.setup import SetupError, build_config, describe, return_config
 
 SEQS = {
     "outbound": [{"id": "OUT00001", "name": "Depot"}, {"id": "OUT00002", "name": "Station Road"},
@@ -53,6 +53,31 @@ def test_no_watched_stops_and_no_return_side() -> None:
     assert cfg["target"]["alight_return"] is None and cfg["target"]["before_alight"] is None
     assert cfg["segments"] == [["board", "target"]]
     TrackerConfig.model_validate(cfg)
+
+
+def _seq(*ids: str) -> list[dict[str, str]]:
+    return [{"id": i, "name": n} for i, n in (x.split("=") for x in ids)]
+
+
+def test_a_stop_that_serves_both_directions_is_not_taken_for_the_wrong_side() -> None:
+    """A bus station (or a hospital) can be one stop for both directions: the direction that joins the two stops counts."""
+    there = _seq("HOSP0001=Hospital", "AAAA0001=Leisure Centre", "BBBB0001=Court Avenue", "STAT0001=Bus Station")
+    station = _seq("STAT0001=Bus Station", "BBBB0002=Court Avenue", "AAAA0002=Leisure Centre", "HOSP0002=Hospital")
+    hospital = _seq("STAT0002=Bus Station", "BBBB0002=Court Avenue", "HOSP0001=Hospital")
+    both = _seq("STAT0001=Bus Station", "BBBB0001=Court Avenue", "HOSP0001=Hospital")
+    for back in (station, hospital, both):
+        for seqs in ({"outbound": back, "inbound": there}, {"inbound": there, "outbound": back}):
+            m = TrackerConfig.model_validate(build_config("406", seqs, "HOSP0001", "STAT0001", ["AAAA0001", "BBBB0001"]))
+            assert m.target and m.target.direction == "inbound" and m.sid(m.target.alight) == "STAT0001"
+            assert [s for pair in m.segment_pairs() for s in pair][::2] == ["HOSP0001", "AAAA0001", "BBBB0001"]
+            assert len({s.sid for s in m.stops}) == len(m.stops)  # no stop twice
+            r = TrackerConfig.model_validate(return_config("406", seqs, "HOSP0001", "STAT0001", "15:00", "17:30"))
+            assert r.target and r.target.direction == "outbound"
+
+
+def test_a_stop_passed_twice_uses_the_shortest_ride() -> None:
+    loop = {"outbound": _seq("DEPO0001=Depot", "HOSP0001=Hospital", "WARD0001=Ward Road", "HOSP0001=Hospital", "TOWN0001=Town")}
+    assert len(build_config("1", loop, "HOSP0001", "TOWN0001")["stops"]) == 2
 
 
 def test_bad_choices_are_explained() -> None:
