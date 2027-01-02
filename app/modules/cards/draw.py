@@ -9,6 +9,7 @@ Pure: no database, no network. Sizes are in millimetres and turned into dots her
 from __future__ import annotations
 
 import io
+import tempfile
 from dataclasses import dataclass
 from functools import lru_cache
 from itertools import pairwise
@@ -57,15 +58,43 @@ def printable(words: str, name: str) -> tuple[str, list[str]]:
     return "".join(c for c in words if c not in joiners and c not in out), sorted(set(out))
 
 
+def is_heic(data: bytes) -> bool:
+    """An iPhone's own kind of photo (HEIC), by its first bytes."""
+    return data[4:8] == b"ftyp" and any(b in data[8:40] for b in (b"heic", b"heix", b"heim", b"heis", b"mif1", b"msf1"))
+
+
+def from_heic(data: bytes) -> bytes:
+    """An iPhone photo as a JPEG, already the right way up. Read by libheif in a process of its own with limits, as the
+    inbox's PDFs are: nothing of it runs in World Assistant itself."""
+    from app.modules.inbox.docs import _run
+
+    with tempfile.TemporaryDirectory(prefix="wa-cards-") as tmp:
+        (Path(tmp) / "in.heic").write_bytes(data)
+        for prog in ("heif-dec", "heif-convert"):  # its newer name, then its older one
+            try:
+                _run([prog, "-q", "95", "in.heic", "out.jpg"], tmp)
+            except FileNotFoundError:
+                continue
+            except Exception as exc:
+                raise PictureError("that iPhone photo (HEIC) could not be read: save it as a JPEG and try again") from exc
+            out = sorted(Path(tmp).glob("out*.jpg"))  # a file holding several pictures gives out-1.jpg, out-2.jpg
+            if out:
+                return out[0].read_bytes()
+    raise PictureError("iPhone photos (HEIC) cannot be read here: save it as a JPEG and try again")
+
+
 def keep(data: bytes) -> bytes:
     """An uploaded picture, turned the right way up and made no larger than a card needs, as a JPEG with nothing else in
     it (a phone's pictures say where they were taken)."""
+    heic = is_heic(data)
+    if heic:
+        data = from_heic(data)
     try:
         im = Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP"))
         if im.width * im.height > MAX_PIXELS:
             raise PictureError("that picture is too large: 80 megapixels at most")
         im.draft("RGB", (KEEP, KEEP))
-        im = ImageOps.exif_transpose(im)
+        im = im if heic else ImageOps.exif_transpose(im)
         if im.mode in ("RGBA", "LA", "PA", "P"):
             im = im.convert("RGBA")
             im = Image.alpha_composite(Image.new("RGBA", im.size, "white"), im)
@@ -73,7 +102,7 @@ def keep(data: bytes) -> bytes:
     except PictureError:
         raise
     except Exception as exc:  # whatever Pillow makes of a file that is not a picture
-        raise PictureError("that is not a JPEG, PNG or WebP picture") from exc
+        raise PictureError("that is not a picture World Assistant can read: use a JPEG, PNG, WebP or HEIC") from exc
     im.thumbnail((KEEP, KEEP), Image.Resampling.LANCZOS)
     b = io.BytesIO()
     im.save(b, "JPEG", quality=93)

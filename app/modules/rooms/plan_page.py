@@ -80,7 +80,7 @@ async function call(method, path, body) {
   const r = await fetch(path, { method, headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   if (r.status === 204) return null;
   let d = null; try { d = await r.json(); } catch (e) {}
-  if (!r.ok) { let m = d && d.detail; if (Array.isArray(m)) m = m.map(x => x.msg).join('; '); const e = new Error(m || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+  if (!r.ok) { let m = d && d.detail; if (Array.isArray(m)) m = m.map(x => x.msg).join('; '); const e = new Error(m || WA.words(r.status)); e.status = r.status; throw e; }
   return d;
 }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }

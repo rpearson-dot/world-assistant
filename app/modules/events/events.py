@@ -415,13 +415,13 @@ const TYPES = {LIVE:'Live music', CLUB:'Club nights', FEST:'Festivals', COMEDY:'
 for (const [k, v] of Object.entries(TYPES)) $('type').append(new Option(v, k));
 async function get(url) {
   const r = await fetch(url, { headers: { Authorization: 'Bearer ' + tok.value } });
-  if (!r.ok) { let d = r.status; try { d = (await r.json()).detail; } catch (e) {} throw new Error(typeof d === 'string' ? d : url + ' returned ' + r.status); }
+  if (!r.ok) { let d = WA.words(r.status); try { d = (await r.json()).detail; } catch (e) {} throw new Error(WA.said(d, r.status)); }
   return r.json();
 }
 let MUTES = { names: [], words: [] };
 async function put(url, body) {
   const r = await fetch(url, { method: 'PUT', headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error('Could not save (' + r.status + ')'); return r.json();
+  if (!r.ok) throw new Error('Not saved. ' + WA.words(r.status)); return r.json();
 }
 function drawMutes() {
   const box = $('mutes'); box.replaceChildren();

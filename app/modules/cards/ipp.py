@@ -6,6 +6,7 @@ scaled to fit; as a JPEG only when a printer takes neither. Only what is asked f
 from __future__ import annotations
 
 import io
+import ssl
 import struct
 from typing import Any
 
@@ -24,7 +25,32 @@ REASONS = {"media-empty": "it is out of paper", "media-needed": "it needs paper"
 
 
 class PrintError(ValueError):
-    pass
+    """What went wrong, in words for the person printing."""
+
+
+class Refused(PrintError):
+    """It answered, but not on this path."""
+
+
+# What a printer that will not do as asked is called, in words: (what happened, what to do)
+WEB = {401: "the printer wants a password before it will print: turn that off in its network settings, or use the PDF", 403: "the printer is set not to take pages from the network: look for AirPrint or IPP in its network settings, or use the PDF",
+       404: "something answered at that address, but not a printer: check the printer's address in the Cards settings", 426: "the printer insists on a secure connection, and one could not be made: use the PDF"}  # fmt: skip
+IPP = {0x0401: "the printer will not take pages from World Assistant: check its network settings, or use the PDF", 0x0402: "the printer wants a password before it will print: turn that off in its network settings, or use the PDF",
+       0x0403: "the printer will not take pages from World Assistant: check its network settings, or use the PDF", 0x0408: "the page is too large for the printer: use the PDF", 0x040A: "the printer does not understand the page: use the PDF",
+       0x040B: "the printer does not have the paper or tray chosen: choose The printer decides for both, and try again", 0x0502: "the printer is not ready: look at its screen", 0x0504: "the printer has a fault: look at its screen",
+       0x0506: "the printer is not taking pages just now: look at its screen", 0x0507: "the printer is busy with another page: try again in a minute"}  # fmt: skip
+
+
+def secure() -> ssl.SSLContext:
+    """For a printer that takes only encrypted connections. A printer signs its own certificate, so there is nobody to ask
+    whether it is the right one: this keeps a page from being read on the way, and is only ever used to an address on the
+    home network. Older printers' keys are short, which OpenSSL otherwise refuses; TLS 1.2 is still the least."""
+    c = ssl.create_default_context()
+    c.check_hostname = False
+    c.verify_mode = ssl.CERT_NONE
+    c.minimum_version = ssl.TLSVersion.TLSv1_2
+    c.set_ciphers("DEFAULT:@SECLEVEL=1")
+    return c
 
 
 # --- the messages ---------------------------------------------------------------------------------------------------
@@ -74,7 +100,7 @@ def _value(tag: int, v: bytes) -> Any:
 def read(data: bytes) -> tuple[int, dict[str, list[Any]]]:
     """(status, attributes) of an answer. Every value is a list. A collection is read as {name: [values]}."""
     if len(data) < 9:
-        raise PrintError("the printer's answer could not be read")
+        raise PrintError("the printer gave an answer World Assistant does not understand: use the PDF")
     status, at, out = struct.unpack(">H", data[2:4])[0], 8, {}
     name = ""
     stack: list[tuple[dict[str, list[Any]], str]] = []
@@ -104,7 +130,7 @@ def read(data: bytes) -> tuple[int, dict[str, list[Any]]]:
                 name = key
             if tag == BEGIN:
                 if len(stack) > 8:
-                    raise PrintError("the printer's answer could not be read")
+                    raise PrintError("the printer gave an answer World Assistant does not understand: use the PDF")
                 new: dict[str, list[Any]] = {}
                 here.setdefault(name, []).append(new)
                 stack.append((here, name))
@@ -112,7 +138,7 @@ def read(data: bytes) -> tuple[int, dict[str, list[Any]]]:
                 continue
             here.setdefault(name, []).append(None if 0x10 <= tag < 0x20 else _value(tag, raw))
     except (struct.error, IndexError) as exc:
-        raise PrintError("the printer's answer could not be read") from exc
+        raise PrintError("the printer gave an answer World Assistant does not understand: use the PDF") from exc
     return status, out
 
 
@@ -187,18 +213,25 @@ class Printer:
     def __init__(self, address: str, client: httpx.AsyncClient, port: int = 631) -> None:
         self.address, self.http, self.port = address, client, port
         self.path = PATHS[0]
+        self.scheme = "http"  # until the printer asks for better
 
     async def _ask(self, op: int, groups: bytes = b"", extra: bytes = b"", document: bytes = b"", path: str | None = None) -> tuple[int, dict[str, list[Any]]]:
         path = path or self.path
-        body = message(op, f"ipp://{self.address}:{self.port}{path}", groups, extra) + document
+        safe = self.scheme == "https"
+        body = message(op, f"{'ipps' if safe else 'ipp'}://{self.address}:{self.port}{path}", groups, extra) + document
         try:
-            r = await self.http.post(f"http://{self.address}:{self.port}{path}", content=body, headers={"Content-Type": "application/ipp"})
+            r = await self.http.post(f"{self.scheme}://{self.address}:{self.port}{path}", content=body, headers={"Content-Type": "application/ipp"})
         except httpx.TimeoutException as exc:
-            raise PrintError("the printer did not answer in time: is it on, and on the network?") from exc
+            raise PrintError("the printer did not answer: is it switched on, and on your Wi-Fi?") from exc
         except httpx.HTTPError as exc:
-            raise PrintError(f"the printer could not be reached at {self.address} ({type(exc).__name__}): is it on, and on the network?") from exc
+            if safe:
+                raise PrintError("a secure connection to the printer could not be made: use the PDF") from exc
+            raise PrintError(f"the printer could not be found at {self.address}: is it switched on, and on your Wi-Fi?") from exc
+        if r.status_code == 426 and not safe:  # "upgrade required": the same again, encrypted
+            self.scheme = "https"
+            return await self._ask(op, groups, extra, document, path)
         if r.status_code != 200:
-            raise PrintError(f"the printer answered with HTTP {r.status_code}")
+            raise Refused(WEB.get(r.status_code) or f"the printer could not do that just now: try again, or use the PDF (its code: {r.status_code})")
         return read(r.content[:2_000_000])
 
     async def about(self) -> dict[str, Any]:
@@ -208,14 +241,14 @@ class Printer:
             try:
                 st, a = await self._ask(GET_PRINTER, extra=put(KEYWORD, "requested-attributes", WANTED), path=path)
             except PrintError as exc:
-                last = exc
-                if "HTTP" not in str(exc):
+                if not isinstance(exc, Refused):
                     raise
+                last = last or exc
                 continue
             if st < 0x0100 and a.get("document-format-supported"):
                 self.path = path
                 return summary(a)
-            last = PrintError(f"the printer refused to say what it can do (IPP {st:#06x})")
+            last = PrintError(IPP.get(st) or f"the printer would not say what it can do: use the PDF (its code: {st:#06x})")
         raise last or PrintError("the printer did not answer")
 
     async def send(self, page: Image.Image, can: dict[str, Any], name: str, media_type: str | None, source: str | None) -> int:
@@ -249,8 +282,7 @@ class Printer:
             job += put(KEYWORD, "print-color-mode", "color")
         st, a = await self._ask(PRINT_JOB, job, put(NAME, "job-name", name[:100]) + put(MIME, "document-format", fmt), doc)
         if st >= 0x0100 or not a.get("job-id"):
-            why = (a.get("status-message") or [""])[0]
-            raise PrintError("the printer did not take it" + (f": {why}" if why else f" (IPP {st:#06x})"))
+            raise PrintError(IPP.get(st) or f"the printer did not take the page: try again, or use the PDF (its code: {st:#06x})")
         return int(a["job-id"][0])
 
     async def job(self, number: int) -> dict[str, Any]:

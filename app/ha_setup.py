@@ -403,7 +403,7 @@ const texts = {};  // every file's text, fetched with the page, so Copy happens 
 async function fetchFile(f) {
   if (texts[f.path] != null) return texts[f.path];
   const r = await fetch('/v1/ha/files/' + f.path, { headers: hdr() });
-  if (!r.ok) throw new Error(f.name + ': ' + r.status);
+  if (!r.ok) throw new Error(f.name + ': ' + WA.words(r.status));
   return (texts[f.path] = await r.text());
 }
 async function download(f) {
@@ -460,7 +460,7 @@ async function load() {
   $('msg').textContent = '';
   try { sessionStorage.setItem('wa_token', tok.value); } catch (e) {}
   const r = await fetch('/v1/ha/setup', { headers: hdr() });
-  if (!r.ok) { $('msg').textContent = 'Request failed: ' + r.status; return; }
+  if (!r.ok) { $('msg').textContent = WA.words(r.status); return; }
   data = await r.json();
   rooms();
   $('ver').textContent = 'These files are from version ' + data.version + '. Copy again any marked as changed since your last copy.';
@@ -513,7 +513,7 @@ $('pubfuel').onchange = async () => {
   $('pubmsg').textContent = 'Saving...';
   try {
     const r = await fetch('/v1/ha/publish', { method: 'PUT', headers: { ...hdr(), 'Content-Type': 'application/json' }, body: JSON.stringify({ fuel: on }) });
-    if (!r.ok) throw new Error('Request failed: ' + r.status);
+    if (!r.ok) throw new Error(WA.words(r.status));
     $('pubmsg').textContent = on ? ' Fuel prices are sent from the next publish.' : ' Fuel prices are no longer sent; their sensors are removed at the next publish.';
   } catch (e) { $('pubfuel').checked = !on; $('pubmsg').textContent = ' ' + e.message; }
 };
@@ -525,7 +525,7 @@ $('namesave').onclick = async () => {
     const r = await fetch('/v1/ha/names', { method: 'PUT', headers: Object.assign(hdr(), { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ names }) });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.detail || r.status);
+    if (!r.ok) throw new Error(WA.said(d.detail, r.status));
     data.names = d.names; data.inverter = d.names.inverter;
     data.files.filter(f => f.uses && f.uses.length).forEach(f => { delete texts[f.path]; fetchFile(f).catch(() => {}); });
     renderNames(null);
@@ -581,7 +581,7 @@ function showZones(inv) {
     go.onclick = async () => {
       const names = [...document.querySelectorAll('#zin input[data-zone]')].filter(b => b.checked).map(b => b.dataset.zone);
       try { const r = await fetch('/v1/ha/zones/import', { method: 'POST', headers: Object.assign(hdr(), { 'Content-Type': 'application/json' }), body: JSON.stringify({ names }) });
-        const d = await r.json(); if (!r.ok) throw new Error(d.detail || r.status);
+        const d = await r.json(); if (!r.ok) throw new Error(WA.said(d.detail, r.status));
         $('zmsg').textContent = 'Made ' + (d.made.join(', ') || 'none') + (d.skipped.length ? '. Skipped: ' + d.skipped.join('; ') : '') + '. Run Find my setup again to refresh.';
       } catch (e) { $('zmsg').textContent = e.message; }
     };
@@ -596,7 +596,7 @@ function showZones(inv) {
     o.push(p);
     const dl = document.createElement('button'); dl.type = 'button'; dl.textContent = 'Download wa_zones.yaml';
     dl.onclick = async () => {
-      try { const r = await fetch('/v1/ha/zones/package', { headers: hdr() }); if (!r.ok) throw new Error(r.status);
+      try { const r = await fetch('/v1/ha/zones/package', { headers: hdr() }); if (!r.ok) throw new Error(WA.words(r.status));
         const url = URL.createObjectURL(new Blob([await r.text()], { type: 'text/yaml' })), a = document.createElement('a');
         a.href = url; a.download = 'wa_zones.yaml'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
       } catch (e) { $('zmsg').textContent = e.message; }
@@ -604,7 +604,7 @@ function showZones(inv) {
     const cp = document.createElement('button'); cp.type = 'button'; cp.textContent = 'Copy to Home Assistant';
     cp.onclick = async () => {
       try { const r = await fetch('/v1/ha/zones/copy', { method: 'POST', headers: hdr() }); const d = await r.json();
-        if (!r.ok) throw new Error(d.detail || r.status);
+        if (!r.ok) throw new Error(WA.said(d.detail, r.status));
         $('zmsg').textContent = d.ok ? 'Copied: check configuration and restart Home Assistant.' : 'Could not copy: ' + d.error;
       } catch (e) { $('zmsg').textContent = e.message; }
     };
@@ -614,7 +614,7 @@ function showZones(inv) {
 }
 async function apiCall(method, body) {
   const r = await fetch('/v1/ha/api', { method, headers: Object.assign(hdr(), body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
-  const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.detail || r.status); return d;
+  const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(WA.said(d.detail, r.status)); return d;
 }
 function apiShow(d) { $('haurl').value = d.url || ''; $('hatok').value = ''; $('hatok').placeholder = d.token_set ? 'saved: leave empty' : ''; if (d.url) $('apicard').open = true; }
 $('apisave').onclick = async () => {
@@ -629,7 +629,7 @@ $('disc').onclick = async () => {
   try {
     const r = await fetch('/v1/ha/discover', { method: 'POST', headers: hdr() });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(r.status === 409 ? 'save the Samba share first (below)' : (d.detail || r.status));
+    if (!r.ok) throw new Error(r.status === 409 ? 'save the Samba share first (below)' : WA.said(d.detail, r.status));
     showInventory(d, true);
   } catch (e) { $('discmsg').textContent = e.message; }
 };
@@ -693,7 +693,7 @@ async function rooms() {
       li.append(g.name + ' is part of ' + (into ? into.name : g.merged_into) + ' '); b.type = 'button'; b.textContent = 'Undo';
       b.onclick = async () => {
         const r = await fetch('/v1/rooms/' + encodeURIComponent(g.area_id) + '/merge', { method: 'DELETE', headers: hdr() });
-        $('mmsg').textContent = r.ok ? 'Undone.' : 'Could not undo: ' + r.status; rooms();
+        $('mmsg').textContent = r.ok ? 'Undone.' : 'Not undone. ' + WA.words(r.status); rooms();
       };
       li.append(b); return li;
     }));
@@ -705,7 +705,7 @@ $('mgo').onclick = async () => {
   if (!confirm('Merge ' + $('mfrom').selectedOptions[0].textContent + ' into ' + $('minto').selectedOptions[0].textContent + '?')) return;
   const r = await fetch('/v1/rooms/' + encodeURIComponent(a) + '/merge', { method: 'POST', headers: { ...hdr(), 'Content-Type': 'application/json' }, body: JSON.stringify({ into: b }) });
   const d = await r.json().catch(() => ({}));
-  $('mmsg').textContent = r.ok ? 'Merged.' : (d.detail || r.status); rooms();
+  $('mmsg').textContent = r.ok ? 'Merged.' : WA.said(d.detail, r.status); rooms();
 };
 $('go').onclick = load;
 $('base').oninput = () => { baseTyped = true; secrets(); };
@@ -713,7 +713,7 @@ $('areago').onclick = async () => {
   $('areamsg').textContent = 'Working...';
   try {
     const rr = await fetch('/v1/ha/areas', { method: 'POST', headers: hdr() }), r = await rr.json();
-    if (!rr.ok) throw new Error(r.detail || rr.status);
+    if (!rr.ok) throw new Error(WA.said(r.detail, rr.status));
     const say = d => d.name + ': ' + (d.status === 'set' ? 'now in ' + d.area : d.status === 'has area' ? 'already has a room' : d.status === 'left' ? 'left (' + d.why + ')' : d.status);
     $('areamsg').textContent = r.devices.length ? r.devices.map(say).join('; ') : 'Nothing to place.';
   } catch (e) { $('areamsg').textContent = e.message; }
@@ -721,7 +721,7 @@ $('areago').onclick = async () => {
 $('resendgo').onclick = async () => {
   $('resendmsg').textContent = 'Sending…';
   try { const r = await fetch('/v1/ha/resend', { method: 'POST', headers: hdr() }), d = await r.json();
-    $('resendmsg').textContent = r.ok ? 'Sent: ' + d.sent.join(', ') + '. Run Find my setup again in a minute.' : (d.detail || r.status); }
+    $('resendmsg').textContent = r.ok ? 'Sent: ' + d.sent.join(', ') + '. Run Find my setup again in a minute.' : WA.said(d.detail, r.status); }
   catch (e) { $('resendmsg').textContent = e.message; }
 };
 $('leftgo').onclick = async () => {
@@ -730,7 +730,7 @@ $('leftgo').onclick = async () => {
   $('leftmsg').textContent = 'Removing…';
   try {
     const r = await fetch('/v1/ha/leftovers/remove', { method: 'POST', headers: hdr() }), d = await r.json();
-    if (!r.ok) throw new Error(d.detail || r.status);
+    if (!r.ok) throw new Error(WA.said(d.detail, r.status));
     $('leftmsg').textContent = d.removed.length ? 'Removed ' + d.removed.length + '. Run Find my setup again to check.' : d.detail;
   } catch (e) { $('leftmsg').textContent = 'Could not remove them: ' + e.message; }
 };
@@ -738,7 +738,7 @@ $('since').oninput = () => { try { localStorage.setItem('wa_ha_since', $('since'
 $('copysec').onclick = () => copyText($('sec').textContent).then(() => $('secmsg').textContent = 'Copied.', e => $('secmsg').textContent = e.message);
 $('showtok').onclick = async () => {
   const r = await fetch('/v1/ha/token', { headers: hdr() });
-  if (!r.ok) { $('secmsg').textContent = 'Could not get the token: ' + r.status; return; }
+  if (!r.ok) { $('secmsg').textContent = WA.words(r.status); return; }
   token = (await r.json()).token; secrets(); $('secmsg').textContent = 'Token added. Keep secrets.yaml private.';
 };
 if (tok.value) load();

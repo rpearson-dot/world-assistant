@@ -184,6 +184,7 @@ jobs:
       - name: Image starts and reports its version
         run: |
           docker run --rm --entrypoint python world-assistant:ci -c "import app.main, app.worker; print('imports ok')"
+          docker run --rm -v "$PWD/tests/phone.heic:/tmp/phone.heic:ro" --entrypoint python world-assistant:ci -c "from app.modules.cards import draw; draw.keep(open('/tmp/phone.heic', 'rb').read()); print('an iPhone photo is read')"
           docker run --rm --entrypoint id world-assistant:ci -u | grep -qx 10001
           ! docker run --rm --entrypoint python world-assistant:ci -c "import pip" 2>/dev/null
       - name: The test-runner image builds and has its tools

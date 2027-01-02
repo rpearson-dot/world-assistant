@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import io
+import shutil
 import struct
 from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -17,6 +19,7 @@ from app.modules.cards import draw, ipp, occasions
 from app.modules.cards.api import Design
 from tests.test_inbox import PA, PB, _people
 from tests.test_inbox import db as inbox_db  # noqa: F401 - a fixture
+from tests.test_photoprism import Prism, prism  # noqa: F401 - a fixture
 
 START = date(2027, 1, 2)
 
@@ -112,6 +115,21 @@ def test_a_kept_picture_says_nothing_of_where_it_was_taken_and_is_the_right_way_
         with pytest.raises(draw.PictureError):
             draw.keep(bad)
     assert max(Image.open(io.BytesIO(draw.keep(picture(5000, 4000)))).size) == draw.KEEP
+
+
+def test_an_iphones_photo_is_read_once_the_right_way_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A made-up HEIC, 96 by 64 with a blue band along its top, turned a quarter clockwise by what the phone wrote in it."""
+    heic = (Path(__file__).parent / "phone.heic").read_bytes()
+    assert draw.is_heic(heic) and not draw.is_heic(picture()) and not draw.is_heic(b"")
+    if shutil.which("heif-dec") or shutil.which("heif-convert"):
+        im = Image.open(io.BytesIO(draw.keep(heic)))
+        assert im.format == "JPEG" and im.size == (64, 96) and not im.getexif()
+        assert im.getpixel((60, 48))[2] > 120 > im.getpixel((4, 48))[2]  # the band is down the right
+        with pytest.raises(draw.PictureError, match="HEIC"):
+            draw.keep(heic[:200])
+    monkeypatch.setattr(shutil, "which", lambda *a, **k: None)
+    with pytest.raises(draw.PictureError, match="cannot be read here"):
+        draw.keep(heic)
 
 
 def test_the_inside_can_be_turned_and_moved_for_the_printer() -> None:
@@ -237,6 +255,31 @@ def test_a_page_reaches_the_printer_dot_for_dot_on_the_paper_chosen() -> None:
         assert got.size == (2480, 3508) and ImageChops.difference(got, draw.outside(d, pic, 300).rotate(90, expand=True)).getbbox() is None
 
 
+def test_a_printer_that_insists_on_encryption_gets_it() -> None:
+    """HTTP 426 to a plain request: everything from then on is asked again, encrypted."""
+    fake, seen = Fake(), []
+
+    def strict(r: httpx.Request) -> httpx.Response:
+        seen.append((r.url.scheme, b"ipps://" in r.content[:300]))
+        return fake(r) if r.url.scheme == "https" else httpx.Response(426)
+
+    _, n, _ = _print(strict, lambda dpi: draw.inside(design(), dpi))  # type: ignore[arg-type]
+    assert n == 42 and seen == [("http", False)] + [("https", True)] * 3
+    import ssl
+
+    c = ipp.secure()
+    assert c.minimum_version == ssl.TLSVersion.TLSv1_2
+
+
+def test_a_refusal_is_said_in_words_with_something_to_do() -> None:
+    for code in (401, 403, 404, 426, 500):
+        with pytest.raises(ipp.PrintError) as e:
+            _print(lambda r, code=code: httpx.Response(code), lambda dpi: draw.inside(design(), dpi))  # type: ignore[arg-type]
+        assert "HTTP" not in str(e.value) and ("PDF" in str(e.value) or "address" in str(e.value)), code
+    for words in (*ipp.WEB.values(), *ipp.IPP.values()):
+        assert ":" in words and "IPP 0x" not in words  # what happened, then what to do
+
+
 def test_what_a_printer_cannot_do_is_said() -> None:
     d = design()
     fake = Fake(**{"document-format-supported": ["image/jpeg"]})
@@ -247,7 +290,7 @@ def test_what_a_printer_cannot_do_is_said() -> None:
     def off(r: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("no")
 
-    with pytest.raises(ipp.PrintError, match="is it on"):
+    with pytest.raises(ipp.PrintError, match="switched on"):
         _print(off, lambda dpi: draw.inside(d, dpi))  # type: ignore[arg-type]
     for junk in (b"", b"\x02\x00\x00\x00\x00\x00\x00\x01\x04\x44\xff", b"<html>not a printer</html>"):
         try:
@@ -282,7 +325,7 @@ def cards_db(inbox_db: str) -> Any:  # noqa: F811
     sync.dispose()
 
 
-def test_from_a_birthday_to_a_printed_card(cards_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_from_a_birthday_to_a_printed_card(cards_db: str, prism: Prism, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
     from fastapi import FastAPI
     from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -290,6 +333,7 @@ def test_from_a_birthday_to_a_printed_card(cards_db: str, monkeypatch: pytest.Mo
     from app.modules import gate
     from app.modules.cards import api
     from app.modules.inbox import api as inbox
+    from app.modules.photoprism import api as photoprism_api
     from app.people import profiles
 
     monkeypatch.setattr(api.clock, "today", lambda: START)
@@ -315,6 +359,7 @@ def test_from_a_birthday_to_a_printed_card(cards_db: str, monkeypatch: pytest.Mo
         engine = create_async_engine(cards_db)
         web = FastAPI()
         web.include_router(api.router)
+        web.include_router(photoprism_api.router)
         web.dependency_overrides[require_token] = lambda: None
         web.state.engine = engine
         try:
@@ -335,6 +380,14 @@ def test_from_a_birthday_to_a_printed_card(cards_db: str, monkeypatch: pytest.Mo
                 url = f"/v1/cards/{card['id']}"
                 assert (await c.post(url + "/picture", content=b"nonsense")).status_code == 422
                 assert (await c.post(url + "/picture", content=picture())).json()["has_picture"] is True
+                r = (await c.get(url + "/photos")).json()
+                assert r["maybe"] == ["Cara Example", "Cara Other"] and r["name"] == "Cara" and r["photos"] == []  # which one is asked
+                h40 = (await c.get("/v1/photoprism/photos", params={"person": "Cara Other"})).json()["photos"][0]["hash"]
+                assert (await c.get("/v1/photoprism/photos/" + h40)).headers["content-type"] == "image/jpeg" and (await c.get("/v1/photoprism/photos/zz")).status_code == 404
+                assert (await c.post(url + "/photo", json={"hash": "x"})).status_code == 422
+                assert (await c.post(url + "/photo", json={"hash": h40, "person": "Cara Other"})).json()["has_picture"] is True
+                r = (await c.get(url + "/photos")).json()
+                assert r["person"] == "Cara Other" and r["maybe"] == [] and len(r["photos"]) == 3  # and then remembered
                 d = card["design"]
                 d["inside"].update(how="insert", right="Love \U0001f382")
                 assert (await c.put(url, json={"design": d})).json()["left_out"] == ["\U0001f382"]

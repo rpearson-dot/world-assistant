@@ -18,7 +18,7 @@ someone's contacts are not seen: put them in the shared calendar, or use **Make 
 
 ## Making it
 
-- **Front:** a picture (JPEG, PNG or WebP; an iPhone's photos are converted as you choose them), filling the front or with a white border and the words beneath.
+- **Front:** a picture (JPEG, PNG, WebP or an iPhone's HEIC: chosen, dropped on the page or pasted), filling the front or with a white border and the words beneath.
   Move it with the sliders, and choose the words, lettering, size and colour. Emoji cannot be printed in these letterings;
   the page says what is left out.
 - **Inside**, one of:
@@ -30,6 +30,12 @@ someone's contacts are not seen: put them in the shared calendar, or use **Make 
 - **Envelope:** tick **Print an envelope too** for one that fits the card, from a sheet of ordinary A4 paper (100 gsm or more is
   sturdier). Give a name and address, and who it is from, or leave them empty to write by hand. Cut along the solid line, fold back along the
   dashes so the words stay outside (the two tabs first, then the back), glue the tabs to the back, and close it with the flap.
+
+### From your own PhotoPrism
+
+With the [PhotoPrism](photoprism.md) module set up, a card's front has **From PhotoPrism**. It opens on photos of whoever's birthday it is, and you
+can search for anyone else, or by words. "Ann" finds Ann Example if she is the only Ann there; if there are several you choose, and that is remembered.
+The photo is copied into the card.
 
 The picture is kept no larger than a card needs, without what the camera wrote in it (where it was taken, say).
 
@@ -55,7 +61,8 @@ On a phone, **Share or print the PDF** opens the usual share sheet.
 **Print from here** sends each side to your printer at its exact size, using the printer on the Scans page or the address in
 the Cards settings. It works with printers that take AirPrint or Mopria jobs (IPP on port 631) and nothing else: no driver. Choose the
 paper and tray as the printer names them; they are remembered. Nothing prints until you press it. An A4 page is sent to
-that printer on your own network, and nowhere else.
+that printer on your own network, and nowhere else. A printer that wants the connection encrypted gets that (its own certificate is
+accepted: there is nobody to vouch for a home printer's).
 
 **Two sides.** Print the outside, let it dry, turn the sheet over sideways like a page of a book, and print the inside. Printers
 differ in which way up that comes out, so the first time open **First time? Try it on plain paper**: print both sides of the

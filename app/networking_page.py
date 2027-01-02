@@ -36,7 +36,7 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 async function get(path) {
   const r = await fetch(path, { headers: { Authorization: 'Bearer ' + tok.value } });
   if (r.status === 404) return { off: true };
-  if (!r.ok) throw new Error(path + ': HTTP ' + r.status);
+  if (!r.ok) throw new Error(WA.words(r.status));
   return r.json();
 }
 function card(href, title, now, sub, on) {

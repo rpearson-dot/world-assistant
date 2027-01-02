@@ -42,7 +42,7 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 async function get(path) {
   const r = await fetch(path, { headers: { Authorization: 'Bearer ' + tok.value } });
   if (r.status === 404) return { off: true };
-  if (!r.ok) throw new Error('HTTP ' + r.status);
+  if (!r.ok) throw new Error(WA.words(r.status));
   return r.json();
 }
 function line(x) {  // a link only to a page of our own, or a web address

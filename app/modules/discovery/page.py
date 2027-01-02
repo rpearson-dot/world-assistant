@@ -34,7 +34,7 @@ try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 async function api(method, path, body) {
   const r = await fetch(path, { method, headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-  if (!r.ok) { let d = r.status; try { d = (await r.json()).detail; } catch (e) {} throw new Error(typeof d === 'string' ? d : JSON.stringify(d)); }
+  if (!r.ok) { let d = WA.words(r.status); try { d = (await r.json()).detail; } catch (e) {} throw new Error(WA.said(d, r.status)); }
   return r.status === 204 ? null : r.json();
 }
 async function load() {
@@ -43,7 +43,7 @@ async function load() {
   try {
     const r = await fetch('/v1/discovery', { headers: { Authorization: 'Bearer ' + tok.value } });
     if (r.status === 404) { $('say').textContent = 'Discovery needs the UniFi gateway log or Pi-hole: turn one on in Admin → Modules → Setup (Your network).'; return; }
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (!r.ok) throw new Error(WA.words(r.status));
     const d = await r.json(), t = $('devs'); t.replaceChildren();
     $('say').textContent = d.devices.length ? d.identified + ' of ' + d.devices.length + ' devices recognised; ' + d.suggestions + ' suggestions.' +
       (d.oui_loaded ? '' : ' The register of adapter makers is fetched within the week.') : 'No devices yet: they appear once the UniFi gateway log or Pi-hole has seen them (Admin → Modules → Setup, Your network).';

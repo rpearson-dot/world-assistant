@@ -70,7 +70,7 @@ try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
 async function api(method, path, body) {
   const r = await fetch(path, { method, headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   let d = null; try { d = await r.json(); } catch (e) {}
-  if (!r.ok) { let m = d && d.detail; if (Array.isArray(m)) m = m.map(x => x.msg).join('; '); throw new Error(m || ('HTTP ' + r.status)); }
+  if (!r.ok) { let m = d && d.detail; if (Array.isArray(m)) m = m.map(x => x.msg).join('; '); throw new Error(m || WA.words(r.status)); }
   return d;
 }
 async function guard(fn, out) { out.textContent = ''; try { await fn(); } catch (e) { out.textContent = e.message; } }
@@ -159,7 +159,7 @@ const id = location.pathname.split('/')[2];
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 async function get() {
   const r = await fetch('/v1/menus/' + id, { headers: tok ? { Authorization: 'Bearer ' + tok } : {} });
-  if (!r.ok) throw new Error('Open the Menus page first (HTTP ' + r.status + ')');
+  if (!r.ok) throw new Error('Open the Menus page first, then print from there.');
   return r.json();
 }
 const day = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';

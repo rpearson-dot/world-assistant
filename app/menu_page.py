@@ -91,7 +91,7 @@ try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 async function api(method, body) {
   const r = await fetch('/v1/me/menu', { method, headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
-  const d = await r.json(); if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'HTTP ' + r.status); return d;
+  const d = await r.json(); if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : WA.words(r.status)); return d;
 }
 function show(d) {
   const box = $('pages'); box.replaceChildren(); box.className = '';

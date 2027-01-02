@@ -174,7 +174,7 @@ const $ = id => document.getElementById(id), tok = $('t'), msg = $('msg');
 try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
 async function get(url) {
   const r = await fetch(url, { headers: { Authorization: 'Bearer ' + tok.value } });
-  if (!r.ok) { let d = r.status; try { d = (await r.json()).detail; } catch (e) {} throw new Error(typeof d === 'string' ? d : url + ' returned ' + r.status); }
+  if (!r.ok) { let d = WA.words(r.status); try { d = (await r.json()).detail; } catch (e) {} throw new Error(WA.said(d, r.status)); }
   return r.json();
 }
 async function load() {

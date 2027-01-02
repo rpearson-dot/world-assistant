@@ -50,7 +50,7 @@ const $ = id => document.getElementById(id), tok = $('t'), msg = $('msg');
 try { tok.value = sessionStorage.getItem('wa_token') || ''; } catch (e) {}
 async function api(path, opts) {
   const r = await fetch(path, { ...(opts || {}), headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/json' } });
-  if (!r.ok) { let d = r.status; try { d = (await r.json()).detail; } catch (e) {} const e = new Error(typeof d === 'string' ? d : JSON.stringify(d)); e.status = r.status; throw e; }
+  if (!r.ok) { let d = WA.words(r.status); try { d = (await r.json()).detail; } catch (e) {} const e = new Error(WA.said(d, r.status)); e.status = r.status; throw e; }
   return r.json();
 }
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };

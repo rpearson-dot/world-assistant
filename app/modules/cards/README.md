@@ -2,15 +2,15 @@
 
 Greetings cards from your own picture and words, offered when a birthday, an anniversary or a wedding is coming up (from dates of birth, the shared calendar and events accepted from emails and scans): printed on A4 with lines to cut and fold on, the inside left blank, printed on the back or on a plain-paper insert, as a PDF or straight to your printer.
 
-Cards fit a C6 envelope. To print from here it uses the Scans page's printer, or the address in its settings.
+Cards fit a C6 envelope. Photos can come from your own PhotoPrism, with that module on. To print from here it uses the Scans page's printer, or the address in its settings.
 
 | | |
 |---|---|
 | Role | Processor: works from other data |
-| Reads | dates of birth on the People page; the shared calendar, and events accepted from emails and scans (Inbox); pictures you upload; your printer: its papers and trays (IPP) |
+| Reads | dates of birth on the People page; the shared calendar, and events accepted from emails and scans (Inbox); pictures you upload, or choose from PhotoPrism; your printer: its papers and trays (IPP) |
 | Gives | an offer on Home to make a card for a day coming up; greetings cards to print on A4, as a PDF with lines to cut and fold on |
 | **Controls** | your printer, when you press Print (on your own network) |
-| Uses when there | [inbox](../inbox/), [scans](../scans/) |
+| Uses when there | [inbox](../inbox/), [scans](../scans/), [photoprism](../photoprism/) |
 | Endpoints | `/v1/cards`, `/cards` |
 | Scheduled jobs | `cards_occasions` |
 | Assistant tools | `cards_coming` |

@@ -318,10 +318,15 @@ FLOWS: dict[str, dict[str, Any]] = {
     },
     "cards": {
         "role": "processor",
-        "reads": ("dates of birth on the People page", "the shared calendar, and events accepted from emails and scans (Inbox)", "pictures you upload",
+        "reads": ("dates of birth on the People page", "the shared calendar, and events accepted from emails and scans (Inbox)", "pictures you upload, or choose from PhotoPrism",
                   "your printer: its papers and trays (IPP)"),
         "gives": ("an offer on Home to make a card for a day coming up", "greetings cards to print on A4, as a PDF with lines to cut and fold on"),
         "controls": ("your printer, when you press Print (on your own network)",),
+    },
+    "photoprism": {
+        "role": "source",
+        "reads": ("your own PhotoPrism: its photos, and the names given to faces (when you look for one)",),
+        "gives": ("photos to choose from, by person or by words (Cards)",),
     },
     "nutrition": {
         "role": "processor",
