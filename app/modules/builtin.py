@@ -1532,6 +1532,25 @@ BUILTIN: tuple[Module, ...] = (
         sdk=20,
     ),
     Module(
+        "cards",
+        "Cards",
+        "Greetings cards from your own picture and words, offered when a birthday, an anniversary or a wedding is coming up (from "
+        "dates of birth, the shared calendar and events accepted from emails and scans): printed on A4 with lines to cut and fold "
+        "on, the inside left blank, printed on the back or on a plain-paper insert, as a PDF or straight to your printer",
+        category="household",
+        note="Cards fit a C6 envelope. To print from here it uses the Scans page's printer, or the address in its settings.",
+        jobs=("cards_occasions",),
+        routers=("app.modules.cards.api:router", "app.modules.cards.api:page_router"),
+        prefixes=("/v1/cards", "/cards"),
+        worker=(Job("app.modules.cards.api:cards_occasions", {"minute": {13, 43}, "timeout": 120, "max_tries": 1}),),
+        tools=("cards_coming",),
+        provides={"home.today": "app.modules.cards.api:home_today", "assistant.tools": "app.modules.cards.tools:TOOLS"},
+        uses=("inbox", "scans"),
+        people="aware",
+        sdk=22,
+        settings="/cards",
+    ),
+    Module(
         "properties",
         "Properties",
         "The houses whose post and energy World Assistant looks after, this one and any other: each with its address, "

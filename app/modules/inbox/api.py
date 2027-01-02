@@ -556,7 +556,11 @@ async def calendar(request: Request, days: int = 60) -> dict[str, Any]:
     return {"added": added, "shared": shared, "shared_note": why, "feed": bool(url)}
 
 
-async def _feed(url: str, days: int) -> list[dict[str, Any]]:
+async def feed_events(url: str | None = None) -> list[dict[str, Any]]:
+    """Every event in the shared calendar, as written there (a repeat is its first day and its rule). [] when none is set."""
+    url = url or P.key_value(P.FEED)
+    if not url or not invite.feed_ok(url):
+        return []
     hit = _feed_cache.get(url)
     if hit is None:
         async with httpx.AsyncClient(timeout=20, follow_redirects=False) as c:
@@ -564,11 +568,15 @@ async def _feed(url: str, days: int) -> list[dict[str, Any]]:
             r.raise_for_status()
             hit = r.content[:5_000_000]
         _feed_cache.put(url, hit)
-    d = docs.ics("calendar.ics", hit, P.tz())
+    return docs.ics("calendar.ics", hit, P.tz()).events
+
+
+async def _feed(url: str, days: int) -> list[dict[str, Any]]:
+    found = await feed_events(url)
     now = datetime.now(UTC)
     end = now + timedelta(days=days)
     out = []
-    for e in d.events:
+    for e in found:
         s = e["start"]
         when = s if isinstance(s, datetime) else datetime.combine(s, datetime.min.time(), P.tz())
         if now - timedelta(days=1) <= when <= end:

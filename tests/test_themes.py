@@ -18,7 +18,7 @@ HEX = re.compile(r"^#[0-9a-f]{6}$")
 
 
 def _sources() -> list[Path]:
-    return [p for p in APP.rglob("*.py") if p != APP / "themes.py"]
+    return [p for p in APP.rglob("*.py") if p not in (APP / "themes.py", APP / "modules" / "cards" / "ink.py")]  # the second is ink on paper, not a page's
 
 
 def test_no_page_writes_a_colour_of_its_own() -> None:
