@@ -29,7 +29,8 @@ SIZES = {"c6": (110.0, 158.0, "Fits a C6 envelope (110 × 158 mm)"), "5x7": (127
 FONTS = {"serif": "Classic", "plain": "Plain", "hand": "Handwritten", "script": "Formal script", "fun": "Fun"}
 FRONT_PT = {"small": 20, "medium": 30, "large": 46}
 INSIDE_PT = {"small": 15, "medium": 20, "large": 28}
-GREY, RED = (150, 150, 150), (200, 40, 40)
+GREY, RED, INK = (150, 150, 150), (200, 40, 40), (0, 0, 0)
+SOLID = 0.5  # the line a cutting machine follows
 FOLDER = Path(__file__).parent / "fonts"
 
 
@@ -131,6 +132,13 @@ def marks(s: Sheet, b: tuple[float, float, float, float], note: str, cut: bool =
     s.say(x0 + 3, y1 + GAP + MARK, note, 7, "ls")
 
 
+def border(s: Sheet, b: tuple[float, float, float, float]) -> None:
+    """For a machine that scans a sheet and cuts round what it sees: one solid line whose outer edge is the cut, and nothing
+    else near it."""
+    x0, y0, x1, y1 = (s.px(v) for v in b)
+    s.d.rectangle([x0, y0, x1 - 1, y1 - 1], outline=INK, width=max(1, s.px(SOLID)))
+
+
 def lines_of(words: str, f: ImageFont.FreeTypeFont, width: float) -> list[str]:
     out: list[str] = []
     for para in words.split("\n"):
@@ -200,7 +208,8 @@ def place(s: Sheet, pic: Image.Image, area: tuple[float, float, float, float], z
     s.im.paste(pic.resize((w, h), Image.Resampling.LANCZOS, box=(max(0, cx), max(0, cy), min(pic.width, cx + cw), min(pic.height, cy + ch))), (l, t))
 
 
-def outside(c: dict[str, Any], picture: bytes | None, dpi: int = 300) -> Image.Image:
+def outside(c: dict[str, Any], picture: bytes | None, dpi: int = 300, machine: bool = False) -> Image.Image:
+    """The back and the front. machine: with a solid border for a cutting machine, and no picture past it."""
     s, b = blank(dpi), box(c["size"])
     x0, y0, x1, y1 = b
     mid, f, p = W / 2, c["front"], c["picture"]
@@ -215,18 +224,22 @@ def outside(c: dict[str, Any], picture: bytes | None, dpi: int = 300) -> Image.I
         place(s, pic, (mid + m, y0 + m, x1 - m, low), p["zoom"], p["x"], p["y"])
         write(s, (mid + m, low + 3, x1 - m, y1 - 6), f["text"], f["font"], FRONT_PT[f["size"]], f["colour"])
     else:
-        full = (mid, y0 - BLEED, x1 + BLEED, y1 + BLEED)
+        past = 0 if machine else BLEED
+        full = (mid, y0 - past, x1 + past, y1 + past)
         if pic:
             place(s, pic, full, p["zoom"], p["x"], p["y"])
         else:
             s.d.rectangle([s.px(v) for v in full], fill=c["background"])
         write(s, (mid + 9, y0 + 10, x1 - 9, y1 - 10), f["text"], f["font"], FRONT_PT[f["size"]], f["colour"], f["where"], f["look"] if pic else "plain")
     write(s, (x0 + 15, y1 - 30, mid - 15, y1 - 8), c["back"], "plain", 9, ink.SMALL, "bottom")
-    marks(s, b, "Print at actual size (100%). Cut at the red marks, then fold.")
+    if machine:
+        border(s, b)
+    else:
+        marks(s, b, "Print at actual size (100%). Cut at the red marks, then fold.")
     return s.im
 
 
-def inside(c: dict[str, Any], dpi: int = 300, insert: bool = False, turn: bool = False, dx: float = 0, dy: float = 0) -> Image.Image:
+def inside(c: dict[str, Any], dpi: int = 300, insert: bool = False, turn: bool = False, dx: float = 0, dy: float = 0, machine: bool = False) -> Image.Image:
     """The inside: on the back of the card (turned or moved to suit the printer, with no cut marks: the front has them), or
     an insert on plain paper."""
     s, b = blank(dpi), box(c["size"], insert)
@@ -234,6 +247,9 @@ def inside(c: dict[str, Any], dpi: int = 300, insert: bool = False, turn: bool =
     i = c["inside"]
     for words, area in ((i["left"], (x0 + 9, y0 + 10, W / 2 - 9, y1 - 10)), (i["right"], (W / 2 + 9, y0 + 10, x1 - 9, y1 - 10))):
         write(s, area, words, i["font"], INSIDE_PT[i["size"]], i["colour"])
+    if insert and machine:
+        border(s, b)
+        return s.im
     if insert:
         marks(s, b, "Insert, for plain paper. Cut, fold, and glue along the fold.")
         return s.im
@@ -255,7 +271,7 @@ def envelope_box(size: str) -> tuple[float, float, float, float]:
     return x0, (H - h) / 2, x0 + w, (H + h) / 2
 
 
-def envelope(c: dict[str, Any], dpi: int = 300) -> Image.Image:
+def envelope(c: dict[str, Any], dpi: int = 300, machine: bool = False) -> Image.Image:
     """Cut, folded back along the dashes with the words outside, and glued. It opens along a long side, so its words run
     along the long way: the flap is the top, seen from the front and from the back."""
     s, e = blank(dpi), c["envelope"]
@@ -277,9 +293,11 @@ def envelope(c: dict[str, Any], dpi: int = 300) -> Image.Image:
     cut = [(x0, y0), (x0 + 6, y0 - tab), (x1 - 6, y0 - tab), (x1, y0), (x1 + 8, y0 + 2), (x1 + BACK, y0 + 2), (x1 + BACK, y1 - 2), (x1 + 8, y1 - 2), (x1, y1),
            (x1 - 6, y1 + tab), (x0 + 6, y1 + tab), (x0, y1), (x0 - FLAP * 0.55, y1 - 10), (x0 - FLAP, y1 - 46), (x0 - FLAP, y0 + 46), (x0 - FLAP * 0.55, y0 + 10), (x0, y0)]  # fmt: skip
     for a, b in pairwise(cut):
-        s.line(*a, *b, (120, 120, 120), 0.25)
+        s.line(*a, *b, INK if machine else (120, 120, 120), SOLID if machine else 0.25)
     for y in (y0 - tab / 2, y1 + tab / 2):
         s.say((x0 + x1) / 2, y, "glue", 7, "mm", (170, 170, 170))
+    if machine:
+        return s.im
     s.say(x1 + 10, y0 - 7, "Print at actual size (100%). Cut along the solid line. Fold back along the", 6.5, "ls")
     s.say(x1 + 10, y0 - 3.5, "dashes, words outside: tabs first, then the back, glued to the tabs. The flap closes it.", 6.5, "ls")
     return s.im

@@ -13,6 +13,7 @@ PAGE = r"""<!doctype html>
 .seg { display: flex; gap: 6px; flex-wrap: wrap; } .seg button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
 .ed { display: grid; gap: 12px; } .ed label.f { display: grid; gap: 4px; font-weight: 600; font-size: 14px; min-width: 0; } .ed textarea, .ed input[type=range] { width: 100%; box-sizing: border-box; } .ed textarea { min-height: 84px; }
 .pair { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); } .pair > * { min-width: 0; align-content: end; } .pair input:not([type=color]):not([type=range]) { width: 100%; min-width: 0; box-sizing: border-box; } .pair select { width: 100%; min-width: 0; } .pair input[type=color] { width: 100%; height: 42px; padding: 3px; box-sizing: border-box; }
+.cutby { display: grid; gap: 4px; margin: 10px 0; font-weight: 600; font-size: 14px; } .cutby select { width: 100%; max-width: 420px; }
 .how { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; } .how input { margin-top: 4px; flex: none; }
 ol.steps { padding-left: 1.3em; display: grid; gap: 14px; margin: 10px 0; } .turn { display: block; margin: 8px 0; max-width: 100%; }
 #cset label { display: grid; gap: 4px; font-size: 14px; margin: 8px 0; } #cset input[type=number] { width: 6em; }
@@ -154,7 +155,11 @@ function paintPrint() { const b = $('print'), how = C.design.inside.how, out = e
   const r = el('div', 'row'); r.append(button('Get the PDF', () => pdf('/v1/cards/' + C.id + '/pdf', C.title, out), 'primary'));
   if (D.printer) r.append(button('Print from here', async () => { out.textContent = 'Asking the printer…'; try { P = await api('GET', '/v1/cards/printer'); out.textContent = ''; here(); } catch (e) { out.textContent = e.message; } }));
   if (!C.design.envelope.want) r.append(button('Add an envelope', () => { C.design.envelope.want = true; save(); paintPrint(); pick('envelope'); $('one').scrollIntoView(); }));
-  b.append(el('p', 'dim', 'A4, at actual size. The red marks show where to cut; the dashed mark is the fold.' + (D.printer ? '' : ' To print from here, give the printer\u2019s address in Settings.')), r, out);
+  const byMachine = D.settings.cut === 'machine', cs = el('select'); cs.append(new Option('By hand: marks to cut along', 'hand'), new Option('By machine: a solid border (ScanNCut and the like)', 'machine')); cs.value = D.settings.cut;
+  cs.onchange = async () => { try { D.settings = (await api('PUT', '/v1/cards/settings', { cut: cs.value })).settings; paintPrint(); } catch (e) { msg.textContent = e.message; } };
+  const cf = field('How will you cut it?', cs); cf.className = 'f cutby';
+  b.append(el('p', 'dim', 'A4, at actual size. ' + (byMachine ? 'A solid border is printed for the machine to scan and cut round (Direct Cut on a ScanNCut). Its outer edge is the size of the card; set the machine to cut slightly inside to lose the line.' : 'The red marks show where to cut; the dashed mark is the fold.')
+    + (D.printer ? '' : ' To print from here, give the printer\u2019s address in Settings.')), cf, r, out);
   const h = el('div'); h.id = 'here'; b.append(h); if (P) here();
   function here() { h.replaceChildren(); const why = P.why.length ? ' (' + P.why.join(', ') + ')' : ''; h.append(el('p', null, P.name + ': ' + P.state + why + '.'));
     h.append(pair(keepSet('paper', 'Paper for the card', P.media_types, PAPER), keepSet('source', 'Tray for the card', P.sources, { auto: 'Whichever has it', rear: 'Rear slot', 'by-pass-tray': 'Rear slot', main: 'Main tray', alternate: 'Second tray', 'tray-1': 'Tray 1', 'tray-2': 'Tray 2', photo: 'Photo tray' })));
@@ -162,8 +167,8 @@ function paintPrint() { const b = $('print'), how = C.design.inside.how, out = e
     steps.append(step('Load one sheet of the card\u2019s paper, printing side as your printer needs it.', 'Print the outside', { part: 'outside' }));
     if (how === 'insert') steps.append(step('Load a sheet of plain paper.', 'Print the insert', { part: 'insert' }));
     if (how === 'print') steps.append(step('Let the ink dry for a few minutes. Turn the sheet over sideways, like a page of a book, and load it again.', 'Print the inside', { part: 'inside' }, true));
-    steps.append(el('li', null, 'Cut at the red marks with a ruler and a craft knife, score the fold with a blunt edge, then fold.' + (how === 'insert' ? ' Cut and fold the insert, and glue it in along the fold.' : '')));
-    if (C.design.envelope.want) { steps.append(step('For the envelope, load a sheet of plain paper.', 'Print the envelope', { part: 'envelope' }), el('li', null, 'Cut along the solid line. Fold back along the dashes so the words stay outside: the two tabs first, then the back. Glue the tabs to the back. The flap closes it.')); }
+    steps.append(el('li', null, (byMachine ? 'Scan and cut round the solid border. Fold in half, edge to edge, with a blunt edge to crease it.' : 'Cut at the red marks with a ruler and a craft knife, score the fold with a blunt edge, then fold.') + (how === 'insert' ? ' Cut and fold the insert, and glue it in along the fold.' : '')));
+    if (C.design.envelope.want) { steps.append(step('For the envelope, load a sheet of plain paper.', 'Print the envelope', { part: 'envelope' }), el('li', null, (byMachine ? 'Scan and cut round the solid line.' : 'Cut along the solid line.') + ' Fold back along the dashes so the words stay outside: the two tabs first, then the back. Glue the tabs to the back. The flap closes it.')); }
     h.append(steps);
     if (how === 'print') h.append(testing(step)); }
 }

@@ -38,6 +38,15 @@ The picture is kept no larger than a card needs, without what the camera wrote i
 Folded, a card is **110 × 158 mm**: 2 mm to spare on every side of a C6 envelope (114 × 162 mm). Or 5 × 7 inches
 (127 × 178 mm), for the envelopes sold for that size. The picture runs 3 mm past the cut, so a cut a little out leaves no white edge.
 
+## Cutting: by hand or by machine
+
+Under **Print it**, choose how you will cut it; it is remembered.
+
+- **By hand:** red marks clear of the card to line a ruler up with, and a dashed mark at the fold.
+- **By machine,** for a cutter that scans the sheet and cuts round what it sees (Brother's ScanNCut, Direct Cut): a solid
+  border, with no other marks and no picture past it. The border's outer edge is the exact size of the card. To lose the
+  line itself, set the machine to cut slightly inside the outline. Inserts and envelopes get the same. Not yet tried on a real machine: test on plain paper first.
+
 ## Printing
 
 **Get the PDF** and print it from any device. Choose **actual size** or 100%, never "fit to page": the card would come out small.

@@ -76,6 +76,20 @@ def test_the_envelope_fits_the_card_and_the_sheet_and_reads_along_its_long_side(
     assert front[3] < px((y1 - y0) * 0.75)  # to the right of the middle
 
 
+def test_for_a_cutting_machine_there_is_one_solid_line_and_nothing_outside_it() -> None:
+    d = design(how="insert")
+    d["envelope"].update(want=True, to="Person A")
+    mm = lambda v: round(v * 10)  # 254 dpi: ten dots to a millimetre
+    for im, b in ((draw.outside(d, picture(), 254, machine=True), draw.box("c6")), (draw.inside(d, 254, insert=True, machine=True), draw.box("c6", insert=True))):
+        x0, y0, x1, y1 = (mm(v) for v in b)
+        assert ImageChops.difference(im, Image.new("RGB", im.size, "white")).getbbox() == (x0, y0, x1, y1)  # its outer edge is the cut
+        for edge in ((x0, y0, x1, y0 + 4), (x0, y1 - 4, x1, y1), (x0, y0, x0 + 4, y1), (x1 - 4, y0, x1, y1)):
+            assert im.crop(edge).getcolors() == [((edge[2] - edge[0]) * (edge[3] - edge[1]), (0, 0, 0))]  # unbroken
+    by_hand, by_machine = draw.envelope(d, 254), draw.envelope(d, 254, machine=True)
+    clear = (mm(draw.envelope_box("c6")[2] + 10), 0, 2970, mm(draw.envelope_box("c6")[1] - 1))
+    assert by_hand.crop(clear).getcolors() != [(by_machine.crop(clear).width * by_machine.crop(clear).height, (255, 255, 255))] == by_machine.crop(clear).getcolors()
+
+
 def test_words_shrink_to_fit_and_what_cannot_be_printed_is_said() -> None:
     d = design(right="word " * 300)
     im = draw.inside(d, 100)
@@ -333,6 +347,8 @@ def test_from_a_birthday_to_a_printed_card(cards_db: str, monkeypatch: pytest.Mo
                 assert (await c.get("/v1/cards/printer")).json()["name"] == "A printer"
                 assert (await c.post(url + "/print", json={"part": "insert"})).json()["paper"] == "stationery"
                 assert (await c.put("/v1/cards/settings", json={"printer": "8.8.8.8"})).status_code == 422  # only ever a printer at home
+                assert (await c.put("/v1/cards/settings", json={"cut": "laser"})).status_code == 422
+                assert (await c.put("/v1/cards/settings", json={"cut": "machine"})).json()["settings"]["cut"] == "machine"
                 await c.put("/v1/cards/settings", json={"paper": "photographic-glossy", "turn": True})
                 assert (await c.post(url + "/print", json={"part": "outside"})).json() == {"job": 42, "paper": "photographic-glossy", "exact": True}
                 assert await api.home_today(engine, PA, START, 2) == []  # printed: no longer offered

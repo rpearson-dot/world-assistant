@@ -14,7 +14,7 @@ another day for one is coming, and printed on A4 with lines to cut and fold on: 
     GET    /v1/cards/printing/{job}     how a print is going
     GET    /v1/cards/test               the two-sided test sheet as a PDF; POST prints one side of it {side}
     POST   /v1/cards/occasion           no card for this one, or offer it again {key, offer}
-    PUT    /v1/cards/settings           {days, size, printer, paper, insert_paper, source, turn, dx, dy}
+    PUT    /v1/cards/settings           {days, size, printer, paper, insert_paper, source, cut, turn, dx, dy}
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ log = logging.getLogger("wa.cards")
 router = APIRouter(prefix="/v1/cards", tags=["cards"], dependencies=[Depends(require_token)])
 page_router = APIRouter()
 SETTINGS_KEY = "cards.settings"
-DEFAULTS: dict[str, Any] = {"days": 14, "size": "c6", "printer": "", "paper": "", "insert_paper": "", "source": "", "turn": False, "dx": 0.0, "dy": 0.0}
+DEFAULTS: dict[str, Any] = {"days": 14, "size": "c6", "printer": "", "paper": "", "insert_paper": "", "source": "", "cut": "hand", "turn": False, "dx": 0.0, "dy": 0.0}
 MOST_BYTES = 30_000_000
 _printing = asyncio.Lock()  # one page at a time: a page is 8 MB or so, and a home printer takes one job
 Colour = Field(ink.WORDS, pattern=r"^#[0-9a-fA-F]{6}$")
@@ -119,9 +119,10 @@ async def _who(request: Request) -> str | None:
 
 
 async def _card(engine: Any, cid: int, picture: bool = False) -> dict[str, Any]:
-    cols = "id, title, occasion, on_date, design, printed_at, updated_at, picture IS NOT NULL AS has_picture" + (", picture" if picture else "")
     async with engine.connect() as conn:
-        r = (await conn.execute(text(f"SELECT {cols} FROM card WHERE id = :i"), {"i": cid})).mappings().first()
+        r = (await conn.execute(text(
+            "SELECT id, title, occasion, on_date, design, printed_at, updated_at, picture IS NOT NULL AS has_picture, CASE WHEN :p THEN picture END AS picture "
+            "FROM card WHERE id = :i"), {"i": cid, "p": picture})).mappings().first()  # fmt: skip
     if r is None:
         raise HTTPException(404, "no such card")
     return {**r, "design": Design.model_validate(r["design"]).model_dump()}
@@ -197,6 +198,7 @@ class SettingsIn(BaseModel):
     paper: str | None = Field(None, max_length=80, description="the card's paper, as the printer names it")
     insert_paper: str | None = Field(None, max_length=80)
     source: str | None = Field(None, max_length=80, description="the card's tray, as the printer names it")
+    cut: Literal["hand", "machine"] | None = Field(None, description="machine: a solid border for one that scans the sheet and cuts round it, in place of marks")
     turn: bool | None = Field(None, description="print the inside the other way up")
     dx: float | None = Field(None, ge=-10, le=10, description="move the inside right by this many mm")
     dy: float | None = Field(None, ge=-10, le=10, description="move the inside down by this many mm")
@@ -375,11 +377,12 @@ Part = Literal["outside", "inside", "insert", "envelope"]
 
 
 def _side(c: dict[str, Any], part: str, st: dict[str, Any], dpi: int) -> Any:
+    machine = st["cut"] == "machine"
     if part == "outside":
-        return draw.outside(c["design"], c["picture"], dpi)
+        return draw.outside(c["design"], c["picture"], dpi, machine)
     if part == "envelope":
-        return draw.envelope(c["design"], dpi)
-    return draw.inside(c["design"], dpi, insert=part == "insert", turn=st["turn"], dx=st["dx"], dy=st["dy"])
+        return draw.envelope(c["design"], dpi, machine)
+    return draw.inside(c["design"], dpi, insert=part == "insert", turn=st["turn"], dx=st["dx"], dy=st["dy"], machine=machine)
 
 
 async def _printed(engine: Any, c: dict[str, Any]) -> None:
