@@ -1649,7 +1649,7 @@ BUILTIN: tuple[Module, ...] = (
         "Schools: phase, ages, type, trust, size, religious character, last Ofsted inspection) with each school's latest "
         "results and pupils from Explore Education Statistics (all pupils and disadvantaged pupils) and its pupil premium; "
         "Wales', Scotland's and Northern Ireland's governments' lists (Wales with its Pupil Development Grant); and, when "
-        "asked, which exam boards a school says on its own website that it uses",
+        "asked, which exam boards a school says on its own website that it uses, and its term dates",
         category="place",
         jobs=("schools_sync",),
         link="https://get-information-schools.service.gov.uk/",
@@ -1664,14 +1664,15 @@ BUILTIN: tuple[Module, ...] = (
                 {"hour": {4}, "minute": {41}, "timeout": 1800, "max_tries": 1},
             ),
         ),
-        tools=("schools_near", "school", "school_exam_boards"),
+        tools=("schools_near", "school", "school_exam_boards", "school_calendar"),
         provides={
             "assistant.tools": "app.modules.schools.tools:TOOLS",
             "here.parts": "app.modules.schools.herepart:PARTS",
             "subject.sections": "app.modules.schools.api:subject_sections",
         },
         sdk=14,
-        uses=("codepoint",),
+        uses=("codepoint", "inbox"),
+        people="aware",
     ),
     Module(
         "gazette",

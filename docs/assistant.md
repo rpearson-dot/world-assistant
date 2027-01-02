@@ -24,7 +24,7 @@ you would let do them.
 ## The tools
 
 <!-- tools: written by scripts/tools-doc.py -->
-109 tools. An argument with a ? can be left out.
+110 tools. An argument with a ? can be left out.
 
 ### Always there
 
@@ -57,7 +57,8 @@ you would let do them.
 | `pollen` | Pollen levels and allergy risk near a saved place, today and the next three days | `place`? |
 | `postcode` | Where a UK postcode is, or the nearest postcode to a saved place | `postcode`?, `place`? |
 | `river_levels` | River levels and flow near a saved place, and the rain at the nearest gauge | `place`?, `km`? |
-| `school_exam_boards` | Exam boards by subject, from the school's own website | `id`?, `name`? |
+| `school_calendar` | Terms, holidays, INSET days and exam dates, from the school's own website | `id`?, `name`?, `url`? |
+| `school_exam_boards` | Exam boards by subject, from the school's own website | `id`?, `name`?, `url`? |
 | `school` | A school's register entry, results and pupils | `urn`?, `name`? |
 | `schools_near` | Schools around a place, with their type, ages and size | `lat`?, `lon`?, `postcode`?, `place`?, `km`?, `phase`? |
 | `storm_overflows` | Sewage spills near a saved place and on the watched rivers — which are discharging now or did recently | `place`?, `km`?, `rivers`? |

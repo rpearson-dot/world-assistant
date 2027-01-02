@@ -46,20 +46,36 @@ async def school_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     return {"text": d["text"] + "\n" + more, "data": {k: d[k] for k in ("school", "performance", "links", "problems")}}
 
 
+async def _from_site(request: Request, args: dict[str, Any], by_id: Any, by_address: Any, keys: tuple[str, ...]) -> dict[str, Any]:
+    from app.modules.schools import api as A
+
+    url = str(args.get("url") or "").strip()
+    key = str(args.get("id") or args.get("urn") or "").strip().lower()
+    if not key and not url:
+        name = str(args.get("name") or "").strip()
+        found = (await A.get_search(request, name))["schools"] if name else []
+        if not found:
+            raise ToolError("Give the school's id (from schools_near or school), its name or its web address.")
+        if len(found) > 1 and found[0]["name"].lower() != name.lower():
+            return {"text": "Which one? " + "; ".join(f"{s['name']}, {s.get('town') or s.get('la') or ''} (id {s['id']})" for s in found[:8]), "data": {"schools": found[:8]}}
+        key = str(found[0]["id"])
+    try:
+        d = await (by_address(request, url, 0) if url else by_id(request, key, 0))
+    except HTTPException as exc:
+        raise ToolError(str(exc.detail)) from exc
+    return {"text": d["text"], "data": {k: d.get(k) for k in keys}}
+
+
 async def school_boards_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     from app.modules.schools import api as A
 
-    key = str(args.get("id") or args.get("urn") or "").strip().lower()
-    if not key:
-        found = (await A.get_search(request, str(args.get("name") or "")))["schools"] if args.get("name") else []
-        if not found:
-            raise ToolError("Give the school's id (from schools_near or school) or its name.")
-        key = str(found[0]["id"])
-    try:
-        d = await A.get_boards(request, key)
-    except HTTPException as exc:
-        raise ToolError(str(exc.detail)) from exc
-    return {"text": d["text"], "data": {k: d.get(k) for k in ("boards", "pages", "problem")}}
+    return await _from_site(request, args, A.get_boards, A.get_boards_by_address, ("boards", "pages", "problem"))
+
+
+async def school_calendar_tool(request: Request, args: dict[str, Any]) -> dict[str, Any]:
+    from app.modules.schools import api as A
+
+    return await _from_site(request, args, A.get_calendar, A.get_calendar_by_address, ("terms", "breaks", "inset", "notes", "unsure", "documents", "pages", "problem"))
 
 
 TOOLS: list[Tool] = [
@@ -99,16 +115,34 @@ TOOLS: list[Tool] = [
     Tool(
         "school_exam_boards",
         "Which exam boards (AQA, Pearson Edexcel, OCR, WJEC Eduqas, CCEA, SQA...) a school uses for each subject, as its "
-        "own website says: no official source publishes this. Reads its curriculum, subject and exam pages (robots.txt "
-        "obeyed), kept until the next July to October, when boards may change. Says so when the site does not name them; never guesses.",
+        "own website says, with the boards' codes where it gives them: no official source publishes this. Reads its curriculum, "
+        "subject and exam pages, PDFs and shared Google Sheets; kept until the next July to October, when boards may change. "
+        "Says so when the site does not name them; never guesses.",
         {"type": "object", "properties": _props(
             id=("string", "the school's id (a URN in England; sco-, wal-, ni- elsewhere)"),
             name=("string", "the school's name, if the id is not known"),
+            url=("string", "a web address instead, for a sixth form with its own site or a school not in the lists"),
         )},
         school_boards_tool,
         title="A school's exam boards",
         summary="Exam boards by subject, from the school's own website",
         phrases=("which exam boards does {name} use",),
+        kind="query",
+    ),
+    Tool(
+        "school_calendar",
+        "A school's or college's term dates, holidays, INSET days and exam dates, as its own website says: no official source "
+        "publishes them. Each comes with the page and line it was read from; what could not be read safely is listed apart, "
+        "never guessed, and exam and mock timetables are given as links. Check with the school before relying on them.",
+        {"type": "object", "properties": _props(
+            id=("string", "the school's id (a URN in England; sco-, wal-, ni- elsewhere)"),
+            name=("string", "the school's name, if the id is not known"),
+            url=("string", "a web address instead, for a school not in the lists"),
+        )},
+        school_calendar_tool,
+        title="A school's term dates",
+        summary="Terms, holidays, INSET days and exam dates, from the school's own website",
+        phrases=("when does {name} break up", "term dates for {name}"),
         kind="query",
     ),
 ]
